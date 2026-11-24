@@ -32,7 +32,7 @@
   --terminal-muted: var(--ink-400);
   --surface-inset: var(--paper-200);
   --surface-hover: var(--alpha-ink-04);
-  --menu-hover: var(--graphite-100);
+  --menu-hover: var(--paper-200);
   /* A solid control under the pointer: the surface with the same tint mixed into it, not laid over whatever is
      behind. A control can sit over a prototype (the canvas), where a see-through hover would show the page through it.
      Worked out from the surface and the text colour, so it follows each theme. */
@@ -40,21 +40,14 @@
   --surface-pressed: var(--alpha-ink-08);
 
   /* A feed tile. */
-  --tile: var(--graphite-100);
-  --tile-hover: var(--graphite-200);
+  --tile: var(--paper-200);
+  --tile-hover: var(--paper-300);
 
   /* A QR code is dark on light in every theme, so any phone camera reads it. */
   --qr-bg: var(--paper-50);
   --qr-fg: var(--ink-900);
   --qr-skeleton: var(--paper-300);
   --qr-skeleton-shine: var(--paper-100);
-
-  /* The five colours a person's face can sit on. */
-  --avatar-bg-1: var(--avatar-pink);
-  --avatar-bg-2: var(--avatar-stone);
-  --avatar-bg-3: var(--avatar-sage);
-  --avatar-bg-4: var(--avatar-mint);
-  --avatar-bg-5: var(--avatar-lilac);
 
   --border: var(--alpha-ink-12);
   --border-strong: var(--ink-400);
@@ -96,9 +89,8 @@
   /* Alignment guides and measured distances over the canvas: a signal colour apart from the selection's blue, the same in every theme. */
   --guide: var(--rose-500);
   --guide-foreground: var(--paper-50);
-  /* The soft colour behind a picture on a card that announces something new: warm yellow high on the left, pink low on it, a pale lavender middle, and periwinkle on the right. */
+  /* The soft colour behind a picture on a card that announces something new: pink low on the left, and periwinkle on the right. */
   --intro-backdrop:
-    radial-gradient(55% 80% at 0% 8%, color-mix(in oklab, var(--yellow-300) 88%, var(--paper-50)) 0%, transparent 72%),
     radial-gradient(60% 70% at 4% 108%, color-mix(in oklab, var(--rose-500) 30%, var(--paper-50)) 0%, transparent 70%),
     radial-gradient(75% 110% at 106% 58%, color-mix(in oklab, var(--blue-500) 60%, var(--paper-50)) 0%, transparent 78%),
     linear-gradient(90deg, color-mix(in oklab, var(--blue-500) 9%, var(--paper-50)), color-mix(in oklab, var(--blue-500) 20%, var(--paper-50)));
@@ -118,45 +110,25 @@
   --sheet-muted: color-mix(in oklab, var(--paper-50) 60%, transparent);
   --component-muted: color-mix(in oklab, var(--violet-500) 14%, transparent);
 
-  /* Handoff tones (see src/components/ui/chip.tsx): each a colour for a dot and a chip's words, and its tint behind them.
+  /* Tones (see src/components/ui/chip.tsx): each a colour for a dot and a chip's words, and its tint behind them. Handoff's `system` is the component violet and its `new` is `quiet`: neither has a tone of its own.
    *   match      an exact match; approved
    *   near       close to the system: a near match, a component rebuilt from one
-   *   system     the design system: a component from it; added to it
    *   existing   something that already exists elsewhere: production's own (a stand-in); another match picked
-   *   new        new, and could join the system
    *   exception  kept as it is, on purpose
    *   quiet      nothing to match; only for this feature; not decided yet */
   --tone-match: var(--tone-green-deep);
   --tone-near: var(--tone-amber-deep);
-  --tone-system: var(--tone-violet-deep);
   --tone-existing: var(--tone-blue-deep);
-  --tone-new: var(--tone-teal-deep);
   --tone-exception: var(--tone-rose-deep);
   --tone-quiet: var(--foreground-muted);
   --tone-match-muted: color-mix(in oklab, var(--tone-match) 12%, transparent);
   --tone-near-muted: color-mix(in oklab, var(--tone-near) 12%, transparent);
-  --tone-system-muted: color-mix(in oklab, var(--tone-system) 12%, transparent);
   --tone-existing-muted: color-mix(in oklab, var(--tone-existing) 12%, transparent);
-  --tone-new-muted: color-mix(in oklab, var(--tone-new) 12%, transparent);
   --tone-exception-muted: color-mix(in oklab, var(--tone-exception) 12%, transparent);
   --tone-quiet-muted: var(--accent-muted);
 
   --shadow-color-mix: var(--alpha-ink-12);
 
-  /* A thumbnail is an object on the page, the same in either theme, so
-   * these are set once here and never redefined for dark. */
-  --preview-1-from: var(--tint-sand-from);
-  --preview-1-to: var(--tint-sand-to);
-  --preview-2-from: var(--tint-sage-from);
-  --preview-2-to: var(--tint-sage-to);
-  --preview-3-from: var(--tint-slate-from);
-  --preview-3-to: var(--tint-slate-to);
-  --preview-4-from: var(--tint-clay-from);
-  --preview-4-to: var(--tint-clay-to);
-  --preview-5-from: var(--tint-heather-from);
-  --preview-5-to: var(--tint-heather-to);
-  --preview-6-from: var(--tint-stone-from);
-  --preview-6-to: var(--tint-stone-to);
   color-scheme: light;
 }
 
@@ -201,15 +173,11 @@
 
     --tone-match: var(--tone-green-soft);
     --tone-near: var(--tone-amber-soft);
-    --tone-system: var(--tone-violet-soft);
     --tone-existing: var(--tone-blue-soft);
-    --tone-new: var(--tone-teal-soft);
     --tone-exception: var(--tone-rose-soft);
     --tone-match-muted: color-mix(in oklab, var(--tone-match) 16%, transparent);
     --tone-near-muted: color-mix(in oklab, var(--tone-near) 16%, transparent);
-    --tone-system-muted: color-mix(in oklab, var(--tone-system) 16%, transparent);
     --tone-existing-muted: color-mix(in oklab, var(--tone-existing) 16%, transparent);
-    --tone-new-muted: color-mix(in oklab, var(--tone-new) 16%, transparent);
     --tone-exception-muted: color-mix(in oklab, var(--tone-exception) 16%, transparent);
 
     --focus-ring: var(--paper-100);
@@ -266,15 +234,11 @@
 
   --tone-match: var(--tone-green-soft);
   --tone-near: var(--tone-amber-soft);
-  --tone-system: var(--tone-violet-soft);
   --tone-existing: var(--tone-blue-soft);
-  --tone-new: var(--tone-teal-soft);
   --tone-exception: var(--tone-rose-soft);
   --tone-match-muted: color-mix(in oklab, var(--tone-match) 16%, transparent);
   --tone-near-muted: color-mix(in oklab, var(--tone-near) 16%, transparent);
-  --tone-system-muted: color-mix(in oklab, var(--tone-system) 16%, transparent);
   --tone-existing-muted: color-mix(in oklab, var(--tone-existing) 16%, transparent);
-  --tone-new-muted: color-mix(in oklab, var(--tone-new) 16%, transparent);
   --tone-exception-muted: color-mix(in oklab, var(--tone-exception) 16%, transparent);
 
   --focus-ring: var(--paper-100);

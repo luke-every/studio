@@ -12,7 +12,6 @@ export type Person = {
 };
 
 export type PreviewSource = {
-  tint: [string, string];
   caption: string;
   url?: string;
 };

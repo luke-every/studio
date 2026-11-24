@@ -79,8 +79,6 @@ const location = z
   );
 
 export const previewSchema = z.object({
-  /** Two stops used for the placeholder before any files exist. */
-  tint: z.tuple([z.string(), z.string()]),
   caption: z.string(),
   /** The prototype itself, served from this deployment. */
   url: location.optional(),

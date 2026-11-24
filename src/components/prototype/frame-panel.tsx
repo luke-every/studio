@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 
 import { IconButton } from "@/components/ui/button";
-import { PlusIcon, AlignBottomIcon, EyeIcon, EyeOffIcon, AlignCenterXIcon, AlignLeftIcon, AlignMiddleIcon, AlignRightIcon, AlignTopIcon, DistributeXIcon, DistributeYIcon } from "@/components/shell/nav-icons";
+import { PlusIcon, ImageIcon, AlignBottomIcon, EyeIcon, EyeOffIcon, AlignCenterXIcon, AlignLeftIcon, AlignMiddleIcon, AlignRightIcon, AlignTopIcon, DistributeXIcon, DistributeYIcon } from "@/components/shell/nav-icons";
 import { TokenColourField } from "@/components/prototype/colour-picker";
 import { Check, Choice, ColorField, Field, FLOW_OPTIONS, Glyph, NumberField, PanelButton, PanelTitle, PresetMenu, Row, SelectField, Section, SizeField } from "@/components/prototype/edit-fields";
 import { SPACING } from "@/lib/canvas-layout";
@@ -293,7 +293,20 @@ function FillsSection({ frame, surface, pictures, onChange, onPick }: { frame: C
                   {trailing}
                 </div>
               ) : (
-                <ColorField label={`Fill ${at + 1}`} value={asRgb(layer.color)} onCommit={(css) => replace(at, { ...layer, color: css })} onChip={() => setOpen((now) => (now === at ? null : at))} trailing={trailing} />
+                // The colour is chosen from the design system's: the swatch opens the list of its colours. What kind of fill it is (a colour, or a picture) is the button beside the eye.
+                <TokenColourField
+                  label={`Fill ${at + 1}`}
+                  value={asRgb(layer.color)}
+                  onCommit={(css) => replace(at, { ...layer, color: css })}
+                  trailing={
+                    <>
+                      <button type="button" aria-label="Fill type" aria-expanded={open === at} onClick={() => setOpen((now) => (now === at ? null : at))} className={control}>
+                        <ImageIcon className="size-3.5" />
+                      </button>
+                      {trailing}
+                    </>
+                  }
+                />
               )}
             </div>
             {open === at ? (

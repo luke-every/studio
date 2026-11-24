@@ -22,7 +22,8 @@ function spelled(css: string) {
   return context.fillStyle;
 }
 
-const slugOfPage = () => (window.location.pathname.startsWith("/prototypes/") ? window.location.pathname.split("/")[2] : "") || "stage";
+// The design system canvas has the studio's own colours; a prototype's page has its design system's; anywhere else, the stage's.
+const slugOfPage = () => (window.location.pathname.startsWith("/design-system") ? "design-system" : window.location.pathname.startsWith("/prototypes/") ? window.location.pathname.split("/")[2] : "") || "stage";
 
 // The design system's colours, asked for once per prototype and kept.
 const known = new Map<string, Promise<Token[]>>();

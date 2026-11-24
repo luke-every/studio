@@ -14,13 +14,6 @@
   --paper-100: #faf9f7;
   --paper-200: #f2f1ee;
   --paper-300: #e6e4e0;
-  --paper-400: #d2cfca;
-  --paper-500: #b9b6b0;
-
-  /* Solid greys for the tile (a prototype's tile and its frame, and the info column), what a 6% and a 9% graphite wash
-   * come to on white. Solid, not translucent, so a tile looks the same over anything and can slide behind another. */
-  --graphite-100: #f4f4f4;
-  --graphite-200: #eeeeee;
 
   /* --- Palette: ink -------------------------------------------------------- */
   /* True black: only the far edge of the welcome, behind everything. */
@@ -30,7 +23,6 @@
   --ink-800: #1b1b19;
   --ink-700: #252523;
   --ink-650: #313130; /* what a 6% paper wash comes to on ink-700, as a solid */
-  --ink-600: #3a3937;
   --ink-500: #6e6c67;
   --ink-400: #94918b;
 
@@ -49,7 +41,6 @@
   /* What is picked or hovered on a prototype's page. */
   --blue-500: #0d99ff;
   --rose-500: #ff3d6e;
-  --yellow-300: #ffd95c;
   --instagram-chrome: #191b1f;
 
   /* --- Palette: handoff tones ------------------------------------------------
@@ -60,12 +51,8 @@
   --tone-green-soft: #74c995;
   --tone-amber-deep: #85591f;
   --tone-amber-soft: #d0a66a;
-  --tone-violet-deep: #7b3fd1;
-  --tone-violet-soft: #b893f7;
   --tone-blue-deep: #2f62b3;
   --tone-blue-soft: #8daef0;
-  --tone-teal-deep: #1a6964;
-  --tone-teal-soft: #6cc3bd;
   --tone-rose-deep: #a63a50;
   --tone-rose-soft: #ef91a2;
 
@@ -79,52 +66,10 @@
   --avatar-mint: #d0efe8;
   --avatar-lilac: #d1bedc;
 
-  /* --- Palette: preview tints ---------------------------------------------
-   * The gradients thumbnails paint in place of the prototype itself. Quiet
-   * and close to neutral, so a grid of them reads as a set of objects with
-   * the names doing the work — not as colour for its own sake. */
-  --tint-sand-from: #ece6dc;
-  --tint-sand-to: #b9ab94;
-  --tint-sage-from: #e3e7de;
-  --tint-sage-to: #99a590;
-  --tint-slate-from: #e1e5ea;
-  --tint-slate-to: #929cab;
-  --tint-clay-from: #ede2dc;
-  --tint-clay-to: #b89a8c;
-  --tint-heather-from: #e6e2ea;
-  --tint-heather-to: #a49cae;
-  --tint-stone-from: #e8e6e1;
-  --tint-stone-to: #8b8880;
-
-  /* --- Palette: project orbs ------------------------------------------------
-   * Each project paints a soft, grainy sphere from one of these families,
-   * chosen from its slug so it never changes. Four colours a family, light
-   * to deep; the families share a saturation and a warmth so any two
-   * side by side still read as one set. */
-  --orb-ember-1: #fbd9a0;
-  --orb-ember-2: #f4a463;
-  --orb-ember-3: #e2693a;
-  --orb-ember-4: #a8421f;
-  --orb-orchid-1: #c9b8f5;
-  --orb-orchid-2: #f0a8e6;
-  --orb-orchid-3: #8fa6f4;
-  --orb-orchid-4: #9a7fe0;
-  --orb-cocoa-1: #c98f7a;
-  --orb-cocoa-2: #7a5448;
-  --orb-cocoa-3: #3d3433;
-  --orb-cocoa-4: #9fb0ee;
-  --orb-tide-1: #bfe9e4;
-  --orb-tide-2: #7cc6d6;
-  --orb-tide-3: #5f8fe6;
-  --orb-tide-4: #2f6d8f;
-  --orb-light: rgb(255 255 255 / 0.3);
-  --orb-shade: rgb(0 0 0 / 0.14);
-
   /* --- Alpha ramps (for borders, scrims, elevation on either theme) ------- */
   --alpha-ink-04: color-mix(in oklab, var(--ink-900) 4%, transparent);
   --alpha-ink-08: color-mix(in oklab, var(--ink-900) 8%, transparent);
   --alpha-ink-12: color-mix(in oklab, var(--ink-900) 12%, transparent);
-  --alpha-ink-60: color-mix(in oklab, var(--ink-900) 60%, transparent);
   --alpha-paper-06: color-mix(in oklab, var(--paper-50) 6%, transparent);
   --alpha-paper-10: color-mix(in oklab, var(--paper-50) 10%, transparent);
   --alpha-paper-16: color-mix(in oklab, var(--paper-50) 16%, transparent);

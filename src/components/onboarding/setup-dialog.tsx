@@ -1,7 +1,6 @@
 "use client";
 
 import { MotionModal } from "@/components/motion";
-import { ProjectOrb } from "@/components/project/project-orb";
 import { SparkleIcon } from "@/components/shell/nav-icons";
 import { Button } from "@/components/ui/button";
 
@@ -12,9 +11,8 @@ export function SetupDialog({ open, onClose }: { open: boolean; onClose: () => v
   return (
       <MotionModal open={open} onClose={onClose} label="Get set up">
         <div className="flex flex-col gap-5">
-          <div className="relative size-14">
-            <ProjectOrb seed="get-set-up" className="!aspect-square size-full !rounded-[var(--r-lg)]" />
-            <SparkleIcon className="absolute inset-0 m-auto size-6 text-white" />
+          <div className="grid size-14 place-items-center rounded-[var(--r-lg)] bg-tile">
+            <SparkleIcon className="size-6 text-foreground" />
           </div>
           <h2 className="-mt-1 text-md font-medium tracking-[var(--tracking-tight)]">Get set up</h2>
           <SetupGuide />

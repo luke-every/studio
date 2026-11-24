@@ -8,11 +8,14 @@ export type HoverStore = {
   set: (next: string | null | ((now: string | null) => string | null)) => void;
   /** Hears when this layer is entered or left. */
   subscribe: (id: string, listener: () => void) => () => void;
+  /** Hears every change, for what shows the one hovered among many (the layers panel). */
+  watch: (listener: () => void) => () => void;
 };
 
 export function createHoverStore(): HoverStore {
   let current: string | null = null;
   const listeners = new Map<string, Set<() => void>>();
+  const everyone = new Set<() => void>();
   const tell = (id: string | null) => id && listeners.get(id)?.forEach((listener) => listener());
   return {
     get: () => current,
@@ -23,6 +26,11 @@ export function createHoverStore(): HoverStore {
       current = value;
       tell(was);
       tell(value);
+      everyone.forEach((listener) => listener());
+    },
+    watch: (listener) => {
+      everyone.add(listener);
+      return () => everyone.delete(listener);
     },
     subscribe: (id, listener) => {
       const set = listeners.get(id) ?? new Set();

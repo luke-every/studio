@@ -9,7 +9,7 @@ import { motionRegister, stagger } from "@/lib/motion";
 import { useUser } from "@/lib/use-user";
 
 /** The dots that burst off a like: a pair per spoke, in the studio's own colours. */
-const DOTS = ["--avatar-bg-1", "--avatar-bg-2", "--avatar-bg-3", "--avatar-bg-4", "--avatar-bg-5", "--destructive", "--review"];
+const DOTS = ["--avatar-pink", "--avatar-stone", "--avatar-sage", "--avatar-mint", "--avatar-lilac", "--destructive", "--review"];
 const SPOKES = DOTS.length;
 
 /**

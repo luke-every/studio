@@ -6,7 +6,7 @@
 
 export const AVATAR_COUNT = 58;
 
-/** The colours a face can sit on, in the order of `--avatar-bg-1..5`. */
+/** The colours a face can sit on: `--avatar-pink`, `--avatar-stone` and so on, in this order. */
 export const AVATAR_COLORS = ["Pink", "Stone", "Sage", "Mint", "Lilac"] as const;
 
 export type Profile = {
@@ -20,7 +20,7 @@ export type Profile = {
 };
 
 export const avatarSrc = (avatar: number) => `/avatars/${avatar + 1}.png`;
-export const colorVar = (color: number) => `var(--avatar-bg-${color + 1})`;
+export const colorVar = (color: number) => `var(--avatar-${AVATAR_COLORS[color].toLowerCase()})`;
 
 /** A number from a name, the same every time: a polynomial rolling hash, so "Luke" and "Luka" land far apart. */
 function hash(name: string) {

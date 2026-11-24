@@ -44,6 +44,18 @@ check("nothing else is a picture", !IMAGE_DATA.test("data:text/html;base64,PGh0b
   check("applying twice changes nothing more", JSON.stringify(applyPatch(merged, diffCanvas(base, { ...base, pieces: [item("p1", 9), item("p2")] }))) === JSON.stringify(merged));
 }
 
+// The canvas's own background: sent whole when it changes, kept by a save, and checked.
+{
+  const base = { offsets: {}, pieces: [], frames: [] };
+  const withPage = { ...base, page: { color: "#1e1e1e", opacity: 0.5 } };
+  const sent = diffCanvas(base, withPage);
+  check("a page chosen is sent whole", JSON.stringify(sent) === JSON.stringify({ page: withPage.page }), JSON.stringify(sent));
+  check("a page that hasn't changed sends nothing", diffCanvas(withPage, { ...withPage }) === null);
+  check("a save keeps the page", applyPatch(base, sent).page?.color === "#1e1e1e");
+  check("a page is checked", canvasPatchSchema.safeParse(sent).success && !canvasPatchSchema.safeParse({ page: { color: "" } }).success && !canvasPatchSchema.safeParse({ page: { color: "red", opacity: 2 } }).success);
+  check("a canvas keeps its page", canvasDocSchema.parse({ savedAt: "now", canvas: { ...base, page: withPage.page } }).canvas.page?.color === "#1e1e1e");
+}
+
 if (failures.length) {
   console.log(failures.map((failure) => `FAIL ${failure}`).join("\n"));
   process.exit(1);

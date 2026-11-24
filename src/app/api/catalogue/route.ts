@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 
+import { STUDIO_CANVAS, STUDIO_COMPONENTS } from "@/lib/design-system/components";
 import { workingFile, workingCopiesOn } from "@/lib/registry/local-prototypes";
 
 /**
@@ -9,6 +10,11 @@ import { workingFile, workingCopiesOn } from "@/lib/registry/local-prototypes";
 export async function GET(request: NextRequest) {
   const origin = request.headers.get("origin");
   if (!workingCopiesOn() || (origin && new URL(origin).host !== request.headers.get("host"))) return new NextResponse("Not found.", { status: 404 });
+  // The design system canvas places the studio's own components, which its stage lists by name.
+  if (request.nextUrl.searchParams.get("canvas") === STUDIO_CANVAS) {
+    const items = STUDIO_COMPONENTS.map((one) => ({ id: one.id, title: `${one.group}/${one.label}`, label: one.label, group: one.group, file: null, width: one.size.width, height: one.size.height, stories: 1 }));
+    return NextResponse.json({ key: STUDIO_CANVAS, items }, { headers: { "Cache-Control": "private, no-store" } });
+  }
   try {
     const file = await workingFile("stage", ["components.json"]);
     const list = file ? ((await file.json()) as { id: string; label: string; group: string; width?: number; height?: number }[]) : null;

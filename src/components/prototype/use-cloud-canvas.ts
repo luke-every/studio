@@ -265,7 +265,7 @@ export function useCloudCanvas({
   // (Its parts are what is watched: the canvas object itself is new on every render.)
   useEffect(() => {
     if (ready && sendsAny) send.current();
-  }, [canvas.offsets, canvas.pieces, canvas.frames, canvas.devices, ready, sendsAny]);
+  }, [canvas.offsets, canvas.pieces, canvas.frames, canvas.devices, canvas.page, ready, sendsAny]);
 
   return status;
 }

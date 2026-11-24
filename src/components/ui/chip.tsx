@@ -10,18 +10,19 @@ export type Tone = "match" | "near" | "system" | "existing" | "new" | "exception
 const CHIP: Record<Tone, string> = {
   match: "bg-tone-match-muted text-tone-match",
   near: "bg-tone-near-muted text-tone-near",
-  system: "bg-tone-system-muted text-tone-system",
+  // Handoff's own two have no tone of their own: the system is the component's violet, and new is as quiet as nothing decided.
+  system: "bg-[var(--component-muted)] text-[var(--component)]",
   existing: "bg-tone-existing-muted text-tone-existing",
-  new: "bg-tone-new-muted text-tone-new",
+  new: "bg-tone-quiet-muted text-tone-quiet",
   exception: "bg-tone-exception-muted text-tone-exception",
   quiet: "bg-tone-quiet-muted text-tone-quiet",
 };
 const DOT: Record<Tone, string> = {
   match: "bg-tone-match",
   near: "bg-tone-near",
-  system: "bg-tone-system",
+  system: "bg-[var(--component)]",
   existing: "bg-tone-existing",
-  new: "bg-tone-new",
+  new: "bg-tone-quiet",
   exception: "bg-tone-exception",
   quiet: "bg-tone-quiet",
 };

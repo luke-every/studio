@@ -19,13 +19,20 @@ export type CatalogueItem = {
 export type Catalogue = { key: string | null; items: CatalogueItem[]; /** The stage that draws them hasn't been built. */ stopped?: boolean };
 
 /** Asked for once per page load and kept: the list is small, and the pictures are cached by the browser. */
-let asked: Promise<Catalogue> | null = null;
+const asked = new Map<string, Promise<Catalogue>>();
 
+/** The studio's own design system canvas lists the studio's components; every other canvas, the stage prototype's. */
 function load() {
-  asked ??= fetch("/api/catalogue")
-    .then((response) => (response.ok ? (response.json() as Promise<Catalogue>) : { key: null, items: [] }))
-    .catch(() => ({ key: null, items: [] }));
-  return asked;
+  const canvas = window.location.pathname.startsWith("/design-system") ? "design-system" : "";
+  if (!asked.has(canvas)) {
+    asked.set(
+      canvas,
+      fetch(`/api/catalogue${canvas ? `?canvas=${canvas}` : ""}`)
+        .then((response) => (response.ok ? (response.json() as Promise<Catalogue>) : { key: null, items: [] }))
+        .catch(() => ({ key: null, items: [] })),
+    );
+  }
+  return asked.get(canvas)!;
 }
 
 /** The components panel's list. Nothing is asked for until `wanted`, so a page that never opens the panel never pays for it. */

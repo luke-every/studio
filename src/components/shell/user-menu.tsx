@@ -1,12 +1,14 @@
 "use client";
 
+import Link from "next/link";
+
 import { MotionPopover } from "@/components/motion";
 import { IconButton } from "@/components/ui/button";
 import { useHoverOpen } from "@/lib/use-hover-open";
 import { useUser } from "@/lib/use-user";
 
 import { FirstSteps } from "./first-steps";
-import { GearIcon, LogOutIcon, PencilIcon, ShuffleIcon } from "./nav-icons";
+import { ComponentIcon, GearIcon, LogOutIcon, PencilIcon, ShuffleIcon } from "./nav-icons";
 import { UserAvatar } from "./user-avatar";
 import { menuItem } from "@/components/ui/menu-item";
 
@@ -85,6 +87,10 @@ export function UserMenu({ onSwitch, onSetup, onSettings, onEditProfile }: { onS
         />
 
         <div className="flex flex-col border-t border-divider pt-1">
+          <Link href="/design-system" role="menuitem" onClick={() => setOpen(false)} className={item}>
+            <ComponentIcon />
+            Design system
+          </Link>
           <button
             type="button"
             role="menuitem"

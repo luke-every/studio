@@ -35,7 +35,7 @@ function Prototype({ src, width, reload, finds, marks, applied }: { src: string;
   // What was changed is outlined in the page, in the studio's own colour for the system, while the toggle is on.
   const mark = () => {
     if (!frame.current) return;
-    const colour = getComputedStyle(document.documentElement).getPropertyValue("--tone-system").trim();
+    const colour = getComputedStyle(document.documentElement).getPropertyValue("--component").trim();
     markChanged(frame.current, finds, marks && colour ? colour : null);
   };
   const key = JSON.stringify(finds);

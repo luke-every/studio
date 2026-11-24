@@ -204,7 +204,6 @@ type VersionNotes = {
   title?: string;
   changes?: string;
   by: string;
-  tint?: [string, string];
   figmaUrl?: string;
   notionUrl?: string;
   /** Set by the server when the pushed commit holds `_source/`. */
@@ -275,7 +274,6 @@ function record(document: RegistryDocument, input: VersionNotes, url: string) {
   document.versions.push(entry);
 
   const preview = {
-    tint: input.tint ?? existing?.preview.tint ?? (["#e8e6e1", "#8b8880"] as [string, string]),
     caption: input.name.trim(),
     url,
   };

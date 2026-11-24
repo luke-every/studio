@@ -382,7 +382,7 @@ export function PrototypeDetail({ prototype }: { prototype: Prototype }) {
           editComponent={editComponent}
           focusFind={focusFind}
           // A project's canvas is the whole page, so closing it leaves, back to where it was opened from.
-          onFlowOpen={(open) => (canvasOnly && !open ? (window.history.length > 1 ? router.back() : router.push(`/teams/${prototype.teamSlug}`)) : setFlowOpen(open))}
+          onFlowOpen={(open) => (canvasOnly && !open ? (window.history.length > 1 ? router.back() : router.push(prototype.teamSlug ? `/teams/${prototype.teamSlug}` : "/")) : setFlowOpen(open))}
           mode={mode}
           onMode={setMode}
           listing={listing}

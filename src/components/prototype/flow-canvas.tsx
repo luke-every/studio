@@ -7,7 +7,7 @@ import { CanvasCamera, zoomAbout } from "@/lib/canvas-camera";
 import { dataUrlOf, encodeImage } from "@/lib/image";
 import { detectLayout, flow as flowLayout, paddingOf, type Layout } from "@/lib/canvas-layout";
 import { copiedFill } from "@/lib/canvas-clipboard";
-import { fillsOf, readCanvas, STICKY_COLORS, writeCanvas, type CanvasFrame, type CanvasShape, type FillLayer, type Offsets, type Piece } from "@/lib/canvas-saved";
+import { fillsOf, readCanvas, STICKY_COLORS, writeCanvas, type CanvasFrame, type CanvasPage, type CanvasShape, type FillLayer, type Offsets, type Piece } from "@/lib/canvas-saved";
 import { COMPONENT_DRAG_TYPE } from "./components-panel";
 import { donate, useCopiesChoice, useScreenCopy } from "@/lib/screen-copies";
 import { ScreenCopy } from "./screen-copy";
@@ -38,6 +38,8 @@ import { LayersPanel, type LayerRow } from "./layers-panel";
 import { selectorFor } from "@/lib/edit-dom";
 import { pressedOf, replaySteps, type Step } from "@/lib/state-replay";
 import { StickyNote } from "./sticky-note";
+import { PagePanel } from "./page-panel";
+import { stageOf } from "@/lib/design-system/components";
 import { createHoverStore, type HoverStore } from "@/lib/hover-store";
 import { StickyTool } from "./sticky-tool";
 import { ToolGroup, type ToolOption } from "./tool-group";
@@ -98,7 +100,7 @@ const isPiece = (id: string) => id.startsWith("stage/");
 /** A component placed on the canvas is a screen of its own on this device, as big as the component is. */
 const pieceDevice = (piece: Piece): Device => ({ id: "stage", name: "Component", kind: "desktop", width: piece.width, height: piece.height });
 const LAYER = "/canvas-layer.html";
-const pieceScreen = (piece: Piece, forkBase?: string): FlowScreen => piece.kind === "state" && piece.state ? { id: piece.id, name: piece.label, url: piece.state.url, params: { ...piece.state.params, "studio-state": piece.id } } : piece.kind ? { id: piece.id, name: piece.label, url: LAYER, params: { kind: piece.kind, ...Object.fromEntries(Object.entries(piece.props).filter(([key]) => !(piece.kind === "text" && key === "w")).map(([key, value]) => [key, String(value)])) } } : ({ id: piece.id, name: piece.label, url: piece.fork && forkBase ? `${forkBase}/studio-stage` : STAGE, params: { id: piece.story, ...(Object.keys(piece.props).length ? { props: JSON.stringify(piece.props) } : {}), ...(piece.texts && Object.keys(piece.texts).length ? { texts: JSON.stringify(piece.texts) } : {}) } });
+const pieceScreen = (piece: Piece, forkBase?: string, stage = STAGE): FlowScreen => piece.kind === "state" && piece.state ? { id: piece.id, name: piece.label, url: piece.state.url, params: { ...piece.state.params, "studio-state": piece.id } } : piece.kind ? { id: piece.id, name: piece.label, url: LAYER, params: { kind: piece.kind, ...Object.fromEntries(Object.entries(piece.props).filter(([key]) => !(piece.kind === "text" && key === "w")).map(([key, value]) => [key, String(value)])) } } : ({ id: piece.id, name: piece.label, url: piece.fork && forkBase ? `${forkBase}/studio-stage` : stage, params: { id: piece.story, ...(Object.keys(piece.props).length ? { props: JSON.stringify(piece.props) } : {}), ...(piece.texts && Object.keys(piece.texts).length ? { texts: JSON.stringify(piece.texts) } : {}) } });
 /** The bar's shapes menu: what each draws. */
 const SHAPE_OPTIONS: ToolOption[] = [
   { id: "rectangle", label: "Rectangle", icon: <RectangleIcon className="size-4" />, shortcut: "R" },
@@ -391,7 +393,7 @@ export function FlowCanvas({
     : [];
   /** Whether a screen or piece is drawn: all are, but while one is isolated, only it and its other widths. */
   const inIsolation = (key: string) => !isolated || key === isolated.key || key.includes("~");
-  const pieceCopies = [...pieces, ...isoPieces].map((piece, index) => ({ id: copyKey("stage", piece.id), screen: pieceScreen(piece, forkBase), device: pieceDevice(piece), index: flow.screens.length + index }));
+  const pieceCopies = [...pieces, ...isoPieces].map((piece, index) => ({ id: copyKey("stage", piece.id), screen: pieceScreen(piece, forkBase, stageOf(cloud?.slug)), device: pieceDevice(piece), index: flow.screens.length + index }));
   const copies = [...devices.flatMap((on) => flow.screens.map((screen, index) => ({ id: copyKey(on.id, screen.id), screen, device: on, index }))), ...pieceCopies];
   const copyOf = new Map(copies.map((copy) => [copy.id, copy]));
   // Every device that has been on since the canvas opened, in the order they were switched on. A device switched off
@@ -462,6 +464,8 @@ export function FlowCanvas({
   // Kept as they change, so the canvas is as it was left when it is opened again.
   // The frames drawn with the F tool (see below), kept the same way.
   const [shapes, setShapes] = useState<CanvasFrame[]>(() => readCanvas(base).frames);
+  // The canvas's own background (the Page section of the properties): this canvas's alone, kept with it here and in the cloud.
+  const [page, setPage] = useState<CanvasPage | undefined>(() => readCanvas(base).page);
   // Worked out when the frames change, not at every step of the camera: which frame is cut off by which, and which are hidden or locked.
   const byId = useMemo(() => byIdOf(shapes), [shapes]);
   const framesByParent = useMemo(() => groupByParent(shapes), [shapes]);
@@ -477,10 +481,10 @@ export function FlowCanvas({
   }, []);
   useEffect(() => {
     if (unwritten.current && unwritten.current.base !== base) writeNow();
-    unwritten.current = { base, saved: { offsets, pieces, frames: shapes, devices: deviceChoice } };
+    unwritten.current = { base, saved: { offsets, pieces, frames: shapes, devices: deviceChoice, page } };
     const timer = window.setTimeout(writeNow, 300);
     return () => window.clearTimeout(timer);
-  }, [base, offsets, pieces, shapes, deviceChoice, writeNow]);
+  }, [base, offsets, pieces, shapes, deviceChoice, page, writeNow]);
   useEffect(() => {
     window.addEventListener("pagehide", writeNow);
     return () => {
@@ -1004,13 +1008,14 @@ export function FlowCanvas({
     viewOnly,
     by: user.name,
     stickies: stickies ? mine : undefined,
-    canvas: { offsets, pieces, frames: shapes, devices: deviceChoice },
+    canvas: { offsets, pieces, frames: shapes, devices: deviceChoice, page },
     adopt: (found) => {
       history.current = { past: [], future: [], now: { offsets: found.offsets, pieces: found.pieces, shapes: found.frames } };
       setOffsets(found.offsets);
       setPieces(found.pieces);
       setShapes(found.frames);
       if (found.devices) onDeviceChoice?.(found.devices);
+      setPage(found.page);
     },
     havePicture: (name) => !!pictureOf(name),
     pictureData: pictureOf,
@@ -1428,7 +1433,16 @@ export function FlowCanvas({
       height: wide ? Math.max(whole(Math.abs(area.y2 - area.y) / now.scale), SCREEN_SCALE) : 100,
       fill: "#ffffff",
     };
-    setShapes((was) => [...was, frame]);
+    // Drawn over other layers, it takes them in (only by dragging it out: a click makes a frame of a size of its own, and takes nothing): whatever sits wholly inside it, at the level it was
+    // drawn at (the frames and texts, images and components there, not a prototype's screens), is in it now, drawn above it, and carries what it holds with it.
+    const inside = (box: { x: number; y: number; width: number; height: number }) =>
+      box.x >= frame.x - 0.5 && box.y >= frame.y - 0.5 && box.x + box.width <= frame.x + frame.width + 0.5 && box.y + box.height <= frame.y + frame.height + 0.5;
+    const taken = wide && !viewOnly;
+    const keys = taken ? pieces.filter((piece) => piece.parent === frame.parent && piece.kind !== "state" && copyOf.has(copyKey("stage", piece.id)) && inside({ ...at(copyKey("stage", piece.id)), width: widthOf(copyKey("stage", piece.id)), height: heightOf(copyKey("stage", piece.id)) })).map((piece) => copyKey("stage", piece.id)) : [];
+    const held = taken ? shapes.filter((one) => one.parent === frame.parent && inside(one)).map((one) => one.id) : [];
+    const carried = new Set(held.flatMap((id) => [id, ...framesIn(id)]));
+    setShapes((was) => [...was.filter((one) => !carried.has(one.id)), frame, ...was.filter((one) => carried.has(one.id)).map((one) => (held.includes(one.id) ? { ...one, parent: frame.id } : one))]);
+    if (keys.length) setPieces((was) => was.map((piece) => (keys.includes(copyKey("stage", piece.id)) ? { ...piece, parent: frame.id } : piece)));
     setShape(frame.id);
     setSelected(null);
   };
@@ -3960,6 +3974,8 @@ export function FlowCanvas({
   })();
   const frameSelected = !framing && !stickies && shapes.some((one) => one.id === shape);
   const hasProperties = !!selectedPiece || grouped || frameSelected;
+  // With nothing selected the card is the canvas's own: its page.
+  const showsPage = !viewOnly && !dev && !sidePanel && !hasProperties && !selected && !shape && !bunch.copies.length && !bunch.frames.length && !framing && !picking?.target && !interact;
   // The card at the top right is as wide as the person has dragged it (its left edge), between its least and most (`cardWidth`, above).
   useEffect(() => {
     try {
@@ -4286,7 +4302,7 @@ export function FlowCanvas({
         openMenu(event, {});
       }}
       // Placing a comment or a note: the pointer says so, over everything, as it does while panning.
-      style={placing && !panning ? { cursor: comments?.noting ? NOTE_CURSOR : COMMENT_CURSOR } : undefined}
+      style={{ ...(placing && !panning ? { cursor: comments?.noting ? NOTE_CURSOR : COMMENT_CURSOR } : {}), background: page && !page.hidden ? `color-mix(in srgb, ${page.color} ${Math.round((page.opacity ?? 1) * 100)}%, transparent)` : undefined }}
       className={`absolute inset-0 touch-none overflow-hidden ${panning ? "cursor-grab active:cursor-grabbing [&_*]:!cursor-[inherit]" : placing ? "[&_*:not([data-ui],[data-ui]_*)]:!cursor-[inherit]" : ""}`}
     >
       <div ref={worldEl} className="absolute left-0 top-0 origin-top-left" style={{ visibility: size ? undefined : "hidden" }}>
@@ -5008,11 +5024,11 @@ export function FlowCanvas({
           onPointerDown={(event) => event.stopPropagation()}
           onPointerUp={(event) => event.stopPropagation()}
           onWheel={(event) => event.stopPropagation()}
-          data-properties={sidePanel || hasProperties ? "" : undefined}
-          style={sidePanel || hasProperties || docked ? { width: `clamp(var(--properties-min-width), ${cardWidth}px, var(--properties-max-width))` } : undefined}
+          data-properties={sidePanel || hasProperties || showsPage ? "" : undefined}
+          style={sidePanel || hasProperties || showsPage || docked ? { width: `clamp(var(--properties-min-width), ${cardWidth}px, var(--properties-max-width))` } : undefined}
           className={`pointer-events-auto relative flex max-h-full flex-col border-border bg-surface-elevated transition-[opacity,border-radius] duration-[var(--dur-standard)] ease-[var(--curve-standard)] ${docked ? "h-full rounded-none border-l" : "rounded-[var(--r-tile)] border shadow-floating"} ${sidePanel && sideFull ? "h-full" : ""} ${uiHidden ? "pointer-events-none opacity-0" : ""}`}
         >
-          {sidePanel || hasProperties || docked ? (
+          {sidePanel || hasProperties || showsPage || docked ? (
             // Its left edge is the handle: drag it left for a wider card, right for a narrower one.
             <div
               role="separator"
@@ -5042,8 +5058,9 @@ export function FlowCanvas({
             />
           ) : null}
           {topRight ? <div className="flex shrink-0 items-center justify-end gap-1 p-1.5">{topRight}</div> : null}
-          <div data-scroll="" className={`flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain border-t border-divider [scrollbar-width:thin] ${sidePanel || hasProperties ? "" : "hidden"}`}>
+          <div data-scroll="" className={`flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain border-t border-divider [scrollbar-width:thin] ${sidePanel || hasProperties || showsPage ? "" : "hidden"}`}>
             {sidePanel}
+            {showsPage ? <PagePanel page={page} onChange={setPage} /> : null}
             <div className={`w-full ${hasProperties ? "" : "hidden"}`}>
       {/* A selected frame's properties, beside the canvas. */}
       {(() => {
@@ -5397,6 +5414,7 @@ export function FlowCanvas({
             onToggle={(...asked) => !viewOnly && toggleLayer(...asked)}
             onMove={(...asked) => !viewOnly && moveLayer(...asked)}
             onHover={hoverRow}
+            hover={hover}
             onFold={(row, all) => {
               const toggle = (now: ReadonlySet<string>, key: string) => (now.has(key) ? new Set([...now].filter((id) => id !== key)) : new Set(now).add(key));
               if (row.kind === "frame") return setFolded((now) => toggle(now, row.id));

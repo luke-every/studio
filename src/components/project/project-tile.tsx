@@ -1,9 +1,7 @@
 import Link from "next/link";
 
-import { ProjectOrb } from "./project-orb";
-
 /**
- * A folder inside a team: its orb, its name, how much is in it. Small enough
+ * A folder inside a team: its name, how much is in it. Small enough
  * to sit in a row above the work rather than compete with it.
  */
 export function ProjectTile({
@@ -19,7 +17,7 @@ export function ProjectTile({
 }) {
   return (
     <Link href={href} className="group flex w-[9.5rem] shrink-0 flex-col gap-2">
-      <ProjectOrb seed={slug} className="w-full" />
+      <div aria-hidden className="aspect-[5/3] w-full rounded-[var(--r-thumb)] bg-tile shadow-[inset_0_0_0_1px_var(--border)]" />
       <div className="min-w-0">
         <p className="truncate text-base text-foreground">{name}</p>
         <p className="truncate text-sm text-foreground-subtle">

@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { deviceIcons } from "@/components/prototype/view-menu";
+import type { HoverStore } from "@/lib/hover-store";
 import {
   BoxIcon,
   ButtonIcon,
@@ -42,7 +43,7 @@ export type LayerRow = {
   selected: boolean;
   /** Inside a selected layer: shown as part of the selection. */
   within?: boolean;
-  /** The pointer is over what it stands for, on the canvas. */
+  /** The pointer is over what it stands for, on the canvas (a frame's row asks the hover store instead, so the canvas isn't drawn again for it). */
   hovered?: boolean;
   /** A component's row that is a fork: the project's own copy, drawn in orange, whose insides are its own layers. */
   fork?: boolean;
@@ -120,6 +121,12 @@ const iconOf = (row: LayerRow) => {
   return <Icon className={`size-4 shrink-0 ${row.component || row.inside ? "text-[var(--component)]" : "text-foreground-muted"}`} />;
 };
 
+/** A row is this tall (h-7), and the list has a pixel of padding above and below it (py-1): so which rows are in view is arithmetic, and only those are drawn. */
+const ROW_HEIGHT = 28;
+const LIST_PADDING = 4;
+/** Rows drawn beyond the edges, so a scroll never shows a gap before the next ones arrive. */
+const OVERSCAN = 8;
+
 /** What is on the canvas as a tree, as in Figma: frames with what is in them beneath, then what is on its own, then the prototype's screens. */
 export function LayersPanel({
   rows,
@@ -129,8 +136,11 @@ export function LayersPanel({
   onToggle,
   onMove,
   onHover,
+  hover,
 }: {
   rows: LayerRow[];
+  /** Which frame the pointer is over on the canvas: its row is tinted. */
+  hover: HoverStore;
   onRename: (row: LayerRow, name: string) => void;
   /** The pointer is over a row (or has left them all: null): what it stands for is outlined on the canvas. */
   onHover: (row: LayerRow | null) => void;
@@ -150,18 +160,48 @@ export function LayersPanel({
   }, []);
   const [renaming, setRenaming] = useState<string | null>(null);
   const dragging = useRef<LayerRow | null>(null);
+  // While a row is being dragged every row is drawn, so the one dragged can't be scrolled out of the list (and so out of the page) half way.
+  const [dragKey, setDragKey] = useState<string | null>(null);
   const [over, setOver] = useState<{ key: string; where: "before" | "after" | "into" } | null>(null);
   const keyOf = (row: LayerRow) => `${row.kind}-${row.id}-${row.ix ?? ""}`;
-  // Whatever is selected is brought into view, at once: from the canvas it may be deep in the tree, or only just opened.
+  const hovered = useSyncExternalStore(hover.watch, hover.get, () => null);
+  // Only the rows in view are drawn: a canvas can have hundreds of layers, and the list is drawn again at every step of the camera.
+  const scroller = useRef<HTMLDivElement>(null);
+  const [view, setView] = useState({ top: 0, height: 720 });
+  useLayoutEffect(() => {
+    const element = scroller.current;
+    if (!element) return undefined;
+    const measure = () => setView((now) => (now.top === element.scrollTop && now.height === element.clientHeight ? now : { top: element.scrollTop, height: element.clientHeight }));
+    measure();
+    const watching = new ResizeObserver(measure);
+    watching.observe(element);
+    return () => watching.disconnect();
+  }, []);
+  const everyRow = dragKey !== null;
+  const first = everyRow ? 0 : Math.max(0, Math.floor((view.top - LIST_PADDING) / ROW_HEIGHT) - OVERSCAN);
+  const last = everyRow ? rows.length : Math.min(rows.length, Math.ceil((view.top + view.height - LIST_PADDING) / ROW_HEIGHT) + OVERSCAN);
+  // As wide as the widest row would be, drawn or not, so the sideways scroll doesn't change as rows come and go.
+  const width = rows.reduce((most, row) => Math.max(most, 4 + row.depth * 16 + 24 + row.name.length * 6.5 + 56), 0);
+  // Whatever is selected is brought into view, at once: from the canvas it may be deep in the tree, or only just opened. Its row may not be drawn, so it is found by place.
   const shown = rows.filter((row) => row.selected).map((row) => `${row.kind}-${row.id}-${row.ix ?? ""}`).join(" ");
+  const latest = useRef(rows);
+  useLayoutEffect(() => {
+    latest.current = rows;
+  });
   useEffect(() => {
-    if (shown) root.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+    const element = scroller.current;
+    const at = latest.current.findIndex((row) => row.selected);
+    if (!shown || !element || at < 0) return;
+    const [top, bottom] = [LIST_PADDING + at * ROW_HEIGHT, LIST_PADDING + (at + 1) * ROW_HEIGHT];
+    if (top < element.scrollTop) element.scrollTop = top - LIST_PADDING;
+    else if (bottom > element.scrollTop + element.clientHeight) element.scrollTop = bottom - element.clientHeight + LIST_PADDING;
   }, [shown]);
   return (
     <div ref={root} className="flex h-full flex-col">
-      <div className="min-h-0 flex-1 overflow-auto py-1 [scrollbar-width:thin]">
-        <ul role="tree" aria-label="Layers" className="w-max min-w-full">
-          {rows.map((row) => (
+      <div ref={scroller} onScroll={(event) => setView({ top: event.currentTarget.scrollTop, height: event.currentTarget.clientHeight })} className="min-h-0 flex-1 overflow-auto py-1 [scrollbar-width:thin]">
+        <ul role="tree" aria-label="Layers" className="w-max min-w-full" style={{ minWidth: width }}>
+          {first > 0 ? <li role="presentation" aria-hidden style={{ height: first * ROW_HEIGHT }} /> : null}
+          {rows.slice(first, last).map((row) => (
             <li
               key={`${row.kind}-${row.id}-${row.ix ?? ""}`}
               role="treeitem"
@@ -173,11 +213,13 @@ export function LayersPanel({
                 draggable={row.own && renaming !== keyOf(row)}
                 onDragStart={(event) => {
                   dragging.current = row;
+                  setDragKey(keyOf(row));
                   event.dataTransfer.effectAllowed = "move";
                   event.dataTransfer.setData("text/plain", row.name);
                 }}
                 onDragEnd={() => {
                   dragging.current = null;
+                  setDragKey(null);
                   setOver(null);
                 }}
                 onDragOver={(event) => {
@@ -197,9 +239,10 @@ export function LayersPanel({
                   const from = dragging.current;
                   if (from && over && over.key === keyOf(row)) onMove(from, row, over.where);
                   dragging.current = null;
+                  setDragKey(null);
                   setOver(null);
                 }}
-                className={`group relative flex h-7 items-center gap-1 pr-2 text-xs transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] ${row.hidden ? "opacity-50" : ""} ${row.selected ? (row.fork ? "bg-[var(--fork-muted)]" : row.kind === "component" ? "bg-[var(--component-muted)]" : "bg-[var(--selection-muted)]") + " text-foreground" : row.within ? "bg-[color-mix(in_srgb,var(--selection-muted)_45%,transparent)] text-foreground hover:bg-[color-mix(in_srgb,var(--selection-muted)_75%,transparent)]" : row.hovered ? "bg-surface-inset text-foreground" : "text-foreground-muted hover:bg-surface-inset hover:text-foreground"} ${over?.key === keyOf(row) ? (over.where === "into" ? "outline outline-1 -outline-offset-1 outline-[var(--selection)]" : over.where === "before" ? "shadow-[inset_0_1px_0_var(--selection)]" : "shadow-[inset_0_-1px_0_var(--selection)]") : ""}`}
+                className={`group relative flex h-7 items-center gap-1 pr-2 text-xs transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] ${row.hidden ? "opacity-50" : ""} ${row.selected ? (row.fork ? "bg-[var(--fork-muted)]" : row.kind === "component" ? "bg-[var(--component-muted)]" : "bg-[var(--selection-muted)]") + " text-foreground" : row.within ? "bg-[color-mix(in_srgb,var(--selection-muted)_45%,transparent)] text-foreground hover:bg-[color-mix(in_srgb,var(--selection-muted)_75%,transparent)]" : row.hovered || (row.kind === "frame" && hovered === row.id) ? "bg-surface-inset text-foreground" : "text-foreground-muted hover:bg-surface-inset hover:text-foreground"} ${over?.key === keyOf(row) ? (over.where === "into" ? "outline outline-1 -outline-offset-1 outline-[var(--selection)]" : over.where === "before" ? "shadow-[inset_0_1px_0_var(--selection)]" : "shadow-[inset_0_-1px_0_var(--selection)]") : ""}`}
               >
                 <button
                   type="button"
@@ -270,6 +313,7 @@ export function LayersPanel({
               </div>
             </li>
           ))}
+          {last < rows.length ? <li role="presentation" aria-hidden style={{ height: (rows.length - last) * ROW_HEIGHT }} /> : null}
         </ul>
       </div>
     </div>
