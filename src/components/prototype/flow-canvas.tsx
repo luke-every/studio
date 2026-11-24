@@ -420,7 +420,10 @@ export function FlowCanvas({
     setRevealed(true);
     setOpening(new Set(copies.map((copy) => copy.id)));
   }
-  const arrived = (id: string) => revealed && (readyIds.has(id) || isText(id));
+  // A text is there as soon as it is drawn. Everything else is a page: it is there once the canvas has been revealed and it has loaded.
+  const arrived = (id: string) => isText(id) || (revealed && readyIds.has(id));
+  // The loader is for a prototype's screens, which are hidden until they have loaded. A canvas of frames, words and components has nothing hidden, so nothing to wait for.
+  const loadingScreens = !revealed && copies.some((copy) => !isPiece(copy.id));
   // Once they have arrived it is forgotten, or a screen hidden with its device and shown again would arrive a second time.
   useEffect(() => {
     if (!revealed) return undefined;
@@ -4404,8 +4407,6 @@ export function FlowCanvas({
                 height={heightOf(id)}
                 shown={shown}
                 arrived={arrived(id)}
-                opening={opening.has(id)}
-                revealed={revealed}
                 chosen={chosen}
                 outline={outlined ? pieceTone(id) : undefined}
                 underlined={underlined}
@@ -4443,8 +4444,8 @@ export function FlowCanvas({
                 outline: (selected === id || bunch.copies.includes(id)) && picked?.copyId !== id && tapping !== id ? `${2 / view.scale}px solid ${pieceTone(id)}` : hoverLayer === id && pieceByKey(id)?.kind !== "text" ? `${1 / view.scale}px solid ${pieceTone(id)}` : undefined,
                 outlineOffset: isPiece(id) ? 0 : 3 / view.scale,
                 "--i": Math.min(index, 8),
-                // Out of sight until the whole canvas arrives (a device switched on later shows its placeholder straight away); and while it is opened, since that is it.
-                opacity: revealed ? pieceByKey(id)?.opacity : 0,
+                // A prototype's screen is out of sight until the whole canvas arrives (a device switched on later shows its placeholder straight away); a component placed on the canvas is there at once, its page fading in over it.
+                opacity: revealed || isPiece(id) ? pieceByKey(id)?.opacity : 0,
                 // How the layer looks: a colour behind it, corners (which cut it off, so what is in it follows them), drawn on its own box.
                 ...(pieceByKey(id) ? { background: pieceByKey(id)!.fill, borderRadius: pieceByKey(id)!.radius || undefined, overflow: pieceByKey(id)!.radius ? "hidden" : undefined } : {}),
                 // The text being typed is the field over it: the drawn one is out of sight meanwhile, or both would show.
@@ -4452,7 +4453,7 @@ export function FlowCanvas({
                 pointerEvents: stateOfKey(id, "hidden") || stateOfKey(id, "locked") ? "none" : undefined,
                 clipPath: clipOf(id, spot),
               } as React.CSSProperties}
-              className={`absolute block text-left outline-none ${isPiece(id) ? "[&>span[aria-hidden]]:border-0 [&>span[aria-hidden]]:bg-transparent" : "overflow-hidden rounded-[calc(var(--r-device)*0.5)] bg-surface"} ${opening.has(id) ? "stagger-in" : ""} ${arrived(id) ? "" : "pointer-events-none"}`}
+              className={`absolute block text-left outline-none ${isPiece(id) ? "[&>span[aria-hidden]]:border-0 [&>span[aria-hidden]]:bg-transparent" : "overflow-hidden rounded-[calc(var(--r-device)*0.5)] bg-surface"} ${opening.has(id) && !isPiece(id) ? "stagger-in" : ""} ${arrived(id) ? "" : "pointer-events-none"}`}
             >
               <ScreenSurface
                 components={pieceComponent(id)}
@@ -4602,7 +4603,7 @@ export function FlowCanvas({
       {/* While the pages load: a quiet loader in the middle, which gives way as they arrive. */}
       <div
         aria-live="polite"
-        className={`pointer-events-none absolute inset-0 grid place-items-center transition-opacity duration-[var(--dur-standard)] ease-[var(--curve-standard)] ${revealed ? "opacity-0" : ""}`}
+        className={`pointer-events-none absolute inset-0 grid place-items-center transition-opacity duration-[var(--dur-standard)] ease-[var(--curve-standard)] ${loadingScreens ? "" : "opacity-0"}`}
       >
         <div className="flex flex-col items-center gap-3">
           {/* Turns; with reduced motion it breathes instead, so it still says something is happening. */}
@@ -5870,7 +5871,7 @@ const TEXT_FACE = '-apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, san
  * with `FrameBox`, it is only drawn again when something about it changed; everything from the rest of the canvas arrives as a plain value, and `scale` (which only a text with
  * a line round it cares about) is 1 for all others.
  */
-const TextBox = memo(function TextBox({ id, piece, label, index, left, top, width, height, shown, arrived, opening, revealed, chosen, outline, underlined, scale, unseen, untouchable, clip, handlers }: { id: string; piece: Piece; label: string; index: number; left: number; top: number; width: number; height: number; shown: boolean; arrived: boolean; opening: boolean; revealed: boolean; chosen: boolean; outline: string | undefined; underlined: boolean; scale: number; unseen: boolean; untouchable: boolean; clip: string | undefined; handlers: TextHandlers }) {
+const TextBox = memo(function TextBox({ id, piece, label, index, left, top, width, height, shown, arrived, chosen, outline, underlined, scale, unseen, untouchable, clip, handlers }: { id: string; piece: Piece; label: string; index: number; left: number; top: number; width: number; height: number; shown: boolean; arrived: boolean; chosen: boolean; outline: string | undefined; underlined: boolean; scale: number; unseen: boolean; untouchable: boolean; clip: string | undefined; handlers: TextHandlers }) {
   const { props } = piece;
   const [size, weight, lineHeight, tracking, wide] = [Number(props.size) || 24, Number(props.weight) || 400, Number(props.lineHeight), Number(props.letterSpacing), Number(props.w)];
   // Fitted to its width after it is drawn, and again when its words or style change; a width is first put on by the style, so it only has its height to find.
@@ -5900,7 +5901,7 @@ const TextBox = memo(function TextBox({ id, piece, label, index, left, top, widt
         outline: outline ? `${2 / scale}px solid ${outline}` : undefined,
         outlineOffset: 0,
         "--i": Math.min(index, 8),
-        opacity: revealed ? piece.opacity : 0,
+        opacity: piece.opacity,
         background: piece.fill,
         borderRadius: piece.radius || undefined,
         overflow: piece.radius ? "hidden" : undefined,
@@ -5908,7 +5909,7 @@ const TextBox = memo(function TextBox({ id, piece, label, index, left, top, widt
         pointerEvents: untouchable ? "none" : undefined,
         clipPath: clip,
       } as React.CSSProperties}
-      className={`absolute block text-left outline-none ${opening ? "stagger-in" : ""} ${arrived ? "" : "pointer-events-none"}`}
+      className={`absolute block text-left outline-none ${arrived ? "" : "pointer-events-none"}`}
     >
       <div aria-hidden className="pointer-events-none" style={{ width: piece.width, height: piece.height, transform: `scale(${SCREEN_SCALE})`, transformOrigin: "top left", overflow: "clip" }}>
         <div
