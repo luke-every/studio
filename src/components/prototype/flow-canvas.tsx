@@ -403,6 +403,11 @@ export function FlowCanvas({
   const unseen = devices.filter((on) => !seen.some((was) => was.id === on.id));
   if (unseen.length) setSeen([...seen, ...unseen]);
   const kept = [...[...seen, ...unseen].flatMap((on) => flow.screens.map((screen, index) => ({ id: copyKey(on.id, screen.id), screen, device: on, index }))), ...pieceCopies];
+  // A piece by its key, from a map made when the pieces change: this is asked of every piece at every step of the camera, so it can't read the whole list each time.
+  const piecesByKey = useMemo(() => new Map(pieces.map((piece) => [copyKey("stage", piece.id), piece])), [pieces]);
+  const pieceByKey = (key: string) => piecesByKey.get(key) ?? (isoPieces.length ? isoPieces.find((piece) => copyKey("stage", piece.id) === key) : undefined);
+  // A text is drawn by the canvas itself (see `TextBox`), not as a page of its own: there is nothing to load, so it is ready as soon as it is there.
+  const isText = (id: string) => pieceByKey(id)?.kind === "text";
   // Nothing is shown while the pages load: a quiet loader, then every screen arrives together, left to right, at the size it will stay.
   // That is once. A device switched on later has its screens put in place at once, each a breathing placeholder that
   // its page fades in over when it has loaded, so the room made for it is never blank; the rest stay as they are.
@@ -411,11 +416,11 @@ export function FlowCanvas({
   const [revealed, setRevealed] = useState(false);
   // The screens that were there for that arrival: only they come in together.
   const [opening, setOpening] = useState<ReadonlySet<string>>(new Set());
-  if (!revealed && copies.every((copy) => readyIds.has(copy.id))) {
+  if (!revealed && copies.every((copy) => readyIds.has(copy.id) || isText(copy.id))) {
     setRevealed(true);
     setOpening(new Set(copies.map((copy) => copy.id)));
   }
-  const arrived = (id: string) => revealed && readyIds.has(id);
+  const arrived = (id: string) => revealed && (readyIds.has(id) || isText(id));
   // Once they have arrived it is forgotten, or a screen hidden with its device and shown again would arrive a second time.
   useEffect(() => {
     if (!revealed) return undefined;
@@ -433,7 +438,7 @@ export function FlowCanvas({
   // What of a placed component shows, when the frame it is in clips: the frame's edge, as an inset from the component's own box.
   // What shows of something inside frames that clip: only where every one of those frames, up the chain, is. Nothing is cut when it is all inside (the cut would take its outline too).
   const clipFor = (parentId: string | undefined, box: { x: number; y: number; width: number; height: number }) => clipThrough(byId, parentId, box);
-  const clipOf = (id: string, spot: { x: number; y: number }) => clipFor(pieces.find((piece) => copyKey("stage", piece.id) === id)?.parent, { x: spot.x, y: spot.y, width: widthOf(id), height: heightOf(id) });
+  const clipOf = (id: string, spot: { x: number; y: number }) => clipFor(pieceByKey(id)?.parent, { x: spot.x, y: spot.y, width: widthOf(id), height: heightOf(id) });
   // A placed component is the size of the component itself (measured when its page has loaded), never a page's height.
   const pageHeight = (id: string) => (isPiece(id) ? copyOf.get(id)?.device.height : pageHeights[id]) ?? copyOf.get(id)?.device.height ?? 0;
   const heightOf = (id: string) => pageHeight(id) * SCREEN_SCALE;
@@ -587,6 +592,8 @@ export function FlowCanvas({
   const frames = useRef(new Map<string, HTMLIFrameElement>());
   // A screen drawn as a copy has no frame to ask: its page is answered from what was recorded when it was read (see copy-page.ts).
   const copyPages = useRef(new Map<string, FramePage>());
+  // The words of each text drawn by the canvas itself (see `TextBox`), by key: where a text is fitted to its width.
+  const textEls = useRef(new Map<string, HTMLElement>());
   const [spotted, setFound] = useState<{ key: string; id: string; copyId: string; spot: Spot }[]>([]);
   // Not those on a device that has just been switched off, until they are read again.
   const found = isolated ? [] : spotted.filter((item) => copyOf.has(item.copyId));
@@ -1662,7 +1669,7 @@ export function FlowCanvas({
   // A text's width is put on the words where they are drawn, so they reflow as it is dragged, with nothing loaded again (the width is not part of the layer's address).
   // Its height follows the lines, read back from there.
   const fitText = (id: string, width?: number) => {
-    const layer = (copyPages.current.get(id)?.scope?.querySelector("#layer") ?? frames.current.get(id)?.contentDocument?.getElementById("layer")) as HTMLElement | null | undefined;
+    const layer = (textEls.current.get(id) ?? copyPages.current.get(id)?.scope?.querySelector("#layer") ?? frames.current.get(id)?.contentDocument?.getElementById("layer")) as HTMLElement | null | undefined;
     const wide = width ?? Number(pieceByKey(id)?.props.w);
     if (!layer || !wide) return;
     layer.style.width = `${wide}px`;
@@ -1714,7 +1721,7 @@ export function FlowCanvas({
   };
   // A text with no width of its own: as wide as its words, as tall as its lines.
   const fitWords = (id: string) => {
-    const layer = (copyPages.current.get(id)?.scope?.querySelector("#layer") ?? frames.current.get(id)?.contentDocument?.getElementById("layer")) as HTMLElement | null | undefined;
+    const layer = (textEls.current.get(id) ?? copyPages.current.get(id)?.scope?.querySelector("#layer") ?? frames.current.get(id)?.contentDocument?.getElementById("layer")) as HTMLElement | null | undefined;
     if (!layer) return;
     layer.style.width = "";
     layer.style.whiteSpace = "pre";
@@ -2033,7 +2040,6 @@ export function FlowCanvas({
   }, [viewOnly]);
   // Hidden and locked: a frame's setting reaches what is in it.
   const frameState = (id: string | undefined, what: "hidden" | "locked"): boolean => stateThrough(byId, id, what);
-  const pieceByKey = (key: string) => pieces.find((piece) => copyKey("stage", piece.id) === key) ?? isoPieces.find((piece) => copyKey("stage", piece.id) === key);
   // A placed component (not a text or an image): a page of its own, which the layers can open.
   const isComponentPiece = (id: string) => !!pieceByKey(id) && !pieceByKey(id)!.kind && !isMaster(pieceByKey(id));
   // A fork is orange and a component purple; either is what the canvas draws round it, as a frame's blue is.
@@ -2521,6 +2527,64 @@ export function FlowCanvas({
     const dup = event.altKey && !viewOnly && (alone ? isPiece(id) : true) ? (alone ? { keys: [id], frames: [] } : selectedPieces()) : undefined;
     drag.current = { x: event.clientX, y: event.clientY, from: camera.target, moved: false, pan: false, screen: id, origin: offsets[id] ?? { x: 0, y: 0 }, group: alone ? undefined : groupBase(), dup };
   };
+  // What a screen, a piece or a text does with the pointer (the same for each, so a text drawn by `TextBox` is handled as any other layer is).
+  const screenMove = (event: React.PointerEvent, id: string) => {
+    const deep = event.metaKey || event.ctrlKey;
+    // What is in a frame is pointed at directly, as in Figma; the frame is what its bare background is.
+    setHoverShape(null);
+    setHoverLayer((now) => { const next = isLayer(id, event.metaKey || event.ctrlKey) && !event.buttons ? id : null; return now === next ? now : next; });
+    if (selecting && !placing) point(event.buttons ? null : { x: event.clientX, y: event.clientY }, deep);
+  };
+  const screenLeave = (id: string) => {
+    setHoverShape(null);
+    setHoverLayer((now) => (now === id ? null : now));
+    if (selecting && !placing) point(null);
+  };
+  const screenUp = (event: React.PointerEvent, id: string) => {
+    if (drag.current?.moved || drag.current?.spaced) return;
+    event.stopPropagation();
+    // A tap is over: left recorded as a drag begun (this keeps the release from the canvas, which would clear it), the next movement over the canvas would carry the screen along.
+    drag.current = null;
+    if (event.shiftKey) return event.metaKey || event.ctrlKey ? void addElement(event.clientX, event.clientY, id) : toggleSelected(id);
+    setShape(null);
+    setSelected(id);
+    // The first tap selects the part under it as well; a second on the same screen, soon after (a double-click, a
+    // double-tap: there is no double-click event on every touch screen), goes a level into what is selected, and types over its words when it can't.
+    const now = performance.now();
+    if (lastTap.current?.id === id && now - lastTap.current.at < DOUBLE_TAP_MS) {
+      lastTap.current = null;
+      if (isComponentPiece(id)) void type(event.clientX, event.clientY);
+      else if (isMaster(pieceByKey(id)) && enteredNow.current !== id) void enterFork(id);
+      else void pickHolding(id, pick(event.clientX, event.clientY, event.metaKey || event.ctrlKey, true));
+    } else {
+      lastTap.current = { id, at: now };
+      void pickHolding(id, pick(event.clientX, event.clientY, event.metaKey || event.ctrlKey));
+      void inspectAt(event.clientX, event.clientY);
+    }
+  };
+  const screenDouble = (event: React.MouseEvent, id: string) => {
+    if (pieceByKey(id)?.kind === "text" && !viewOnly) setWriting(id);
+    // A component's words are typed over on the browser's own double-click, which keeps to the speed set in the system; the quicker two taps above are for touch.
+    else if (isComponentPiece(id) && !viewOnly) void type(event.clientX, event.clientY);
+  };
+  // The same functions for every text, whatever the render (see `TextBox`): what they call is the latest of each.
+  const textActs = useRef<Omit<TextHandlers, "element"> | null>(null);
+  useEffect(() => {
+    textActs.current = { down: grab, menu: (event, id) => openMenu(event, { copy: id }), move: screenMove, leave: screenLeave, up: screenUp, edit: screenDouble, fit: applyFixed };
+  });
+  const textHandlers = useMemo<TextHandlers>(
+    () => ({
+      down: (event, id) => textActs.current?.down(event, id),
+      menu: (event, id) => textActs.current?.menu(event, id),
+      move: (event, id) => textActs.current?.move(event, id),
+      leave: (id) => textActs.current?.leave(id),
+      up: (event, id) => textActs.current?.up(event, id),
+      edit: (event, id) => textActs.current?.edit(event, id),
+      fit: (id) => textActs.current?.fit(id),
+      element: (id, element) => (element ? textEls.current.set(id, element) : textEls.current.delete(id)),
+    }),
+    [],
+  );
   const toScreen = (x: number, y: number) => ({ x: view.x + x * view.scale, y: view.y + y * view.scale });
 
   // One arrow for each tap, from a screen's copies to the next screen's: out of the last copy and into the first when it
@@ -3159,7 +3223,7 @@ export function FlowCanvas({
   };
   const pageFor = (id: string) => {
     const frame = frames.current.get(id);
-    return copyPages.current.get(id) ?? (frame ? pageOf(frame) : null);
+    return copyPages.current.get(id) ?? (frame ? pageOf(frame) : isText(id) ? NO_PAGE : null);
   };
   // A selected component's own props (what it was drawn with, read from the page), so they can be changed from its panel.
   const [rootProps, setRootProps] = useState<{ id: string; name: string; values: Record<string, string | number | boolean> } | null>(null);
@@ -3565,7 +3629,7 @@ export function FlowCanvas({
     });
     const frame = copy ? frames.current.get(copy.id) ?? null : null;
     // The page a question is put to: the live one, or the copy's.
-    const page = frame ? pageOf(frame) : copy ? copyPages.current.get(copy.id) ?? null : null;
+    const page = frame ? pageOf(frame) : copy ? copyPages.current.get(copy.id) ?? (isText(copy.id) ? NO_PAGE : null) : null;
     if (!copy || !page) return null;
     const spot = at(copy.id);
     return { copy, frame, page, x: (world.x - spot.x) / SCREEN_SCALE, y: (world.y - spot.y) / SCREEN_SCALE };
@@ -4321,6 +4385,38 @@ export function FlowCanvas({
           // Its device is on; otherwise it is only being kept.
           const shown = copyOf.has(id) && inIsolation(id);
           const spot = shown ? at(id) : { x: 0, y: 0 };
+          const words = pieceByKey(id);
+          // A text is drawn here, as words, and not as a page of its own: see `TextBox`.
+          if (words?.kind === "text") {
+            const chosen = selected === id || bunch.copies.includes(id);
+            const outlined = chosen && picked?.copyId !== id && tapping !== id;
+            const underlined = hoverLayer === id && !chosen;
+            return (
+              <TextBox
+                key={id}
+                id={id}
+                piece={words}
+                label={devices.length > 1 ? `${screen.name} · ${on.name}` : screen.name}
+                index={index}
+                left={spot.x}
+                top={spot.y}
+                width={widthOf(id)}
+                height={heightOf(id)}
+                shown={shown}
+                arrived={arrived(id)}
+                opening={opening.has(id)}
+                revealed={revealed}
+                chosen={chosen}
+                outline={outlined ? pieceTone(id) : undefined}
+                underlined={underlined}
+                scale={outlined || underlined ? view.scale : 1}
+                unseen={(interact?.id === id && loadedId === screen.id) || writing === id || stateOfKey(id, "hidden")}
+                untouchable={stateOfKey(id, "hidden") || stateOfKey(id, "locked")}
+                clip={clipOf(id, spot)}
+                handlers={textHandlers}
+              />
+            );
+          }
           return (
             <Screen
               key={id}
@@ -4331,47 +4427,12 @@ export function FlowCanvas({
               onPointerDown={(event: React.PointerEvent) => grab(event, id)}
               onContextMenu={(event: React.MouseEvent) => openMenu(event, { copy: id })}
               // The element a tap would select is outlined under the pointer; not while anything is pressed (a screen being moved, the canvas panned).
-              onPointerMove={(event: React.PointerEvent) => {
-                const deep = event.metaKey || event.ctrlKey;
-                // What is in a frame is pointed at directly, as in Figma; the frame is what its bare background is.
-                setHoverShape(null);
-                setHoverLayer((now) => { const next = isLayer(id, event.metaKey || event.ctrlKey) && !event.buttons ? id : null; return now === next ? now : next; });
-                if (selecting && !placing) point(event.buttons ? null : { x: event.clientX, y: event.clientY }, deep);
-              }}
-              onPointerLeave={() => {
-                setHoverShape(null);
-                setHoverLayer((now) => (now === id ? null : now));
-                if (selecting && !placing) point(null);
-              }}
-              onPointerUp={(event: React.PointerEvent) => {
-                if (drag.current?.moved || drag.current?.spaced) return;
-                event.stopPropagation();
-                // A tap is over: left recorded as a drag begun (this keeps the release from the canvas, which would clear it), the next movement over the canvas would carry the screen along.
-                drag.current = null;
-                if (event.shiftKey) return event.metaKey || event.ctrlKey ? void addElement(event.clientX, event.clientY, id) : toggleSelected(id);
-                setShape(null);
-                setSelected(id);
-                // The first tap selects the part under it as well; a second on the same screen, soon after (a double-click, a
-                // double-tap: there is no double-click event on every touch screen), goes a level into what is selected, and types over its words when it can't.
-                const now = performance.now();
-                if (lastTap.current?.id === id && now - lastTap.current.at < DOUBLE_TAP_MS) {
-                  lastTap.current = null;
-                  if (isComponentPiece(id)) void type(event.clientX, event.clientY);
-                  else if (isMaster(pieceByKey(id)) && enteredNow.current !== id) void enterFork(id);
-                  else void pickHolding(id, pick(event.clientX, event.clientY, event.metaKey || event.ctrlKey, true));
-                } else {
-                  lastTap.current = { id, at: now };
-                  void pickHolding(id, pick(event.clientX, event.clientY, event.metaKey || event.ctrlKey));
-                  void inspectAt(event.clientX, event.clientY);
-                }
-              }}
+              onPointerMove={(event: React.PointerEvent) => screenMove(event, id)}
+              onPointerLeave={() => screenLeave(id)}
+              onPointerUp={(event: React.PointerEvent) => screenUp(event, id)}
               aria-label={devices.length > 1 ? `${screen.name}, ${on.name}` : screen.name}
               aria-pressed={selected === id}
-              onDoubleClick={(event: React.MouseEvent) => {
-                if (pieces.find((piece) => copyKey("stage", piece.id) === id)?.kind === "text" && !viewOnly) setWriting(id);
-                // A component's words are typed over on the browser's own double-click, which keeps to the speed set in the system; the quicker two taps above are for touch.
-                else if (isComponentPiece(id) && !viewOnly) void type(event.clientX, event.clientY);
-              }}
+              onDoubleClick={(event: React.MouseEvent) => screenDouble(event, id)}
               style={{
                 display: shown ? undefined : "none",
                 left: spot.x,
@@ -5767,6 +5828,119 @@ function HoverRing({ radius, camera }: { radius: string | number | undefined; ca
   const scale = useSyncExternalStore(camera.subscribe, () => camera.target.scale, () => camera.target.scale);
   return <span aria-hidden className="pointer-events-none absolute inset-0" style={{ borderRadius: radius, outline: `${1 / scale}px solid var(--selection)`, outlineOffset: 0 }} />;
 }
+
+/** What a text is asked to do with the pointer: the same functions every render, so a text whose own props did not change is not drawn again (see `TextBox`). */
+type TextHandlers = {
+  down: (event: React.PointerEvent, id: string) => void;
+  menu: (event: React.MouseEvent, id: string) => void;
+  move: (event: React.PointerEvent, id: string) => void;
+  leave: (id: string) => void;
+  up: (event: React.PointerEvent, id: string) => void;
+  edit: (event: React.MouseEvent, id: string) => void;
+  /** Its words are fitted to the width it was given, once they are there and each time they change. */
+  fit: (id: string) => void;
+  /** Hands over the element the words are in (null when it goes). */
+  element: (id: string, element: HTMLElement | null) => void;
+};
+
+/** A page that has nothing in it to point at: what a text answers, since it is not a page but words (see `TextBox`). */
+const NO_PAGE: FramePage = {
+  anchorAt: async () => null,
+  boxAt: async () => null,
+  partAt: async () => null,
+  fonts: async () => [],
+  anchorOf: async () => null,
+  capture: async () => null,
+  scrollAt: () => undefined,
+  spots: () => ({}),
+  reveal: (_anchor, done) => {
+    done(false);
+    return () => undefined;
+  },
+  tree: async () => null,
+  partOf: async () => null,
+  boxOf: async () => null,
+};
+
+const TEXT_FACE = '-apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif';
+
+/**
+ * A text on the canvas, drawn as words in the canvas itself and not as a page of its own (a frame that loads `/canvas-layer.html`, then a copy of it in a shadow root, which
+ * is what this was and what a design system with hundreds of labels could not afford). It looks as that page made it: the same face, line height and width rules. As
+ * with `FrameBox`, it is only drawn again when something about it changed; everything from the rest of the canvas arrives as a plain value, and `scale` (which only a text with
+ * a line round it cares about) is 1 for all others.
+ */
+const TextBox = memo(function TextBox({ id, piece, label, index, left, top, width, height, shown, arrived, opening, revealed, chosen, outline, underlined, scale, unseen, untouchable, clip, handlers }: { id: string; piece: Piece; label: string; index: number; left: number; top: number; width: number; height: number; shown: boolean; arrived: boolean; opening: boolean; revealed: boolean; chosen: boolean; outline: string | undefined; underlined: boolean; scale: number; unseen: boolean; untouchable: boolean; clip: string | undefined; handlers: TextHandlers }) {
+  const { props } = piece;
+  const [size, weight, lineHeight, tracking, wide] = [Number(props.size) || 24, Number(props.weight) || 400, Number(props.lineHeight), Number(props.letterSpacing), Number(props.w)];
+  // Fitted to its width after it is drawn, and again when its words or style change; a width is first put on by the style, so it only has its height to find.
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => handlers.fit(id));
+    return () => cancelAnimationFrame(frame);
+  }, [handlers, id, props]);
+  return (
+    <button
+      type="button"
+      data-screen=""
+      data-screen-label={label}
+      aria-label={label}
+      aria-pressed={chosen}
+      onPointerDown={(event) => handlers.down(event, id)}
+      onContextMenu={(event) => handlers.menu(event, id)}
+      onPointerMove={(event) => handlers.move(event, id)}
+      onPointerLeave={() => handlers.leave(id)}
+      onPointerUp={(event) => handlers.up(event, id)}
+      onDoubleClick={(event) => handlers.edit(event, id)}
+      style={{
+        display: shown ? undefined : "none",
+        left,
+        top,
+        width,
+        height,
+        outline: outline ? `${2 / scale}px solid ${outline}` : undefined,
+        outlineOffset: 0,
+        "--i": Math.min(index, 8),
+        opacity: revealed ? piece.opacity : 0,
+        background: piece.fill,
+        borderRadius: piece.radius || undefined,
+        overflow: piece.radius ? "hidden" : undefined,
+        visibility: unseen ? "hidden" : undefined,
+        pointerEvents: untouchable ? "none" : undefined,
+        clipPath: clip,
+      } as React.CSSProperties}
+      className={`absolute block text-left outline-none ${opening ? "stagger-in" : ""} ${arrived ? "" : "pointer-events-none"}`}
+    >
+      <div aria-hidden className="pointer-events-none" style={{ width: piece.width, height: piece.height, transform: `scale(${SCREEN_SCALE})`, transformOrigin: "top left", overflow: "clip" }}>
+        <div
+          ref={(element) => handlers.element(id, element)}
+          style={{
+            display: "inline-block",
+            fontFamily: props.family === "diatype" ? '"ABC Diatype", -apple-system, BlinkMacSystemFont, system-ui, sans-serif' : TEXT_FACE,
+            fontSize: size,
+            fontWeight: weight,
+            lineHeight: lineHeight ? lineHeight / 100 : 1.3,
+            letterSpacing: tracking ? `${tracking / 100}em` : undefined,
+            color: String(props.color ?? "#111111"),
+            textAlign: props.align as React.CSSProperties["textAlign"],
+            // With a width it wraps there; without, it is as wide as its words (a line break is only where one was typed).
+            width: wide || undefined,
+            maxWidth: "none",
+            whiteSpace: wide ? "pre-wrap" : "pre",
+            overflowWrap: "anywhere",
+            WebkitFontSmoothing: "auto",
+          }}
+        >
+          {String(props.text ?? "") || "Text"}
+        </div>
+      </div>
+      {piece.stroke ? <div aria-hidden className="pointer-events-none absolute inset-0" style={{ border: `${piece.strokeWidth ?? SCREEN_SCALE}px solid ${piece.stroke}`, borderRadius: piece.radius || undefined }} /> : null}
+      {/* A text pointed at (and not selected) is marked by a line under it, at the baseline of its last line, not a box: the box is for when it is selected. */}
+      {underlined ? <div aria-hidden className="pointer-events-none absolute inset-x-0 bg-[var(--selection)]" style={{ top: height - size * 0.2 * SCREEN_SCALE, height: 1 / scale }} /> : null}
+      {/* A layer of the canvas's own over the words, so a swipe lands on the canvas and never on something inside. */}
+      <span aria-hidden className="absolute inset-0" />
+    </button>
+  );
+});
 
 function ScreenSurface({ asCopies, live, interactive, onLeave, known, registerCopy, components, ...frame }: { /** Names to take as components in this screen's copy (a component put on the canvas). */ components?: string[]; asCopies: boolean; live: boolean; interactive: boolean; onLeave: () => void; known: boolean; registerCopy: (page: FramePage | null) => void } & Omit<React.ComponentProps<typeof ScreenFrame>, "interactive" | "onLeave" | "donate">) {
   // The selected screen is the one being worked on, so it is the page itself.

@@ -210,20 +210,17 @@ export function TokenColourField({ label, caption, value, onCommit, trailing }: 
     <div ref={anchor}>
       {chosen ? (
         <Field caption={caption}>
-          <button
-            type="button"
-            aria-label={`${label}, colours`}
-            aria-expanded={open}
-            onClick={show}
-            className={`flex h-7 w-full items-center gap-2 rounded-[var(--r-md)] bg-surface-inset pl-1.5 pr-1 text-11 transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] focus-visible:ring-1 focus-visible:ring-[var(--selection)] ${open ? "ring-1 ring-[var(--selection)]" : ""}`}
-          >
-            <span style={{ backgroundColor: chosen.value }} className={`${swatch} size-4 rounded-full`} />
-            <span className={`min-w-0 flex-1 truncate text-left ${open ? "text-[var(--selection)]" : "text-foreground"}`}>{chosen.name}</span>
+          {/* The field is a box of its own, not a button: what comes after the name (a fill's type) is a button too, and a button can't hold one. */}
+          <div className={`flex h-7 w-full items-center rounded-[var(--r-md)] bg-surface-inset pl-1.5 pr-1 text-11 transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] has-[:focus-visible]:ring-1 has-[:focus-visible]:ring-[var(--selection)] ${open ? "ring-1 ring-[var(--selection)]" : ""}`}>
+            <button type="button" aria-label={`${label}, colours`} aria-expanded={open} onClick={show} className="flex h-full min-w-0 flex-1 items-center gap-2 outline-none">
+              <span style={{ backgroundColor: chosen.value }} className={`${swatch} size-4 rounded-full`} />
+              <span className={`min-w-0 flex-1 truncate text-left ${open ? "text-[var(--selection)]" : "text-foreground"}`}>{chosen.name}</span>
+            </button>
             {trailing}
-            <span className="grid size-5 shrink-0 place-items-center text-foreground-subtle">
+            <button type="button" aria-hidden tabIndex={-1} onClick={show} className="grid size-5 shrink-0 place-items-center text-foreground-subtle outline-none">
               <ChevronDownIcon className="size-3.5" />
-            </span>
-          </button>
+            </button>
+          </div>
         </Field>
       ) : (
         <ColorField
