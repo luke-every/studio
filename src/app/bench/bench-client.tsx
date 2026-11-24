@@ -189,7 +189,7 @@ function Marks({ places }: { places: Place[] }) {
       </svg>
       {places.map((place) => (
         // Dividing out the zoom keeps the name one size on screen.
-        <span key={`${place.name}-name`} style={{ left: place.x, top: place.y - 4, transform: "translateY(-100%) scale(calc(1 / var(--cam-s)))", transformOrigin: "left bottom", maxWidth: FRAME.width }} className="pointer-events-none absolute truncate text-xs font-medium text-foreground-muted">
+        <span key={`${place.name}-name`} style={{ left: place.x, top: place.y - 4, transform: "translateY(-100%) scale(calc(1 / var(--cam-s)))", transformOrigin: "left bottom", maxWidth: FRAME.width }} className="pointer-events-none absolute truncate text-11 font-medium text-foreground-muted">
           {place.name}
         </span>
       ))}
@@ -278,7 +278,7 @@ function TodayCanvas({ places, src, snapshot, driver, onLoaded }: { places: Plac
       {places.map((place) => {
         const spot = toScreen(place);
         return (
-          <span key={place.name} style={{ left: spot.x, top: spot.y - 22, maxWidth: Math.max(60, FRAME.width * view.scale) }} className="pointer-events-none absolute truncate text-xs font-medium text-foreground-muted">
+          <span key={place.name} style={{ left: spot.x, top: spot.y - 22, maxWidth: Math.max(60, FRAME.width * view.scale) }} className="pointer-events-none absolute truncate text-11 font-medium text-foreground-muted">
             {place.name}
           </span>
         );
@@ -444,24 +444,24 @@ function LookView({ src, snapshot, onClose }: { src: string; snapshot: Snapshot;
   return (
     <div className="absolute inset-0 z-[var(--z-modal)] flex items-start justify-center gap-8 overflow-auto bg-surface/95 p-8">
       <figure className="flex flex-col gap-2">
-        <figcaption className="text-xs text-foreground-muted">Live page</figcaption>
+        <figcaption className="text-11 text-foreground-muted">Live page</figcaption>
         <iframe src={src} title="Live page" sandbox="allow-scripts allow-same-origin allow-forms" style={{ width: DEVICE.width, height: DEVICE.height }} className="rounded-[var(--r-device)] border border-border" />
       </figure>
       <figure className="flex flex-col gap-2">
-        <figcaption className="text-xs text-foreground-muted">Static copy</figcaption>
+        <figcaption className="text-11 text-foreground-muted">Static copy</figcaption>
         {/* The whole page, scrolled inside a phone's height like the live one beside it. */}
         <div style={{ width: DEVICE.width, height: DEVICE.height }} className="overflow-y-auto overflow-x-hidden rounded-[var(--r-device)] border border-border [scrollbar-width:none]">
           <Copy template={template} background={snapshot.background} scale={1} height={snapshot.height} />
         </div>
       </figure>
-      <button type="button" onClick={onClose} className="absolute right-4 top-4 h-7 rounded-[var(--r-full)] border border-border bg-surface px-3 text-xs text-foreground hover:bg-surface-hover">
+      <button type="button" onClick={onClose} className="absolute right-4 top-4 h-7 rounded-[var(--r-full)] border border-border bg-surface px-3 text-11 text-foreground hover:bg-surface-hover">
         Close
       </button>
     </div>
   );
 }
 
-const button = "h-7 rounded-[var(--r-full)] border border-border px-3 text-xs text-foreground transition-colors hover:bg-surface-hover disabled:opacity-40";
+const button = "h-7 rounded-[var(--r-full)] border border-border px-3 text-11 text-foreground transition-colors hover:bg-surface-hover disabled:opacity-40";
 const on = "bg-surface-inset";
 const never = () => () => {};
 
@@ -587,9 +587,9 @@ export function BenchClient() {
           {mode === "dom" && snapshot ? <DomWorld places={places} snapshot={snapshot} /> : <World places={places} src={src} onLoaded={frameLoaded} />}
         </CameraCanvas>
       )}
-      <div className="absolute left-4 top-4 z-[var(--z-raised)] flex max-h-[calc(100dvh-2rem)] w-96 flex-col gap-3 overflow-y-auto rounded-[var(--r-control)] border border-border bg-surface p-4 text-xs text-foreground shadow-[var(--elev-overlay)]">
+      <div className="absolute left-4 top-4 z-[var(--z-raised)] flex max-h-[calc(100dvh-2rem)] w-96 flex-col gap-3 overflow-y-auto rounded-[var(--r-control)] border border-border bg-surface p-4 text-11 text-foreground shadow-[var(--elev-overlay)]">
         <div className="flex items-baseline justify-between">
-          <h1 className="text-sm font-medium">Canvas bench</h1>
+          <h1 className="text-12 font-medium">Canvas bench</h1>
           <span className="text-foreground-muted">{mode === "dom" || mode === "domreact" ? `${snapshot ? count : 0} copies` : `${loaded} / ${count} loaded`}</span>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -645,7 +645,7 @@ export function BenchClient() {
             setChosen(address.trim() || "/");
           }}
         >
-          <input aria-label="Page in each frame" value={address} onChange={(event) => setTyped(event.target.value)} className="h-7 min-w-0 flex-1 rounded-[var(--r-md)] border border-border bg-surface px-2 text-xs outline-none focus-visible:border-foreground-subtle" />
+          <input aria-label="Page in each frame" value={address} onChange={(event) => setTyped(event.target.value)} className="h-7 min-w-0 flex-1 rounded-[var(--r-md)] border border-border bg-surface px-2 text-11 outline-none focus-visible:border-foreground-subtle" />
           <button type="submit" className={button} disabled={busy}>
             Load
           </button>
@@ -668,7 +668,7 @@ export function BenchClient() {
             <summary className="cursor-pointer text-foreground">
               Same box {Math.round((100 * snapshot.check.sameBoxes) / Math.max(snapshot.check.elements, 1))}% · same path {snapshot.check.selectors.same} of {snapshot.check.selectors.checked}
             </summary>
-            <pre className="mt-2 whitespace-pre-wrap break-all text-xs">{reportOf(snapshot.check)}</pre>
+            <pre className="mt-2 whitespace-pre-wrap break-all text-11">{reportOf(snapshot.check)}</pre>
           </details>
         ) : null}
         {problem ? <p className="text-destructive">{problem}</p> : null}

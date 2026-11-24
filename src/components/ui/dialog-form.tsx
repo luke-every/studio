@@ -8,7 +8,7 @@ import { Button } from "./button";
 
 /** A text field or select, the way every dialog in the studio draws one. */
 export const fieldClass =
-  "w-full rounded-[var(--r-md)] border border-border bg-surface px-3 py-2 text-base text-foreground placeholder:text-foreground-subtle focus:border-border-strong focus:outline-none";
+  "w-full rounded-[var(--r-md)] border border-border bg-surface px-3 py-2 text-16 text-foreground placeholder:text-foreground-subtle focus:border-border-strong focus:outline-none";
 
 /**
  * A small dialog with a form in it: a title, what it is for, the fields, and
@@ -62,14 +62,14 @@ export function DialogForm({
     <MotionModal open onClose={onClose} label={title} className={children ? undefined : "!w-fit !max-w-[24rem]"}>
       <form onSubmit={submit} className="flex flex-col gap-5">
         <div>
-          <h2 className="text-md font-medium tracking-[var(--tracking-tight)]">{title}</h2>
-          {description ? <p className="mt-1 text-sm text-foreground-muted">{description}</p> : null}
+          <h2 className="text-16 font-medium tracking-[var(--tracking-tight)]">{title}</h2>
+          {description ? <p className="mt-1 text-12 text-foreground-muted">{description}</p> : null}
         </div>
 
         {children}
 
         {problem ? (
-          <p role="alert" className="text-sm text-destructive">
+          <p role="alert" className="text-12 text-destructive">
             {problem}
           </p>
         ) : null}

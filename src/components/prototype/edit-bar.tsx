@@ -228,7 +228,7 @@ export function EditBar({
         >
           {asking === "variant" ? (
             <>
-              <label className="text-sm text-foreground-muted" htmlFor="edit-variant">
+              <label className="text-12 text-foreground-muted" htmlFor="edit-variant">
                 What should this variant be called?
               </label>
               <input
@@ -237,13 +237,13 @@ export function EditBar({
                 value={variantName}
                 onChange={(event) => setVariantName(event.target.value)}
                 placeholder="Shorter headline"
-                className="h-8 rounded-[var(--r-md)] bg-surface-inset px-2 text-sm text-foreground outline-none focus:ring-1 focus:ring-[var(--focus-ring)]"
+                className="h-8 rounded-[var(--r-md)] bg-surface-inset px-2 text-12 text-foreground outline-none focus:ring-1 focus:ring-[var(--focus-ring)]"
               />
             </>
           ) : null}
           {!name.trim() ? (
             <>
-              <label className="text-sm text-foreground-muted" htmlFor="edit-by">
+              <label className="text-12 text-foreground-muted" htmlFor="edit-by">
                 Your name, so the studio knows who made this version
               </label>
               <input
@@ -251,7 +251,7 @@ export function EditBar({
                 autoFocus={asking === "save"}
                 value={name}
                 onChange={(event) => setName(event.target.value)}
-                className="h-8 rounded-[var(--r-md)] bg-surface-inset px-2 text-sm text-foreground outline-none focus:ring-1 focus:ring-[var(--focus-ring)]"
+                className="h-8 rounded-[var(--r-md)] bg-surface-inset px-2 text-12 text-foreground outline-none focus:ring-1 focus:ring-[var(--focus-ring)]"
               />
             </>
           ) : null}

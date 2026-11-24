@@ -53,7 +53,7 @@ export function Toggle<T extends string>({
           aria-label={option.showLabel ? undefined : option.label}
           title={option.showLabel ? undefined : option.label}
           onClick={() => onChange(option.id)}
-          className={`relative flex min-w-9 items-center justify-center gap-1.5 rounded-[calc(var(--r-control)-0.125rem)] px-3 text-ui font-medium transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] ${
+          className={`relative flex min-w-9 items-center justify-center gap-1.5 rounded-[calc(var(--r-control)-0.125rem)] px-3 text-14 font-medium transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] ${
             option.id === value ? `text-accent-foreground ${at ? "" : "bg-accent"}` : "text-foreground-muted hover:text-foreground"
           }`}
         >

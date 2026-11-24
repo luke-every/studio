@@ -29,7 +29,7 @@ function NotificationsRow() {
   return (
     <div className="flex flex-col gap-1">
       <div className={row}>
-        <span className="text-sm text-foreground">Notifications</span>
+        <span className="text-12 text-foreground">Notifications</span>
         {state === "unsupported" || state === "checking" ? null : (
           <Toggle
             label="Notifications"
@@ -47,7 +47,7 @@ function NotificationsRow() {
           />
         )}
       </div>
-      {message ? <p className="px-2.5 text-xs text-foreground-muted">{message}</p> : null}
+      {message ? <p className="px-2.5 text-11 text-foreground-muted">{message}</p> : null}
       {state === "on" ? (
         <div className="px-2.5 pt-1">
           <Button onClick={async () => setProblem((await test()) ?? "Sent. It should arrive in a moment.")}>Send a test notification</Button>
@@ -98,16 +98,16 @@ function SlackRow() {
   return (
     <div className="flex flex-col gap-1">
       <div className={row}>
-        <span className="text-sm text-foreground">Slack</span>
+        <span className="text-12 text-foreground">Slack</span>
         <span className="flex items-center gap-2">
-          <input value={id} onChange={(event) => setId(event.target.value)} aria-label="Slack member ID" placeholder="Member ID" maxLength={20} className={`${fieldClass} w-36 !py-1 text-sm`} />
+          <input value={id} onChange={(event) => setId(event.target.value)} aria-label="Slack member ID" placeholder="Member ID" maxLength={20} className={`${fieldClass} w-36 !py-1 text-12`} />
           <Button onClick={() => void run("save")} loading={busy === "save"} disabled={busy !== null || id.trim() === state.mine}>
             Save
           </Button>
         </span>
       </div>
-      <p className="px-2.5 text-xs text-foreground-muted">In Slack, open your profile, then the ⋮ menu, then Copy member ID.</p>
-      {note ? <p className={`px-2.5 text-xs ${note.bad ? "text-destructive" : "text-foreground-muted"}`}>{note.text}</p> : null}
+      <p className="px-2.5 text-11 text-foreground-muted">In Slack, open your profile, then the ⋮ menu, then Copy member ID.</p>
+      {note ? <p className={`px-2.5 text-11 ${note.bad ? "text-destructive" : "text-foreground-muted"}`}>{note.text}</p> : null}
       {state.mine ? (
         <div className="px-2.5 pt-1">
           <Button onClick={() => void run("test")} loading={busy === "test"} disabled={busy !== null}>
@@ -130,13 +130,13 @@ function VersionRow() {
   return (
     <div className="flex flex-col gap-1">
       <div className={row}>
-        <span className="text-sm text-foreground">Version</span>
-        <span className="text-sm text-foreground-muted">{commit ? `${commit.slice(0, 7)} · ${date}` : "Running locally"}</span>
+        <span className="text-12 text-foreground">Version</span>
+        <span className="text-12 text-foreground-muted">{commit ? `${commit.slice(0, 7)} · ${date}` : "Running locally"}</span>
       </div>
-      {change ? <p className="px-2.5 text-xs text-foreground-muted">{change}</p> : null}
+      {change ? <p className="px-2.5 text-11 text-foreground-muted">{change}</p> : null}
       {repo ? (
         <div className="px-2.5 pt-1">
-          <a href={`https://github.com/${repo}/commits/main`} target="_blank" rel="noreferrer" className="text-sm text-foreground underline">
+          <a href={`https://github.com/${repo}/commits/main`} target="_blank" rel="noreferrer" className="text-12 text-foreground underline">
             See changes
           </a>
         </div>
@@ -204,8 +204,8 @@ function ServicesList({ open }: { open: boolean }) {
             <div className={row}>
               <span className="flex min-w-0 items-center gap-2">
                 <span aria-hidden className={`size-2 shrink-0 rounded-full ${service.running ? "bg-success" : "bg-border-strong/40"}`} />
-                <span className="truncate text-sm text-foreground">{service.name}</span>
-                <span className="shrink-0 text-xs text-foreground-muted">{service.running ? (service.port ? `:${service.port}` : "") : "Stopped"}</span>
+                <span className="truncate text-12 text-foreground">{service.name}</span>
+                <span className="shrink-0 text-11 text-foreground-muted">{service.running ? (service.port ? `:${service.port}` : "") : "Stopped"}</span>
               </span>
               <span className="flex shrink-0 items-center gap-1">
                 {service.actions.map((action) => (
@@ -215,7 +215,7 @@ function ServicesList({ open }: { open: boolean }) {
                 ))}
               </span>
             </div>
-            {problem?.id === service.id ? <p className="px-2.5 pb-1 text-xs text-destructive">{problem.message}</p> : null}
+            {problem?.id === service.id ? <p className="px-2.5 pb-1 text-11 text-destructive">{problem.message}</p> : null}
           </li>
         ))}
     </ul>
@@ -243,7 +243,7 @@ export function SettingsDialog({ open, onClose, onSetup }: { open: boolean; onCl
             <NotificationsRow />
             <SlackRow />
             <div className={row}>
-              <span className="text-sm text-foreground">Setup</span>
+              <span className="text-12 text-foreground">Setup</span>
               <Button
                 onClick={() => {
                   onClose();
@@ -255,7 +255,7 @@ export function SettingsDialog({ open, onClose, onSetup }: { open: boolean; onCl
             </div>
             {hasServices ? (
               <button type="button" onClick={() => setStep(1)} className={`${row} w-full rounded-[var(--r-control)] text-left transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] hover:bg-surface-hover`}>
-                <span className="text-sm text-foreground">Services</span>
+                <span className="text-12 text-foreground">Services</span>
                 <ChevronRightIcon className="size-4 text-foreground-muted" />
               </button>
             ) : null}

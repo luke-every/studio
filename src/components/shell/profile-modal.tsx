@@ -171,7 +171,7 @@ function ProfileForm({
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-6">
-      <h2 className="text-lg font-medium text-foreground">{title}</h2>
+      <h2 className="text-18 font-medium text-foreground">{title}</h2>
       <AvatarPager value={profile.avatar} color={profile.color} onChange={(avatar) => setProfile((now) => ({ ...now, avatar }))} />
       <ColorChips value={profile.color} onChange={(color) => setProfile((now) => ({ ...now, color }))} />
       <div className="flex flex-col gap-2">
@@ -181,9 +181,9 @@ function ProfileForm({
           maxLength={24}
           aria-label="Your name"
           placeholder="Your name"
-          className="h-11 w-full bg-transparent px-3 text-center text-md text-foreground outline-none placeholder:text-foreground-subtle"
+          className="h-11 w-full bg-transparent px-3 text-center text-16 text-foreground outline-none placeholder:text-foreground-subtle"
         />
-        {error ? <p className="text-sm text-destructive">{error}</p> : null}
+        {error ? <p className="text-12 text-destructive">{error}</p> : null}
       </div>
       <div className="flex justify-center gap-2">
         <IconButton onClick={onClose}>Cancel</IconButton>

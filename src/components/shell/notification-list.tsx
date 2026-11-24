@@ -11,7 +11,7 @@ import { UserAvatar } from "./user-avatar";
 /** The latest comments from the team, each opening the prototype it is on. */
 export function NotificationList({ feed, onNavigate }: { feed: ActivityFeed; onNavigate: () => void }) {
   if (!feed.items.length) {
-    return <p className="px-3 py-6 text-center text-sm text-foreground-muted">Nothing yet. Comments from your team show up here.</p>;
+    return <p className="px-3 py-6 text-center text-12 text-foreground-muted">Nothing yet. Comments from your team show up here.</p>;
   }
 
   return (
@@ -31,12 +31,12 @@ export function NotificationList({ feed, onNavigate }: { feed: ActivityFeed; onN
           >
             <UserAvatar name={item.author} className="size-8" />
             <div className="min-w-0 flex-1">
-              <p className="text-sm text-foreground">
+              <p className="text-12 text-foreground">
                 <span className="font-medium">{item.author}</span> {item.like ? "liked your comment on" : item.reply ? "replied on" : "commented on"}{" "}
                 <span className="font-medium">{item.prototype}</span>
               </p>
-              <p className="line-clamp-2 text-sm text-foreground-muted">{item.text}</p>
-              <p className="mt-0.5 text-xs text-foreground-subtle"><Stamp iso={item.at} relative /></p>
+              <p className="line-clamp-2 text-12 text-foreground-muted">{item.text}</p>
+              <p className="mt-0.5 text-11 text-foreground-subtle"><Stamp iso={item.at} relative /></p>
             </div>
             {feed.isNew(item) ? <span aria-label="New" className="mt-1.5 size-2 shrink-0 rounded-full bg-destructive" /> : null}
           </Link>

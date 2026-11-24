@@ -242,7 +242,7 @@ export function LayersPanel({
                   setDragKey(null);
                   setOver(null);
                 }}
-                className={`group relative flex h-7 items-center gap-1 pr-2 text-xs transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] ${row.hidden ? "opacity-50" : ""} ${row.selected ? (row.fork ? "bg-[var(--fork-muted)]" : row.kind === "component" ? "bg-[var(--component-muted)]" : "bg-[var(--selection-muted)]") + " text-foreground" : row.within ? "bg-[color-mix(in_srgb,var(--selection-muted)_45%,transparent)] text-foreground hover:bg-[color-mix(in_srgb,var(--selection-muted)_75%,transparent)]" : row.hovered || (row.kind === "frame" && hovered === row.id) ? "bg-surface-inset text-foreground" : "text-foreground-muted hover:bg-surface-inset hover:text-foreground"} ${over?.key === keyOf(row) ? (over.where === "into" ? "outline outline-1 -outline-offset-1 outline-[var(--selection)]" : over.where === "before" ? "shadow-[inset_0_1px_0_var(--selection)]" : "shadow-[inset_0_-1px_0_var(--selection)]") : ""}`}
+                className={`group relative flex h-7 items-center gap-1 pr-2 text-11 transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] ${row.hidden ? "opacity-50" : ""} ${row.selected ? (row.fork ? "bg-[var(--fork-muted)]" : row.kind === "component" ? "bg-[var(--component-muted)]" : "bg-[var(--selection-muted)]") + " text-foreground" : row.within ? "bg-[color-mix(in_srgb,var(--selection-muted)_45%,transparent)] text-foreground hover:bg-[color-mix(in_srgb,var(--selection-muted)_75%,transparent)]" : row.hovered || (row.kind === "frame" && hovered === row.id) ? "bg-surface-inset text-foreground" : "text-foreground-muted hover:bg-surface-inset hover:text-foreground"} ${over?.key === keyOf(row) ? (over.where === "into" ? "outline outline-1 -outline-offset-1 outline-[var(--selection)]" : over.where === "before" ? "shadow-[inset_0_1px_0_var(--selection)]" : "shadow-[inset_0_-1px_0_var(--selection)]") : ""}`}
               >
                 <button
                   type="button"
@@ -274,7 +274,7 @@ export function LayersPanel({
                           event.currentTarget.blur();
                         }
                       }}
-                      className="h-5 min-w-24 flex-1 rounded-[var(--r-xs)] bg-surface px-1 text-xs text-foreground outline-none ring-1 ring-[var(--selection)]"
+                      className="h-5 min-w-24 flex-1 rounded-[var(--r-xs)] bg-surface px-1 text-11 text-foreground outline-none ring-1 ring-[var(--selection)]"
                     />
                   </span>
                 ) : (

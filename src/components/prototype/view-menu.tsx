@@ -81,7 +81,7 @@ export function ViewMenu({
             <button type="button" aria-label="Zoom out" disabled={smaller === undefined} onClick={() => go(smaller)} className={step}>
               <MinusIcon />
             </button>
-            <span aria-live="polite" className="min-w-12 text-center text-sm font-medium tabular-nums text-foreground">
+            <span aria-live="polite" className="min-w-12 text-center text-12 font-medium tabular-nums text-foreground">
               {percent(now)}
             </span>
             <button type="button" aria-label="Zoom in" disabled={larger === undefined} onClick={() => go(larger)} className={step}>
@@ -95,7 +95,7 @@ export function ViewMenu({
               onFit(true);
               setOpen(false);
             }}
-            className={`inline-flex h-9 items-center justify-center gap-1.5 rounded-[var(--r-control)] border px-4 text-sm font-medium transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] ${
+            className={`inline-flex h-9 items-center justify-center gap-1.5 rounded-[var(--r-control)] border px-4 text-12 font-medium transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] ${
               fit ? "border-transparent bg-accent text-accent-foreground" : "border-border bg-surface text-foreground hover:bg-[var(--control-hover)]"
             }`}
           >
@@ -125,7 +125,7 @@ export function ViewMenu({
                 }`}
               >
                 <Icon className="size-6" />
-                <span className="text-xs font-medium leading-tight">{option.name}</span>
+                <span className="text-11 font-medium leading-tight">{option.name}</span>
               </button>
             );
           })}
@@ -134,7 +134,7 @@ export function ViewMenu({
         {/* In app: what a phone is opened inside, as from an ad. Only a phone has one. */}
         {device.kind === "phone" ? (
           <div className="flex flex-col gap-1.5">
-            <span className="px-1 text-xs text-foreground-muted">Opened in</span>
+            <span className="px-1 text-11 text-foreground-muted">Opened in</span>
             <div role="radiogroup" aria-label="Opened in" className="grid grid-cols-3 gap-1.5">
               {IN_APPS.map((option) => {
                 const on = option.id === inApp.id;
@@ -148,7 +148,7 @@ export function ViewMenu({
                       onInApp(option);
                       setOpen(false);
                     }}
-                    className={`h-8 rounded-[var(--r-lg)] px-2 text-xs font-medium transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] ${
+                    className={`h-8 rounded-[var(--r-lg)] px-2 text-11 font-medium transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] ${
                       on ? "bg-surface-inset text-foreground ring-1 ring-border-strong" : "text-foreground-muted hover:bg-surface-hover hover:text-foreground"
                     }`}
                   >

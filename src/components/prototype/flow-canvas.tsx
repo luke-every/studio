@@ -1889,7 +1889,7 @@ export function FlowCanvas({
           <span
             aria-hidden
             style={{ left: corner.x + w / 2, top: corner.y + h + 10, background: tone }}
-            className="pointer-events-none absolute -translate-x-1/2 whitespace-nowrap rounded-[var(--r-sm)] px-1.5 py-0.5 text-xs font-medium tabular-nums text-[var(--selection-foreground)]"
+            className="pointer-events-none absolute -translate-x-1/2 whitespace-nowrap rounded-[var(--r-sm)] px-1.5 py-0.5 text-11 font-medium tabular-nums text-[var(--selection-foreground)]"
           >
             {label}
           </span>
@@ -4070,7 +4070,7 @@ export function FlowCanvas({
                 setMenu(null);
                 item.run();
               }}
-              className={`flex h-8 items-center justify-between rounded-[var(--r-control)] px-2 text-xs transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] enabled:hover:bg-surface-inset disabled:text-foreground-subtle ${item.danger ? "text-destructive" : "text-foreground"}`}
+              className={`flex h-8 items-center justify-between rounded-[var(--r-control)] px-2 text-11 transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] enabled:hover:bg-surface-inset disabled:text-foreground-subtle ${item.danger ? "text-destructive" : "text-foreground"}`}
             >
               {item.label}
               <span className="text-foreground-subtle">{item.keys}</span>
@@ -4521,7 +4521,7 @@ export function FlowCanvas({
         <button
           type="button"
           onClick={leaveIsolation}
-          className="pointer-events-auto fixed left-1/2 top-16 z-[var(--z-raised)] flex -translate-x-1/2 items-center gap-2 rounded-[var(--r-full)] border border-border bg-surface px-3 py-1.5 text-xs font-medium text-foreground shadow-floating transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] hover:bg-surface-hover"
+          className="pointer-events-auto fixed left-1/2 top-16 z-[var(--z-raised)] flex -translate-x-1/2 items-center gap-2 rounded-[var(--r-full)] border border-border bg-surface px-3 py-1.5 text-11 font-medium text-foreground shadow-floating transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] hover:bg-surface-hover"
         >
           <span aria-hidden className="size-2 shrink-0 rounded-full bg-[var(--fork)]" />
           {basePiece?.label ?? "Fork"} on its own
@@ -4549,7 +4549,7 @@ export function FlowCanvas({
             <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" strokeOpacity="0.2" strokeWidth="2.5" />
             <path d="M12 3a9 9 0 0 1 9 9" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
           </svg>
-          <span className="text-ui text-foreground-muted">{saying}</span>
+          <span className="text-14 text-foreground-muted">{saying}</span>
         </div>
       </div>
 
@@ -4590,7 +4590,7 @@ export function FlowCanvas({
               <span
                 key={`${arrow.key}-label`}
                 style={{ left: arrow.mid.x, top: arrow.mid.y }}
-                className="pointer-events-none absolute max-w-48 -translate-x-1/2 -translate-y-1/2 truncate rounded-[var(--r-full)] bg-surface px-2.5 py-1 text-xs text-foreground-muted"
+                className="pointer-events-none absolute max-w-48 -translate-x-1/2 -translate-y-1/2 truncate rounded-[var(--r-full)] bg-surface px-2.5 py-1 text-11 text-foreground-muted"
               >
                 {arrow.label}
               </span>
@@ -4628,7 +4628,7 @@ export function FlowCanvas({
                 <span aria-hidden style={across ? { left: b.x - 0.5, top: b.y - 4, width: 1, height: 8 } : { left: b.x - 4, top: b.y - 0.5, width: 8, height: 1 }} className={cap} />
                 <span
                   style={{ left: (a.x + b.x) / 2, top: (a.y + b.y) / 2 }}
-                  className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-[var(--r-sm)] bg-[var(--guide)] px-1.5 py-0.5 text-xs font-medium tabular-nums text-[var(--guide-foreground)]"
+                  className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-[var(--r-sm)] bg-[var(--guide)] px-1.5 py-0.5 text-11 font-medium tabular-nums text-[var(--guide-foreground)]"
                 >
                   {Math.round(span.length / SCREEN_SCALE)}
                 </span>
@@ -4664,7 +4664,7 @@ export function FlowCanvas({
                     }
                   }}
                   style={{ left: spot.x, top: spot.y - 24, width: Math.max(96, Math.min(one.width * view.scale, 240)) }}
-                  className="pointer-events-auto absolute h-5 rounded-[var(--r-xs)] bg-surface px-1 text-xs font-medium text-foreground outline-none ring-1 ring-[var(--selection)]"
+                  className="pointer-events-auto absolute h-5 rounded-[var(--r-xs)] bg-surface px-1 text-11 font-medium text-foreground outline-none ring-1 ring-[var(--selection)]"
                 />
               );
             return (
@@ -4678,7 +4678,7 @@ export function FlowCanvas({
                 onPointerLeave={() => setHoverShape((now) => (now === one.id ? null : now))}
                 onDoubleClick={() => !viewOnly && !one.locked && setRenaming(one.id)}
                 style={{ left: spot.x, top: spot.y - 22, maxWidth: Math.max(60, one.width * view.scale) }}
-                className={`absolute select-none truncate text-xs font-medium ${placing || framing || one.locked ? "pointer-events-none" : "pointer-events-auto cursor-default"} ${shape === one.id || bunch.frames.includes(one.id) ? "text-foreground" : "text-foreground-muted"}`}
+                className={`absolute select-none truncate text-11 font-medium ${placing || framing || one.locked ? "pointer-events-none" : "pointer-events-auto cursor-default"} ${shape === one.id || bunch.frames.includes(one.id) ? "text-foreground" : "text-foreground-muted"}`}
               >
                 {one.name}
               </span>
@@ -4729,7 +4729,7 @@ export function FlowCanvas({
                 ) : null}
                 {/* Isolated, each width says which it is. */}
                 {isolated ? (
-                  <span style={{ left: spot.x + (main ? size + 4 : 0) + (piece.fork && !temporary ? 2 * (size + 4) : 0), top: spot.y - 6 - size, height: size }} className="pointer-events-none absolute flex items-center text-xs tabular-nums text-foreground-muted">
+                  <span style={{ left: spot.x + (main ? size + 4 : 0) + (piece.fork && !temporary ? 2 * (size + 4) : 0), top: spot.y - 6 - size, height: size }} className="pointer-events-none absolute flex items-center text-11 tabular-nums text-foreground-muted">
                     {piece.width}
                   </span>
                 ) : null}
@@ -4786,7 +4786,7 @@ export function FlowCanvas({
                 onPointerEnter={(event) => !event.buttons && setHoverLayer(id)}
                 onPointerLeave={() => setHoverLayer((now) => (now === id ? null : now))}
                 style={{ left: spot.x, top: spot.y - 22, maxWidth: Math.max(60, widthOf(id) * view.scale) }}
-                className={`absolute flex select-none items-center gap-1.5 text-xs font-medium ${placing ? "pointer-events-none" : "pointer-events-auto cursor-grab"} ${selected === id ? "text-foreground" : "text-foreground-muted"}`}
+                className={`absolute flex select-none items-center gap-1.5 text-11 font-medium ${placing ? "pointer-events-none" : "pointer-events-auto cursor-grab"} ${selected === id ? "text-foreground" : "text-foreground-muted"}`}
               >
                 {/* With several devices on, each copy says which it is. */}
                 <span className="truncate">{devices.length > 1 && !stateScreen ? `${screen.name} · ${on.name}` : screen.name}</span>
@@ -4805,7 +4805,7 @@ export function FlowCanvas({
                   <span className="grid size-2 [&>svg]:size-full">{usingId === id ? <StopIcon /> : <PlayIcon />}</span>
                 </button>
                 {stateScreen && unreached.has(id) ? (
-                  <span title="What it presses isn't on the page any more: use the screen it began from and keep the state again." className="shrink-0 text-xs font-normal text-destructive">
+                  <span title="What it presses isn't on the page any more: use the screen it began from and keep the state again." className="shrink-0 text-11 font-normal text-destructive">
                     Couldn&apos;t reach this state
                   </span>
                 ) : null}
@@ -4815,7 +4815,7 @@ export function FlowCanvas({
                     type="button"
                     onPointerDown={(event) => event.stopPropagation()}
                     onClick={() => keepState(id)}
-                    className="shrink-0 cursor-default rounded-[var(--r-full)] bg-accent px-2 py-0.5 text-xs font-medium text-accent-foreground transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] hover:bg-accent-hover"
+                    className="shrink-0 cursor-default rounded-[var(--r-full)] bg-accent px-2 py-0.5 text-11 font-medium text-accent-foreground transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] hover:bg-accent-hover"
                   >
                     Keep state
                   </button>
@@ -4840,7 +4840,7 @@ export function FlowCanvas({
                 onPointerDown={(event) => event.stopPropagation()}
                 onPointerUp={(event) => event.stopPropagation()}
                 onClick={() => setUsing(usingId ? null : selected)}
-                className={`flex items-center gap-1.5 whitespace-nowrap rounded-[var(--r-full)] py-1.5 pl-2.5 pr-3 text-xs font-medium shadow-floating ${usingId ? "bg-accent text-accent-foreground hover:bg-accent-hover" : "border border-border bg-surface text-foreground hover:bg-surface-hover"}`}
+                className={`flex items-center gap-1.5 whitespace-nowrap rounded-[var(--r-full)] py-1.5 pl-2.5 pr-3 text-11 font-medium shadow-floating ${usingId ? "bg-accent text-accent-foreground hover:bg-accent-hover" : "border border-border bg-surface text-foreground hover:bg-surface-hover"}`}
               >
                 {usingId ? "Done" : "Use here"}
               </button>
@@ -5462,7 +5462,7 @@ export function FlowCanvas({
       {/* Always on: the tools, as in Figma. Pointer is the default; Frame opens the devices to start from, above it. */}
       {/* Saving and Saved are not shown; a canvas that cannot save is the one thing worth saying, where nothing covers it. */}
       {cloudStatus === "offline" ? (
-        <p role="status" style={{ left: dock.left + 16 }} className="pointer-events-none absolute bottom-8 text-xs text-foreground">
+        <p role="status" style={{ left: dock.left + 16 }} className="pointer-events-none absolute bottom-8 text-11 text-foreground">
           Offline, will retry
         </p>
       ) : null}
@@ -5492,8 +5492,8 @@ export function FlowCanvas({
               >
                 <Icon className="size-5 shrink-0 text-foreground-muted" />
                 <span className="flex flex-col gap-0.5">
-                  <span className="text-xs font-medium text-foreground">{on.name}</span>
-                  <span className="text-xs text-foreground-subtle">{`${on.width} × ${on.height}`}</span>
+                  <span className="text-11 font-medium text-foreground">{on.name}</span>
+                  <span className="text-11 text-foreground-subtle">{`${on.width} × ${on.height}`}</span>
                 </span>
               </button>
             );

@@ -58,20 +58,20 @@ export function CopyUpdateDialog({
       }}
     >
       {!found && !problem ? (
-        <p className="pulse-soft text-sm text-foreground-muted">
+        <p className="pulse-soft text-12 text-foreground-muted">
           Looking at what changed…
         </p>
       ) : null}
-      {problem ? <p className="text-sm text-destructive">{problem}</p> : null}
+      {problem ? <p className="text-12 text-destructive">{problem}</p> : null}
       {found && !found.canUpdate ? (
-        <p className="text-sm text-foreground-muted">
+        <p className="text-12 text-foreground-muted">
           This doc was made before pushes could be tracked. Delete it from the
           Docs menu and create it again, and from then on changes can be pushed
           to it.
         </p>
       ) : null}
       {found?.canUpdate && !changed.length ? (
-        <p className="text-sm text-foreground-muted">
+        <p className="text-12 text-foreground-muted">
           The doc already says what the prototype says.
         </p>
       ) : null}
@@ -96,18 +96,18 @@ export function CopyUpdateDialog({
                 className="mt-1 size-4 shrink-0 accent-[var(--selection)]"
               />
               <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <p className="truncate text-xs text-foreground-subtle">
+                <p className="truncate text-11 text-foreground-subtle">
                   {change.section} · {change.key}
                 </p>
-                <p className="text-nav text-foreground-muted">{change.was}</p>
-                <p className="text-nav text-foreground">{change.now}</p>
+                <p className="text-14 text-foreground-muted">{change.was}</p>
+                <p className="text-14 text-foreground">{change.now}</p>
               </div>
             </li>
           ))}
         </ul>
       ) : null}
       {found?.removed.length ? (
-        <p className="text-xs text-foreground-subtle">
+        <p className="text-11 text-foreground-subtle">
           {found.removed.length}{" "}
           {found.removed.length === 1 ? "line is" : "lines are"} in the doc but
           no longer in the prototype, and{" "}

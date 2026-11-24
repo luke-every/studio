@@ -19,7 +19,7 @@ import { useReviewChoices } from "./use-review-choices";
 /** How many requests the menu lists before the rest are behind See all. */
 const SHOWN = 5;
 
-const rowClass = "flex w-full items-center gap-2.5 rounded-[var(--r-control)] px-2.5 py-1.5 text-left text-nav text-foreground hover:bg-menu-hover";
+const rowClass = "flex w-full items-center gap-2.5 rounded-[var(--r-control)] px-2.5 py-1.5 text-left text-14 text-foreground hover:bg-menu-hover";
 
 /**
  * The review control beside Share. On hover (a tap on a touch screen) it lists the latest requests for this prototype, each with how
@@ -55,7 +55,7 @@ export function ReviewMenu({ prototype, version }: { prototype: Prototype; versi
       >
         <div role="menu" className="flex flex-col">
           {reviews === null ? (
-            wasOpen ? <p className="px-2.5 py-1.5 text-sm text-foreground-muted">Loading</p> : null
+            wasOpen ? <p className="px-2.5 py-1.5 text-12 text-foreground-muted">Loading</p> : null
           ) : (
             <>
               {reviews.slice(0, SHOWN).map((review, index) => {
@@ -66,7 +66,7 @@ export function ReviewMenu({ prototype, version }: { prototype: Prototype; versi
                     {index ? <div role="separator" className="my-1 h-px bg-border" /> : null}
                     <Link role="menuitem" href={`/prototypes/${prototype.slug}?${new URLSearchParams({ v: review.version, comments: "1" })}`} onClick={() => setOpen(false)} className={`${rowClass} !flex-col !items-stretch !gap-1`}>
                       {/* Who first, each with where they have got to; the version and its count are the quiet line over them. */}
-                      <span className="flex items-center justify-between gap-3 text-sm text-foreground-muted">
+                      <span className="flex items-center justify-between gap-3 text-12 text-foreground-muted">
                         <span>
                           {review.version} · {done} of {review.reviewers.length} in
                         </span>
@@ -113,13 +113,13 @@ function AllReviews({ slug, onClose }: { slug: string; onClose: () => void }) {
   return (
     <MotionModal open onClose={onClose} label="Reviews">
       <div className="flex flex-col gap-5">
-        <h2 className="text-md font-medium tracking-[var(--tracking-tight)]">Reviews</h2>
+        <h2 className="text-16 font-medium tracking-[var(--tracking-tight)]">Reviews</h2>
         {problem ? (
-          <p role="alert" className="text-sm text-destructive">
+          <p role="alert" className="text-12 text-destructive">
             {problem}
           </p>
         ) : reviews === null ? (
-          <p className="text-sm text-foreground-muted">Loading</p>
+          <p className="text-12 text-foreground-muted">Loading</p>
         ) : (
           <ReviewCards slug={slug} reviews={reviews} left={left} />
         )}

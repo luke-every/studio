@@ -39,7 +39,7 @@ import {
 import type { CopyDocs, CopyKind, DocChange } from "@/lib/registry/copy-docs";
 
 const row = `${menuItem} text-foreground`;
-const note = "px-2.5 py-1.5 text-nav";
+const note = "px-2.5 py-1.5 text-14";
 const NAMES: Record<CopyKind, string> = {
   claude: "Claude copy doc",
   notion: "Notion copy doc",
@@ -210,7 +210,7 @@ function Menu({ slug, name, figmaUrl, githubUrl, notionUrl, variant, onExport }:
               >
                 <UploadIcon className="size-3.5" />
                 {outdated.changed.length ? (
-                  <span className="text-xs tabular-nums">
+                  <span className="text-11 tabular-nums">
                     {outdated.changed.length}
                   </span>
                 ) : null}
@@ -303,7 +303,7 @@ function Menu({ slug, name, figmaUrl, githubUrl, notionUrl, variant, onExport }:
 
         {docs?.pendingDeletes?.[kind]?.error ? (
           <div className="flex flex-col gap-2 px-2.5 py-1.5">
-            <p role="alert" className="text-nav text-destructive">
+            <p role="alert" className="text-14 text-destructive">
               The {label} couldn&rsquo;t be deleted, so it is still there.
             </p>
             <div className="flex flex-wrap gap-2">
@@ -333,7 +333,7 @@ function Menu({ slug, name, figmaUrl, githubUrl, notionUrl, variant, onExport }:
 
         {task?.state === "failed" ? (
           <div className="flex flex-col gap-2 px-2.5 py-1.5">
-            <p role="alert" className="text-nav text-destructive">
+            <p role="alert" className="text-14 text-destructive">
               {task.error ?? "It didn't finish."}
             </p>
             <div className="flex gap-2">

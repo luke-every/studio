@@ -29,8 +29,8 @@ const keptFormat = (): Format => {
 };
 /** What was found on each prototype's screens at each width, for as long as the page lives: opening the modal again reads nothing again. The screens' addresses carry the version, so a new push is a new key; Rescan is for the rest. */
 const readBefore = new Map<string, { images: FoundImage[]; unreadable: number }>();
-const chip = "inline-flex h-8 min-w-10 items-center justify-center rounded-[var(--r-control)] px-3 text-sm transition-colors duration-[var(--dur-fast)]";
-const field = "h-8 rounded-[var(--r-control)] bg-surface-inset px-2 text-sm text-foreground outline-none focus:ring-1 focus:ring-[var(--focus-ring)]";
+const chip = "inline-flex h-8 min-w-10 items-center justify-center rounded-[var(--r-control)] px-3 text-12 transition-colors duration-[var(--dur-fast)]";
+const field = "h-8 rounded-[var(--r-control)] bg-surface-inset px-2 text-12 text-foreground outline-none focus:ring-1 focus:ring-[var(--focus-ring)]";
 
 /**
  * Exports the prototype's pictures (see `lib/export-images.ts`): the ones on the screens in view, found and named for you, made at 2× unless another scale is
@@ -150,7 +150,7 @@ export function ExportImagesMenu({ slug, screens: screensOf, device, variant, to
       {createPortal(
             <MotionModal open={open} onClose={() => (busy ? undefined : setOpen(false))} label="Export images" className="h-[44rem] !max-w-[40rem]">
               <div className="flex h-full flex-col gap-4">
-                <h2 className="text-md font-medium tracking-[var(--tracking-tight)]">Export images</h2>
+                <h2 className="text-16 font-medium tracking-[var(--tracking-tight)]">Export images</h2>
 
                 <div className="flex flex-wrap items-center gap-3">
                   <span className="flex gap-1" role="group" aria-label="Scale">
@@ -191,23 +191,23 @@ export function ExportImagesMenu({ slug, screens: screensOf, device, variant, to
                 </div>
 
                 {!scanned ? (
-                  <p className="pulse-soft flex-1 text-sm text-foreground-muted">{reading && reading.total > 1 ? `Looking at screen ${Math.min(reading.done + 1, reading.total)} of ${reading.total}` : "Looking for images"}</p>
+                  <p className="pulse-soft flex-1 text-12 text-foreground-muted">{reading && reading.total > 1 ? `Looking at screen ${Math.min(reading.done + 1, reading.total)} of ${reading.total}` : "Looking for images"}</p>
                 ) : !found.length ? (
-                  <p className="flex-1 text-sm text-foreground-muted">
+                  <p className="flex-1 text-12 text-foreground-muted">
                     {unreadable ? "These screens didn't answer, so their images can't be read here. Push a version and open that one." : "No images in view. Open a screen that has some."}
                   </p>
                 ) : (
                   <>
                     <div className="flex items-center justify-between gap-3 border-b border-divider pb-2">
-                      <label className="flex items-center gap-2 text-sm text-foreground-muted">
+                      <label className="flex items-center gap-2 text-12 text-foreground-muted">
                         <input type="checkbox" checked={!!shown.length && chosen.length === shown.length} onChange={() => setMany(shown, chosen.length !== shown.length)} className="size-4 accent-[var(--accent)]" />
                         {chosen.length} of {shown.length} selected
                       </label>
                       <span className="flex items-center gap-3">
-                        <button type="button" onClick={() => void scan(true)} className="text-sm text-foreground-muted hover:text-foreground">
+                        <button type="button" onClick={() => void scan(true)} className="text-12 text-foreground-muted hover:text-foreground">
                           Rescan
                         </button>
-                        <button type="button" onClick={() => setFolded(allFolded ? new Set() : new Set(groups.map((group) => group.key)))} className="text-sm text-foreground-muted hover:text-foreground">
+                        <button type="button" onClick={() => setFolded(allFolded ? new Set() : new Set(groups.map((group) => group.key)))} className="text-12 text-foreground-muted hover:text-foreground">
                           {allFolded ? "Expand all" : "Collapse all"}
                         </button>
                       </span>
@@ -215,12 +215,12 @@ export function ExportImagesMenu({ slug, screens: screensOf, device, variant, to
                     <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain pr-1 [scrollbar-width:thin]">
                       {groups.map((group, index) => (
                         <section key={group.key || "none"} className="flex flex-col gap-1">
-                          {!only && variants.length > 1 && group.screen !== groups[index - 1]?.screen ? <h3 className="pt-1 text-sm font-medium text-foreground">{group.screen || "Other"}</h3> : null}
+                          {!only && variants.length > 1 && group.screen !== groups[index - 1]?.screen ? <h3 className="pt-1 text-12 font-medium text-foreground">{group.screen || "Other"}</h3> : null}
                           <div className="flex items-center gap-2">
                             <button type="button" aria-expanded={!folded.has(group.key)} aria-label={`${folded.has(group.key) ? "Expand" : "Collapse"} ${group.section || "images"}`} onClick={() => toggleFold(group.key)} className="flex size-6 shrink-0 items-center justify-center rounded-[var(--r-sm)] text-foreground-muted hover:text-foreground">
                               <ChevronDownIcon className={`size-4 transition-transform duration-[var(--dur-fast)] ${folded.has(group.key) ? "-rotate-90" : ""}`} />
                             </button>
-                            <label className="flex flex-1 items-center gap-2 text-sm text-foreground-muted">
+                            <label className="flex flex-1 items-center gap-2 text-12 text-foreground-muted">
                               <input type="checkbox" checked={group.images.every((one) => !off.has(one.id))} onChange={() => setMany(group.images, group.images.some((one) => off.has(one.id)))} className="size-4 shrink-0 accent-[var(--accent)]" />
                               {group.section || "No section"}
                               <span className="text-foreground-subtle">{group.images.length}</span>
@@ -235,8 +235,8 @@ export function ExportImagesMenu({ slug, screens: screensOf, device, variant, to
                                     {/* eslint-disable-next-line @next/next/no-img-element -- a thumbnail of a file on any address */}
                                     <img src={image.src} alt="" className="size-10 shrink-0 rounded-[var(--r-sm)] bg-surface-inset object-contain" />
                                     <span className="flex min-w-0 flex-col">
-                                      <span className="truncate text-sm text-foreground">{image.name}</span>
-                                      <span className="truncate text-xs text-foreground-subtle">
+                                      <span className="truncate text-12 text-foreground">{image.name}</span>
+                                      <span className="truncate text-11 text-foreground-subtle">
                                         {image.width}×{image.height}
                                         {image.naturalWidth && image.naturalWidth < image.width * widest && !/\.svg$/i.test(new URL(image.src).pathname) ? ` · file is ${image.naturalWidth}px wide, scaled up` : ""}
                                       </span>
@@ -253,7 +253,7 @@ export function ExportImagesMenu({ slug, screens: screensOf, device, variant, to
                 )}
 
                 {problem ? (
-                  <p role="alert" className="text-sm text-foreground">
+                  <p role="alert" className="text-12 text-foreground">
                     {problem}
                   </p>
                 ) : null}

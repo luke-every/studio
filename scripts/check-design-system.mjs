@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 
 import { componentsSheet } from "../src/lib/design-system/components-page.ts";
 import { STUDIO_COMPONENTS } from "../src/lib/design-system/components.ts";
-import { nearest, pixelsOf, PROPOSED, typeSheet } from "../src/lib/design-system/type-page.ts";
+import { pixelsOf, SCALE, typeSheet } from "../src/lib/design-system/type-page.ts";
 import { readTypeUsage, STEPS } from "../src/lib/design-system/type-usage.ts";
 import { colourSheet, mergeSheets, readThemes, swatchOf, USE_MAX } from "../src/lib/design-system/colour.ts";
 import { USES } from "../src/lib/design-system/colour-uses.ts";
@@ -71,14 +71,14 @@ const placed = all.pieces.filter((piece) => piece.kind !== "text");
 check("components are placed on the page", placed.length > 0 && placed.every((piece) => STUDIO_COMPONENTS.some((one) => one.id === piece.story && one.label === piece.component)));
 check("every component placed has a theme and a size", placed.every((piece) => (piece.props.theme === "light" || piece.props.theme === "dark") && piece.width > 0 && piece.height > 0));
 
-// The Type page: the sizes are read from tokens.css, the scale is the decision, and the usage is read from the code.
-check("every size step is in tokens.css", STEPS.every((step) => pixelsOf(tokensCss, step) !== null), STEPS.filter((step) => pixelsOf(tokensCss, step) === null).join(" "));
-check("sizes are read as pixels", pixelsOf(tokensCss, "ui") === 14 && pixelsOf(tokensCss, "sm") === 12 && pixelsOf(tokensCss, "3xl") === 36);
-check("the scale is ascending and has no repeats", [...PROPOSED.text, ...PROPOSED.headings].every((size, at, list) => at === 0 || size > list[at - 1]));
-check("a size goes to the nearest: one, or both when between", JSON.stringify([nearest(10), nearest(12), nearest(15), nearest(17), nearest(26), nearest(36)]) === JSON.stringify([[12], [12], [14, 16], [16, 18], [24], [32, 40]]), JSON.stringify([nearest(15), nearest(17), nearest(26), nearest(36)]));
+// The Type page: the sizes are read from tokens.css, the usage from the code, and what the page says is the scale is the scale.
+check("every step is a size in tokens.css, named for its pixels", STEPS.every((step) => pixelsOf(tokensCss, step) === Number(step)), STEPS.filter((step) => pixelsOf(tokensCss, step) !== Number(step)).join(" "));
+check("the page's scale is the tokens' scale", JSON.stringify([...SCALE.text, ...SCALE.headings].map(String)) === JSON.stringify([...STEPS]), JSON.stringify(STEPS));
+check("the scale is ascending and has no repeats", [...SCALE.text, ...SCALE.headings].every((size, at, list) => at === 0 || size > list[at - 1]));
+check("no size of the old scale is left", !/--fs-(2xs|xs|sm|ui|nav|md|lg|xl|2xl|3xl|base)\b/.test(tokensCss));
 const typeUses = STEPS.reduce((sum, step) => sum + typeUse[step].uses, 0);
-check("usage is read from the code", typeUse.sm.uses > 100 && typeUse.sm.byTag.p > 20 && typeUses > 400, `sm ${typeUse.sm.uses}, p ${typeUse.sm.byTag.p}, all ${typeUses}`);
-check("the Type page is drawn", all.frames.some((frame) => frame.name === "Scale") && all.frames.some((frame) => frame.name === "Today"));
+check("usage is read from the code", typeUse["12"].uses > 100 && typeUse["12"].byTag.p > 20 && typeUses > 400, `12 ${typeUse["12"].uses}, p ${typeUse["12"].byTag.p}, all ${typeUses}`);
+check("the Type page is drawn", all.frames.some((frame) => frame.name === "Scale") && all.frames.some((frame) => frame.name === "Used"));
 
 if (process.argv.includes("--list")) console.log(`${all.frames.length} frames, ${all.pieces.length} pieces (${placed.length} of them real components), ${sheet.drawn.length} colours, ${typeUses} text-size uses read`);
 if (failures.length) {

@@ -32,7 +32,7 @@ function ComponentMark() {
 function Row({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="flex flex-col gap-1.5">
-      <h3 className="text-sm text-foreground-subtle">{title}</h3>
+      <h3 className="text-12 text-foreground-subtle">{title}</h3>
       {children}
     </section>
   );
@@ -59,7 +59,7 @@ function MarkControl({ marked, defaultName, onAdd, onRemove }: { marked: Mark | 
   if (marked) {
     return (
       <div className="flex items-center justify-between gap-2">
-        <span className="flex min-w-0 items-center gap-2 text-sm text-foreground">
+        <span className="flex min-w-0 items-center gap-2 text-12 text-foreground">
           <ComponentMark />
           <span className="truncate">{marked.name}</span>
         </span>
@@ -81,7 +81,7 @@ function MarkControl({ marked, defaultName, onAdd, onRemove }: { marked: Mark | 
         aria-label="Component name"
         value={name}
         onChange={(event) => setName(event.target.value)}
-        className="h-8 w-full rounded-[var(--r-md)] bg-surface-inset px-2 text-ui text-foreground outline-none focus-visible:ring-1 focus-visible:ring-[var(--focus-ring)]"
+        className="h-8 w-full rounded-[var(--r-md)] bg-surface-inset px-2 text-14 text-foreground outline-none focus-visible:ring-1 focus-visible:ring-[var(--focus-ring)]"
       />
       <Button type="submit" variant="primary" className="h-8 self-start px-3" loading={busy} disabled={!name.trim()}>
         Add to components
@@ -157,14 +157,14 @@ export function SelectionPanel({
   return (
     <div className={`flex flex-col gap-4 ${bare ? "border-b border-divider p-4" : "h-full overflow-y-auto rounded-[var(--r-tile)] border border-border bg-surface-elevated p-4 shadow-floating [scrollbar-width:thin]"}`}>
       {title ? (
-        <h2 className="flex items-center gap-2 text-ui font-medium text-foreground">
+        <h2 className="flex items-center gap-2 text-14 font-medium text-foreground">
           {isComponent ? <ComponentMark /> : null}
           {title}
         </h2>
       ) : null}
 
       {!selection ? (
-        <p className="text-ui text-foreground-muted">Handed off by {data.signedBy}. Tap anything in a design to get its code for your agent, or a design&apos;s name for the whole design.</p>
+        <p className="text-14 text-foreground-muted">Handed off by {data.signedBy}. Tap anything in a design to get its code for your agent, or a design&apos;s name for the whole design.</p>
       ) : (
         <>
           {markable && section && markScreen ? (
@@ -179,12 +179,12 @@ export function SelectionPanel({
           {status ? (
             <div className="flex flex-wrap items-center gap-2">
               <Chip tone={status.tone}>{status.label}</Chip>
-              {production ? <span className="text-sm text-foreground-muted">{production}</span> : null}
+              {production ? <span className="text-12 text-foreground-muted">{production}</span> : null}
             </div>
           ) : null}
 
           {inDesign.length ? (
-            <ul className="flex flex-col gap-1 text-ui">
+            <ul className="flex flex-col gap-1 text-14">
               {inDesign.map((item) => (
                 <li key={item.file}>
                   <button type="button" onClick={() => onSelect?.({ kind: "section", file: item.file, line: 1, endLine: 9999 })} className="-mx-1.5 flex w-[calc(100%+0.75rem)] items-center gap-2 rounded-[var(--r-sm)] px-1.5 py-1 text-left text-[var(--component)] hover:bg-[var(--component-muted)]">

@@ -42,7 +42,7 @@ export function ShareQr({ setup }: { setup?: string }) {
   return (
     // The same panel as a dropdown (see MotionPopover), without its shadow.
     <div className="flex flex-col items-center gap-1.5 rounded-[var(--r-popover)] border border-border bg-surface-elevated p-4">
-      <p className="text-xs text-foreground-subtle">Scan to open on mobile</p>
+      <p className="text-11 text-foreground-subtle">Scan to open on mobile</p>
       <div className="rounded-[var(--r-control)] bg-[var(--qr-bg)] p-2">
         <div className="relative size-20 text-[var(--qr-fg)]">
           {href ? (

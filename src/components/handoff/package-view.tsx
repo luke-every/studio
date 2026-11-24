@@ -19,7 +19,7 @@ function Section({ title, count, children }: { title: string; count: number; chi
   if (!count) return null;
   return (
     <section className="flex flex-col gap-3">
-      <h3 className="flex items-baseline gap-2 text-ui font-medium text-foreground">
+      <h3 className="flex items-baseline gap-2 text-14 font-medium text-foreground">
         {title}
         <span className="font-normal text-foreground-subtle">{count}</span>
       </h3>
@@ -47,10 +47,10 @@ function Card({ finding, context, priority }: { finding: Finding; context: Conte
       )}
       <div className="flex min-w-0 flex-col gap-1.5 border-t border-divider p-3">
         <p className="flex min-w-0 items-center justify-between gap-2">
-          <span className="truncate text-ui text-foreground">{nameOf(finding)}</span>
+          <span className="truncate text-14 text-foreground">{nameOf(finding)}</span>
           <Chip tone={decision.tone}>{decision.label}</Chip>
         </p>
-        <p className="text-sm text-foreground-muted">{decisionText(finding)}</p>
+        <p className="text-12 text-foreground-muted">{decisionText(finding)}</p>
         {finding.kind === "stand-in" && finding.candidates[0] ? <StandInMatch finding={finding} /> : null}
       </div>
     </li>
@@ -63,7 +63,7 @@ function StandInMatch({ finding }: { finding: Finding }) {
   const path = text(candidate.source).split(":").slice(1).join(":");
   const differences = differencesOf(finding, candidate);
   return (
-    <div className="flex flex-col gap-0.5 text-sm text-foreground-subtle">
+    <div className="flex flex-col gap-0.5 text-12 text-foreground-subtle">
       {path ? <p className="break-words">Production: {path}</p> : null}
       {differences.mine.length ? <p>Prototype {differences.mine.join(", ")}</p> : null}
       {differences.theirs.length ? <p>Production {differences.theirs.join(", ")}</p> : null}
@@ -87,10 +87,10 @@ export function PackageView({ handoff, name, context }: { handoff: Handoff; name
         <span>
           <Chip tone="match">Ready for dev</Chip>
         </span>
-        <h2 className="text-2xl font-medium tracking-[var(--tracking-tight)] text-foreground">
+        <h2 className="text-24 font-medium tracking-[var(--tracking-tight)] text-foreground">
           {name} {handoff.prototype?.version}
         </h2>
-        <p className="text-ui text-foreground-muted">
+        <p className="text-14 text-foreground-muted">
           Signed off by {handoff.signOff?.by}, <Stamp iso={handoff.signOff?.at ?? handoff.scannedAt} /> · {handoff.scope.variants.map((variant) => variant.label).join(", ")} ·{" "}
           <a href={`https://github.com/${ds.repo}/tree/${ds.sha}`} target="_blank" rel="noreferrer" className="underline-offset-2 hover:text-foreground hover:underline">
             {ds.repo.split("/").pop()} {ds.sha.slice(0, 7)}
@@ -126,7 +126,7 @@ export function PackageView({ handoff, name, context }: { handoff: Handoff; name
           <ul className="flex flex-col divide-y divide-divider border-y border-divider">
             {handoff.pages.map((page) => (
               <li key={page.file} className="flex flex-col gap-1.5 py-2.5 sm:flex-row sm:gap-4">
-                <span className="text-ui text-foreground sm:w-56 sm:shrink-0">
+                <span className="text-14 text-foreground sm:w-56 sm:shrink-0">
                   {page.name} <span className="text-foreground-subtle">{page.variants.map((id) => context.variantLabel(id)).join(", ")}</span>
                 </span>
                 <span className="flex min-w-0 flex-wrap gap-1.5">
@@ -147,11 +147,11 @@ export function PackageView({ handoff, name, context }: { handoff: Handoff; name
           <ul className="flex flex-col divide-y divide-divider border-y border-divider">
             {handoff.kit.map((item) => (
               <li key={item.file} className="flex flex-col gap-1 py-2.5 sm:flex-row sm:gap-4">
-                <span className="flex items-center gap-2 text-ui text-foreground sm:w-56 sm:shrink-0">
+                <span className="flex items-center gap-2 text-14 text-foreground sm:w-56 sm:shrink-0">
                   {item.name}
                   <Chip tone={item.kind === "stand-in" ? "existing" : "near"}>{item.kind === "stand-in" ? "Front-end version" : "Behind production"}</Chip>
                 </span>
-                <span className="flex min-w-0 flex-col gap-0.5 text-sm text-foreground-muted">
+                <span className="flex min-w-0 flex-col gap-0.5 text-12 text-foreground-muted">
                   <span className="break-words">Production: {item.production ?? "not found"}</span>
                   {item.addedProps.length ? <span>The kit also takes {andList(item.addedProps.map((prop) => prop.name))}</span> : null}
                   {item.removedProps.length ? <span>Production also takes {andList(item.removedProps.map((prop) => prop.name))}</span> : null}
@@ -166,8 +166,8 @@ export function PackageView({ handoff, name, context }: { handoff: Handoff; name
         <ul className="flex flex-col divide-y divide-divider border-y border-divider">
           {exceptions.map((finding) => (
             <li key={finding.id} className="flex flex-col gap-0.5 py-2.5 sm:flex-row sm:gap-4">
-              <span className="text-ui text-foreground sm:w-56 sm:shrink-0">{nameOf(finding)}</span>
-              {finding.decision?.reason ? <span className="text-ui text-foreground-muted">{finding.decision.reason}</span> : null}
+              <span className="text-14 text-foreground sm:w-56 sm:shrink-0">{nameOf(finding)}</span>
+              {finding.decision?.reason ? <span className="text-14 text-foreground-muted">{finding.decision.reason}</span> : null}
             </li>
           ))}
         </ul>
@@ -181,10 +181,10 @@ export function PackageView({ handoff, name, context }: { handoff: Handoff; name
               const differences = differencesOf(finding, candidate);
               return (
                 <li key={finding.id} className="flex flex-col gap-1 py-2.5 sm:flex-row sm:gap-4">
-                  <span className="text-ui text-foreground sm:w-56 sm:shrink-0">
+                  <span className="text-14 text-foreground sm:w-56 sm:shrink-0">
                     {nameOf(finding)} <span className="text-foreground-subtle">extends {candidate?.name}</span>
                   </span>
-                  <span className="flex min-w-0 flex-col gap-0.5 text-sm text-foreground-muted">
+                  <span className="flex min-w-0 flex-col gap-0.5 text-12 text-foreground-muted">
                     {differences.mine.length ? <span>The prototype {differences.mine.join(", ")}</span> : null}
                     {differences.theirs.length ? <span>Production {differences.theirs.join(", ")}</span> : null}
                   </span>
@@ -222,7 +222,7 @@ export function PackageView({ handoff, name, context }: { handoff: Handoff; name
       <Section title="From the system, as it is" count={handoff.scope.designSystem.length}>
         <ul className="flex flex-wrap gap-x-4 gap-y-1.5">
           {handoff.scope.designSystem.map((item) => (
-            <li key={item.file} className="flex items-center gap-1.5 text-ui text-foreground-muted">
+            <li key={item.file} className="flex items-center gap-1.5 text-14 text-foreground-muted">
               <Dot tone={SYSTEM_TONE} />
               {item.name}
             </li>
@@ -235,10 +235,10 @@ export function PackageView({ handoff, name, context }: { handoff: Handoff; name
           {handoff.fixed?.map((item) => (
             <li key={`${item.file}:${item.line}:${item.from}`} className="flex flex-wrap items-center gap-2 py-2.5">
               <span aria-hidden style={{ backgroundColor: cssColour(item.value.split("/")[0], Number(item.value.split("/")[1] ?? 100) / 100) }} className="size-4 shrink-0 rounded-[var(--r-xs)] border border-border" />
-              <span className="text-ui text-foreground-muted">{item.value}</span>
+              <span className="text-14 text-foreground-muted">{item.value}</span>
               <span aria-hidden className="text-foreground-subtle">→</span>
               <Chip tone="match">{item.token}</Chip>
-              <span className="ml-auto text-sm text-foreground-subtle">{item.file.split("/").pop()}</span>
+              <span className="ml-auto text-12 text-foreground-subtle">{item.file.split("/").pop()}</span>
             </li>
           ))}
         </ul>
@@ -249,8 +249,8 @@ export function PackageView({ handoff, name, context }: { handoff: Handoff; name
           {handoff.exact?.map((item) => (
             <li key={`${item.file}:${item.line}:${item.from}`} className="flex flex-wrap items-center gap-2 py-2.5">
               {item.token ? <Chip tone="match">{item.token}</Chip> : null}
-              <span className="text-ui text-foreground-muted">{item.why.charAt(0).toUpperCase() + item.why.slice(1)}</span>
-              <span className="ml-auto text-sm text-foreground-subtle">{item.file.split("/").pop()}</span>
+              <span className="text-14 text-foreground-muted">{item.why.charAt(0).toUpperCase() + item.why.slice(1)}</span>
+              <span className="ml-auto text-12 text-foreground-subtle">{item.file.split("/").pop()}</span>
             </li>
           ))}
         </ul>
@@ -260,14 +260,14 @@ export function PackageView({ handoff, name, context }: { handoff: Handoff; name
         <ul className="flex flex-col divide-y divide-divider border-y border-divider">
           {handoff.lift.map((item) => (
             <li key={`${item.file}:${item.line}`} className="flex flex-col gap-0.5 py-2.5 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
-              <span className="text-ui text-foreground-muted">{item.text.replace(/^TODO\(lift\):?\s*/, "")}</span>
-              <span className="shrink-0 text-sm text-foreground-subtle">{item.file.split("/").pop()}</span>
+              <span className="text-14 text-foreground-muted">{item.text.replace(/^TODO\(lift\):?\s*/, "")}</span>
+              <span className="shrink-0 text-12 text-foreground-subtle">{item.file.split("/").pop()}</span>
             </li>
           ))}
         </ul>
       </Section>
 
-      <p className="text-sm text-foreground-subtle">
+      <p className="text-12 text-foreground-subtle">
         Scanned by {handoff.scannedBy}, <Stamp iso={handoff.scannedAt} /> · {plural(handoff.scope.live.length, "file")}
       </p>
     </div>

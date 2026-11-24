@@ -99,10 +99,10 @@ export function Welcome({ next, pictures }: { next: string; pictures: string[] }
       >
         {step === "password" ? (
           <>
-            <h1 style={{ "--i": 1 } as React.CSSProperties} className="welcome-in text-center text-2xl font-medium tracking-[var(--tracking-tight)] text-foreground">
+            <h1 style={{ "--i": 1 } as React.CSSProperties} className="welcome-in text-center text-24 font-medium tracking-[var(--tracking-tight)] text-foreground">
               Welcome to Studio
             </h1>
-            <p style={{ "--i": 2 } as React.CSSProperties} className="welcome-in mt-2 text-center text-sm text-foreground-muted">
+            <p style={{ "--i": 2 } as React.CSSProperties} className="welcome-in mt-2 text-center text-12 text-foreground-muted">
               Where our work in progress lives.
             </p>
 
@@ -115,7 +115,7 @@ export function Welcome({ next, pictures }: { next: string; pictures: string[] }
                 autoComplete="off"
                 placeholder="Password"
                 aria-label="Password"
-                className="h-11 w-full rounded-[var(--r-full)] border border-border bg-surface pl-4 pr-11 text-sm text-foreground focus:border-border-strong focus:outline-none"
+                className="h-11 w-full rounded-[var(--r-full)] border border-border bg-surface pl-4 pr-11 text-12 text-foreground focus:border-border-strong focus:outline-none"
               />
               <button
                 type="submit"
@@ -131,14 +131,14 @@ export function Welcome({ next, pictures }: { next: string; pictures: string[] }
             </form>
 
             {problem ? (
-              <p role="alert" className="mt-3 text-center text-xs text-foreground-muted">
+              <p role="alert" className="mt-3 text-center text-11 text-foreground-muted">
                 {problem}
               </p>
             ) : null}
           </>
         ) : (
           <>
-            <h1 style={{ "--i": 0 } as React.CSSProperties} className="welcome-in text-lg font-medium text-foreground">
+            <h1 style={{ "--i": 0 } as React.CSSProperties} className="welcome-in text-18 font-medium text-foreground">
               Who&apos;s using the studio?
             </h1>
 
@@ -158,7 +158,7 @@ export function Welcome({ next, pictures }: { next: string; pictures: string[] }
                       picked === who.name ? "scale-110 outline outline-foreground" : "outline outline-transparent group-hover:scale-105"
                     }`}
                   />
-                  <span className="max-w-full truncate text-sm text-foreground">{who.name}</span>
+                  <span className="max-w-full truncate text-12 text-foreground">{who.name}</span>
                 </button>
               ))}
 
@@ -169,10 +169,10 @@ export function Welcome({ next, pictures }: { next: string; pictures: string[] }
                 style={{ "--i": people.length + 1 } as React.CSSProperties}
                 className={`welcome-in group flex w-24 flex-col items-center gap-3 transition-opacity duration-[var(--dur-standard)] ${picked !== null ? "opacity-30" : ""}`}
               >
-                <span className="grid size-20 place-items-center rounded-[var(--r-full)] bg-surface-inset text-xl text-foreground-muted transition-colors group-hover:bg-surface-hover group-hover:text-foreground">
+                <span className="grid size-20 place-items-center rounded-[var(--r-full)] bg-surface-inset text-20 text-foreground-muted transition-colors group-hover:bg-surface-hover group-hover:text-foreground">
                   +
                 </span>
-                <span className="text-sm text-foreground-muted">Add new</span>
+                <span className="text-12 text-foreground-muted">Add new</span>
               </button>
             </div>
 
@@ -180,7 +180,7 @@ export function Welcome({ next, pictures }: { next: string; pictures: string[] }
               type="button"
               onClick={() => pick(GUEST)}
               style={{ "--i": people.length + 2 } as React.CSSProperties}
-              className={`welcome-in mt-8 h-10 rounded-[var(--r-full)] border px-5 text-ui font-medium text-foreground transition-[opacity,background-color,border-color] duration-[var(--dur-standard)] hover:bg-surface-hover ${
+              className={`welcome-in mt-8 h-10 rounded-[var(--r-full)] border px-5 text-14 font-medium text-foreground transition-[opacity,background-color,border-color] duration-[var(--dur-standard)] hover:bg-surface-hover ${
                 picked === GUEST ? "border-foreground" : "border-border"
               } ${picked !== null && picked !== GUEST ? "opacity-30" : ""}`}
             >

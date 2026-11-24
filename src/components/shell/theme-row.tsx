@@ -17,7 +17,7 @@ export function ThemeRow() {
 
   return (
     <div className="flex items-center justify-between gap-3 px-2.5 py-1.5">
-      <span className="text-sm text-foreground">Theme</span>
+      <span className="text-12 text-foreground">Theme</span>
       <Toggle
         label="Theme"
         value={preference}

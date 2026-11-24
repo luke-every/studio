@@ -44,10 +44,10 @@ export function NewTeamTile({ mode }: { mode: ViewMode }) {
           </span>
 
           <span className="flex min-w-0 flex-col gap-0.5">
-            <span className="text-md font-medium tracking-[var(--tracking-tight)] text-foreground">
+            <span className="text-16 font-medium tracking-[var(--tracking-tight)] text-foreground">
               New team
             </span>
-            <span className="text-xs text-foreground-subtle">
+            <span className="text-11 text-foreground-subtle">
               Somewhere to put the next question.
             </span>
           </span>
@@ -84,8 +84,8 @@ function NewTeamDialog({ open, onClose }: { open: boolean; onClose: () => void }
     <MotionModal open={open} onClose={onClose} label="New team">
       <form onSubmit={submit} className="flex flex-col gap-5">
         <div>
-          <h2 className="text-md font-medium tracking-[var(--tracking-tight)]">New team</h2>
-          <p className="mt-1 text-sm text-foreground-muted">
+          <h2 className="text-16 font-medium tracking-[var(--tracking-tight)]">New team</h2>
+          <p className="mt-1 text-12 text-foreground-muted">
             A team is a part of the business. Prototypes live inside it.
           </p>
         </div>
@@ -132,7 +132,7 @@ function Field({
   autoFocus?: boolean;
 }) {
   const shared =
-    "w-full rounded-[var(--r-sm)] border border-border bg-surface px-2.5 py-2 text-sm text-foreground placeholder:text-foreground-subtle focus:border-border-strong focus:outline-none";
+    "w-full rounded-[var(--r-sm)] border border-border bg-surface px-2.5 py-2 text-12 text-foreground placeholder:text-foreground-subtle focus:border-border-strong focus:outline-none";
 
   return (
     <label className="flex flex-col gap-1.5">

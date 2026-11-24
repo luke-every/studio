@@ -77,7 +77,7 @@ export function LikeButton({ comment, onLike }: { comment: Comment; onLike: (com
         event.stopPropagation();
         press();
       }}
-      className={`-ml-1 inline-flex items-center gap-1.5 rounded-[var(--r-full)] px-1 py-0.5 text-xs transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] disabled:opacity-40 ${
+      className={`-ml-1 inline-flex items-center gap-1.5 rounded-[var(--r-full)] px-1 py-0.5 text-11 transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] disabled:opacity-40 ${
         liked ? "text-like" : "text-foreground-subtle hover:text-foreground"
       }`}
     >

@@ -17,7 +17,7 @@ export default function LivePage() {
   return (
     <div className="w-full px-5 pb-8 pt-2 sm:px-8 sm:pb-10">
       {running.length === 0 ? (
-        <p className="py-10 text-sm text-foreground-muted">Nothing running. Start a prototype&rsquo;s dev server and it shows up here.</p>
+        <p className="py-10 text-12 text-foreground-muted">Nothing running. Start a prototype&rsquo;s dev server and it shows up here.</p>
       ) : (
         <FeedGrid>
           {running.map((prototype, index) => (

@@ -86,7 +86,7 @@ export function RevealTab({ onShow }: { onShow: () => void }) {
       style={{ zIndex: "var(--z-focus-mode)" }}
       className="group/reveal fixed inset-y-0 left-0 hidden w-10 items-center outline-none lg:flex"
     >
-      <span className="flex -translate-x-[calc(100%-0.375rem)] items-center rounded-r-[var(--r-control)] border border-l-0 border-border bg-surface-elevated py-10 pl-3 pr-4 text-ui font-medium text-foreground opacity-70 shadow-[var(--elev-floating)] transition-[translate,opacity] duration-[var(--dur-standard)] ease-[var(--curve-standard)] group-hover/reveal:translate-x-0 group-hover/reveal:opacity-100 group-focus-visible/reveal:translate-x-0 group-focus-visible/reveal:opacity-100">
+      <span className="flex -translate-x-[calc(100%-0.375rem)] items-center rounded-r-[var(--r-control)] border border-l-0 border-border bg-surface-elevated py-10 pl-3 pr-4 text-14 font-medium text-foreground opacity-70 shadow-[var(--elev-floating)] transition-[translate,opacity] duration-[var(--dur-standard)] ease-[var(--curve-standard)] group-hover/reveal:translate-x-0 group-hover/reveal:opacity-100 group-focus-visible/reveal:translate-x-0 group-focus-visible/reveal:opacity-100">
         Show details
       </span>
     </button>

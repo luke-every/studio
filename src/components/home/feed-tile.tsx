@@ -29,7 +29,7 @@ export function FeedTile({ prototype, priority = false }: { prototype: Prototype
         className="group/tile relative flex items-center justify-center rounded-[var(--r-tile)] bg-tile px-[25%] py-14 hover-lift md:h-[var(--tile-height)] md:py-0"
       >
         {blank ? null : (
-          <span className="absolute left-3 top-3 md:left-4 md:top-4 rounded-[var(--r-tag)] bg-surface px-2.5 py-1 text-xs font-medium text-foreground">
+          <span className="absolute left-3 top-3 md:left-4 md:top-4 rounded-[var(--r-tag)] bg-surface px-2.5 py-1 text-11 font-medium text-foreground">
             {prototype.current.version}
           </span>
         )}
@@ -52,8 +52,8 @@ export function FeedTile({ prototype, priority = false }: { prototype: Prototype
       <div className="flex items-center gap-3 px-1">
         <AvatarStack people={collaborators(prototype)} className="size-10" ring="ring-background" />
         <Link href={href} className="min-w-0">
-          <p className="truncate text-base font-medium text-foreground">{prototype.name}</p>
-          {blank ? null : <p className="truncate text-sm text-foreground-muted">{prototype.description}</p>}
+          <p className="truncate text-16 font-medium text-foreground">{prototype.name}</p>
+          {blank ? null : <p className="truncate text-12 text-foreground-muted">{prototype.description}</p>}
         </Link>
       </div>
     </article>

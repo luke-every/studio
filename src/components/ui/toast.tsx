@@ -98,7 +98,7 @@ export function Toast({
       <div role="alert" className="pointer-events-none fixed inset-x-0 flex justify-center px-4" style={{ top: "var(--toast-top)", zIndex: "var(--z-toast)" }}>
         <div
           onAnimationEnd={state === "out" ? onDone : undefined}
-          className={`pointer-events-auto flex max-w-[min(36rem,100%)] items-start gap-3 rounded-[var(--r-tile)] bg-accent py-3 pl-4 pr-2 text-sm text-accent-foreground shadow-floating ${state === "in" ? "toast-in" : "toast-out"}`}
+          className={`pointer-events-auto flex max-w-[min(36rem,100%)] items-start gap-3 rounded-[var(--r-tile)] bg-accent py-3 pl-4 pr-2 text-12 text-accent-foreground shadow-floating ${state === "in" ? "toast-in" : "toast-out"}`}
         >
           <span className="mt-0.5 shrink-0">
             <AlertIcon />
@@ -128,7 +128,7 @@ export function Toast({
     >
       <p
         onAnimationEnd={state === "out" ? onDone : undefined}
-        className={`flex items-center gap-2 rounded-[var(--r-full)] bg-accent px-4 py-2 text-sm text-accent-foreground shadow-floating ${
+        className={`flex items-center gap-2 rounded-[var(--r-full)] bg-accent px-4 py-2 text-12 text-accent-foreground shadow-floating ${
           state === "in" ? "toast-in" : "toast-out"
         }`}
       >

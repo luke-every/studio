@@ -54,8 +54,8 @@ export function ComponentsPanel({ open, slug }: { open: boolean; slug?: string }
     <div className="flex h-full min-h-0 flex-col rounded-[var(--r-control)] border border-border bg-surface shadow-[var(--elev-overlay)]">
       <div className="flex flex-col gap-3 p-4 pb-3">
         <div className="flex items-baseline justify-between gap-2">
-          <h2 className="text-sm font-medium text-foreground">Components</h2>
-          {catalogue?.items.length ? <span className="text-xs text-foreground-muted">{catalogue.items.length}</span> : null}
+          <h2 className="text-12 font-medium text-foreground">Components</h2>
+          {catalogue?.items.length ? <span className="text-11 text-foreground-muted">{catalogue.items.length}</span> : null}
         </div>
         <label className="flex h-9 items-center gap-2 rounded-[var(--r-control)] border border-border bg-surface px-3 text-foreground-muted focus-within:border-foreground-subtle">
           <SearchIcon className="size-4 shrink-0" />
@@ -65,7 +65,7 @@ export function ComponentsPanel({ open, slug }: { open: boolean; slug?: string }
             placeholder="Search components…"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            className="min-w-0 flex-1 bg-transparent text-xs text-foreground outline-none placeholder:text-foreground-muted"
+            className="min-w-0 flex-1 bg-transparent text-11 text-foreground outline-none placeholder:text-foreground-muted"
           />
         </label>
       </div>
@@ -80,14 +80,14 @@ export function ComponentsPanel({ open, slug }: { open: boolean; slug?: string }
             ))}
           </ul>
         ) : !catalogue.items.length ? (
-          <p className="text-xs text-foreground-muted">{catalogue.stopped ? "The stage isn't built. Run npm run studio in ~/Claude/prototypes/stage." : "No components yet."}</p>
+          <p className="text-11 text-foreground-muted">{catalogue.stopped ? "The stage isn't built. Run npm run studio in ~/Claude/prototypes/stage." : "No components yet."}</p>
         ) : !shown.length ? (
-          <p className="text-xs text-foreground-muted">No component matches &ldquo;{query.trim()}&rdquo;. Try a shorter word.</p>
+          <p className="text-11 text-foreground-muted">No component matches &ldquo;{query.trim()}&rdquo;. Try a shorter word.</p>
         ) : rowsOnly ? (
           <div className="flex flex-col gap-4">
             {groups.map(([group, items]) => (
               <section key={group} className="flex flex-col gap-1">
-                <h3 className="text-xs text-foreground-muted">{group}</h3>
+                <h3 className="text-11 text-foreground-muted">{group}</h3>
                 <ul className="flex flex-col">
                   {items.map((item) => (
                     <Fragment key={item.id}>
@@ -102,7 +102,7 @@ export function ComponentsPanel({ open, slug }: { open: boolean; slug?: string }
             ))}
             {loose.length ? (
               <section className="flex flex-col gap-1">
-                <h3 className="text-xs text-foreground-muted">Forked</h3>
+                <h3 className="text-11 text-foreground-muted">Forked</h3>
                 <ul className="flex flex-col">
                   {loose.map((fork) => (
                     <ForkRow key={`fork-${fork.id}`} fork={fork} drag={dragForkFrom(fork)} />
@@ -136,7 +136,7 @@ function ForkRow({ fork, drag }: { fork: ProjectFork; drag: Record<string, unkno
         event.dataTransfer.setData("text/plain", String(drag.label));
         event.dataTransfer.effectAllowed = "copy";
       }}
-      className="col-span-2 flex h-8 cursor-grab items-center gap-2 rounded-[var(--r-control)] pl-6 pr-2 text-xs text-foreground transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] hover:bg-surface-inset"
+      className="col-span-2 flex h-8 cursor-grab items-center gap-2 rounded-[var(--r-control)] pl-6 pr-2 text-11 text-foreground transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] hover:bg-surface-inset"
     >
       <span aria-hidden className="size-2 shrink-0 rounded-full bg-[var(--fork)]" />
       <span className="truncate">{fork.label}</span>
@@ -155,7 +155,7 @@ function Row({ item }: { item: CatalogueItem }) {
         event.dataTransfer.setData("text/plain", item.label);
         event.dataTransfer.effectAllowed = "copy";
       }}
-      className="flex h-8 cursor-grab items-center rounded-[var(--r-control)] px-2 text-xs text-foreground transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] hover:bg-surface-inset active:cursor-grabbing"
+      className="flex h-8 cursor-grab items-center rounded-[var(--r-control)] px-2 text-11 text-foreground transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] hover:bg-surface-inset active:cursor-grabbing"
     >
       <span className="truncate">{item.label}</span>
     </li>
@@ -187,7 +187,7 @@ function Tile({ item, base }: { item: CatalogueItem; base: string }) {
 
   return (
     <li draggable onDragStart={grab} className="flex min-w-0 flex-col gap-1 [contain-intrinsic-size:auto_128px] [content-visibility:auto]">
-      <span title={item.group ? `${item.group} / ${item.label}` : item.label} className="truncate text-xs text-foreground">
+      <span title={item.group ? `${item.group} / ${item.label}` : item.label} className="truncate text-11 text-foreground">
         {item.label}
       </span>
       <span className={`grid h-24 place-items-center overflow-hidden rounded-[var(--r-md)] bg-surface-inset p-2 cursor-grab active:cursor-grabbing`}>
@@ -196,7 +196,7 @@ function Tile({ item, base }: { item: CatalogueItem; base: string }) {
           // eslint-disable-next-line @next/next/no-img-element
           <img src={picture} alt="" width={item.width} height={item.height} loading="lazy" decoding="async" draggable={false} className="max-h-full max-w-full object-contain" />
         ) : (
-          <span className="text-xs text-foreground-muted">No preview</span>
+          <span className="text-11 text-foreground-muted">No preview</span>
         )}
       </span>
     </li>

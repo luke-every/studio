@@ -21,7 +21,7 @@ export function ReviewsView() {
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-6 px-5 pb-12 pt-4">
       <div className="flex items-center justify-between gap-3">
-        <h1 className="text-md font-medium tracking-[var(--tracking-tight)]">Reviews</h1>
+        <h1 className="text-16 font-medium tracking-[var(--tracking-tight)]">Reviews</h1>
         {reviews?.length ? (
           <Button variant="primary" onClick={() => setAsking(true)}>
             Request review
@@ -30,14 +30,14 @@ export function ReviewsView() {
       </div>
 
       {problem ? (
-        <p role="alert" className="text-sm text-destructive">
+        <p role="alert" className="text-12 text-destructive">
           {problem}
         </p>
       ) : reviews === null ? (
-        <p className="text-sm text-foreground-muted">Loading</p>
+        <p className="text-12 text-foreground-muted">Loading</p>
       ) : reviews.length === 0 ? (
         <div className="flex flex-col items-start gap-3">
-          <p className="text-sm text-foreground-muted">Ask someone to look at a version and answer by a date.</p>
+          <p className="text-12 text-foreground-muted">Ask someone to look at a version and answer by a date.</p>
           <Button variant="primary" onClick={() => setAsking(true)}>
             Request review
           </Button>

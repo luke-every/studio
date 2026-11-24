@@ -63,7 +63,7 @@ export function ToolGroup({ options, current, active, onChoose, onActivate }: { 
                 setOpen(false);
                 onChoose(option.id);
               }}
-              className={`flex h-8 items-center gap-2 rounded-[var(--r-control)] px-2 text-left text-xs transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] hover:bg-surface-inset ${option.id === current && !option.action ? "text-foreground" : "text-foreground-muted hover:text-foreground"}`}
+              className={`flex h-8 items-center gap-2 rounded-[var(--r-control)] px-2 text-left text-11 transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] hover:bg-surface-inset ${option.id === current && !option.action ? "text-foreground" : "text-foreground-muted hover:text-foreground"}`}
             >
               <span aria-hidden className="grid size-4 shrink-0 place-items-center text-foreground">
                 {option.id === current && !option.action ? "✓" : ""}

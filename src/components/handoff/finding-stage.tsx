@@ -39,7 +39,7 @@ export function FindingChips({ finding }: { finding: Finding }) {
 function Side({ label, children, tall = true }: { label: ReactNode; children: ReactNode; tall?: boolean }) {
   return (
     <figure className="flex min-w-0 flex-1 flex-col gap-2">
-      <figcaption className="flex items-center gap-1.5 text-sm text-foreground-muted">{label}</figcaption>
+      <figcaption className="flex items-center gap-1.5 text-12 text-foreground-muted">{label}</figcaption>
       <div className={`overflow-hidden rounded-[var(--r-lg)] border border-border bg-surface-inset ${tall ? "h-72 lg:h-96" : "h-40"}`}>{children}</div>
     </figure>
   );
@@ -75,7 +75,7 @@ function BuiltFromTiles({ items, context, priority }: { items: BuiltFrom[]; cont
           <div className="h-32 overflow-hidden rounded-[var(--r-lg)] border border-border bg-surface-inset">
             <ModulePreview code={context.modules?.[item.file] ?? ""} name={item.name} props={item.props ?? []} theme={context.theme} fontBase={context.fontBase} label={`${item.name}, as the prototype has it`} priority={priority} />
           </div>
-          <span className="flex min-w-0 items-center gap-1.5 text-sm text-foreground-muted">
+          <span className="flex min-w-0 items-center gap-1.5 text-12 text-foreground-muted">
             <Dot tone={BUILT_FROM[item.from]?.tone ?? "quiet"} />
             <span className="truncate">{item.name}</span>
           </span>
@@ -88,7 +88,7 @@ function BuiltFromTiles({ items, context, priority }: { items: BuiltFrom[]; cont
 function Words({ who, items }: { who: string; items: string[] }) {
   if (!items.length) return null;
   return (
-    <p className="text-sm leading-[var(--leading-relaxed)] text-foreground-muted">
+    <p className="text-12 leading-[var(--leading-relaxed)] text-foreground-muted">
       <span className="text-foreground">{who}:</span> {items.join(", ")}
     </p>
   );
@@ -110,18 +110,18 @@ export function FindingStage({ finding, shown, onShow, context, priority }: { fi
     <article aria-labelledby="finding-name" className="flex min-w-0 flex-col gap-6">
       <header className="flex flex-col gap-2">
         <FindingChips finding={finding} />
-        <h2 id="finding-name" className="break-words text-xl font-medium tracking-[var(--tracking-tight)] text-foreground">
+        <h2 id="finding-name" className="break-words text-20 font-medium tracking-[var(--tracking-tight)] text-foreground">
           {nameOf(finding)}
         </h2>
-        <p className="text-ui text-foreground-muted">
+        <p className="text-14 text-foreground-muted">
           {[summaryOf(finding), where, variants.length ? variants.join(", ") : ""].filter(Boolean).join(" · ")}
         </p>
         {builtFrom.length ? (
           <div className="flex flex-col gap-1.5 pt-1">
-            <h3 className="text-sm text-foreground-subtle">Built from</h3>
+            <h3 className="text-12 text-foreground-subtle">Built from</h3>
             <ul className="flex flex-col gap-1">
               {builtFrom.map((item) => (
-                <li key={item.file} className="flex flex-wrap items-center gap-x-2 text-sm text-foreground-muted">
+                <li key={item.file} className="flex flex-wrap items-center gap-x-2 text-12 text-foreground-muted">
                   <Chip tone={BUILT_FROM[item.from]?.tone ?? "quiet"}>{item.name}</Chip>
                   <span>{BUILT_FROM[item.from]?.label ?? item.from}</span>
                   <span className="text-foreground-subtle">· {item.importPath}</span>
@@ -151,24 +151,24 @@ export function FindingStage({ finding, shown, onShow, context, priority }: { fi
         ) : null}
       </div>
 
-      {colour && candidate ? <p className="text-sm text-foreground-muted">{colourDistance(candidate)}</p> : null}
+      {colour && candidate ? <p className="text-12 text-foreground-muted">{colourDistance(candidate)}</p> : null}
       {differences.mine.length || differences.theirs.length || differences.note ? (
         <div className="flex flex-col gap-1">
           <Words who="Prototype" items={differences.mine} />
           <Words who="Production" items={differences.theirs} />
-          {differences.note ? <p className="text-sm text-foreground-subtle">{differences.note}</p> : null}
+          {differences.note ? <p className="text-12 text-foreground-subtle">{differences.note}</p> : null}
         </div>
       ) : null}
 
       {finding.kind === "new-reusable" && list<{ file: string }>(finding.mine.duplicates).length ? (
-        <p className="text-sm text-foreground-muted">
+        <p className="text-12 text-foreground-muted">
           Looks like {list<{ file: string }>(finding.mine.duplicates).map((item) => item.file.split("/").pop()?.replace(/\.\w+$/, "")).join(", ")}
         </p>
       ) : null}
 
       {finding.candidates.length > 1 ? (
         <section aria-label="Matches" className="flex flex-col gap-2">
-          <h3 className="text-sm text-foreground-muted">Matches</h3>
+          <h3 className="text-12 text-foreground-muted">Matches</h3>
           <div role="radiogroup" aria-label="The match on show" className="grid grid-cols-2 gap-3 md:grid-cols-3">
             {finding.candidates.map((item, index) => (
               <button
@@ -182,7 +182,7 @@ export function FindingStage({ finding, shown, onShow, context, priority }: { fi
                 <span className="block h-24 overflow-hidden rounded-[var(--r-md)] bg-surface-inset">
                   <MatchView finding={finding} candidate={item} context={context} label={item.name} priority={priority + 1} />
                 </span>
-                <span className="flex min-w-0 items-center justify-between gap-2 px-1 text-sm">
+                <span className="flex min-w-0 items-center justify-between gap-2 px-1 text-12">
                   <span className="truncate text-foreground">{item.name}</span>
                   <span className="shrink-0 text-foreground-subtle">{colour ? text(item.value) : `${Math.round(item.score * 100)}%`}</span>
                 </span>

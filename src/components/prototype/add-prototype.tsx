@@ -58,8 +58,8 @@ export function AddPrototype({
               </svg>
             </span>
             <span className="flex min-w-0 flex-col gap-0.5">
-              <span className="truncate text-sm font-medium text-foreground">Add prototype</span>
-              <span className="truncate text-xs text-foreground-subtle">
+              <span className="truncate text-12 font-medium text-foreground">Add prototype</span>
+              <span className="truncate text-11 text-foreground-subtle">
                 Something built elsewhere
               </span>
             </span>
@@ -141,10 +141,10 @@ function AddPrototypeDialog({
     <MotionModal open={open} onClose={onClose} label="Add a prototype">
       <form onSubmit={submit} className="flex max-h-[80dvh] flex-col gap-5 overflow-y-auto">
         <div>
-          <h2 className="text-md font-medium tracking-[var(--tracking-tight)]">
+          <h2 className="text-16 font-medium tracking-[var(--tracking-tight)]">
             Add a prototype
           </h2>
-          <p className="mt-1 text-sm text-foreground-muted">
+          <p className="mt-1 text-12 text-foreground-muted">
             Upload an HTML file. It is saved as v0.1 and committed to the repository.
           </p>
         </div>
@@ -168,7 +168,7 @@ function AddPrototypeDialog({
             type="file"
             accept=".html,text/html"
             onChange={(event) => setHtml(event.target.files?.[0] ?? null)}
-            className="text-xs text-foreground-muted file:mr-3 file:rounded-[var(--r-sm)] file:border file:border-border file:bg-surface file:px-2.5 file:py-1.5 file:text-xs file:text-foreground"
+            className="text-11 text-foreground-muted file:mr-3 file:rounded-[var(--r-sm)] file:border file:border-border file:bg-surface file:px-2.5 file:py-1.5 file:text-11 file:text-foreground"
           />
         </Field>
 
@@ -239,7 +239,7 @@ function AddPrototypeDialog({
         </Field>
 
         {error ? (
-          <p className="rounded-[var(--r-sm)] border border-border bg-surface-hover px-3 py-2 text-xs text-foreground">
+          <p className="rounded-[var(--r-sm)] border border-border bg-surface-hover px-3 py-2 text-11 text-foreground">
             {error}
           </p>
         ) : null}
@@ -256,7 +256,7 @@ function AddPrototypeDialog({
 }
 
 const inputClass =
-  "w-full rounded-[var(--r-sm)] border border-border bg-surface px-2.5 py-2 text-sm text-foreground placeholder:text-foreground-subtle focus:border-border-strong focus:outline-none";
+  "w-full rounded-[var(--r-sm)] border border-border bg-surface px-2.5 py-2 text-12 text-foreground placeholder:text-foreground-subtle focus:border-border-strong focus:outline-none";
 
 function Field({
   label,
@@ -276,7 +276,7 @@ function Field({
         {required ? null : ""}
       </span>
       {children}
-      {hint ? <span className="text-xs text-foreground-subtle">{hint}</span> : null}
+      {hint ? <span className="text-11 text-foreground-subtle">{hint}</span> : null}
     </label>
   );
 }

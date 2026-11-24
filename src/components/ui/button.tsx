@@ -12,7 +12,7 @@ import { Tip } from "./tip";
  *   ghost      (icon buttons only) no fill until hovered, for chrome like the nav
  */
 const base =
-  "inline-flex shrink-0 items-center justify-center rounded-[var(--r-full)] text-ui font-medium transition-[color,background-color,border-color,opacity,transform] duration-[var(--dur-fast)] ease-[var(--curve-standard)] active:scale-[var(--press-scale)] motion-reduce:active:scale-100 disabled:opacity-40";
+  "inline-flex shrink-0 items-center justify-center rounded-[var(--r-full)] text-14 font-medium transition-[color,background-color,border-color,opacity,transform] duration-[var(--dur-fast)] ease-[var(--curve-standard)] active:scale-[var(--press-scale)] motion-reduce:active:scale-100 disabled:opacity-40";
 
 const look = {
   primary: "bg-accent text-accent-foreground hover:bg-accent-hover",
@@ -30,7 +30,7 @@ type Look = keyof typeof look;
  * icon, a label, or both inside, so a row of them reads as one set.
  */
 const controlBase =
-  "inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap text-ui font-medium transition-[color,background-color,border-color,opacity,transform] duration-[var(--dur-fast)] ease-[var(--curve-standard)] active:scale-[var(--press-scale)] motion-reduce:active:scale-100 disabled:opacity-40";
+  "inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap text-14 font-medium transition-[color,background-color,border-color,opacity,transform] duration-[var(--dur-fast)] ease-[var(--curve-standard)] active:scale-[var(--press-scale)] motion-reduce:active:scale-100 disabled:opacity-40";
 
 /** The two sizes of control: the one on a prototype's page, and a mini one for inside a list or a card. */
 const controlSize = {

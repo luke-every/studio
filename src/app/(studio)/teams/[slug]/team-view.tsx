@@ -45,8 +45,8 @@ export function TeamView() {
           </FeedGrid>
         ) : (
           <div className="max-w-[44ch] py-10">
-            <p className="text-md text-foreground">Nothing in here yet.</p>
-            <p className="mt-2 text-sm leading-[var(--leading-relaxed)] text-foreground-muted">
+            <p className="text-16 text-foreground">Nothing in here yet.</p>
+            <p className="mt-2 text-12 leading-[var(--leading-relaxed)] text-foreground-muted">
               {team.name} is an empty room with a good question in it. The first prototype will show up here once there is something to look at.
             </p>
           </div>

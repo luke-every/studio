@@ -123,7 +123,7 @@ export function TokenColourField({ label, caption, value, onCommit, trailing }: 
         role="option"
         aria-selected={chosen === token}
         onClick={() => pick(token)}
-        className={`flex h-9 min-w-0 flex-1 items-center gap-3 px-4 text-left text-sm transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] hover:bg-surface-hover ${chosen === token ? "bg-[var(--selection-muted)] text-[var(--selection)]" : "text-foreground"}`}
+        className={`flex h-9 min-w-0 flex-1 items-center gap-3 px-4 text-left text-12 transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] hover:bg-surface-hover ${chosen === token ? "bg-[var(--selection-muted)] text-[var(--selection)]" : "text-foreground"}`}
       >
         <span style={{ backgroundColor: token.value }} className={`${swatch} size-5 rounded-full`} />
         <span className="min-w-0 flex-1 truncate">{token.name}</span>
@@ -180,7 +180,7 @@ export function TokenColourField({ label, caption, value, onCommit, trailing }: 
                     placeholder="Search"
                     value={query}
                     onChange={(event) => setQuery(event.target.value)}
-                    className="h-12 min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-foreground-muted"
+                    className="h-12 min-w-0 flex-1 bg-transparent text-12 text-foreground outline-none placeholder:text-foreground-muted"
                   />
                   <button type="button" aria-label="New colour" onClick={() => setMaking(true)} className="grid size-7 shrink-0 place-items-center rounded-[var(--r-control)] text-foreground-muted transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] hover:bg-surface-inset hover:text-foreground">
                     <PlusIcon className="size-4" />
@@ -193,11 +193,11 @@ export function TokenColourField({ label, caption, value, onCommit, trailing }: 
                   {matching(design).map((token) => row(token, false))}
                   {matching(local).length ? (
                     <>
-                      <h3 className="px-4 pb-1 pt-3 text-xs text-foreground-muted">Local</h3>
+                      <h3 className="px-4 pb-1 pt-3 text-11 text-foreground-muted">Local</h3>
                       {matching(local).map((token) => row(token, true))}
                     </>
                   ) : null}
-                  {!matching(design).length && !matching(local).length ? <p className="px-4 py-3 text-sm text-foreground-muted">No colour matches “{query.trim()}”.</p> : null}
+                  {!matching(design).length && !matching(local).length ? <p className="px-4 py-3 text-12 text-foreground-muted">No colour matches “{query.trim()}”.</p> : null}
                 </div>
               </>
             )}
@@ -215,7 +215,7 @@ export function TokenColourField({ label, caption, value, onCommit, trailing }: 
             aria-label={`${label}, colours`}
             aria-expanded={open}
             onClick={show}
-            className={`flex h-7 w-full items-center gap-2 rounded-[var(--r-md)] bg-surface-inset pl-1.5 pr-1 text-xs transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] focus-visible:ring-1 focus-visible:ring-[var(--selection)] ${open ? "ring-1 ring-[var(--selection)]" : ""}`}
+            className={`flex h-7 w-full items-center gap-2 rounded-[var(--r-md)] bg-surface-inset pl-1.5 pr-1 text-11 transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] focus-visible:ring-1 focus-visible:ring-[var(--selection)] ${open ? "ring-1 ring-[var(--selection)]" : ""}`}
           >
             <span style={{ backgroundColor: chosen.value }} className={`${swatch} size-4 rounded-full`} />
             <span className={`min-w-0 flex-1 truncate text-left ${open ? "text-[var(--selection)]" : "text-foreground"}`}>{chosen.name}</span>
@@ -267,7 +267,7 @@ function NewToken({ value, taken, onBack, onCreate }: { value: string; taken: st
       className="flex flex-col gap-4 p-4"
     >
       <div className="flex items-center justify-between">
-        <h3 className="text-sm font-medium text-foreground">New colour</h3>
+        <h3 className="text-12 font-medium text-foreground">New colour</h3>
         <button type="button" aria-label="Back to the colours" onClick={onBack} className="grid size-7 place-items-center rounded-[var(--r-control)] text-foreground-muted transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] hover:bg-surface-inset hover:text-foreground">
           <CloseIcon className="size-4" />
         </button>
@@ -278,14 +278,14 @@ function NewToken({ value, taken, onBack, onCreate }: { value: string; taken: st
           aria-label="Name"
           value={name}
           onChange={(event) => setName(event.target.value)}
-          className={`h-8 w-full rounded-[var(--r-md)] bg-surface-inset px-2 text-sm text-foreground outline-none focus:ring-1 focus:ring-[var(--selection)] ${clash ? "ring-1 ring-destructive" : ""}`}
+          className={`h-8 w-full rounded-[var(--r-md)] bg-surface-inset px-2 text-12 text-foreground outline-none focus:ring-1 focus:ring-[var(--selection)] ${clash ? "ring-1 ring-destructive" : ""}`}
         />
-        {clash ? <span className="text-xs text-destructive">A colour has that name already. Choose another.</span> : null}
+        {clash ? <span className="text-11 text-destructive">A colour has that name already. Choose another.</span> : null}
       </Field>
       <div className="grid grid-cols-[1fr_5rem] gap-2">
         <ColorField label="Value" caption="Value" value={hex} onCommit={(css) => setHex(spelled(css).startsWith("#") ? spelled(css) : hex)} />
         <Field caption="Opacity">
-          <label className="flex h-7 items-center gap-1 rounded-[var(--r-md)] bg-surface-inset px-2 text-xs focus-within:ring-1 focus-within:ring-[var(--selection)]">
+          <label className="flex h-7 items-center gap-1 rounded-[var(--r-md)] bg-surface-inset px-2 text-11 focus-within:ring-1 focus-within:ring-[var(--selection)]">
             <input
               aria-label="Opacity"
               inputMode="numeric"

@@ -21,8 +21,8 @@ export function ChoiceCards({
         >
           {item.icon}
           <span className="flex flex-col gap-0.5">
-            <span className="text-base">{item.label}</span>
-            <span className="text-sm text-foreground-muted">{item.about}</span>
+            <span className="text-16">{item.label}</span>
+            <span className="text-12 text-foreground-muted">{item.about}</span>
           </span>
         </button>
       ))}

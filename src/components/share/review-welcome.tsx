@@ -21,8 +21,8 @@ export function ReviewWelcome({ open, request, onContinue }: { open: boolean; re
           <ReviewIcon className="size-10" />
         </span>
         <div className="flex flex-col items-center gap-2">
-          <h2 className="text-2xl font-medium tracking-[var(--tracking-tight)]">Welcome to review mode</h2>
-          <p className="flex flex-wrap items-center justify-center gap-x-1.5 gap-y-1 text-base text-foreground-muted">
+          <h2 className="text-24 font-medium tracking-[var(--tracking-tight)]">Welcome to review mode</h2>
+          <p className="flex flex-wrap items-center justify-center gap-x-1.5 gap-y-1 text-16 text-foreground-muted">
             <UserAvatar name={request.by} className="size-5" />
             <span>
               {request.by} has requested your feedback
@@ -38,7 +38,7 @@ export function ReviewWelcome({ open, request, onContinue }: { open: boolean; re
   );
 }
 
-const key = "inline-flex min-w-7 items-center justify-center rounded-[var(--r-xs)] border border-border bg-surface-inset px-1.5 py-0.5 text-xs font-medium text-foreground";
+const key = "inline-flex min-w-7 items-center justify-center rounded-[var(--r-xs)] border border-border bg-surface-inset px-1.5 py-0.5 text-11 font-medium text-foreground";
 
 /**
  * A small note that comes out of the left side of the prototype, once the welcome has gone: how to leave feedback with the keyboard. It is
@@ -79,12 +79,12 @@ export function ReviewTip({ open, anchor, onClose }: { open: boolean; /** The pr
     >
       <div className="flex flex-col gap-4">
         <div className="flex flex-col gap-3">
-          <p className="text-base font-medium">Leave your feedback</p>
-          <p className="flex items-center gap-2 text-sm text-foreground-muted">
+          <p className="text-16 font-medium">Leave your feedback</p>
+          <p className="flex items-center gap-2 text-12 text-foreground-muted">
             <kbd className={key}>C</kbd>
             then click anywhere on the prototype
           </p>
-          <p className="flex items-center gap-2 text-sm text-foreground-muted">
+          <p className="flex items-center gap-2 text-12 text-foreground-muted">
             <kbd className={key}>Esc</kbd>
             when you&rsquo;re done commenting
           </p>

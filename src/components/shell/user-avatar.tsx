@@ -118,7 +118,7 @@ export function AvatarStack({
       {rest.length ? (
         <span className={`flex ${overlap}`}>
           <WithTip label={rest.map((person) => person.name).join(", ")}>
-            <span aria-hidden className={`grid place-items-center rounded-[var(--r-full)] bg-surface-inset text-xs font-medium text-foreground-muted ${className} ${edge}`}>
+            <span aria-hidden className={`grid place-items-center rounded-[var(--r-full)] bg-surface-inset text-11 font-medium text-foreground-muted ${className} ${edge}`}>
               +{rest.length}
             </span>
           </WithTip>

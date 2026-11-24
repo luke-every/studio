@@ -65,7 +65,7 @@ export function FileIntoProject({
         <p className="px-2.5 py-1.5 text-eyebrow">File into</p>
 
         {options.length === 0 ? (
-          <p className="px-2.5 pb-2 text-xs text-foreground-subtle">
+          <p className="px-2.5 pb-2 text-11 text-foreground-subtle">
             No projects in this team yet.
           </p>
         ) : (

@@ -14,7 +14,7 @@ export function SetupDialog({ open, onClose }: { open: boolean; onClose: () => v
           <div className="grid size-14 place-items-center rounded-[var(--r-lg)] bg-tile">
             <SparkleIcon className="size-6 text-foreground" />
           </div>
-          <h2 className="-mt-1 text-md font-medium tracking-[var(--tracking-tight)]">Get set up</h2>
+          <h2 className="-mt-1 text-16 font-medium tracking-[var(--tracking-tight)]">Get set up</h2>
           <SetupGuide />
           <div className="flex justify-end">
             <Button onClick={onClose}>Done</Button>

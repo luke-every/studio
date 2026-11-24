@@ -191,17 +191,17 @@ export function CopyImportDialog({
           <span className="size-4 shrink-0" />
         )}
         <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <p className="truncate text-xs text-foreground-subtle">{item.key}</p>
+          <p className="truncate text-11 text-foreground-subtle">{item.key}</p>
           {item.before ? (
-            <p className="text-nav text-foreground-muted">{item.before}</p>
+            <p className="text-14 text-foreground-muted">{item.before}</p>
           ) : null}
           {item.next ? (
-            <p className="text-nav text-foreground">
+            <p className="text-14 text-foreground">
               <Marked text={item.next} against={item.before} />
             </p>
           ) : null}
           {item.warnings.map((warning) => (
-            <p key={warning} className="text-xs text-destructive">
+            <p key={warning} className="text-11 text-destructive">
               {warning}
             </p>
           ))}
@@ -236,7 +236,7 @@ export function CopyImportDialog({
     <MotionModal open={!choosing} onClose={onClose} label="Update copy" fill continuing className="sm:!h-[60vh] sm:!max-w-[60vw]">
       <div className="flex min-h-0 flex-1 flex-col">
         <div className="flex shrink-0 items-center justify-between gap-3 border-b border-divider px-4 py-3">
-          <h2 className="text-md font-medium tracking-[var(--tracking-tight)]">
+          <h2 className="text-16 font-medium tracking-[var(--tracking-tight)]">
             Update copy
           </h2>
           <IconButton
@@ -269,7 +269,7 @@ export function CopyImportDialog({
               className={`${fieldClass} min-h-0 flex-1 resize-none`}
             />
             {problem ? (
-              <p role="alert" className="text-sm text-destructive">
+              <p role="alert" className="text-12 text-destructive">
                 {problem}
               </p>
             ) : null}
@@ -289,7 +289,7 @@ export function CopyImportDialog({
 
         {phase === "review" && review ? (
           <>
-            <div className="flex shrink-0 flex-col gap-1 border-b border-divider px-4 py-3 text-sm">
+            <div className="flex shrink-0 flex-col gap-1 border-b border-divider px-4 py-3 text-12">
               <p className="text-foreground">
                 {taking.length} to apply · {count("waiting")} waiting for
                 approval · {count("nocopy")} approved with no new copy ·{" "}
@@ -326,7 +326,7 @@ export function CopyImportDialog({
               ))}
             </div>
             <div className="flex shrink-0 items-center justify-between gap-2 border-t border-divider p-4">
-              <p role="alert" className="text-sm text-destructive">
+              <p role="alert" className="text-12 text-destructive">
                 {problem}
               </p>
               <div className="flex gap-2">
@@ -350,12 +350,12 @@ export function CopyImportDialog({
 
         {phase === "done" && result ? (
           <div className="flex min-h-0 flex-1 flex-col gap-3 p-4">
-            <p className="text-sm text-foreground">
+            <p className="text-12 text-foreground">
               {result.applied} {result.applied === 1 ? "line" : "lines"} changed
               in copy.ts.
             </p>
             {result.skipped.map((one) => (
-              <p key={one.key} className="text-sm text-destructive">
+              <p key={one.key} className="text-12 text-destructive">
                 {one.key}: {one.why}
               </p>
             ))}

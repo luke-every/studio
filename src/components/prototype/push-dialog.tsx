@@ -109,11 +109,11 @@ export function PushDialog({ slug, onClose }: { slug: string; onClose: () => voi
       }
     >
       <div className="flex flex-col gap-5">
-        <label className="flex flex-col gap-1.5 text-sm font-medium">
+        <label className="flex flex-col gap-1.5 text-12 font-medium">
           Version
           <input value={version} onChange={(event) => setVersion(event.target.value)} maxLength={16} spellCheck={false} className={`${fieldClass} font-normal`} />
         </label>
-        <label className="flex flex-col gap-1.5 text-sm font-medium">
+        <label className="flex flex-col gap-1.5 text-12 font-medium">
           Title
           <input
             ref={titleField}
@@ -123,7 +123,7 @@ export function PushDialog({ slug, onClose }: { slug: string; onClose: () => voi
             className={`${fieldClass} font-normal`}
           />
         </label>
-        <label className="flex flex-col gap-1.5 text-sm font-medium">
+        <label className="flex flex-col gap-1.5 text-12 font-medium">
           What changed
           <textarea
             value={changes}

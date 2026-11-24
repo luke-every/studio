@@ -42,7 +42,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <button
           type="button"
           onClick={dismissError}
-          className="border-b border-border bg-surface-hover px-6 py-2 text-left text-xs text-foreground"
+          className="border-b border-border bg-surface-hover px-6 py-2 text-left text-11 text-foreground"
         >
           {error} <span className="text-foreground-subtle">Tap to dismiss</span>
         </button>

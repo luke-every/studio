@@ -230,13 +230,13 @@ function PinPill({
             : "right-0 pl-3 pr-[3.125rem]"
         } ${expanded ? "translate-x-0 opacity-100" : side === "left" ? "-translate-x-3 opacity-0" : "translate-x-3 opacity-0"}`}
       >
-        <span className="flex items-baseline justify-between gap-3 text-sm font-medium text-foreground">
+        <span className="flex items-baseline justify-between gap-3 text-12 font-medium text-foreground">
           <span className="truncate">{comment.author.name}</span>
-          <span className="shrink-0 text-xs font-normal text-foreground-subtle">
+          <span className="shrink-0 text-11 font-normal text-foreground-subtle">
             <Stamp iso={comment.at} relative />
           </span>
         </span>
-        <span className="line-clamp-4 block whitespace-pre-wrap pt-1 text-base leading-[var(--leading-relaxed)] text-foreground">
+        <span className="line-clamp-4 block whitespace-pre-wrap pt-1 text-16 leading-[var(--leading-relaxed)] text-foreground">
           {comment.text}
         </span>
       </span>
@@ -477,18 +477,18 @@ export function Replies({
         <div key={reply.id} className="flex gap-3">
           <UserAvatar name={reply.author.name} className="size-10" />
           <div className="flex min-w-0 flex-1 flex-col gap-1">
-            <p className="flex items-baseline gap-2 text-ui">
+            <p className="flex items-baseline gap-2 text-14">
               <span className="min-w-0 truncate font-medium text-foreground">{reply.author.name}</span>
               <span className="shrink-0 text-foreground-subtle">
                 <Stamp iso={reply.at} relative />
               </span>
             </p>
             {/* Claude's word while it is still at it (a live version) is quiet, and breathes like anything else on its way; its answer takes its place. */}
-            <p className={`whitespace-pre-wrap text-base leading-[var(--leading-relaxed)] ${reply.claude ? "pulse-soft text-foreground-muted" : "text-foreground"}`}><LinkedText text={reply.text} /></p>
+            <p className={`whitespace-pre-wrap text-16 leading-[var(--leading-relaxed)] ${reply.claude ? "pulse-soft text-foreground-muted" : "text-foreground"}`}><LinkedText text={reply.text} /></p>
             {/* Claude's change, while the studio can still put it back itself: said so once it has been, with the way to make it again. */}
             {reply.undo ? (
               <div className="flex items-center gap-2 pt-1">
-                {reply.undo === "undone" ? <span className="text-ui text-foreground-subtle">Undone.</span> : null}
+                {reply.undo === "undone" ? <span className="text-14 text-foreground-subtle">Undone.</span> : null}
                 <IconButton size="sm" onClick={() => onUndo(reply, reply.undo === "undone")}>
                   {reply.undo === "undone" ? <RedoIcon /> : <UndoIcon />}
                   {reply.undo === "undone" ? "Redo" : "Undo"}
@@ -522,7 +522,7 @@ export function Replies({
             maxLength={2000}
             placeholder="Reply"
             aria-label="Reply"
-            className="block min-h-12 w-full resize-none rounded-[var(--r-xl)] bg-surface-inset py-3.5 pl-4 pr-12 text-base text-foreground outline-none placeholder:text-foreground-subtle focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+            className="block min-h-12 w-full resize-none rounded-[var(--r-xl)] bg-surface-inset py-3.5 pl-4 pr-12 text-16 text-foreground outline-none placeholder:text-foreground-subtle focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
           />
           <button
             type="button"
@@ -665,7 +665,7 @@ export function CommentCard({
     <Card at={at} onOutside={onClose} busy={working} roomy contained={contained}>
       {/* The way Figma lays one out: a header with what can be done to the thread, then who said what, then a box to answer in. */}
       <div className="-mx-4 -mt-1 flex items-center justify-between gap-3 border-b border-divider px-4 pb-3">
-        <span className="text-ui font-medium text-foreground">Comment</span>
+        <span className="text-14 font-medium text-foreground">Comment</span>
         <div className="flex items-center">
           {readOnly ? null : (
             <>
@@ -678,18 +678,18 @@ export function CommentCard({
           </IconButton>
         </div>
       </div>
-      {note ? <p className="text-ui text-foreground-subtle">{note}</p> : null}
+      {note ? <p className="text-14 text-foreground-subtle">{note}</p> : null}
       <div className="flex gap-3">
         <UserAvatar name={comment.author.name} className="size-10" />
         <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <p className="flex items-baseline gap-2 text-ui">
+          <p className="flex items-baseline gap-2 text-14">
             <span className="min-w-0 truncate font-medium text-foreground">{comment.author.name}</span>
             <span className="shrink-0 text-foreground-subtle">
               <Stamp iso={comment.at} relative />
             </span>
             <KindChip kind={comment.kind} />
           </p>
-          <p className="whitespace-pre-wrap text-base leading-[var(--leading-relaxed)] text-foreground"><LinkedText text={comment.text} /></p>
+          <p className="whitespace-pre-wrap text-16 leading-[var(--leading-relaxed)] text-foreground"><LinkedText text={comment.text} /></p>
           <div className="pt-1">
             <LikeButton comment={comment} onLike={onLike} />
           </div>
@@ -742,7 +742,7 @@ export function Composer({
         maxLength={2000}
         placeholder={placeholder}
         aria-label={placeholder}
-        className="w-full resize-none rounded-[var(--r-md)] bg-surface-inset p-2 text-sm text-foreground outline-none placeholder:text-foreground-subtle focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+        className="w-full resize-none rounded-[var(--r-md)] bg-surface-inset p-2 text-12 text-foreground outline-none placeholder:text-foreground-subtle focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
       />
       <div className="flex items-center justify-between gap-2">
         <div>{withKind ? <KindPicker value={kind} onChange={setKind} /> : null}</div>
@@ -809,7 +809,7 @@ export function NoteMark({ note, from, edge, top, scale, expanded, selected, onE
           setDraft(note.text);
           setEditing(true);
         }}
-        className={`pointer-events-auto absolute w-max cursor-pointer rounded-[var(--r-tile)] border bg-surface-elevated p-3 text-sm text-foreground shadow-floating transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] ${selected ? "border-[var(--selection)]" : "border-border hover:border-foreground-subtle"}`}
+        className={`pointer-events-auto absolute w-max cursor-pointer rounded-[var(--r-tile)] border bg-surface-elevated p-3 text-12 text-foreground shadow-floating transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] ${selected ? "border-[var(--selection)]" : "border-border hover:border-foreground-subtle"}`}
       >
         {editing ? (
           <textarea
@@ -831,13 +831,13 @@ export function NoteMark({ note, from, edge, top, scale, expanded, selected, onE
             maxLength={2000}
             aria-label="Note"
             style={{ width: NOTE_WIDTH - 24 }}
-            className="block resize-none bg-transparent text-sm text-foreground outline-none"
+            className="block resize-none bg-transparent text-12 text-foreground outline-none"
           />
         ) : (
           <p className={`whitespace-pre-wrap break-words ${expanded ? "" : "line-clamp-8"}`}><LinkedText text={note.text} /></p>
         )}
         {long && !editing ? (
-          <button type="button" onClick={onExpand} className="mt-1 text-xs text-foreground-subtle transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] hover:text-foreground">
+          <button type="button" onClick={onExpand} className="mt-1 text-11 text-foreground-subtle transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] hover:text-foreground">
             {expanded ? "Show less" : "Show more…"}
           </button>
         ) : null}

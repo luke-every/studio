@@ -64,7 +64,7 @@ export function DesignQa() {
   return (
     <div className="w-full px-5 pb-8 pt-2 sm:px-8 sm:pb-10">
       {error ? (
-        <p role="alert" className="pb-4 text-sm text-destructive">
+        <p role="alert" className="pb-4 text-12 text-destructive">
           {error}
         </p>
       ) : null}
@@ -87,7 +87,7 @@ export function DesignQa() {
                 className="stroke-border-strong transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] group-hover:stroke-foreground-muted"
               />
             </svg>
-            <span className="flex flex-col items-center gap-2 text-sm font-medium">
+            <span className="flex flex-col items-center gap-2 text-12 font-medium">
               <PlusIcon className="size-5" />
               New design QA
             </span>
@@ -141,7 +141,7 @@ function Tile({ item, act, open }: { item: QaItem; act: Act; open: (item: QaItem
   return (
     <article className={`flex min-w-0 flex-col gap-4 ${item.archived ? "opacity-60" : ""}`}>
       <div className={`${tile} bg-tile ${item.state === "running" ? "px-[25%]" : "px-[12%]"} py-14 md:py-0`}>
-        <span className="absolute left-3 top-3 rounded-[var(--r-tag)] bg-surface px-2.5 py-1 text-xs font-medium text-foreground md:left-4 md:top-4">
+        <span className="absolute left-3 top-3 rounded-[var(--r-tag)] bg-surface px-2.5 py-1 text-11 font-medium text-foreground md:left-4 md:top-4">
           {item.archived ? "Archived" : STATE_LABEL[item.state]}
         </span>
         {item.state === "running" ? (
@@ -151,15 +151,15 @@ function Tile({ item, act, open }: { item: QaItem; act: Act; open: (item: QaItem
           </button>
         ) : null}
         <div className="flex max-w-full flex-col items-center gap-2 text-center">
-          {item.state === "preparing" ? <span className="pulse-soft text-sm text-foreground-muted">{item.step || "Preparing"}…</span> : null}
-          {item.state === "failed" ? <pre className="max-h-48 max-w-full overflow-auto whitespace-pre-wrap break-words text-left text-xs text-foreground-muted [scrollbar-width:thin]">{item.problem || "Setup didn't finish."}</pre> : null}
+          {item.state === "preparing" ? <span className="pulse-soft text-12 text-foreground-muted">{item.step || "Preparing"}…</span> : null}
+          {item.state === "failed" ? <pre className="max-h-48 max-w-full overflow-auto whitespace-pre-wrap break-words text-left text-11 text-foreground-muted [scrollbar-width:thin]">{item.problem || "Setup didn't finish."}</pre> : null}
         </div>
       </div>
 
       <div className="flex min-w-0 flex-col gap-3 px-1">
         <div className="min-w-0">
-          <p className="truncate text-base font-medium text-foreground">{item.branch}</p>
-          <p className="truncate text-sm text-foreground-muted">
+          <p className="truncate text-16 font-medium text-foreground">{item.branch}</p>
+          <p className="truncate text-12 text-foreground-muted">
             {item.state === "running" ? `localhost:${item.port} · ` : ""}Pulled <Stamp iso={item.createdAt} relative />
           </p>
         </div>
@@ -239,9 +239,9 @@ function NewDialog({ onClose, onCreated }: { onClose: () => void; onCreated: () 
     >
       <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search branches" aria-label="Search branches" autoFocus className={fieldClass} />
       <div role="listbox" aria-label="Branches" className="-mx-1 flex max-h-72 flex-col overflow-y-auto [scrollbar-width:thin]">
-        {branches === null && !problem ? <p className="pulse-soft px-2 py-3 text-sm text-foreground-muted">Asking GitHub…</p> : null}
-        {problem ? <p className="px-2 py-3 text-sm text-destructive">{problem}</p> : null}
-        {branches && !shown.length ? <p className="px-2 py-3 text-sm text-foreground-muted">No branch matches.</p> : null}
+        {branches === null && !problem ? <p className="pulse-soft px-2 py-3 text-12 text-foreground-muted">Asking GitHub…</p> : null}
+        {problem ? <p className="px-2 py-3 text-12 text-destructive">{problem}</p> : null}
+        {branches && !shown.length ? <p className="px-2 py-3 text-12 text-foreground-muted">No branch matches.</p> : null}
         {shown.map((branch) => (
           <button
             key={branch.name}
@@ -249,10 +249,10 @@ function NewDialog({ onClose, onCreated }: { onClose: () => void; onCreated: () 
             role="option"
             aria-selected={picked === branch.name}
             onClick={() => setPicked(branch.name)}
-            className={`flex items-center justify-between gap-3 rounded-[var(--r-control)] px-2 py-1.5 text-left text-sm transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] hover:bg-surface-hover ${picked === branch.name ? "bg-surface-hover text-foreground" : "text-foreground-muted"}`}
+            className={`flex items-center justify-between gap-3 rounded-[var(--r-control)] px-2 py-1.5 text-left text-12 transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] hover:bg-surface-hover ${picked === branch.name ? "bg-surface-hover text-foreground" : "text-foreground-muted"}`}
           >
             <span className="truncate">{branch.name}</span>
-            <span className="shrink-0 text-xs text-foreground-subtle">
+            <span className="shrink-0 text-11 text-foreground-subtle">
               {branch.author} · <Stamp iso={branch.at} relative />
             </span>
           </button>

@@ -35,7 +35,7 @@ export function ConfirmPopover({
   return (
     <MotionPopover open={open} onClose={onClose} trigger={trigger} className="w-60">
       <div role="alertdialog" aria-label={message} className="flex flex-col gap-3 p-2">
-        <p className="text-ui text-foreground">{message}</p>
+        <p className="text-14 text-foreground">{message}</p>
         <div className="flex gap-2">
           <Button onClick={onClose} className="!h-9 flex-1 !px-3">
             Cancel

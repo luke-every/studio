@@ -30,10 +30,10 @@ export function PanelTitle({ name, note, component = false, fork = false, action
   return (
     <div className="flex flex-col gap-3 border-b border-divider p-4">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="flex min-w-0 items-center gap-2 text-md font-medium tracking-[var(--tracking-tight)] text-foreground">
+        <h2 className="flex min-w-0 items-center gap-2 text-16 font-medium tracking-[var(--tracking-tight)] text-foreground">
           {component || fork ? <span aria-hidden className={`size-2 shrink-0 rounded-full ${fork ? "bg-[var(--fork)]" : "bg-[var(--component)]"}`} /> : null}
           <span className="min-w-0 truncate">{name}</span>
-          {note ? <span className="shrink-0 text-xs font-normal tracking-normal text-foreground-muted">{note}</span> : null}
+          {note ? <span className="shrink-0 text-11 font-normal tracking-normal text-foreground-muted">{note}</span> : null}
         </h2>
         {action}
       </div>
@@ -49,7 +49,7 @@ export function Section({ title, action, children, applied = true, onAdd }: { ti
         type="button"
         aria-label={`Add ${title.toLowerCase()}`}
         onClick={onAdd}
-        className="flex h-10 w-full items-center justify-between border-b border-divider px-4 text-xs text-foreground-muted transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] hover:text-foreground"
+        className="flex h-10 w-full items-center justify-between border-b border-divider px-4 text-11 text-foreground-muted transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] hover:text-foreground"
       >
         {title}
         <PlusIcon className="size-4" />
@@ -59,7 +59,7 @@ export function Section({ title, action, children, applied = true, onAdd }: { ti
   return (
     <section className="flex flex-col border-b border-divider pb-3">
       <div className="flex h-10 items-center justify-between gap-2 px-4">
-        <h3 className="text-xs font-medium text-foreground">{title}</h3>
+        <h3 className="text-11 font-medium text-foreground">{title}</h3>
         <div className="flex items-center gap-1">{action}</div>
       </div>
       <div className="flex flex-col gap-2 px-4">{children}</div>
@@ -100,7 +100,7 @@ export function Field({ caption, children }: { caption?: string; children: React
   if (!caption) return children;
   return (
     <div className="flex min-w-0 flex-col gap-1">
-      <span className="text-xs text-foreground-muted">{caption}</span>
+      <span className="text-11 text-foreground-muted">{caption}</span>
       {children}
     </div>
   );
@@ -114,7 +114,7 @@ export function PanelButton({ label, onClick, children }: { label: string; onCli
       aria-label={label}
       title={label}
       onClick={onClick}
-      className="grid h-6 min-w-6 place-items-center rounded-[var(--r-md)] px-1.5 text-xs text-foreground-muted transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] hover:bg-surface-inset hover:text-foreground"
+      className="grid h-6 min-w-6 place-items-center rounded-[var(--r-md)] px-1.5 text-11 text-foreground-muted transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] hover:bg-surface-inset hover:text-foreground"
     >
       {children}
     </button>
@@ -124,7 +124,7 @@ export function PanelButton({ label, onClick, children }: { label: string; onCli
 /** A tick box with its label. */
 export function Check({ label, checked, onChange }: { label: string; checked: boolean; onChange: (checked: boolean) => void }) {
   return (
-    <label className="flex items-center gap-2 text-xs text-foreground">
+    <label className="flex items-center gap-2 text-11 text-foreground">
       <input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} className="peer sr-only" />
       <span className="grid size-4 place-items-center rounded-[var(--r-sm)] bg-surface-inset text-transparent transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] peer-checked:bg-[var(--selection)] peer-checked:text-[var(--selection-foreground)] peer-focus-visible:ring-1 peer-focus-visible:ring-[var(--selection)]">
         <CheckIcon className="size-3" />
@@ -202,7 +202,7 @@ export function NumberField({
 
   return (
     <Field caption={caption}>
-    <label className={`${well} flex h-7 items-center gap-1 pl-1.5 pr-1 text-xs focus-within:ring-1 focus-within:ring-[var(--selection)]`}>
+    <label className={`${well} flex h-7 items-center gap-1 pl-1.5 pr-1 text-11 focus-within:ring-1 focus-within:ring-[var(--selection)]`}>
       <span
         title={`${label} — drag to change`}
         onPointerDown={(event) => {
@@ -353,7 +353,7 @@ export function SelectField({
         aria-label={label}
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className={`${well} h-7 w-full px-1.5 text-xs text-foreground outline-none focus-visible:ring-1 focus-visible:ring-[var(--selection)]`}
+        className={`${well} h-7 w-full px-1.5 text-11 text-foreground outline-none focus-visible:ring-1 focus-visible:ring-[var(--selection)]`}
       >
         {options.some((option) => option.value === value) ? null : (
           <option value={value} hidden>
@@ -424,7 +424,7 @@ export function ColorField({ label, value, onCommit, caption, trailing, onChip }
 
   return (
     <Field caption={caption}>
-    <label className={`${well} flex h-7 items-center gap-2 pl-1.5 pr-1 text-xs focus-within:ring-1 focus-within:ring-[var(--selection)]`}>
+    <label className={`${well} flex h-7 items-center gap-2 pl-1.5 pr-1 text-11 focus-within:ring-1 focus-within:ring-[var(--selection)]`}>
       <span
         // The swatch shows the colour the page really has, so it is set from the page's own value.
         style={none ? undefined : { backgroundColor: value }}
@@ -519,7 +519,7 @@ export function TokenField({
   }
   const chosen = options.find((option) => option.key === selected);
   return (
-    <div className={`${well} relative flex h-7 items-center gap-1 pl-1.5 pr-1 text-xs focus-within:ring-1 focus-within:ring-[var(--selection)]`}>
+    <div className={`${well} relative flex h-7 items-center gap-1 pl-1.5 pr-1 text-11 focus-within:ring-1 focus-within:ring-[var(--selection)]`}>
       <span className="flex w-5 shrink-0 items-center justify-center text-foreground-subtle">
         {chosen?.hex ? <span style={{ backgroundColor: chosen.hex }} className="size-4 rounded-[var(--r-sm)] border border-border" /> : glyph}
       </span>
@@ -588,7 +588,7 @@ export function ColourField({
             style={{ left: place.left, top: place.top, width: place.width, transform: place.up ? "translateY(-100%)" : undefined }}
             role="listbox"
             aria-label={label}
-            className="fixed z-[var(--z-popover)] max-h-64 overflow-y-auto rounded-[var(--r-md)] border border-border bg-surface-elevated py-1 text-xs shadow-floating"
+            className="fixed z-[var(--z-popover)] max-h-64 overflow-y-auto rounded-[var(--r-md)] border border-border bg-surface-elevated py-1 text-11 shadow-floating"
           >
             {options.map((option) => (
               <button
@@ -641,7 +641,7 @@ export function ColourField({
           }
         />
       ) : (
-        <button type="button" aria-label={`${label}, colours`} aria-expanded={open} onClick={show} className={`${well} flex h-7 w-full items-center gap-2 pl-1.5 pr-1 text-xs focus-visible:ring-1 focus-visible:ring-[var(--selection)] focus-visible:outline-none`}>
+        <button type="button" aria-label={`${label}, colours`} aria-expanded={open} onClick={show} className={`${well} flex h-7 w-full items-center gap-2 pl-1.5 pr-1 text-11 focus-visible:ring-1 focus-visible:ring-[var(--selection)] focus-visible:outline-none`}>
           <span style={chosen?.hex ? { backgroundColor: chosen.hex } : undefined} className="relative size-4 shrink-0 overflow-hidden rounded-[var(--r-sm)] border border-border">
             {chosen?.hex ? null : <span aria-hidden className="absolute inset-x-0 top-1/2 h-px -rotate-45 bg-foreground-subtle" />}
           </span>

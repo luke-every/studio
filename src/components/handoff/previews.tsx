@@ -158,9 +158,9 @@ export function MatchPreview({ candidate, theme, fontBase, label, priority }: { 
 export function NoPreview({ props }: { props?: Prop[] }) {
   return (
     <div className="flex size-full flex-col items-center justify-center gap-3 overflow-y-auto p-4 [scrollbar-width:thin]">
-      <p className="text-ui text-foreground-subtle">No preview</p>
+      <p className="text-14 text-foreground-subtle">No preview</p>
       {props?.length ? (
-        <dl className="grid w-full max-w-xs grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+        <dl className="grid w-full max-w-xs grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-12">
           {props.map((prop) => (
             <div key={prop.name} className="contents">
               <dt className="text-foreground">{prop.name}</dt>

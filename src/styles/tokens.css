@@ -176,17 +176,17 @@
     0 32px 64px -24px var(--alpha-ink-12);
 
   /* --- Typography --------------------------------------------------------- */
-  --fs-2xs: 0.625rem;
-  --fs-xs: 0.6875rem;
-  --fs-sm: 0.75rem;
-  --fs-ui: 0.875rem;
-  --fs-nav: 0.9375rem;
-  --fs-base: 1rem;
-  --fs-md: 1.0625rem;
-  --fs-lg: 1.125rem;
-  --fs-xl: 1.25rem;
-  --fs-2xl: 1.625rem;
-  --fs-3xl: 2.25rem;
+  /* Named for what they are, in pixels, so a size can't be misread (the old `sm` was 12 and `ui` 14). Text is 11 (the properties panel and small labels),
+   * 12, 14, 16 and 18; headings are 20, 24, 32 and 48. 15, 17 and 10 are gone. */
+  --fs-11: 0.6875rem;
+  --fs-12: 0.75rem;
+  --fs-14: 0.875rem;
+  --fs-16: 1rem;
+  --fs-18: 1.125rem;
+  --fs-20: 1.25rem;
+  --fs-24: 1.5rem;
+  --fs-32: 2rem;
+  --fs-48: 3rem;
 
   --leading-tight: 1.08;
   --leading-snug: 1.25;

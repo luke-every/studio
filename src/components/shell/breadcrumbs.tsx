@@ -46,7 +46,7 @@ export function Breadcrumbs() {
 
   return (
     <nav aria-label="Breadcrumbs" className="min-w-0 sm:pl-3">
-      <ol className="flex min-w-0 items-center gap-2 text-nav">
+      <ol className="flex min-w-0 items-center gap-2 text-14">
         {all.map((crumb, index) => (
           <li key={crumb.label} className="flex min-w-0 items-center gap-2">
             {index ? <ChevronDownIcon className="size-3 shrink-0 -rotate-90 text-foreground-subtle" /> : null}

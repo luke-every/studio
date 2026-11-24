@@ -61,21 +61,21 @@ export function ReviewCards({ slug, reviews, left }: { slug: string; reviews: Re
         return (
           <li key={review.id} className="flex flex-col gap-3 rounded-[var(--r-md)] border border-border p-4">
             <div className="flex flex-col gap-0.5">
-              <div className="flex items-center justify-between gap-3 text-base">
+              <div className="flex items-center justify-between gap-3 text-16">
                 <Link href={`/prototypes/${slug}?v=${review.version}&comments=1`} className="font-medium hover:underline">
                   {review.version}
                 </Link>
-                <span className="text-sm text-foreground-muted">
+                <span className="text-12 text-foreground-muted">
                   {done} of {review.reviewers.length} in
                 </span>
               </div>
-              <p className="text-sm text-foreground-muted">
+              <p className="text-12 text-foreground-muted">
                 Asked by {review.by} · <Stamp iso={review.at} relative />
                 {review.due ? ` · Due ${dueLabel(review.due, review.dueBy)}` : ""}
               </p>
             </div>
-            {review.message ? <p className="whitespace-pre-wrap text-base">{review.message}</p> : null}
-            {review.variants?.length ? <p className="text-sm text-foreground-muted">Look at: {review.variants.map((one) => one.label).join(" · ")}</p> : null}
+            {review.message ? <p className="whitespace-pre-wrap text-16">{review.message}</p> : null}
+            {review.variants?.length ? <p className="text-12 text-foreground-muted">Look at: {review.variants.map((one) => one.label).join(" · ")}</p> : null}
             <ul className="flex flex-col divide-y divide-border border-t border-border">
               {review.reviewers.map((person) => {
                 const comments = (left[review.id] ?? []).filter((comment) => comment.author.name.toLowerCase() === person.name.toLowerCase());
@@ -85,9 +85,9 @@ export function ReviewCards({ slug, reviews, left }: { slug: string; reviews: Re
                     <div className="flex items-center justify-between gap-3">
                       <span className="flex min-w-0 items-center gap-2.5">
                         <UserAvatar name={person.name} className="size-6" />
-                        <span className="truncate text-base">{person.name}</span>
+                        <span className="truncate text-16">{person.name}</span>
                       </span>
-                      <span className="shrink-0 text-sm text-foreground-muted">
+                      <span className="shrink-0 text-12 text-foreground-muted">
                         {person.doneAt ? (
                           <>
                             {person.verdict ? VERDICTS[person.verdict] : "Submitted"} · <Stamp iso={person.doneAt} relative />
@@ -106,12 +106,12 @@ export function ReviewCards({ slug, reviews, left }: { slug: string; reviews: Re
                         )}
                       </span>
                     </div>
-                    {person.response ? <p className="whitespace-pre-wrap pl-[2.125rem] text-base">{person.response}</p> : null}
+                    {person.response ? <p className="whitespace-pre-wrap pl-[2.125rem] text-16">{person.response}</p> : null}
                     {comments.length ? (
                       <ul className="flex flex-col gap-1 pl-[2.125rem]">
                         {comments.map((comment) => (
                           <li key={comment.id}>
-                            <Link href={`/prototypes/${slug}?v=${review.version}&comment=${comment.id}`} className="line-clamp-2 text-sm text-foreground-muted hover:text-foreground">
+                            <Link href={`/prototypes/${slug}?v=${review.version}&comment=${comment.id}`} className="line-clamp-2 text-12 text-foreground-muted hover:text-foreground">
                               #{comment.n} {comment.kind ? `${KIND_LABEL[comment.kind]} · ` : ""}{review.variants?.length ? `${variantOf(review.variants, comment.variant)?.label ?? "Baseline"} · ` : ""}
                               {comment.text}
                             </Link>

@@ -5,7 +5,7 @@ import { useStudio } from "@/lib/data/studio-store";
 import type { MotionSeen, Picked } from "@/lib/inspect";
 
 const section = "flex flex-col gap-2 border-t border-divider pt-4";
-const heading = "text-sm font-medium text-foreground";
+const heading = "text-12 font-medium text-foreground";
 
 /**
  * Dev mode's side panel: what the engineer picked in the prototype, as code
@@ -35,8 +35,8 @@ export function DevPanel({
       {picked ? (
         <>
           <div className="flex flex-col gap-1">
-            <p className="text-base font-medium text-foreground">{picked.component ?? `<${picked.tag}>`}</p>
-            <p className="text-sm text-foreground-muted">
+            <p className="text-16 font-medium text-foreground">{picked.component ?? `<${picked.tag}>`}</p>
+            <p className="text-12 text-foreground-muted">
               {picked.component ? `<${picked.tag}> · ` : ""}
               {picked.width} × {picked.height}
             </p>
@@ -47,7 +47,7 @@ export function DevPanel({
               <p className={heading}>Code</p>
               <IconButton onClick={() => copy(picked.html, "Code copied")}>Copy</IconButton>
             </div>
-            <pre className="max-h-64 overflow-auto font-sans rounded-[var(--r-md)] bg-surface-inset p-3 text-xs leading-[var(--leading-relaxed)] text-foreground-muted [scrollbar-width:thin]">
+            <pre className="max-h-64 overflow-auto font-sans rounded-[var(--r-md)] bg-surface-inset p-3 text-11 leading-[var(--leading-relaxed)] text-foreground-muted [scrollbar-width:thin]">
               {picked.html}
             </pre>
           </div>
@@ -60,7 +60,7 @@ export function DevPanel({
               </div>
               <div className="flex flex-wrap gap-1.5">
                 {picked.classes.map((name) => (
-                  <span key={name} className="rounded-[var(--r-tag)] bg-tile px-2 py-1 text-xs text-foreground-muted">
+                  <span key={name} className="rounded-[var(--r-tag)] bg-tile px-2 py-1 text-11 text-foreground-muted">
                     {name}
                   </span>
                 ))}
@@ -71,7 +71,7 @@ export function DevPanel({
           {picked.styles.length ? (
             <div className={section}>
               <p className={heading}>Styles</p>
-              <dl className="flex flex-col gap-1.5 text-sm">
+              <dl className="flex flex-col gap-1.5 text-12">
                 {picked.styles.map((row) => (
                   <div key={row.label} className="flex items-baseline justify-between gap-4">
                     <dt className="text-foreground-subtle">{row.label}</dt>
@@ -88,7 +88,7 @@ export function DevPanel({
           ) : null}
         </>
       ) : (
-        <p className="text-sm leading-[var(--leading-relaxed)] text-foreground-subtle">
+        <p className="text-12 leading-[var(--leading-relaxed)] text-foreground-subtle">
           Pick a part of the prototype to see its code, its classes and how it is styled.
         </p>
       )}
@@ -96,7 +96,7 @@ export function DevPanel({
       <div className={section}>
         <p className={heading}>Motion</p>
         {motion.length ? (
-          <ul className="flex flex-col gap-2 text-sm">
+          <ul className="flex flex-col gap-2 text-12">
             {motion.map((entry) => (
               <li key={entry.id} className="flex flex-col">
                 <span className="text-foreground-muted">
@@ -110,7 +110,7 @@ export function DevPanel({
             ))}
           </ul>
         ) : (
-          <p className="text-sm leading-[var(--leading-relaxed)] text-foreground-subtle">
+          <p className="text-12 leading-[var(--leading-relaxed)] text-foreground-subtle">
             Switch to using the prototype and move around. Anything that animates is listed here.
           </p>
         )}

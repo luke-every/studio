@@ -158,7 +158,7 @@ export function TerminalPanel({
                 type="button"
                 aria-pressed={select.picking === on}
                 onClick={() => select.onPicking(on)}
-                className={`h-6 rounded-[var(--r-full)] px-3 text-ui transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] ${
+                className={`h-6 rounded-[var(--r-full)] px-3 text-14 transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] ${
                   select.picking === on ? "bg-[var(--terminal-foreground)] text-[var(--terminal-background)]" : "text-[var(--terminal-muted)] hover:text-[var(--terminal-foreground)]"
                 }`}
               >
@@ -173,7 +173,7 @@ export function TerminalPanel({
       </div>
       {select?.chip ? (
         <div className="flex shrink-0 px-3 pt-2">
-          <span className="inline-flex h-6 max-w-full items-center gap-1 rounded-[var(--r-full)] border border-[var(--terminal-muted)] pl-2.5 pr-1 text-ui text-[var(--terminal-foreground)]">
+          <span className="inline-flex h-6 max-w-full items-center gap-1 rounded-[var(--r-full)] border border-[var(--terminal-muted)] pl-2.5 pr-1 text-14 text-[var(--terminal-foreground)]">
             <span className="truncate">{select.chip}</span>
             <button type="button" aria-label="Clear the selection" onClick={select.onClear} className="grid size-4 shrink-0 place-items-center rounded-[var(--r-full)] text-[var(--terminal-muted)] hover:text-[var(--terminal-foreground)]">
               <CloseIcon className="size-3" />
@@ -187,7 +187,7 @@ export function TerminalPanel({
           <div className="absolute inset-0 grid place-items-center">
             <div className="flex flex-col items-center gap-4">
               <TerminalIcon className="size-8 text-[var(--terminal-muted)]" />
-              <p className="text-base font-medium text-[var(--terminal-foreground)]">Claude Code</p>
+              <p className="text-16 font-medium text-[var(--terminal-foreground)]">Claude Code</p>
               <Button
                 variant="primary"
                 onClick={() => {
@@ -200,11 +200,11 @@ export function TerminalPanel({
             </div>
           </div>
         ) : null}
-        {started && state === "starting" ? <p className="pointer-events-none absolute left-4 top-3 text-ui text-[var(--terminal-muted)] pulse-soft">Starting Claude</p> : null}
+        {started && state === "starting" ? <p className="pointer-events-none absolute left-4 top-3 text-14 text-[var(--terminal-muted)] pulse-soft">Starting Claude</p> : null}
       </div>
       {state === "closed" ? (
         <div className="absolute inset-x-0 bottom-0 flex items-center justify-between gap-3 border-t border-border bg-[var(--terminal-background)] p-3">
-          <p className={`text-ui text-[var(--terminal-muted)] ${helper === "starting" ? "pulse-soft" : ""}`}>
+          <p className={`text-14 text-[var(--terminal-muted)] ${helper === "starting" ? "pulse-soft" : ""}`}>
             {helper === "starting" ? "Starting the terminal" : helper === "failed" ? "It didn't start. In the studio's folder, run npm run terminal." : "The terminal isn't running."}
           </p>
           <Button loading={helper === "starting"} onClick={() => void startHelper()}>

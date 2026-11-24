@@ -24,8 +24,8 @@ function CodeField({ code, label, empty }: { code: string; label?: string; empty
 
   return (
     <div className="flex items-center gap-2 rounded-[var(--r-md)] bg-tile p-2 pl-3">
-      {label ? <span className="text-ui text-foreground-subtle">{label}</span> : null}
-      <code className="min-w-0 flex-1 select-all overflow-x-auto whitespace-pre text-ui text-foreground [font-family:inherit]">{code || empty}</code>
+      {label ? <span className="text-14 text-foreground-subtle">{label}</span> : null}
+      <code className="min-w-0 flex-1 select-all overflow-x-auto whitespace-pre text-14 text-foreground [font-family:inherit]">{code || empty}</code>
       {code ? <Button onClick={copy}>Copy</Button> : null}
     </div>
   );
@@ -46,7 +46,7 @@ export function SetupGuide() {
 
   return (
     <div className="flex flex-col gap-6">
-      <p className="text-base leading-[var(--leading-relaxed)] text-foreground-muted">
+      <p className="text-16 leading-[var(--leading-relaxed)] text-foreground-muted">
         Connect Claude Code once, and everything you make appears here to
         explore, comment on and revisit.
       </p>
@@ -54,10 +54,10 @@ export function SetupGuide() {
       <ol className="flex flex-col gap-5">
         <li className="flex flex-col gap-2">
           <div className="flex flex-col gap-1">
-            <p className="text-base text-foreground">
+            <p className="text-16 text-foreground">
               <span className="text-foreground-subtle">1.</span> Connect Claude Code to the studio
             </p>
-            <p className="text-sm text-foreground-subtle">
+            <p className="text-12 text-foreground-subtle">
               It installs both and asks for the password once. You need Claude Code and Node.js.
             </p>
           </div>
@@ -67,10 +67,10 @@ export function SetupGuide() {
 
         <li className="flex flex-col gap-2">
           <div className="flex flex-col gap-1">
-            <p className="text-base text-foreground">
+            <p className="text-16 text-foreground">
               <span className="text-foreground-subtle">2.</span> Open Claude Code in your prototype&rsquo;s folder
             </p>
-            <p className="text-sm text-foreground-subtle">
+            <p className="text-12 text-foreground-subtle">
               Use the path to wherever your prototype lives; this one is just an example.
             </p>
           </div>
@@ -79,10 +79,10 @@ export function SetupGuide() {
 
         <li className="flex flex-col gap-2">
           <div className="flex flex-col gap-1">
-            <p className="text-base text-foreground">
+            <p className="text-16 text-foreground">
               <span className="text-foreground-subtle">3.</span> Set up your prototype
             </p>
-            <p className="text-sm text-foreground-subtle">
+            <p className="text-12 text-foreground-subtle">
               Pulls from the team conventions on GitHub, so every prototype is built in the same formats, language and conventions. Type this in Claude Code, in an empty folder.
             </p>
           </div>
@@ -91,7 +91,7 @@ export function SetupGuide() {
       </ol>
 
       <div className="flex flex-col gap-2">
-        <p className="text-sm text-foreground-muted">Two commands to use in Claude Code</p>
+        <p className="text-12 text-foreground-muted">Two commands to use in Claude Code</p>
         <ul className="flex flex-col gap-2">
           {[
             {
@@ -107,7 +107,7 @@ export function SetupGuide() {
           ].map((skill) => (
             <li key={skill.name} className="flex items-start gap-2.5 rounded-[var(--r-md)] border border-border px-3 py-2">
               <span className="mt-0.5 grid size-6 shrink-0 place-items-center rounded-[var(--r-sm)] bg-tile text-foreground">{skill.icon}</span>
-              <p className="text-sm leading-[var(--leading-relaxed)] text-foreground-subtle">
+              <p className="text-12 leading-[var(--leading-relaxed)] text-foreground-subtle">
                 <span className="font-medium text-foreground">{skill.name}</span> &mdash; {skill.text}
               </p>
             </li>

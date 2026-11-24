@@ -126,16 +126,16 @@ export function MultiPanel({ targets, onAlign, onChange }: { targets: MultiTarge
         </Field>
         <Field caption="Position">
           <Row>
-            <NumberField glyph={<span className="text-xs">X</span>} label="X" value={px(first.x)} mixed={differs((one) => one.x)} onCommit={(css) => onChange({ x: number(css) })} />
-            <NumberField glyph={<span className="text-xs">Y</span>} label="Y" value={px(first.y)} mixed={differs((one) => one.y)} onCommit={(css) => onChange({ y: number(css) })} />
+            <NumberField glyph={<span className="text-11">X</span>} label="X" value={px(first.x)} mixed={differs((one) => one.x)} onCommit={(css) => onChange({ x: number(css) })} />
+            <NumberField glyph={<span className="text-11">Y</span>} label="Y" value={px(first.y)} mixed={differs((one) => one.y)} onCommit={(css) => onChange({ y: number(css) })} />
           </Row>
         </Field>
       </Section>
       <Section title="Layout">
         <Field caption="Resizing">
           <Row>
-            <NumberField glyph={<span className="text-xs">W</span>} label="Width" value={px(first.width)} mixed={differs((one) => one.width)} onCommit={(css) => onChange({ width: Math.max(8, number(css)) })} />
-            <NumberField glyph={<span className="text-xs">H</span>} label="Height" value={px(first.height)} mixed={differs((one) => one.height)} onCommit={(css) => onChange({ height: Math.max(8, number(css)) })} />
+            <NumberField glyph={<span className="text-11">W</span>} label="Width" value={px(first.width)} mixed={differs((one) => one.width)} onCommit={(css) => onChange({ width: Math.max(8, number(css)) })} />
+            <NumberField glyph={<span className="text-11">H</span>} label="Height" value={px(first.height)} mixed={differs((one) => one.height)} onCommit={(css) => onChange({ height: Math.max(8, number(css)) })} />
           </Row>
         </Field>
       </Section>
@@ -155,7 +155,7 @@ export function MultiPanel({ targets, onAlign, onChange }: { targets: MultiTarge
         </Section>
       ) : (
         <Section title="Fill" action={plus("Replace the fills", () => onChange({ fill: "#d9d9d9" }))}>
-          <p className="text-sm text-foreground-muted">Click + to replace mixed content</p>
+          <p className="text-12 text-foreground-muted">Click + to replace mixed content</p>
         </Section>
       )}
       {sameStroke && !strokes[0] ? (
@@ -164,12 +164,12 @@ export function MultiPanel({ targets, onAlign, onChange }: { targets: MultiTarge
         <Section title="Stroke" action={<PanelButton label="Remove stroke" onClick={() => onChange({ stroke: { color: undefined, width: undefined } })}>−</PanelButton>}>
           <Row>
             <TokenColourField label="Stroke" caption="Colour" value={asRgb(String(first.stroke))} onCommit={(css) => onChange({ stroke: { color: css, width: first.strokeWidth } })} />
-            <NumberField glyph={<span className="text-xs">W</span>} label="Stroke width" caption="Width" value={px(first.strokeWidth)} onCommit={(css) => onChange({ stroke: { color: first.stroke, width: Math.max(0, number(css)) } })} />
+            <NumberField glyph={<span className="text-11">W</span>} label="Stroke width" caption="Width" value={px(first.strokeWidth)} onCommit={(css) => onChange({ stroke: { color: first.stroke, width: Math.max(0, number(css)) } })} />
           </Row>
         </Section>
       ) : (
         <Section title="Stroke" action={plus("Replace the strokes", () => onChange({ stroke: { color: "#000000", width: 1 } }))}>
-          <p className="text-sm text-foreground-muted">Click + to replace mixed content</p>
+          <p className="text-12 text-foreground-muted">Click + to replace mixed content</p>
         </Section>
       )}
       <Coming />
@@ -281,7 +281,7 @@ function FillsSection({ frame, surface, pictures, onChange, onPick }: { frame: C
               className={`-mx-2 rounded-[var(--r-md)] px-2 py-1 outline-none focus:bg-[var(--selection-muted)] ${layer.hidden ? "opacity-50" : ""}`}
             >
               {layer.kind === "image" ? (
-                <div className="flex h-7 items-center gap-2 rounded-[var(--r-md)] bg-surface-inset pl-1.5 pr-1 text-xs">
+                <div className="flex h-7 items-center gap-2 rounded-[var(--r-md)] bg-surface-inset pl-1.5 pr-1 text-11">
                   <button
                     type="button"
                     aria-label="Fill, picture"
@@ -315,8 +315,8 @@ function FillsSection({ frame, surface, pictures, onChange, onPick }: { frame: C
                   label="Fill type"
                   value={layer.kind}
                   options={[
-                    { value: "solid", title: "Solid", icon: <span className="text-xs">Solid</span> },
-                    { value: "image", title: "Image", icon: <span className="text-xs">Image</span> },
+                    { value: "solid", title: "Solid", icon: <span className="text-11">Solid</span> },
+                    { value: "image", title: "Image", icon: <span className="text-11">Image</span> },
                   ]}
                   onChange={(kind) => {
                     if (kind === "solid" && layer.kind !== "solid") replace(at, { kind: "solid", color: "#d9d9d9" });
@@ -350,7 +350,7 @@ function FillsSection({ frame, surface, pictures, onChange, onPick }: { frame: C
                         picking.current = at;
                         input.current?.click();
                       }}
-                      className="h-7 rounded-[var(--r-control)] border border-border px-3 text-xs text-foreground transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] hover:bg-surface-inset"
+                      className="h-7 rounded-[var(--r-control)] border border-border px-3 text-11 text-foreground transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] hover:bg-surface-inset"
                     >
                       Choose image
                     </button>
@@ -492,7 +492,7 @@ function StrokeSection({ stroke, width, always, unit, onChange }: { stroke?: str
       <Row>
         <TokenColourField label="Stroke" caption="Colour" value={asRgb(stroke ?? "#000000")} onCommit={(css) => onChange(css, width ?? 1 / unit)} />
         <NumberField
-          glyph={<span className="text-xs">W</span>}
+          glyph={<span className="text-11">W</span>}
           label="Stroke width"
           caption="Width"
           value={px((stroke ? (width ?? 1 / unit) : 0) * unit)}
@@ -525,8 +525,8 @@ export function FramePanel({ frame, unit, surface, inLayout, pin, onFillImage, p
         ) : null}
         <Field caption="Position">
           <Row>
-            <NumberField glyph={<span className="text-xs">X</span>} label="X" value={px(frame.x * unit)} onCommit={(css) => onChange({ x: number(css) / unit })} />
-            <NumberField glyph={<span className="text-xs">Y</span>} label="Y" value={px(frame.y * unit)} onCommit={(css) => onChange({ y: number(css) / unit })} />
+            <NumberField glyph={<span className="text-11">X</span>} label="X" value={px(frame.x * unit)} onCommit={(css) => onChange({ x: number(css) / unit })} />
+            <NumberField glyph={<span className="text-11">Y</span>} label="Y" value={px(frame.y * unit)} onCommit={(css) => onChange({ y: number(css) / unit })} />
           </Row>
         </Field>
         {pin ? (
@@ -552,7 +552,7 @@ export function FramePanel({ frame, unit, surface, inLayout, pin, onFillImage, p
         <Field caption="Resizing">
           <Row>
             <SizeField
-              glyph={<span className="text-xs">W</span>}
+              glyph={<span className="text-11">W</span>}
               label="Width"
               mode={frame.shape ? "fixed" : (frame.sizing?.width ?? (frame.layout ? "hug" : "fixed"))}
               modes={frame.shape ? ["fixed"] : inLayout ? ["fixed", "hug", "fill"] : ["fixed", "hug"]}
@@ -561,7 +561,7 @@ export function FramePanel({ frame, unit, surface, inLayout, pin, onFillImage, p
               onMode={(mode) => onChange({ sizing: { ...frame.sizing, width: mode as Mode } })}
             />
             <SizeField
-              glyph={<span className="text-xs">H</span>}
+              glyph={<span className="text-11">H</span>}
               label="Height"
               mode={frame.shape ? "fixed" : (frame.sizing?.height ?? (frame.layout ? "hug" : "fixed"))}
               modes={frame.shape ? ["fixed"] : inLayout ? ["fixed", "hug", "fill"] : ["fixed", "hug"]}
@@ -630,9 +630,9 @@ export function FramePanel({ frame, unit, surface, inLayout, pin, onFillImage, p
               options={
                 frame.layout.direction === "grid"
                   ? [
-                      { value: "start", title: "Start of each cell", icon: <span className="text-xs">Start</span> },
-                      { value: "center", title: "Middle of each cell", icon: <span className="text-xs">Centre</span> },
-                      { value: "end", title: "End of each cell", icon: <span className="text-xs">End</span> },
+                      { value: "start", title: "Start of each cell", icon: <span className="text-11">Start</span> },
+                      { value: "center", title: "Middle of each cell", icon: <span className="text-11">Centre</span> },
+                      { value: "end", title: "End of each cell", icon: <span className="text-11">End</span> },
                     ]
                   : frame.layout.direction === "column"
                   ? [
@@ -788,7 +788,7 @@ export function PiecePanel({
                     if (next !== prop.value && !(typeof next === "number" && Number.isNaN(next))) component.onProp(prop.key, next);
                   }}
                   onKeyDown={(event) => event.key === "Enter" && event.currentTarget.blur()}
-                  className={`h-7 w-full rounded-[var(--r-control)] bg-surface-inset px-2 text-xs outline-none focus:ring-1 focus:ring-[var(--focus-ring)] ${prop.changed ? "text-foreground" : "text-foreground-muted"}`}
+                  className={`h-7 w-full rounded-[var(--r-control)] bg-surface-inset px-2 text-11 outline-none focus:ring-1 focus:ring-[var(--focus-ring)] ${prop.changed ? "text-foreground" : "text-foreground-muted"}`}
                 />
               </Field>
             ),
@@ -797,7 +797,7 @@ export function PiecePanel({
             <button
               type="button"
               onClick={component.onReset}
-              className="h-7 rounded-[var(--r-control)] border border-border px-3 text-xs text-foreground transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] hover:bg-surface-inset"
+              className="h-7 rounded-[var(--r-control)] border border-border px-3 text-11 text-foreground transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] hover:bg-surface-inset"
             >
               Reset to original
             </button>
@@ -813,8 +813,8 @@ export function PiecePanel({
         ) : null}
         <Field caption="Position">
           <Row>
-            <NumberField glyph={<span className="text-xs">X</span>} label="X" value={px(x * unit)} onCommit={(css) => onMove(number(css) / unit, y)} />
-            <NumberField glyph={<span className="text-xs">Y</span>} label="Y" value={px(y * unit)} onCommit={(css) => onMove(x, number(css) / unit)} />
+            <NumberField glyph={<span className="text-11">X</span>} label="X" value={px(x * unit)} onCommit={(css) => onMove(number(css) / unit, y)} />
+            <NumberField glyph={<span className="text-11">Y</span>} label="Y" value={px(y * unit)} onCommit={(css) => onMove(x, number(css) / unit)} />
           </Row>
         </Field>
         {pin ? (
@@ -827,7 +827,7 @@ export function PiecePanel({
         <Field caption="Resizing">
           <Row>
             <SizeField
-              glyph={<span className="text-xs">W</span>}
+              glyph={<span className="text-11">W</span>}
               label="Width"
               mode={sizing.width as Mode}
               modes={sizing.widthModes as Mode[]}
@@ -837,7 +837,7 @@ export function PiecePanel({
             />
             {resize === "both" ? (
               <SizeField
-                glyph={<span className="text-xs">H</span>}
+                glyph={<span className="text-11">H</span>}
                 label="Height"
                 mode={sizing.height as Mode}
                 modes={sizing.heightModes as Mode[]}
@@ -868,7 +868,7 @@ export function PiecePanel({
           <button
             type="button"
             onClick={() => replace.current?.click()}
-            className="h-7 rounded-[var(--r-control)] border border-border px-3 text-xs text-foreground transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] hover:bg-surface-inset"
+            className="h-7 rounded-[var(--r-control)] border border-border px-3 text-11 text-foreground transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] hover:bg-surface-inset"
           >
             Replace image
           </button>
@@ -908,7 +908,7 @@ export function PiecePanel({
               onChange={(weight) => onText({ weight: Number(weight) })}
             />
             <NumberField
-              glyph={<span className="text-xs">Aa</span>}
+              glyph={<span className="text-11">Aa</span>}
               label="Size"
               value={px(text.size)}
               onCommit={(css) => onText({ size: Math.max(1, number(css)) })}

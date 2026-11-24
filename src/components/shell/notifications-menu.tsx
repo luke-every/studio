@@ -15,7 +15,7 @@ export function UnreadBadge({ count, className = "" }: { count: number; classNam
   return (
     <span
       aria-label={`${count} unread`}
-      className={`grid h-4 min-w-4 place-items-center rounded-full bg-destructive px-1 text-[length:var(--fs-2xs)] font-medium leading-none text-destructive-foreground ${className}`}
+      className={`grid h-4 min-w-4 place-items-center rounded-full bg-destructive px-1 text-11 font-medium leading-none text-destructive-foreground ${className}`}
     >
       {count > 9 ? "9+" : count}
     </span>
@@ -53,7 +53,7 @@ export function NotificationsMenu({ feed }: { feed: ActivityFeed }) {
       }
     >
       <div className="flex flex-col">
-        <p className="px-2.5 pb-1.5 pt-2 text-sm font-medium text-foreground">Notifications</p>
+        <p className="px-2.5 pb-1.5 pt-2 text-12 font-medium text-foreground">Notifications</p>
         <NotificationList feed={feed} onNavigate={close} />
       </div>
     </MotionPopover>

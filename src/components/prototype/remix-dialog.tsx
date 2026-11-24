@@ -45,23 +45,23 @@ export function RemixDialog({
       <MotionModal open={open} onClose={onClose} label={`Remix ${name}`}>
         <div className="flex flex-col gap-5">
           <div>
-            <h2 className="text-md font-medium tracking-[var(--tracking-tight)]">
+            <h2 className="text-16 font-medium tracking-[var(--tracking-tight)]">
               Remix {name} {version}
             </h2>
-            <p className="mt-1 text-sm text-foreground-muted">
+            <p className="mt-1 text-12 text-foreground-muted">
               Paste this into Terminal. It copies this version into a new folder and opens Claude Code
               there, ready for you to change it. The original stays as it is.
             </p>
           </div>
 
           <div className="flex items-center gap-2 rounded-[var(--r-md)] bg-tile p-2 pl-3">
-            <code className="min-w-0 flex-1 select-all overflow-x-auto whitespace-nowrap text-ui text-foreground [font-family:inherit]">
+            <code className="min-w-0 flex-1 select-all overflow-x-auto whitespace-nowrap text-14 text-foreground [font-family:inherit]">
               {command}
             </code>
             <Button onClick={copy}>Copy</Button>
           </div>
 
-          <p className="text-sm text-foreground-subtle">
+          <p className="text-12 text-foreground-subtle">
             When you&rsquo;re happy with it, type /push in Claude Code and it is saved here as its own
             prototype. The first time, the command also sets up /push and asks for the studio password.
           </p>

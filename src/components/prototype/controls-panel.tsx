@@ -54,10 +54,10 @@ export function ControlsPanel({
               type="button"
               aria-expanded={open}
               onClick={() => setToggled((now) => ({ ...now, [control.id]: !open }))}
-              className="flex w-full items-center justify-between gap-3 text-left text-base text-foreground"
+              className="flex w-full items-center justify-between gap-3 text-left text-16 text-foreground"
             >
               <span className="shrink-0">{control.label}</span>
-              <span className="flex min-w-0 items-center gap-1.5 text-xs text-foreground-subtle">
+              <span className="flex min-w-0 items-center gap-1.5 text-11 text-foreground-subtle">
                 <span className="min-w-0 truncate">{summary(control, values)}</span>
                 <ChevronDownIcon className={`size-3.5 shrink-0 transition-transform duration-[var(--dur-standard)] ease-[var(--curve-standard)] ${open ? "rotate-180" : ""}`} />
               </span>
@@ -94,7 +94,7 @@ export function ControlsPanel({
                           onClick={() =>
                             onChange(control.id, multiValue(control, selected ? chosen.filter((value) => value !== option.value) : [...chosen, option.value]))
                           }
-                          className={`!text-xs ${selected ? controlOn : ""}`}
+                          className={`!text-11 ${selected ? controlOn : ""}`}
                         >
                           <OptionName>{option.label}</OptionName>
                         </IconButton>
@@ -112,7 +112,7 @@ export function ControlsPanel({
                           role="radio"
                           aria-checked={selected}
                           onClick={() => onChange(control.id, option.value)}
-                          className={`!text-xs ${selected ? controlOn : ""}`}
+                          className={`!text-11 ${selected ? controlOn : ""}`}
                         >
                           <OptionName>{option.label}</OptionName>
                         </IconButton>
@@ -157,7 +157,7 @@ export function VariantPicker({
 
   return (
     <div className="flex flex-col gap-2 [&_*:focus-visible]:outline-none">
-      <p className="text-base text-foreground">Variants</p>
+      <p className="text-16 text-foreground">Variants</p>
       <div role="radiogroup" aria-label="Variants" className="flex flex-wrap gap-1.5">
         {options.map((option) => (
           <IconButton
@@ -166,7 +166,7 @@ export function VariantPicker({
             role="radio"
             aria-checked={value === option.id}
             onClick={() => onChange(option.id)}
-            className={`!text-xs ${value === option.id ? controlOn : ""}`}
+            className={`!text-11 ${value === option.id ? controlOn : ""}`}
           >
             <OptionName>{option.label}</OptionName>
           </IconButton>

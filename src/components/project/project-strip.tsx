@@ -59,8 +59,8 @@ export function ProjectStrip({ teamSlug }: { teamSlug: string }) {
               </svg>
             </span>
             <span className="min-w-0">
-              <span className="block truncate text-base text-foreground">New project</span>
-              <span className="block truncate text-sm text-foreground-subtle">
+              <span className="block truncate text-16 text-foreground">New project</span>
+              <span className="block truncate text-12 text-foreground-subtle">
                 Group related work
               </span>
             </span>
@@ -104,8 +104,8 @@ function NewProjectDialog({
     <MotionModal open={open} onClose={onClose} label="New project">
       <form onSubmit={submit} className="flex flex-col gap-5">
         <div>
-          <h2 className="text-md font-medium tracking-[var(--tracking-tight)]">New project</h2>
-          <p className="mt-1 text-sm text-foreground-muted">
+          <h2 className="text-16 font-medium tracking-[var(--tracking-tight)]">New project</h2>
+          <p className="mt-1 text-12 text-foreground-muted">
             A place to keep related prototypes together.
           </p>
         </div>
@@ -117,7 +117,7 @@ function NewProjectDialog({
             onChange={(event) => setName(event.target.value)}
             placeholder="Checkout rework"
             autoFocus
-            className="w-full rounded-[var(--r-sm)] border border-border bg-surface px-2.5 py-2 text-sm text-foreground placeholder:text-foreground-subtle focus:border-border-strong focus:outline-none"
+            className="w-full rounded-[var(--r-sm)] border border-border bg-surface px-2.5 py-2 text-12 text-foreground placeholder:text-foreground-subtle focus:border-border-strong focus:outline-none"
           />
         </label>
 

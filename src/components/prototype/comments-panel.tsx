@@ -94,7 +94,7 @@ export function CommentsPanel({
   return (
     <div className="flex min-h-full flex-col gap-4 p-4 sm:p-6 sm:pt-8">
       <div className="flex items-center justify-between gap-3">
-        <p className="text-base font-medium text-foreground">Comments</p>
+        <p className="text-16 font-medium text-foreground">Comments</p>
         <div className="flex items-center gap-2">
           <MotionPopover
             open={filterOpen}
@@ -143,13 +143,13 @@ export function CommentsPanel({
         </div>
       </div>
 
-      {error ? <p className="text-sm text-destructive">{error}</p> : null}
+      {error ? <p className="text-12 text-destructive">{error}</p> : null}
 
       {shown.length ? (
         <div className="flex flex-col gap-4">
           {sections.map((group) => (
         <section key={group.key}>
-        <p className="px-2 pb-1 text-ui text-foreground-subtle">{group.version}</p>
+        <p className="px-2 pb-1 text-14 text-foreground-subtle">{group.version}</p>
         <ul className="flex flex-col">
           {group.shown.map((comment) => {
             const isTicked = ticked.has(comment.id);
@@ -196,14 +196,14 @@ export function CommentsPanel({
                     }}
                     className="group/row flex min-w-0 flex-1 cursor-pointer flex-col gap-1 px-2 py-3 text-left"
                   >
-                    <div className="flex items-center gap-2 pb-1 text-ui text-foreground-subtle">
+                    <div className="flex items-center gap-2 pb-1 text-14 text-foreground-subtle">
                       <UserAvatar name={comment.author.name} className="size-5" />
                       <span className="min-w-0 truncate text-foreground-muted">{comment.author.name}</span>
                       <KindChip kind={comment.kind} />
-                      <span className="shrink-0 text-sm">
+                      <span className="shrink-0 text-12">
                         <Stamp iso={comment.at} relative />
                       </span>
-                      <span className="shrink-0 text-sm">{group.version}</span>
+                      <span className="shrink-0 text-12">{group.version}</span>
                       {/* Far right, and only while the row is hovered (or on a touch screen, which cannot hover). */}
                       {readOnly || !own ? null : (
                       <span className="ml-auto flex shrink-0 items-center gap-1 opacity-0 transition-opacity duration-[var(--dur-fast)] focus-within:opacity-100 group-hover/row:opacity-100 pointer-coarse:opacity-100">
@@ -213,15 +213,15 @@ export function CommentsPanel({
                       )}
                     </div>
                     {[setupLabel?.(comment.variant), DEVICES.find((item) => item.id === comment.device)?.name].filter(Boolean).join(" · ") ? (
-                      <p className="truncate text-ui text-foreground-subtle">{[setupLabel?.(comment.variant), DEVICES.find((item) => item.id === comment.device)?.name].filter(Boolean).join(" · ")}</p>
+                      <p className="truncate text-14 text-foreground-subtle">{[setupLabel?.(comment.variant), DEVICES.find((item) => item.id === comment.device)?.name].filter(Boolean).join(" · ")}</p>
                     ) : null}
                     <p
-                      className={`whitespace-pre-wrap py-2 text-base leading-[var(--leading-relaxed)] ${comment.resolvedAt ? "text-foreground-subtle" : "text-foreground"}`}
+                      className={`whitespace-pre-wrap py-2 text-16 leading-[var(--leading-relaxed)] ${comment.resolvedAt ? "text-foreground-subtle" : "text-foreground"}`}
                     >
                       <LinkedText text={comment.text} />
                     </p>
                     {replies[comment.id]?.length ? (
-                      <p className="text-ui font-medium text-foreground-muted">
+                      <p className="text-14 font-medium text-foreground-muted">
                         {replies[comment.id].length} {replies[comment.id].length === 1 ? "reply" : "replies"}
                       </p>
                     ) : null}

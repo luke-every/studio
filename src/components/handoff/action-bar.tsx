@@ -14,7 +14,7 @@ import { canAdd, canExtend, canMarkNew, decisionOf, proposedName, mainChoice, ma
 export type BarMode = "choose" | "add";
 
 /** A key, shown quietly on the button it presses. */
-const Key = ({ children }: { children: ReactNode }) => <kbd className="font-sans text-xs font-normal opacity-60">{children}</kbd>;
+const Key = ({ children }: { children: ReactNode }) => <kbd className="font-sans text-11 font-normal opacity-60">{children}</kbd>;
 
 /**
  * The bar under a finding, which never scrolls away: where it is in the queue, and the decision. Each action has a key
@@ -71,7 +71,7 @@ export function ActionBar({
           <IconButton label="Previous (←)" variant="ghost" tooltipSide="above" tooltipAlign="start" aria-keyshortcuts="ArrowLeft" onClick={() => onStep(-1)}>
             <ChevronDownIcon className="size-4 rotate-90" />
           </IconButton>
-          <p className="min-w-16 text-center text-ui tabular-nums text-foreground-muted" aria-live="polite">
+          <p className="min-w-16 text-center text-14 tabular-nums text-foreground-muted" aria-live="polite">
             {index + 1} of {total}
           </p>
           <IconButton label="Next (→)" variant="ghost" tooltipSide="above" aria-keyshortcuts="ArrowRight" onClick={() => onStep(1)}>
@@ -88,7 +88,7 @@ export function ActionBar({
               onChange={(event) => setName(event.target.value)}
               onKeyDown={fieldKeys(addIt)}
               placeholder="Token name"
-              className={`${fieldClass} h-10 min-w-0 flex-1 py-0 text-ui sm:max-w-xs`}
+              className={`${fieldClass} h-10 min-w-0 flex-1 py-0 text-14 sm:max-w-xs`}
             />
             <Button onClick={() => onMode("choose")}>Cancel</Button>
             <Button variant="primary" loading={busy} disabled={off || !name.trim()} onClick={addIt}>
@@ -98,7 +98,7 @@ export function ActionBar({
         ) : (
           <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-2">
             {decision ? (
-              <span className="mr-auto flex min-w-0 items-center gap-2 text-sm text-foreground-subtle">
+              <span className="mr-auto flex min-w-0 items-center gap-2 text-12 text-foreground-subtle">
                 <Chip tone={decision.tone}>{decision.label}</Chip>
                 <span className="truncate max-sm:hidden">
                   {finding.decision?.by}, <Stamp iso={finding.decision!.at} relative />
@@ -108,7 +108,7 @@ export function ActionBar({
                 </button>
               </span>
             ) : !canDecide ? (
-              <span className="mr-auto text-sm text-foreground-subtle">Choose who you are, top right, to decide</span>
+              <span className="mr-auto text-12 text-foreground-subtle">Choose who you are, top right, to decide</span>
             ) : null}
             <Button disabled={off} aria-keyshortcuts="i" onClick={() => onDecide({ action: "exception" })}>
               Ignore <Key>I</Key>

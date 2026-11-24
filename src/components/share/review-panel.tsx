@@ -78,28 +78,28 @@ export function ReviewPanel({ slug, title, versionLabel, request, reviewer, curr
   return (
     <div className="flex flex-col gap-6">
       <div className="flex items-baseline justify-between gap-3">
-        <h1 className="min-w-0 text-2xl font-medium tracking-[var(--tracking-tight)] text-foreground">{title}</h1>
-        <span className="shrink-0 text-ui text-foreground-subtle">{versionLabel}</span>
+        <h1 className="min-w-0 text-24 font-medium tracking-[var(--tracking-tight)] text-foreground">{title}</h1>
+        <span className="shrink-0 text-14 text-foreground-subtle">{versionLabel}</span>
       </div>
 
       <div className="flex flex-col gap-3 rounded-[var(--r-control)] border border-border p-4">
         <div className="flex items-center justify-between gap-3">
           <span className="flex min-w-0 items-center gap-2">
             <UserAvatar name={request.by} className="size-6" />
-            <span className="truncate text-base font-medium">{request.by}</span>
+            <span className="truncate text-16 font-medium">{request.by}</span>
           </span>
           {request.due ? (
-            <span className={`shrink-0 text-sm ${overdue ? "text-tone-exception" : "text-foreground-muted"}`}>
+            <span className={`shrink-0 text-12 ${overdue ? "text-tone-exception" : "text-foreground-muted"}`}>
               {overdue ? "Overdue · " : "Due "}
               {dueLabel(request.due, request.dueBy)}
             </span>
           ) : null}
         </div>
-        {request.message ? <p className="whitespace-pre-wrap text-base">{request.message}</p> : <p className="text-base text-foreground-muted">Asked for a review.</p>}
+        {request.message ? <p className="whitespace-pre-wrap text-16">{request.message}</p> : <p className="text-16 text-foreground-muted">Asked for a review.</p>}
       </div>
 
       {mine === undefined ? null : mine === null ? (
-        <p role="alert" className="text-sm text-destructive">
+        <p role="alert" className="text-12 text-destructive">
           This review isn&rsquo;t here any more.
         </p>
       ) : mine.doneAt ? (
@@ -107,8 +107,8 @@ export function ReviewPanel({ slug, title, versionLabel, request, reviewer, curr
         <div className="flex flex-col gap-3 rounded-[var(--r-control)] border border-border p-4">
           <CheckMark on solid className="size-8" />
           <div className="flex flex-col gap-1">
-            <h2 className="text-base font-medium">Submitted</h2>
-            <p className="text-sm text-foreground-muted">
+            <h2 className="text-16 font-medium">Submitted</h2>
+            <p className="text-12 text-foreground-muted">
               <Stamp iso={mine.doneAt} />
             </p>
           </div>
@@ -119,8 +119,8 @@ export function ReviewPanel({ slug, title, versionLabel, request, reviewer, curr
             // A list to work through: tick each off once looked at; tapping the name shows it.
             <div className="flex flex-col rounded-[var(--r-control)] border border-border">
               <div className="flex items-center justify-between gap-3 px-4 py-3">
-                <h2 className="text-sm font-medium">To review</h2>
-                <span className="text-sm text-foreground-muted">
+                <h2 className="text-12 font-medium">To review</h2>
+                <span className="text-12 text-foreground-muted">
                   {variants.filter((one) => looked.includes(one.setup)).length} of {variants.length}
                 </span>
               </div>
@@ -133,7 +133,7 @@ export function ReviewPanel({ slug, title, versionLabel, request, reviewer, curr
                       <button type="button" role="checkbox" aria-checked={done} aria-label={`Looked at ${one.label}`} onClick={() => tick(one.setup)} className="grid size-9 shrink-0 place-items-center rounded-[var(--r-control)] hover:bg-[var(--control-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]">
                         <CheckMark on={done} className="size-5" />
                       </button>
-                      <button type="button" aria-pressed={here} onClick={() => onSetup(one.setup)} className={`min-w-0 flex-1 break-words rounded-[var(--r-control)] py-2 pr-2 text-left text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] ${done ? "text-foreground-muted" : "text-foreground"}`}>
+                      <button type="button" aria-pressed={here} onClick={() => onSetup(one.setup)} className={`min-w-0 flex-1 break-words rounded-[var(--r-control)] py-2 pr-2 text-left text-12 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] ${done ? "text-foreground-muted" : "text-foreground"}`}>
                         {one.label}
                       </button>
                     </li>
@@ -147,7 +147,7 @@ export function ReviewPanel({ slug, title, versionLabel, request, reviewer, curr
             <Button variant="primary" className="w-full" onClick={() => setSubmitting(true)}>
               Review and submit
             </Button>
-            <p className="text-sm text-foreground-muted">Comments you leave are saved as you go.</p>
+            <p className="text-12 text-foreground-muted">Comments you leave are saved as you go.</p>
           </div>
         </>
       )}
@@ -215,7 +215,7 @@ function SubmitDialog({ id, name, onClose, onSend }: { id: string; name: string;
         </>
       }
     >
-      <label className="flex flex-col gap-1.5 text-sm font-medium">
+      <label className="flex flex-col gap-1.5 text-12 font-medium">
         <span>
           Overall response <span className="font-normal text-foreground-muted">Optional</span>
         </span>

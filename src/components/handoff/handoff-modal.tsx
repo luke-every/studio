@@ -209,7 +209,7 @@ export function HandoffModal({ prototype, version, controls, onClose }: { protot
             <MenuIcon className="size-4" />
           </IconButton>
         ) : null}
-        <h2 className="min-w-0 flex-1 truncate text-ui font-medium text-foreground">
+        <h2 className="min-w-0 flex-1 truncate text-14 font-medium text-foreground">
           Handoff <span className="font-normal text-foreground-muted">{label}</span>
         </h2>
         {handoff?.signOff ? (
@@ -232,8 +232,8 @@ export function HandoffModal({ prototype, version, controls, onClose }: { protot
       ) : !handoff ? (
         <div className="grid flex-1 place-items-center p-8">
           <div className="flex max-w-sm flex-col items-center gap-1 text-center">
-            <p className="text-ui font-medium text-foreground">Nothing handed off for {version.live ? "Live" : version.version}</p>
-            <p className="text-ui text-foreground-muted">{loaded.error ?? "Run /handoff in Claude Code, in the prototype's folder."}</p>
+            <p className="text-14 font-medium text-foreground">Nothing handed off for {version.live ? "Live" : version.version}</p>
+            <p className="text-14 text-foreground-muted">{loaded.error ?? "Run /handoff in Claude Code, in the prototype's folder."}</p>
           </div>
         </div>
       ) : handoff.signOff ? (
@@ -244,7 +244,7 @@ export function HandoffModal({ prototype, version, controls, onClose }: { protot
         <CheckStage handoff={handoff} context={context} busy={busy} applying={applying} canDecide={!!name} onUndo={() => void undo()} onBack={() => setStage("review")} onHandOff={() => void signOff()} />
       ) : !current ? (
         <div className="grid flex-1 place-items-center p-8">
-          <p className="text-ui text-foreground-muted">Nothing to decide</p>
+          <p className="text-14 text-foreground-muted">Nothing to decide</p>
         </div>
       ) : (
         <>
@@ -255,9 +255,9 @@ export function HandoffModal({ prototype, version, controls, onClose }: { protot
             >
               {groups.map((group) => (
                 <section key={group.id} className="pb-2">
-                  <h3 className="flex items-center justify-between px-2 pb-1 pt-3 text-ui font-medium text-foreground">
+                  <h3 className="flex items-center justify-between px-2 pb-1 pt-3 text-14 font-medium text-foreground">
                     <span>{group.label}</span>
-                    <span className="text-sm font-normal tabular-nums text-foreground-subtle">
+                    <span className="text-12 font-normal tabular-nums text-foreground-subtle">
                       {group.findings.filter((finding) => finding.decision).length}/{group.findings.length}
                     </span>
                   </h3>
@@ -271,7 +271,7 @@ export function HandoffModal({ prototype, version, controls, onClose }: { protot
                             type="button"
                             aria-current={on ? "true" : undefined}
                             onClick={() => show(finding)}
-                            className={`flex w-full items-center gap-2 rounded-[var(--r-md)] px-2 py-1.5 text-left text-ui ${on ? "bg-surface-pressed text-foreground" : "text-foreground-muted hover:bg-surface-hover hover:text-foreground"}`}
+                            className={`flex w-full items-center gap-2 rounded-[var(--r-md)] px-2 py-1.5 text-left text-14 ${on ? "bg-surface-pressed text-foreground" : "text-foreground-muted hover:bg-surface-hover hover:text-foreground"}`}
                           >
                             <Dot tone={decision.tone} hollow={!finding.decision} />
                             <span className="sr-only">{decision.label}, </span>
@@ -279,7 +279,7 @@ export function HandoffModal({ prototype, version, controls, onClose }: { protot
                               <span aria-hidden style={{ backgroundColor: cssColour(text(finding.mine.hex), typeof finding.mine.alpha === "number" ? finding.mine.alpha : 1) }} className="size-3 shrink-0 rounded-[var(--r-xs)] border border-border" />
                             ) : null}
                             <span className="min-w-0 flex-1 truncate">{nameOf(finding)}</span>
-                            {finding.rule === "colours" && finding.tier !== "none" ? <span className={`shrink-0 text-xs ${finding.tier === "exact" ? "text-tone-match" : "text-tone-near"}`}>{TIER[finding.tier].label}</span> : null}
+                            {finding.rule === "colours" && finding.tier !== "none" ? <span className={`shrink-0 text-11 ${finding.tier === "exact" ? "text-tone-match" : "text-tone-near"}`}>{TIER[finding.tier].label}</span> : null}
                           </button>
                         </li>
                       );

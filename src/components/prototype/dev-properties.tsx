@@ -30,10 +30,10 @@ function Value({ label, value, hint, copy }: { label: string; value: string; hin
       }
       className="-mx-2 flex items-baseline justify-between gap-4 rounded-[var(--r-control)] px-2 py-1 text-left transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] hover:bg-surface-inset"
     >
-      <span className="shrink-0 text-xs text-foreground-muted">{label}</span>
-      <span className="min-w-0 select-text break-words text-right text-sm text-foreground">
+      <span className="shrink-0 text-11 text-foreground-muted">{label}</span>
+      <span className="min-w-0 select-text break-words text-right text-12 text-foreground">
         {copied ? "Copied" : value}
-        {hint && !copied ? <span className="ml-1.5 text-xs text-foreground-muted">{hint}</span> : null}
+        {hint && !copied ? <span className="ml-1.5 text-11 text-foreground-muted">{hint}</span> : null}
       </span>
     </button>
   );
@@ -118,7 +118,7 @@ function AgentLink({ loc, make }: { loc: string; make: (loc: string) => Promise<
             : navigator.clipboard.write([new ClipboardItem({ "text/plain": link.then((url) => new Blob([url], { type: "text/plain" })) })]);
         copied.then(() => setState("copied"), () => setState("failed")).finally(() => window.setTimeout(() => setState("idle"), 1600));
       }}
-      className="flex h-9 w-full items-center justify-center gap-2 rounded-[var(--r-control)] bg-[var(--dev-muted)] px-3 text-sm font-medium text-[color-mix(in_oklab,var(--dev)_72%,var(--foreground))] transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] hover:bg-[var(--dev-highlight)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:opacity-60"
+      className="flex h-9 w-full items-center justify-center gap-2 rounded-[var(--r-control)] bg-[var(--dev-muted)] px-3 text-12 font-medium text-[color-mix(in_oklab,var(--dev)_72%,var(--foreground))] transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] hover:bg-[var(--dev-highlight)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:opacity-60"
     >
       {state === "copied" ? <CheckIcon className="size-4" /> : <SparkleIcon className="size-4" />}
       <span aria-live="polite">{label}</span>
@@ -130,8 +130,8 @@ export function DevProperties({ part, agentLink }: { part: Part | null; agentLin
   if (!part) {
     return (
       <div className="flex flex-col gap-1 p-4">
-        <p className="text-sm font-medium text-foreground">Nothing picked</p>
-        <p className="text-sm text-foreground-muted">Tap an element on the canvas, or a layer, to see its code.</p>
+        <p className="text-12 font-medium text-foreground">Nothing picked</p>
+        <p className="text-12 text-foreground-muted">Tap an element on the canvas, or a layer, to see its code.</p>
       </div>
     );
   }
@@ -213,7 +213,7 @@ export function DevProperties({ part, agentLink }: { part: Part | null; agentLin
 
       {part.component ? (
         <Section title={part.component.name} action={props.length ? <CopyAll text={props.map(([key, value]) => `${key}=${JSON.stringify(value)}`).join(" ")} label="Copy props" /> : undefined}>
-          {props.length ? props.map(([key, value]) => <Value key={key} label={key} value={String(value)} />) : <p className="text-sm text-foreground-muted">No props set.</p>}
+          {props.length ? props.map(([key, value]) => <Value key={key} label={key} value={String(value)} />) : <p className="text-12 text-foreground-muted">No props set.</p>}
         </Section>
       ) : null}
 

@@ -13,7 +13,7 @@ import { UserAvatar } from "./user-avatar";
 /** Local only: the tab is not built into the live studio, which has no dev servers to show. */
 export const SHOW_LIVE = process.env.NODE_ENV === "development";
 
-const tab = "relative z-10 flex flex-1 flex-col items-center justify-center gap-1 rounded-[var(--r-full)] text-[length:var(--fs-2xs)] font-medium";
+const tab = "relative z-10 flex flex-1 flex-col items-center justify-center gap-1 rounded-[var(--r-full)] text-11 font-medium";
 
 function Tab({ label, href, active, icon }: { label: string; href: string; active: boolean; icon: ReactNode }) {
   return (

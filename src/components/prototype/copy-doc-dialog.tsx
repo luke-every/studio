@@ -164,14 +164,14 @@ export function CopyDocDialog({
                   : new Set(now).add(group.name),
               )
             }
-            className="flex min-w-0 flex-1 items-center justify-between gap-2 text-left text-nav text-foreground"
+            className="flex min-w-0 flex-1 items-center justify-between gap-2 text-left text-14 text-foreground"
           >
             <span
               className={`truncate ${seen && !group.entries.some((entry) => seen.has(entry.index)) ? "text-foreground-muted" : ""}`}
             >
               {shownName}
             </span>
-            <span className="flex shrink-0 items-center gap-1 text-xs text-foreground-subtle">
+            <span className="flex shrink-0 items-center gap-1 text-11 text-foreground-subtle">
               {count} of {keys.length}
               <ChevronDownIcon
                 className={`size-3.5 transition-transform duration-[var(--dur-fast)] ease-[var(--curve-standard)] ${expanded ? "rotate-180" : ""}`}
@@ -193,15 +193,15 @@ export function CopyDocDialog({
                   label={`Include ${entry.key}`}
                 />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-xs text-foreground-subtle">
+                  <span className="block truncate text-11 text-foreground-subtle">
                     {entry.key}
                   </span>
-                  <span className="block truncate text-nav text-foreground-muted">
+                  <span className="block truncate text-14 text-foreground-muted">
                     {entry.value}
                   </span>
                 </span>
                 {seen && !seen.has(entry.index) ? (
-                  <span className="shrink-0 text-xs text-foreground-subtle">
+                  <span className="shrink-0 text-11 text-foreground-subtle">
                     Not on the page
                   </span>
                 ) : null}
@@ -307,12 +307,12 @@ export function CopyDocDialog({
         </div>
         <div className="-mx-1 flex max-h-72 flex-col overflow-y-auto rounded-[var(--r-control)] border border-border [scrollbar-width:thin]">
           {sections === null && !problem ? (
-            <p className="pulse-soft px-3 py-2 text-nav text-foreground-muted">
+            <p className="pulse-soft px-3 py-2 text-14 text-foreground-muted">
               Reading the copy…
             </p>
           ) : null}
           {problem ? (
-            <p className="px-3 py-2 text-nav text-destructive">{problem}</p>
+            <p className="px-3 py-2 text-14 text-destructive">{problem}</p>
           ) : null}
           {sections && variants.length > 1
             ? variants.map((variant) => {
@@ -332,7 +332,7 @@ export function CopyDocDialog({
                       <span className="flex-1 text-eyebrow">
                         {variant.label}
                       </span>
-                      <span className="text-xs text-foreground-subtle">
+                      <span className="text-11 text-foreground-subtle">
                         {count} of {keys.length}
                       </span>
                     </div>

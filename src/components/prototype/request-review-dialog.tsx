@@ -17,7 +17,7 @@ import { useUser } from "@/lib/use-user";
 
 import { useReviewChoices } from "./use-review-choices";
 
-const rowClass = "flex cursor-pointer items-center gap-2.5 rounded-[var(--r-control)] px-2.5 py-1.5 text-nav hover:bg-surface-hover";
+const rowClass = "flex cursor-pointer items-center gap-2.5 rounded-[var(--r-control)] px-2.5 py-1.5 text-14 hover:bg-surface-hover";
 
 /**
  * Asking people to review a version, in two steps. First what they should look at: every variation the version has, each as
@@ -125,7 +125,7 @@ export function RequestReviewDialog({ prototype, version, onClose }: { prototype
     >
       <div className="flex flex-col gap-4">
         {versions.length > 1 ? (
-          <label className="flex flex-col gap-1.5 text-sm font-medium">
+          <label className="flex flex-col gap-1.5 text-12 font-medium">
             Version
             <select value={picked} onChange={(event) => (setPicked(event.target.value), setChosen([]))} className={`${fieldClass} font-normal`}>
               {versions.map((one) => (
@@ -162,7 +162,7 @@ export function RequestReviewDialog({ prototype, version, onClose }: { prototype
                   {url ? <LivePreview src={`${url}${one.setup ? `?${one.setup}` : ""}`} title={one.label} /> : null}
                   {several ? <CheckMark on={on} solid className="absolute right-2 top-2 size-5" /> : null}
                 </span>
-                <span className="truncate px-2.5 py-2 text-nav">{one.label}</span>
+                <span className="truncate px-2.5 py-2 text-14">{one.label}</span>
               </button>
             );
           })}
@@ -204,17 +204,17 @@ export function RequestReviewDialog({ prototype, version, onClose }: { prototype
                   <UserAvatar name={row.name} profile={row.profile} className="size-6" />
                 )}
                 <span className="min-w-0 flex-1 truncate">{row.name}</span>
-                {isYou(row) ? <span className="shrink-0 text-xs text-foreground-muted">You</span> : null}
-                {reachable && !reachable.includes(row.name.toLowerCase()) ? <span className="shrink-0 text-xs text-foreground-muted">Not on Slack</span> : null}
+                {isYou(row) ? <span className="shrink-0 text-11 text-foreground-muted">You</span> : null}
+                {reachable && !reachable.includes(row.name.toLowerCase()) ? <span className="shrink-0 text-11 text-foreground-muted">Not on Slack</span> : null}
               </label>
             ))}
-            {!shown.length ? <p className="px-2.5 text-sm text-foreground-muted">{rows.length ? "Nobody by that name." : "Add a teammate from the user menu to ask them."}</p> : null}
+            {!shown.length ? <p className="px-2.5 text-12 text-foreground-muted">{rows.length ? "Nobody by that name." : "Add a teammate from the user menu to ask them."}</p> : null}
           </div>
-          {membersProblem ? <p className="px-2.5 text-xs text-destructive">{membersProblem}</p> : null}
+          {membersProblem ? <p className="px-2.5 text-11 text-destructive">{membersProblem}</p> : null}
         </fieldset>
 
         <fieldset className="flex flex-col gap-2">
-          <legend className="mb-0.5 text-sm font-medium">
+          <legend className="mb-0.5 text-12 font-medium">
             Due <span className="font-normal text-foreground-muted">Optional</span>
           </legend>
           <div className="flex flex-wrap gap-1.5">
@@ -230,7 +230,7 @@ export function RequestReviewDialog({ prototype, version, onClose }: { prototype
                 type="button"
                 aria-pressed={dueChoice === option.id}
                 onClick={() => setDueChoice((now) => (now === option.id ? null : option.id))}
-                className={`inline-flex items-center gap-1.5 rounded-[var(--r-full)] border py-1.5 pl-2 pr-3 text-sm transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] focus-visible:border-border-strong focus-visible:outline-none ${dueChoice === option.id ? "border-transparent bg-accent text-accent-foreground hover:bg-accent-hover" : "border-border text-foreground-muted hover:bg-[var(--control-hover)]"}`}
+                className={`inline-flex items-center gap-1.5 rounded-[var(--r-full)] border py-1.5 pl-2 pr-3 text-12 transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] focus-visible:border-border-strong focus-visible:outline-none ${dueChoice === option.id ? "border-transparent bg-accent text-accent-foreground hover:bg-accent-hover" : "border-border text-foreground-muted hover:bg-[var(--control-hover)]"}`}
               >
                 <CheckMark on={dueChoice === option.id} />
                 {option.label}
@@ -253,7 +253,7 @@ export function RequestReviewDialog({ prototype, version, onClose }: { prototype
           ) : null}
         </fieldset>
 
-        <label className="flex flex-col gap-1.5 text-sm font-medium">
+        <label className="flex flex-col gap-1.5 text-12 font-medium">
           Message <span className="font-normal text-foreground-muted">Optional</span>
           <textarea value={message} onChange={(event) => setMessage(event.target.value)} rows={3} maxLength={2000} placeholder="What should they look at?" className={`${fieldClass} resize-none font-normal`} />
         </label>

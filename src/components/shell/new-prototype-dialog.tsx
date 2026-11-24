@@ -148,8 +148,8 @@ export function NewPrototypeDialog({ starts, onClose }: { starts: Starts; onClos
               item.name === template ? "border-border-strong" : "border-border"
             }`}
           >
-            <span className="text-base">{item.name}</span>
-            {item.about ? <span className="text-sm text-foreground-muted">{item.about}</span> : null}
+            <span className="text-16">{item.name}</span>
+            {item.about ? <span className="text-12 text-foreground-muted">{item.about}</span> : null}
           </button>
         ))}
       </div>
@@ -172,12 +172,12 @@ export function NewPrototypeDialog({ starts, onClose }: { starts: Starts; onClos
       }
     >
       <div className="flex flex-col gap-5">
-        <label className="flex flex-col gap-1.5 text-sm font-medium">
+        <label className="flex flex-col gap-1.5 text-12 font-medium">
           Name
           <input ref={nameField} value={name} onChange={(event) => setName(event.target.value)} maxLength={80} className={`${fieldClass} font-normal`} />
         </label>
 
-        <label className="flex flex-col gap-1.5 text-sm font-medium">
+        <label className="flex flex-col gap-1.5 text-12 font-medium">
           Team
           <select value={team} onChange={(event) => setTeam(event.target.value)} className={`${fieldClass} font-normal`}>
             {teams.map((item) => (
@@ -189,7 +189,7 @@ export function NewPrototypeDialog({ starts, onClose }: { starts: Starts; onClos
         </label>
 
         {project ? null : (
-          <label className="flex flex-col gap-1.5 text-sm font-medium">
+          <label className="flex flex-col gap-1.5 text-12 font-medium">
             Notion brief <span className="font-normal text-foreground-muted">Optional</span>
             <input type="url" inputMode="url" value={notion} onChange={(event) => setNotion(event.target.value)} placeholder="Notion page address" className={`${fieldClass} font-normal`} />
           </label>

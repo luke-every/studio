@@ -47,7 +47,7 @@ export function SearchPanel({ onPick, listClassName }: { onPick: () => void; lis
           }}
           placeholder="Search prototypes"
           aria-label="Search prototypes"
-          className="h-12 w-full rounded-[var(--r-full)] bg-surface-hover pl-11 pr-4 text-base text-foreground placeholder:text-foreground-subtle focus:outline-none [&::-webkit-search-cancel-button]:hidden"
+          className="h-12 w-full rounded-[var(--r-full)] bg-surface-hover pl-11 pr-4 text-16 text-foreground placeholder:text-foreground-subtle focus:outline-none [&::-webkit-search-cancel-button]:hidden"
         />
       </div>
 
@@ -63,13 +63,13 @@ export function SearchPanel({ onPick, listClassName }: { onPick: () => void; lis
                     ) : null}
                   </span>
                 </span>
-                <span className="truncate px-0.5 text-sm font-medium text-foreground">{prototype.name}</span>
+                <span className="truncate px-0.5 text-12 font-medium text-foreground">{prototype.name}</span>
               </Link>
             </li>
           ))}
         </ul>
       ) : (
-        <p className="px-1 pb-2 pt-4 text-sm text-foreground-muted">Nothing matches that.</p>
+        <p className="px-1 pb-2 pt-4 text-12 text-foreground-muted">Nothing matches that.</p>
       )}
     </>
   );

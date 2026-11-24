@@ -20,7 +20,7 @@ const LiveDot = ({ running = true }: { running?: boolean }) => (
 /** Where the dev server is: running, or one of the things it is being made to do (the menu says which), or stopped. */
 export type Server = "running" | "stopped" | "starting" | "restarting" | "stopping";
 
-const miniButton = "shrink-0 rounded-[var(--r-full)] bg-surface-inset px-1.5 py-0.5 text-xs font-medium text-foreground-muted hover:text-foreground disabled:text-foreground-subtle disabled:hover:text-foreground-subtle";
+const miniButton = "shrink-0 rounded-[var(--r-full)] bg-surface-inset px-1.5 py-0.5 text-11 font-medium text-foreground-muted hover:text-foreground disabled:text-foreground-subtle disabled:hover:text-foreground-subtle";
 
 /** The dev server as a row of the list: its address to copy, and a way to start it, stop it, or start it again. */
 function LiveRow({ slug, version, on, onSelect, server, setServer, onProblem }: { slug: string; version: PrototypeVersion; on: boolean; onSelect: () => void; server: Server; setServer: (server: Server) => void; onProblem: (message: string) => void }) {
@@ -70,11 +70,11 @@ function LiveRow({ slug, version, on, onSelect, server, setServer, onProblem }: 
           Live
         </button>
         {version.liveUrl && server === "running" ? (
-          <button type="button" onClick={copy} title="Copy address" className="max-w-full truncate text-sm text-foreground-subtle hover:text-foreground">
+          <button type="button" onClick={copy} title="Copy address" className="max-w-full truncate text-12 text-foreground-subtle hover:text-foreground">
             {copied ? "Copied" : version.liveUrl}
           </button>
         ) : (
-          <span className="text-sm text-foreground-subtle">{server === "stopped" ? "Stopped" : server === "starting" ? "Starting" : server === "restarting" ? "Restarting" : "Stopping"}</span>
+          <span className="text-12 text-foreground-subtle">{server === "stopped" ? "Stopped" : server === "starting" ? "Starting" : server === "restarting" ? "Restarting" : "Stopping"}</span>
         )}
       </span>
       <span className="flex shrink-0 items-center gap-1">
@@ -166,12 +166,12 @@ export function VersionList({
                 >
                   <CopyIcon className="size-3.5" />
                 </button>
-                <span className="truncate text-sm text-foreground-subtle">
+                <span className="truncate text-12 text-foreground-subtle">
                   <Stamp iso={version.createdAt} />
                 </span>
               </span>
               {on ? (
-                <span className="shrink-0 rounded-[var(--r-full)] bg-surface-inset px-1.5 py-0.5 text-xs font-medium text-foreground-muted">Current</span>
+                <span className="shrink-0 rounded-[var(--r-full)] bg-surface-inset px-1.5 py-0.5 text-11 font-medium text-foreground-muted">Current</span>
               ) : null}
             </div>
           </li>

@@ -118,13 +118,13 @@ export function ModalStep({
     <form onSubmit={onSubmit ?? ((event) => event.preventDefault())} className="flex h-full flex-col gap-5">
       <div data-step-body className="-mx-1 flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-1 [scrollbar-width:thin]">
         <div>
-          <h2 className="text-2xl font-medium tracking-[var(--tracking-tight)]">{title}</h2>
-          {subtitle ? <p className="mt-1 text-sm text-foreground-muted">{subtitle}</p> : null}
+          <h2 className="text-24 font-medium tracking-[var(--tracking-tight)]">{title}</h2>
+          {subtitle ? <p className="mt-1 text-12 text-foreground-muted">{subtitle}</p> : null}
         </div>
         {children}
       </div>
       {problem ? (
-        <p role="alert" data-step-fixed className="shrink-0 text-sm text-destructive">
+        <p role="alert" data-step-fixed className="shrink-0 text-12 text-destructive">
           {problem}
         </p>
       ) : null}
@@ -172,14 +172,14 @@ export function StatusStep({
           </span>
         </span>
         <div aria-live="polite">
-          <h2 key={title} className="fade-enter text-2xl font-medium tracking-[var(--tracking-tight)]">
+          <h2 key={title} className="fade-enter text-24 font-medium tracking-[var(--tracking-tight)]">
             {title}
           </h2>
-          {subtitle ? <p className="mt-1 text-sm text-foreground-muted">{subtitle}</p> : null}
+          {subtitle ? <p className="mt-1 text-12 text-foreground-muted">{subtitle}</p> : null}
         </div>
       </div>
       {problem ? (
-        <p role="alert" data-step-fixed className="shrink-0 text-center text-sm text-destructive">
+        <p role="alert" data-step-fixed className="shrink-0 text-center text-12 text-destructive">
           {problem}
         </p>
       ) : null}

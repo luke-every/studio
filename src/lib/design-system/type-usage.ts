@@ -1,9 +1,9 @@
 /**
  * Where each of the studio's type sizes is used: how many elements carry it, on what kind of element, and a few real words set in it. Read from the code with the
  * TypeScript compiler (the same one that reads a component's props), so a class inside a template or beside others is found as the browser would find it. A size
- * only counts as written plainly (`text-sm`), not under a breakpoint (`lg:text-sm`): that is another place to look, not another use.
+ * only counts as written plainly (`text-12`), not under a breakpoint (`lg:text-12`): that is another place to look, not another use. A step is named by its size in pixels.
  */
-export const STEPS = ["2xs", "xs", "sm", "ui", "nav", "base", "md", "lg", "xl", "2xl", "3xl"] as const;
+export const STEPS = ["11", "12", "14", "16", "18", "20", "24", "32", "48"] as const;
 export type Step = (typeof STEPS)[number];
 
 export type StepUsage = {

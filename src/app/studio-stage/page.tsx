@@ -11,7 +11,7 @@ class Caught extends Component<{ children: ReactNode }, { error: string | null }
     return { error: error instanceof Error ? error.message : "It didn't draw." };
   }
   render() {
-    return this.state.error ? <p className="p-4 text-sm text-destructive">{this.state.error}</p> : this.props.children;
+    return this.state.error ? <p className="p-4 text-12 text-destructive">{this.state.error}</p> : this.props.children;
   }
 }
 
@@ -47,7 +47,7 @@ export default function StudioStage() {
   }, [theme]);
 
   const entry = STAGE.find((one) => one.id === id);
-  if (!entry) return <p className="p-4 text-sm text-foreground-muted">{id ? `No component called ${id}.` : "Choose a component."}</p>;
+  if (!entry) return <p className="p-4 text-12 text-foreground-muted">{id ? `No component called ${id}.` : "Choose a component."}</p>;
   return (
     <>
       <style>{"html,body{background:transparent!important;margin:0}"}</style>

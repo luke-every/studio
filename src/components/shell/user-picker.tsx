@@ -46,7 +46,7 @@ export function UserPicker({
         continuing={returning}
         successor={adding}
       >
-        <h2 className="text-lg font-medium text-foreground">
+        <h2 className="text-18 font-medium text-foreground">
           Who&apos;s using the studio?
         </h2>
 
@@ -63,7 +63,7 @@ export function UserPicker({
                 profile={who}
                 className="size-20 transition-transform group-hover:scale-105"
               />
-              <span className="max-w-full truncate text-sm text-foreground">
+              <span className="max-w-full truncate text-12 text-foreground">
                 {who.name}
               </span>
             </button>
@@ -74,17 +74,17 @@ export function UserPicker({
             onClick={() => setAdding(true)}
             className="group flex w-24 flex-col items-center gap-2"
           >
-            <span className="grid size-20 place-items-center rounded-[var(--r-full)] bg-surface-inset text-xl text-foreground-muted transition-colors group-hover:bg-surface-hover group-hover:text-foreground">
+            <span className="grid size-20 place-items-center rounded-[var(--r-full)] bg-surface-inset text-20 text-foreground-muted transition-colors group-hover:bg-surface-hover group-hover:text-foreground">
               +
             </span>
-            <span className="text-sm text-foreground-muted">Add new</span>
+            <span className="text-12 text-foreground-muted">Add new</span>
           </button>
         </div>
 
         <button
           type="button"
           onClick={() => pick(GUEST)}
-          className="mt-8 h-10 rounded-[var(--r-full)] border border-border px-5 text-ui font-medium text-foreground hover:bg-surface-hover"
+          className="mt-8 h-10 rounded-[var(--r-full)] border border-border px-5 text-14 font-medium text-foreground hover:bg-surface-hover"
         >
           Continue as guest
         </button>

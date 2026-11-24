@@ -45,13 +45,13 @@ export function FindYourself({ open, onClose, onChosen, slug, version, token }: 
   return (
     <MotionModal open={open} onClose={onClose} label="Who's commenting?">
       <div className="flex flex-col gap-4">
-        <h2 className="text-md font-medium tracking-[var(--tracking-tight)]">Who&rsquo;s commenting?</h2>
+        <h2 className="text-16 font-medium tracking-[var(--tracking-tight)]">Who&rsquo;s commenting?</h2>
         <input type="search" autoFocus value={query} onChange={(event) => setQuery(event.target.value)} aria-label="Search for your name" placeholder="Search for your name" className={`${fieldClass} font-normal`} />
         {typed.length >= 2 && found.length ? (
           <ul className="flex flex-col">
             {found.map((person) => (
               <li key={person.name}>
-                <button type="button" onClick={() => pick(person)} className="flex w-full items-center gap-2.5 rounded-[var(--r-control)] px-2.5 py-2 text-left text-nav hover:bg-surface-hover">
+                <button type="button" onClick={() => pick(person)} className="flex w-full items-center gap-2.5 rounded-[var(--r-control)] px-2.5 py-2 text-left text-14 hover:bg-surface-hover">
                   <UserAvatar name={person.name} profile={{ ...defaultProfile(person.name), image: person.image }} className="size-6" />
                   <span className="min-w-0 flex-1 truncate">{person.name}</span>
                 </button>

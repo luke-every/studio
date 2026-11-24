@@ -80,17 +80,15 @@
   /* One family, throughout. */
   --font-sans: var(--font-family);
 
-  --text-2xs: var(--fs-2xs);
-  --text-xs: var(--fs-xs);
-  --text-sm: var(--fs-sm);
-  --text-ui: var(--fs-ui);
-  --text-nav: var(--fs-nav);
-  --text-base: var(--fs-base);
-  --text-md: var(--fs-md);
-  --text-lg: var(--fs-lg);
-  --text-xl: var(--fs-xl);
-  --text-2xl: var(--fs-2xl);
-  --text-3xl: var(--fs-3xl);
+  --text-11: var(--fs-11);
+  --text-12: var(--fs-12);
+  --text-14: var(--fs-14);
+  --text-16: var(--fs-16);
+  --text-18: var(--fs-18);
+  --text-20: var(--fs-20);
+  --text-24: var(--fs-24);
+  --text-32: var(--fs-32);
+  --text-48: var(--fs-48);
 
   --radius-xs: var(--r-xs);
   --radius-sm: var(--r-sm);
@@ -142,7 +140,7 @@
     background-color: var(--background);
     color: var(--foreground);
     font-family: var(--font-family);
-    font-size: var(--fs-base);
+    font-size: var(--fs-16);
     line-height: var(--leading-normal);
     letter-spacing: var(--tracking-normal);
     /* A theme change is a transition between two visual states, not a swap. */
@@ -178,7 +176,7 @@
   }
 
   .text-eyebrow {
-    font-size: var(--fs-2xs);
+    font-size: var(--fs-11);
     letter-spacing: var(--tracking-caps);
     text-transform: uppercase;
     color: var(--foreground-subtle);

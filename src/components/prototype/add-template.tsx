@@ -83,8 +83,8 @@ function Menu({ addTemplate, onClose }: { addTemplate: AddTemplate; onClose: () 
           }}
           className="flex flex-col gap-0.5 rounded-[var(--r-control)] px-3 py-2 text-left transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] hover:bg-surface-inset"
         >
-          <span className="text-xs font-medium text-foreground">{item.name}</span>
-          {item.about ? <span className="line-clamp-2 text-xs text-foreground-subtle">{item.about}</span> : null}
+          <span className="text-11 font-medium text-foreground">{item.name}</span>
+          {item.about ? <span className="line-clamp-2 text-11 text-foreground-subtle">{item.about}</span> : null}
         </button>
       ))}
     </div>

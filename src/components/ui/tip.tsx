@@ -60,7 +60,7 @@ export function Tip({ label, side, align, children }: { label: string; side: "be
       {children}
       <span
         role="tooltip"
-        className={`pointer-events-none absolute ${side === "above" ? "bottom-full mb-2" : "top-full mt-2"} whitespace-nowrap rounded-[var(--r-md)] bg-accent px-2.5 py-1 text-xs font-normal text-accent-foreground ${shown ? "opacity-100" : "opacity-0"} transition-opacity duration-[var(--dur-instant)] ease-[var(--curve-entrance)] peer-focus-visible:opacity-100 ${
+        className={`pointer-events-none absolute ${side === "above" ? "bottom-full mb-2" : "top-full mt-2"} whitespace-nowrap rounded-[var(--r-md)] bg-accent px-2.5 py-1 text-11 font-normal text-accent-foreground ${shown ? "opacity-100" : "opacity-0"} transition-opacity duration-[var(--dur-instant)] ease-[var(--curve-entrance)] peer-focus-visible:opacity-100 ${
           align === "end" ? "right-0" : align === "start" ? "left-0" : "left-1/2 -translate-x-1/2"
         }`}
         style={{ zIndex: "var(--z-popover)" }}

@@ -8,7 +8,7 @@ import type { Part } from "@/lib/edit-part";
 import { designSystemOf } from "@/lib/registry/actions";
 import type { PropSpec } from "@/lib/registry/design-system";
 
-const input = "h-7 w-full rounded-[var(--r-md)] bg-surface-inset px-1.5 text-xs text-foreground outline-none focus-visible:ring-1 focus-visible:ring-[var(--focus-ring)]";
+const input = "h-7 w-full rounded-[var(--r-md)] bg-surface-inset px-1.5 text-11 text-foreground outline-none focus-visible:ring-1 focus-visible:ring-[var(--focus-ring)]";
 
 /**
  * Edit mode's panel for a design-system component instance on a live version: no style fields, since its look is the
@@ -42,7 +42,7 @@ export function ComponentPanel({ part, slug, session }: { part: Part & { compone
   return (
     <div className="flex min-h-full flex-col">
       <PanelTitle name={name} component>
-        {preview ? null : <p className="text-xs text-foreground-muted">This prototype can&apos;t preview props yet.</p>}
+        {preview ? null : <p className="text-11 text-foreground-muted">This prototype can&apos;t preview props yet.</p>}
         {typeof props.children === "string" ? (
           <Field caption="Text">
             <input

@@ -48,8 +48,8 @@ export function UserMenu({ onSwitch, onSetup, onSettings, onEditProfile }: { onS
         <div className="flex items-center gap-2.5 px-2.5 pb-3 pt-2">
           <UserAvatar name={name} className="size-9" />
           <div className="min-w-0 flex-1">
-            <p className="truncate text-md font-medium text-foreground">{name || "Guest"}</p>
-            {name ? null : <p className="text-xs text-foreground-muted">Browsing as a guest</p>}
+            <p className="truncate text-16 font-medium text-foreground">{name || "Guest"}</p>
+            {name ? null : <p className="text-11 text-foreground-muted">Browsing as a guest</p>}
           </div>
           <div className="flex items-center">
           {name ? (

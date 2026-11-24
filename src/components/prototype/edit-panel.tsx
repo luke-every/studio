@@ -79,7 +79,7 @@ export function EditPanel({ part: element, session, slug }: { part: Part | null;
   /** How big it is along an axis: a size when fixed, otherwise what it fills or hugs, in one field. */
   const dimension = (axis: Axis, caption: string) => (
     <SizeField
-      glyph={<span className="text-xs">{axis === "width" ? "W" : "H"}</span>}
+      glyph={<span className="text-11">{axis === "width" ? "W" : "H"}</span>}
       label={caption}
       mode={sizing(axis)}
       value={read(axis)}
@@ -232,9 +232,9 @@ export function EditPanel({ part: element, session, slug }: { part: Part | null;
                     session.setText(element, event.target.value);
                     bump();
                   }}
-                  className="w-full resize-y rounded-[var(--r-md)] bg-surface-inset p-2 text-xs leading-[var(--leading-relaxed)] text-foreground outline-none focus:ring-1 focus:ring-[var(--focus-ring)]"
+                  className="w-full resize-y rounded-[var(--r-md)] bg-surface-inset p-2 text-11 leading-[var(--leading-relaxed)] text-foreground outline-none focus:ring-1 focus:ring-[var(--focus-ring)]"
                 />
-                <p className="text-xs text-foreground-muted">Or double-click the text in the prototype.</p>
+                <p className="text-11 text-foreground-muted">Or double-click the text in the prototype.</p>
               </Section>
             ) : null}
 
@@ -255,7 +255,7 @@ export function EditPanel({ part: element, session, slug }: { part: Part | null;
                         session.setText({ selector: element.selector, text: segment.text, copy: segment.copy, node: segment.index }, event.target.value);
                         bump();
                       }}
-                      className="w-full resize-y rounded-[var(--r-md)] bg-surface-inset p-2 text-xs leading-[var(--leading-relaxed)] text-foreground outline-none focus:ring-1 focus:ring-[var(--focus-ring)]"
+                      className="w-full resize-y rounded-[var(--r-md)] bg-surface-inset p-2 text-11 leading-[var(--leading-relaxed)] text-foreground outline-none focus:ring-1 focus:ring-[var(--focus-ring)]"
                     />
                   );
                 })}
@@ -284,14 +284,14 @@ export function EditPanel({ part: element, session, slug }: { part: Part | null;
                   onChange={(value) => set(["position", value])}
                   options={["static", "relative", "absolute", "fixed", "sticky"].map((value) => ({ value, label: value[0].toUpperCase() + value.slice(1) }))}
                 />
-                <NumberField unit="number" glyph={<span className="text-xs">Z</span>} label="Layer (z-index)" value={read("z-index")} onCommit={(value) => set(["z-index", value])} />
+                <NumberField unit="number" glyph={<span className="text-11">Z</span>} label="Layer (z-index)" value={read("z-index")} onCommit={(value) => set(["z-index", value])} />
               </Row>
               {positioned ? (
                 <Row>
                   {(["top", "right", "bottom", "left"] as const).map((side) => (
                     <NumberField
                       key={side}
-                      glyph={<span className="text-xs">{side[0].toUpperCase()}</span>}
+                      glyph={<span className="text-11">{side[0].toUpperCase()}</span>}
                       label={`Offset from ${side}`}
                       value={read(side)}
                       onCommit={(value) => set([side, value])}
@@ -361,7 +361,7 @@ export function EditPanel({ part: element, session, slug }: { part: Part | null;
             {hasText ? (
               <Section title="Type">
                 <Row>
-                  <NumberField caption="Size" glyph={<span className="text-xs">Tt</span>} label="Font size" value={read("font-size")} onCommit={(value) => set(["font-size", value])} />
+                  <NumberField caption="Size" glyph={<span className="text-11">Tt</span>} label="Font size" value={read("font-size")} onCommit={(value) => set(["font-size", value])} />
                   <NumberField
                     caption="Line height"
                     glyph={<Glyph><path d="M3 2.5h10M3 13.5h10M8 5.5v5" /></Glyph>}
@@ -378,7 +378,7 @@ export function EditPanel({ part: element, session, slug }: { part: Part | null;
                   options={["300", "400", "500", "600", "700"].map((weight) => ({
                     value: weight,
                     title: weight,
-                    icon: <span style={{ fontWeight: weight }} className="text-sm">Aa</span>,
+                    icon: <span style={{ fontWeight: weight }} className="text-12">Aa</span>,
                   }))}
                 />
                 <Choice
@@ -455,7 +455,7 @@ export function EditPanel({ part: element, session, slug }: { part: Part | null;
                 const glyph = (side: keyof typeof sides) => <Glyph><path d={sides[side].path} /></Glyph>;
                 return (
                   <div key={kind} className="flex flex-col gap-2">
-                    <p className="text-xs text-foreground-muted">{name}</p>
+                    <p className="text-11 text-foreground-muted">{name}</p>
                     {sidesApart ? (
                   <Row>
                     {(["top", "right", "bottom", "left"] as const).map((side) => (
@@ -496,7 +496,7 @@ export function EditPanel({ part: element, session, slug }: { part: Part | null;
                       ["border-bottom-right-radius", "BR", "bottom right"],
                     ] as const
                   ).map(([property, tag, name]) => (
-                    <div key={property}>{sized("radius", <span className="text-xs">{tag}</span>, `Radius, ${name}`, [property], read(property))}</div>
+                    <div key={property}>{sized("radius", <span className="text-11">{tag}</span>, `Radius, ${name}`, [property], read(property))}</div>
                   ))}
                 </Row>
               ) : (
@@ -573,8 +573,8 @@ export function EditPanel({ part: element, session, slug }: { part: Part | null;
               {shadow ? (
                 <>
                   <Row>
-                    <NumberField glyph={<span className="text-xs">X</span>} label="Shadow x" value={`${shadow.x}px`} onCommit={(value) => setShadow({ x: parseFloat(value) || 0 })} />
-                    <NumberField glyph={<span className="text-xs">Y</span>} label="Shadow y" value={`${shadow.y}px`} onCommit={(value) => setShadow({ y: parseFloat(value) || 0 })} />
+                    <NumberField glyph={<span className="text-11">X</span>} label="Shadow x" value={`${shadow.x}px`} onCommit={(value) => setShadow({ x: parseFloat(value) || 0 })} />
+                    <NumberField glyph={<span className="text-11">Y</span>} label="Shadow y" value={`${shadow.y}px`} onCommit={(value) => setShadow({ y: parseFloat(value) || 0 })} />
                     <NumberField glyph={<Glyph><circle cx="8" cy="8" r="4" strokeDasharray="1.5 2" /></Glyph>} label="Shadow blur" value={`${shadow.blur}px`} onCommit={(value) => setShadow({ blur: Math.max(0, parseFloat(value) || 0) })} />
                     <NumberField glyph={<Glyph><rect x="3.5" y="3.5" width="9" height="9" rx="1.5" /></Glyph>} label="Shadow spread" value={`${shadow.spread}px`} onCommit={(value) => setShadow({ spread: parseFloat(value) || 0 })} />
                   </Row>
@@ -642,7 +642,7 @@ function ImageRow({ shown, onPick }: { shown: string | null; onPick: (file: File
           <img src={shown} alt="" draggable={false} className="size-full object-cover" />
         ) : null}
       </span>
-      <label className="inline-flex h-7 cursor-pointer items-center justify-center rounded-[var(--r-md)] bg-surface-inset px-3 text-xs text-foreground-muted hover:text-foreground">
+      <label className="inline-flex h-7 cursor-pointer items-center justify-center rounded-[var(--r-md)] bg-surface-inset px-3 text-11 text-foreground-muted hover:text-foreground">
         Replace…
         <input
           type="file"

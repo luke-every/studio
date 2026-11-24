@@ -1226,7 +1226,7 @@ export function PrototypeFrame({
             />
           ) : (
             <div className="grid size-full place-items-center">
-              <p className="max-w-[30ch] px-6 text-center text-sm leading-[var(--leading-relaxed)] text-foreground-subtle">
+              <p className="max-w-[30ch] px-6 text-center text-12 leading-[var(--leading-relaxed)] text-foreground-subtle">
                 No files for this version. Push one from Claude Code with{" "}
                 <span className="text-foreground-muted">/push</span>.
               </p>

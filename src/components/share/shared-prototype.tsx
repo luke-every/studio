@@ -315,10 +315,10 @@ function Shared({
         <div className="flex flex-col gap-4">
           <div className="flex flex-col gap-2.5">
             <div className="flex items-baseline justify-between gap-3">
-              <h1 className="min-w-0 text-2xl font-medium tracking-[var(--tracking-tight)] text-foreground">{name}</h1>
-              <span className="shrink-0 text-ui text-foreground-subtle">{version.label}</span>
+              <h1 className="min-w-0 text-24 font-medium tracking-[var(--tracking-tight)] text-foreground">{name}</h1>
+              <span className="shrink-0 text-14 text-foreground-subtle">{version.label}</span>
             </div>
-            <p className="flex items-center gap-1.5 text-ui text-foreground-subtle">
+            <p className="flex items-center gap-1.5 text-14 text-foreground-subtle">
               <AvatarStack people={people} className="size-5" overlap="-ml-1.5" ring="ring-tile" />
               <span className="text-foreground-muted">{people.length > 2 ? `${people[0].name} +${people.length - 1}` : people.map((person) => person.name).join(", ")}</span>
               <span aria-hidden>·</span>
@@ -327,7 +327,7 @@ function Shared({
               </span>
             </p>
           </div>
-          <p className="text-base leading-[var(--leading-relaxed)] text-foreground-muted">{description}</p>
+          <p className="text-16 leading-[var(--leading-relaxed)] text-foreground-muted">{description}</p>
         </div>
 
         {offered || variants.length ? (
@@ -401,8 +401,8 @@ function Shared({
               <path d="M18 11a2 2 0 1 1 4 0v3a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15" />
             </svg>
             <div className="flex flex-col gap-1">
-              <h2 className="text-2xl font-medium tracking-[var(--tracking-tight)]">Press and hold anywhere</h2>
-              <p className="text-base text-foreground-muted">to comment or open controls</p>
+              <h2 className="text-24 font-medium tracking-[var(--tracking-tight)]">Press and hold anywhere</h2>
+              <p className="text-16 text-foreground-muted">to comment or open controls</p>
             </div>
             <Button variant="primary" className="w-full" onClick={() => setIntroOpen(false)}>
               Done

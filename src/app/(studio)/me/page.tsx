@@ -26,8 +26,8 @@ export default function MePage() {
       <div className="flex items-center gap-3">
         <UserAvatar name={name} className="size-14" />
         <div className="min-w-0">
-          <p className="truncate text-lg font-medium tracking-[var(--tracking-tight)] text-foreground">{name || "Guest"}</p>
-          {name ? null : <p className="text-xs text-foreground-muted">Browsing as a guest</p>}
+          <p className="truncate text-18 font-medium tracking-[var(--tracking-tight)] text-foreground">{name || "Guest"}</p>
+          {name ? null : <p className="text-11 text-foreground-muted">Browsing as a guest</p>}
         </div>
       </div>
 

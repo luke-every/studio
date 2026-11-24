@@ -25,14 +25,14 @@ export function Section({
   return (
     <section className="mt-16 first:mt-0">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <h2 className="text-xl font-medium tracking-[var(--tracking-tight)] text-foreground">{title}</h2>
+        <h2 className="text-20 font-medium tracking-[var(--tracking-tight)] text-foreground">{title}</h2>
         {sample ? (
-          <span className="rounded-[var(--r-tag)] bg-tile px-2.5 py-1 text-xs text-foreground-muted">Sample numbers</span>
+          <span className="rounded-[var(--r-tag)] bg-tile px-2.5 py-1 text-11 text-foreground-muted">Sample numbers</span>
         ) : source ? (
-          <span className="text-sm text-foreground-subtle">{source}</span>
+          <span className="text-12 text-foreground-subtle">{source}</span>
         ) : null}
       </div>
-      <p className="mb-6 mt-2 max-w-[34rem] text-md text-foreground-muted">{read}</p>
+      <p className="mb-6 mt-2 max-w-[34rem] text-16 text-foreground-muted">{read}</p>
       <div className="flex flex-col gap-4">{children}</div>
     </section>
   );
@@ -42,7 +42,7 @@ export function Section({
 export function Tile({ title, children, className = "" }: { title: string; children: ReactNode; className?: string }) {
   return (
     <div className={`min-w-0 rounded-[var(--r-tile)] bg-tile p-6 sm:p-8 ${className}`}>
-      <h3 className="text-ui text-foreground-muted">{title}</h3>
+      <h3 className="text-14 text-foreground-muted">{title}</h3>
       <div className="mt-6">{children}</div>
     </div>
   );
@@ -53,10 +53,10 @@ export function Figure({ value, unit, note }: { value: string; unit: string; not
   return (
     <div>
       <p className="flex flex-wrap items-baseline gap-x-2">
-        <span className="text-3xl font-medium tracking-[var(--tracking-tight)] text-foreground">{value}</span>
-        <span className="text-base text-foreground-subtle">{unit}</span>
+        <span className="text-32 font-medium tracking-[var(--tracking-tight)] text-foreground">{value}</span>
+        <span className="text-16 text-foreground-subtle">{unit}</span>
       </p>
-      {note ? <p className="mt-1 text-ui text-foreground-muted">{note}</p> : null}
+      {note ? <p className="mt-1 text-14 text-foreground-muted">{note}</p> : null}
     </div>
   );
 }
@@ -98,7 +98,7 @@ export function LineChart({ values, labels }: { values: number[]; labels: string
         <circle cx={last[0]} cy={last[1]} r={9} className="fill-accent" fillOpacity={0.12} />
         <circle cx={last[0]} cy={last[1]} r={4.5} className="fill-accent" />
       </svg>
-      <div className="mt-3 flex justify-between text-xs text-foreground-subtle">
+      <div className="mt-3 flex justify-between text-11 text-foreground-subtle">
         {labels.map((label, index) => (
           <span key={label} className={index === labels.length - 1 ? "text-foreground" : ""}>
             {label}
@@ -142,9 +142,9 @@ export function Funnel({ steps }: { steps: { label: string; count: number }[] })
       <ol className="mt-4 grid" style={{ gridTemplateColumns: `repeat(${steps.length}, minmax(0, 1fr))` }}>
         {steps.map((step, index) => (
           <li key={step.label} className="px-1 text-center">
-            <p className="text-sm text-foreground-muted max-sm:text-xs">{step.label}</p>
-            <p className="mt-1 text-md font-medium text-foreground max-sm:text-ui">{number(step.count)}</p>
-            <p className="mt-0.5 text-sm text-foreground-subtle max-sm:text-xs">
+            <p className="text-12 text-foreground-muted max-sm:text-11">{step.label}</p>
+            <p className="mt-1 text-16 font-medium text-foreground max-sm:text-14">{number(step.count)}</p>
+            <p className="mt-0.5 text-12 text-foreground-subtle max-sm:text-11">
               {index === 0 ? " " : `${percent(step.count, steps[index - 1].count)} carry on`}
             </p>
           </li>
@@ -165,18 +165,18 @@ export function PairedBars({ rows }: { rows: { label: string; now: number; befor
         const words = change === 0 ? "Same as last week" : `${Math.abs(change)}% ${change > 0 ? "more" : "fewer"}`;
         return (
           <li key={row.label} className="border-t border-divider py-4 first:border-t-0 first:pt-0">
-            <div className="flex items-baseline justify-between gap-4 text-ui">
+            <div className="flex items-baseline justify-between gap-4 text-14">
               <span className="text-foreground">{row.label}</span>
               <span className="text-foreground-muted">{words}</span>
             </div>
             <div className="mt-3 flex flex-col gap-1.5">
               <div className="flex items-center gap-3">
                 <span className="h-2 rounded-full bg-accent" style={{ width: `${(row.now / top) * 100}%`, minWidth: "0.25rem" }} />
-                <span className="text-sm text-foreground">{number(row.now)}</span>
+                <span className="text-12 text-foreground">{number(row.now)}</span>
               </div>
               <div className="flex items-center gap-3">
                 <span className="h-2 rounded-full bg-border-strong/40" style={{ width: `${(row.before / top) * 100}%`, minWidth: "0.25rem" }} />
-                <span className="text-sm text-foreground-subtle">{number(row.before)} last week</span>
+                <span className="text-12 text-foreground-subtle">{number(row.before)} last week</span>
               </div>
             </div>
           </li>
@@ -219,8 +219,8 @@ export function Donut({ mix, total, unit }: { mix: Mix; total: number; unit: str
           })}
         </svg>
         <div className="absolute inset-0 flex flex-col items-center justify-center">
-          <span className="text-2xl font-medium tracking-[var(--tracking-tight)] text-foreground">{total}</span>
-          <span className="text-sm text-foreground-subtle">{unit}</span>
+          <span className="text-24 font-medium tracking-[var(--tracking-tight)] text-foreground">{total}</span>
+          <span className="text-12 text-foreground-subtle">{unit}</span>
         </div>
       </div>
       <SentimentLegend mix={mix} />
@@ -232,7 +232,7 @@ const sentimentDot = { positive: "bg-success", mixed: "bg-border-strong/40", neg
 
 export function SentimentLegend({ mix }: { mix: Mix }) {
   return (
-    <ul className="flex flex-wrap justify-center gap-x-4 gap-y-1 text-ui text-foreground-muted">
+    <ul className="flex flex-wrap justify-center gap-x-4 gap-y-1 text-14 text-foreground-muted">
       {(["positive", "mixed", "negative"] as const).map((key) => (
         <li key={key} className="flex items-center gap-1.5">
           <span aria-hidden className={`size-2 rounded-full ${sentimentDot[key]}`} />
@@ -261,7 +261,7 @@ export function StackedColumns({ weeks }: { weeks: { label: string; mix: Mix }[]
           </div>
         ))}
       </div>
-      <div className="mt-3 flex gap-2 text-xs text-foreground-subtle">
+      <div className="mt-3 flex gap-2 text-11 text-foreground-subtle">
         {weeks.map((week, index) => (
           <span key={week.label} className={`min-w-0 flex-1 text-center ${index === weeks.length - 1 ? "text-foreground" : ""}`}>
             {week.label}
@@ -281,8 +281,8 @@ export function ThemeBars({ themes }: { themes: { name: string; share: number; m
       {themes.map((theme) => (
         <li key={theme.name}>
           <div className="flex items-baseline justify-between gap-4">
-            <span className="text-base font-medium text-foreground">{theme.name}</span>
-            <span className="shrink-0 text-base text-foreground">{theme.share}%</span>
+            <span className="text-16 font-medium text-foreground">{theme.name}</span>
+            <span className="shrink-0 text-16 text-foreground">{theme.share}%</span>
           </div>
           <div className="mt-2 h-3" style={{ width: `${(theme.share / top) * 100}%` }}>
             <div
@@ -295,7 +295,7 @@ export function ThemeBars({ themes }: { themes: { name: string; share: number; m
               <span className={sentimentDot.negative} style={{ width: `${theme.mix.negative}%` }} />
             </div>
           </div>
-          <p className="mt-1.5 text-sm text-foreground-subtle">{theme.trend}</p>
+          <p className="mt-1.5 text-12 text-foreground-subtle">{theme.trend}</p>
         </li>
       ))}
     </ul>
@@ -317,7 +317,7 @@ export function SplitBar({ parts }: { parts: { label: string; count: number }[] 
       </div>
       <ul className="mt-5 flex flex-col gap-2">
         {parts.map((part, index) => (
-          <li key={part.label} className="flex items-center gap-2 text-ui">
+          <li key={part.label} className="flex items-center gap-2 text-14">
             <span aria-hidden className={`size-2 rounded-full ${tints[index] ?? tints[tints.length - 1]}`} />
             <span className="min-w-0 flex-1 text-foreground-muted">{part.label}</span>
             <span className="text-foreground">{percent(part.count, total)}</span>
@@ -332,8 +332,8 @@ export function SplitBar({ parts }: { parts: { label: string; count: number }[] 
 export function QuoteCard({ text, source, theme }: { text: string; source: string; theme: string }) {
   return (
     <figure className="flex min-w-0 flex-col justify-between gap-8 rounded-[var(--r-tile)] bg-tile p-6 sm:p-8">
-      <blockquote className="text-lg font-medium tracking-[var(--tracking-tight)] text-foreground">&ldquo;{text}&rdquo;</blockquote>
-      <figcaption className="text-sm text-foreground-subtle">
+      <blockquote className="text-18 font-medium tracking-[var(--tracking-tight)] text-foreground">&ldquo;{text}&rdquo;</blockquote>
+      <figcaption className="text-12 text-foreground-subtle">
         {source} · {theme}
       </figcaption>
     </figure>

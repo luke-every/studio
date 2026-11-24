@@ -9,16 +9,16 @@ import type { Comment } from "@/lib/comments";
 /** The notes for the developers on a version, as a list beside the canvas: a tap goes to the note, a double tap on the note itself edits it. A note is taken away only from here, after asking. */
 export function NotesPanel({ notes, selectedId, onSelect, onDelete }: { notes: Comment[]; selectedId: string | null; onSelect: (id: string | null) => void; onDelete: (note: Comment) => void }) {
   const [asking, setAsking] = useState<string | null>(null);
-  if (!notes.length) return <p className="px-4 py-6 text-sm text-foreground-subtle">Select an element to leave a note.</p>;
+  if (!notes.length) return <p className="px-4 py-6 text-12 text-foreground-subtle">Select an element to leave a note.</p>;
   return (
     <ul className="flex flex-col py-1">
       {notes.map((note) => (
         <li key={note.id} className={`group relative ${selectedId === note.id ? "bg-surface-hover" : "hover:bg-surface-hover"} transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)]`}>
           <button type="button" onClick={() => onSelect(selectedId === note.id ? null : note.id)} className="flex w-full flex-col gap-0.5 px-4 py-2.5 pr-10 text-left">
-            <span className="text-xs text-foreground-subtle">
+            <span className="text-11 text-foreground-subtle">
               #{note.n} · {note.author.name}
             </span>
-            <span className="line-clamp-3 whitespace-pre-wrap break-words text-sm text-foreground">{note.text}</span>
+            <span className="line-clamp-3 whitespace-pre-wrap break-words text-12 text-foreground">{note.text}</span>
           </button>
           <div className={`absolute right-2 top-2 transition-opacity duration-[var(--dur-fast)] ease-[var(--curve-standard)] focus-within:opacity-100 group-hover:opacity-100 ${selectedId === note.id || asking === note.id ? "opacity-100" : "opacity-0"}`}>
             <ConfirmPopover

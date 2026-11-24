@@ -28,8 +28,8 @@ export default function PulsePage() {
   return (
     <div className="mx-auto w-full max-w-[68rem] px-5 pb-16 pt-2 sm:px-8">
       <div className="mb-10 flex flex-wrap items-center gap-x-3 gap-y-2">
-        <h1 className="text-md font-medium tracking-[var(--tracking-tight)]">Weekly Pulse</h1>
-        <span className="text-ui text-foreground-muted">{behaviour.week}</span>
+        <h1 className="text-16 font-medium tracking-[var(--tracking-tight)]">Weekly Pulse</h1>
+        <span className="text-14 text-foreground-muted">{behaviour.week}</span>
       </div>
 
       <Section title="Growth" read={growth.read} sample>
@@ -44,7 +44,7 @@ export default function PulsePage() {
       <Section title="On the site" read={behaviour.read} source="Mixpanel">
         <Tile title="From the first page to a purchase">
           <Funnel steps={behaviour.funnel} />
-          <p className="mt-6 text-sm text-foreground-subtle">
+          <p className="mt-6 text-12 text-foreground-subtle">
             People counted once, each step within seven days of their first page. Includes returning customers.
           </p>
         </Tile>
@@ -55,7 +55,7 @@ export default function PulsePage() {
           <Tile title="Not measured yet">
             <ul className="flex flex-col gap-5">
               {behaviour.notMeasured.map((item) => (
-                <li key={item.label} className="text-ui">
+                <li key={item.label} className="text-14">
                   <p className="text-foreground">{item.label}</p>
                   <p className="mt-0.5 text-foreground-subtle">Needs {item.needs}</p>
                 </li>
@@ -72,7 +72,7 @@ export default function PulsePage() {
           </Tile>
           <Tile title="Week by week" className="md:col-span-2">
             <StackedColumns weeks={voice.weeks} />
-            <p className="mt-5 text-ui text-foreground-muted">{voice.shift}</p>
+            <p className="mt-5 text-14 text-foreground-muted">{voice.shift}</p>
           </Tile>
         </div>
 

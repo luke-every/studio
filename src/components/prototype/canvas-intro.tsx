@@ -60,8 +60,8 @@ export function CanvasIntro({ onOpen, quiet, always = false }: { onOpen: () => v
         />
       </div>
       <div className="flex flex-col gap-1 px-2">
-        <h2 className="text-base font-medium text-foreground">Introducing canvas mode</h2>
-        <p className="text-sm text-foreground-muted">See every screen side by side, and edit them right where they stand.</p>
+        <h2 className="text-16 font-medium text-foreground">Introducing canvas mode</h2>
+        <p className="text-12 text-foreground-muted">See every screen side by side, and edit them right where they stand.</p>
       </div>
       <div className="flex items-center justify-end gap-2 px-2 pb-2">
         <IconButton variant="ghost" onClick={() => leave(false)}>

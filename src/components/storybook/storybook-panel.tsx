@@ -77,8 +77,8 @@ function Prompt({ starting, onStart }: { starting: boolean; onStart: () => void 
         <rect x="82" y="64" width="40" height="4" rx="2" className="text-background" />
       </svg>
       <div className="flex flex-col gap-2">
-        <h1 className="text-md font-medium tracking-[var(--tracking-tight)]">Storybook isn&apos;t running</h1>
-        <p className="max-w-[34ch] text-ui leading-[var(--leading-relaxed)] text-foreground-muted">
+        <h1 className="text-16 font-medium tracking-[var(--tracking-tight)]">Storybook isn&apos;t running</h1>
+        <p className="max-w-[34ch] text-14 leading-[var(--leading-relaxed)] text-foreground-muted">
           Start it to browse the website&apos;s components here. It keeps running until you stop it.
         </p>
       </div>

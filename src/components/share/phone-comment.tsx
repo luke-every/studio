@@ -72,7 +72,7 @@ export function PhoneComposer({ open, author, onPost, onCancel }: { open: boolea
       >
         <textarea value={text} onChange={(event) => setText(event.target.value)} rows={4} maxLength={2000} autoFocus placeholder="Leave a comment" aria-label="Comment" className={`${fieldClass} resize-none font-normal`} />
         {problem ? (
-          <p role="alert" className="text-sm text-destructive">
+          <p role="alert" className="text-12 text-destructive">
             {problem}
           </p>
         ) : null}
@@ -84,7 +84,7 @@ export function PhoneComposer({ open, author, onPost, onCancel }: { open: boolea
             Post
           </Button>
         </div>
-        <p className="text-sm text-foreground-muted">Commenting as {author}</p>
+        <p className="text-12 text-foreground-muted">Commenting as {author}</p>
       </form>
     </AboutSheet>
   );
