@@ -1,8 +1,9 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 
 import type { CanvasFrame } from "@/lib/canvas-saved";
+import type { HoverStore } from "@/lib/hover-store";
 
 type Handlers = {
   onPointerDown: (event: ReactPointerEvent<HTMLElement>) => void;
@@ -28,6 +29,7 @@ export function StickyNote({
   corner,
   background,
   outline,
+  hover,
   transition,
   locked,
   editing,
@@ -43,6 +45,8 @@ export function StickyNote({
   corner: { x: number; y: number };
   background: string;
   outline?: string;
+  /** Which layer the pointer is over: this note is outlined, lightly, when it is it and nothing else says how to outline it. */
+  hover: HoverStore;
   transition?: string;
   locked: boolean;
   editing: boolean;
@@ -52,6 +56,12 @@ export function StickyNote({
   /** Its height, in canvas units, once its words are measured. */
   onFit: (height: number) => void;
 }) {
+  const hovered = useSyncExternalStore(
+    useCallback((listener: () => void) => hover.subscribe(note.id, listener), [hover, note.id]),
+    () => hover.get() === note.id,
+    () => false,
+  );
+
   const base = note.base ?? Math.min(note.width, note.height);
   const unit = base * scale;
   const [w, h] = [note.width * scale, note.height * scale];
@@ -80,7 +90,7 @@ export function StickyNote({
       {...handlers}
       // On the note itself, not its words: the press captures the pointer, so a double-click is only heard here.
       onDoubleClick={() => !locked && onEdit()}
-      style={{ left: corner.x, top: corner.y, width: w, height: h, background, borderRadius: (note.radius ?? 4) * scale, boxShadow: "var(--elev-floating)", pointerEvents: locked ? "none" : "auto", outline, transition }}
+      style={{ left: corner.x, top: corner.y, width: w, height: h, background, borderRadius: (note.radius ?? 4) * scale, boxShadow: "var(--elev-floating)", pointerEvents: locked ? "none" : "auto", outline: outline ?? (hovered ? "1px solid var(--selection)" : undefined), transition }}
       className="absolute cursor-default"
     >
       {/* The words laid out where nobody sees them, to find how tall they make the note. */}

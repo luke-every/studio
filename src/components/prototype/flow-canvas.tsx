@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, useMemo, useSyncExternalStore } from "react";
+import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useRef, useState, useMemo, useSyncExternalStore } from "react";
 
 import { ArrowIcon, ChevronDownIcon, CodeIcon, ComponentIcon, EllipseIcon, PolygonIcon, StarIcon, FrameIcon, LineIcon, RectangleIcon, ImageIcon, IsolateIcon, PlayIcon, PointerIcon, StopIcon, TextIcon } from "@/components/shell/nav-icons";
 import { CanvasCamera, zoomAbout } from "@/lib/canvas-camera";
@@ -38,6 +38,7 @@ import { LayersPanel, type LayerRow } from "./layers-panel";
 import { selectorFor } from "@/lib/edit-dom";
 import { pressedOf, replaySteps, type Step } from "@/lib/state-replay";
 import { StickyNote } from "./sticky-note";
+import { createHoverStore, type HoverStore } from "@/lib/hover-store";
 import { StickyTool } from "./sticky-tool";
 import { ToolGroup, type ToolOption } from "./tool-group";
 import { deviceIcons } from "./view-menu";
@@ -429,18 +430,7 @@ export function FlowCanvas({
   const [pageHeights, setPageHeights] = useState<Record<string, number>>({});
   // What of a placed component shows, when the frame it is in clips: the frame's edge, as an inset from the component's own box.
   // What shows of something inside frames that clip: only where every one of those frames, up the chain, is. Nothing is cut when it is all inside (the cut would take its outline too).
-  const clipFor = (parentId: string | undefined, box: { x: number; y: number; width: number; height: number }) => {
-    let [left, top, right, bottom] = [-Infinity, -Infinity, Infinity, Infinity];
-    for (let up = parentId; up; ) {
-      const frame = shapes.find((one) => one.id === up);
-      if (!frame) break;
-      if (frame.clip) [left, top, right, bottom] = [Math.max(left, frame.x), Math.max(top, frame.y), Math.min(right, frame.x + frame.width), Math.min(bottom, frame.y + frame.height)];
-      up = frame.parent;
-    }
-    if (left === -Infinity) return undefined;
-    const cut = [Math.max(0, top - box.y), Math.max(0, box.x + box.width - right), Math.max(0, box.y + box.height - bottom), Math.max(0, left - box.x)];
-    return cut.some((n) => n > 0) ? `inset(${cut.map((n) => `${n}px`).join(" ")})` : undefined;
-  };
+  const clipFor = (parentId: string | undefined, box: { x: number; y: number; width: number; height: number }) => clipThrough(byId, parentId, box);
   const clipOf = (id: string, spot: { x: number; y: number }) => clipFor(pieces.find((piece) => copyKey("stage", piece.id) === id)?.parent, { x: spot.x, y: spot.y, width: widthOf(id), height: heightOf(id) });
   // A placed component is the size of the component itself (measured when its page has loaded), never a page's height.
   const pageHeight = (id: string) => (isPiece(id) ? copyOf.get(id)?.device.height : pageHeights[id]) ?? copyOf.get(id)?.device.height ?? 0;
@@ -472,6 +462,13 @@ export function FlowCanvas({
   // Kept as they change, so the canvas is as it was left when it is opened again.
   // The frames drawn with the F tool (see below), kept the same way.
   const [shapes, setShapes] = useState<CanvasFrame[]>(() => readCanvas(base).frames);
+  // Worked out when the frames change, not at every step of the camera: which frame is cut off by which, and which are hidden or locked.
+  const byId = useMemo(() => byIdOf(shapes), [shapes]);
+  const framesByParent = useMemo(() => groupByParent(shapes), [shapes]);
+  const worldFrames = useMemo(
+    () => shapes.filter((one) => one.shape !== "sticky").map((one) => ({ one, clip: clipThrough(byId, one.parent, one), hidden: stateThrough(byId, one.id, "hidden"), locked: stateThrough(byId, one.id, "locked") })),
+    [shapes, byId],
+  );
   // Written a moment after the last change rather than on every frame of a drag, and at once when the page is left.
   const unwritten = useRef<{ base: string; saved: Parameters<typeof writeCanvas>[1] } | null>(null);
   const writeNow = useCallback(() => {
@@ -1293,7 +1290,9 @@ export function FlowCanvas({
   const [shape, setShape] = useState<string | null>(null);
   // The frame under the pointer, outlined as an element is on a page. What is in a frame is reached through it, as on a page: pointing at it
   // is pointing at the frame, and ⌘ (or Ctrl) reaches the piece in it, and then the element in that.
-  const [hoverShape, setHoverShape] = useState<string | null>(null);
+  // Which frame the pointer is over: outside React's state (see `hover-store.ts`), so passing from one frame to the next doesn't draw the whole canvas again.
+  const [hover] = useState(createHoverStore);
+  const setHoverShape = hover.set;
   // A text or image under the pointer: outlined as a frame is, selected or not.
   const [hoverLayer, setHoverLayer] = useState<string | null>(null);
   // The other ways the selected component can be shown, once one is selected.
@@ -1911,7 +1910,7 @@ export function FlowCanvas({
   };
   // A frame's changes, and what goes with it: what is in a frame moves with it, and goes with it.
   // The frames inside a frame, at any depth.
-  const framesIn = (id: string): string[] => shapes.filter((one) => one.parent === id).flatMap((one) => [one.id, ...framesIn(one.id)]);
+  const framesIn = (id: string): string[] => (framesByParent.get(id) ?? []).flatMap((one) => [one.id, ...framesIn(one.id)]);
   // What is in a frame, however deep: its own pieces and those of the frames in it.
   const childrenOf = (frameId: string) => {
     const within = new Set([frameId, ...framesIn(frameId)]);
@@ -2019,10 +2018,7 @@ export function FlowCanvas({
     return () => window.removeEventListener("keydown", onKey);
   }, [viewOnly]);
   // Hidden and locked: a frame's setting reaches what is in it.
-  const frameState = (id: string | undefined, what: "hidden" | "locked"): boolean => {
-    const one = id ? shapes.find((item) => item.id === id) : undefined;
-    return !!one && (!!one[what] || frameState(one.parent, what));
-  };
+  const frameState = (id: string | undefined, what: "hidden" | "locked"): boolean => stateThrough(byId, id, what);
   const pieceByKey = (key: string) => pieces.find((piece) => copyKey("stage", piece.id) === key) ?? isoPieces.find((piece) => copyKey("stage", piece.id) === key);
   // A placed component (not a text or an image): a page of its own, which the layers can open.
   const isComponentPiece = (id: string) => !!pieceByKey(id) && !pieceByKey(id)!.kind && !isMaster(pieceByKey(id));
@@ -2092,6 +2088,23 @@ export function FlowCanvas({
     setShape(null);
   };
   // The frame a point is in, the one drawn last where several overlap; what is put down there belongs to it.
+  // The frames' handlers are the same functions at every render (they call whatever the latest ones are), so a frame is not drawn again just because the canvas was.
+  const frameLatest = useRef<{ down: FrameHandlers["down"]; move: FrameHandlers["move"]; up: FrameHandlers["up"]; menu: (event: React.MouseEvent, on: { frame: string }) => void } | null>(null);
+  useLayoutEffect(() => {
+    frameLatest.current = { down: frameDown, move: frameMove, up: frameUp, menu: openMenu };
+  });
+  const frameHandlers = useMemo<FrameHandlers>(
+    () => ({
+      down: (event, one) => frameLatest.current?.down(event, one),
+      menu: (event, one) => frameLatest.current?.menu(event, { frame: one.id }),
+      move: (event, one) => frameLatest.current?.move(event, one),
+      up: () => frameLatest.current?.up(),
+      enter: (id) => setHoverShape(id),
+      leave: (id) => setHoverShape((now) => (now === id ? null : now)),
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `setHoverShape` is the store's own, the same every render.
+    [],
+  );
   const frameAt = (x: number, y: number) => [...shapes].reverse().find((one) => !one.shape && x >= one.x && x <= one.x + one.width && y >= one.y && y <= one.y + one.height)?.id;
   // Copying, cutting, pasting and duplicating what is on the canvas: placed components, text and images, and frames with what is in them.
   // The prototype's own screens stay as they are.
@@ -2874,22 +2887,25 @@ export function FlowCanvas({
     const sized: Record<string, { width?: number; height?: number }> = {};
     // What is laid out in a frame is its pieces and the frames directly in it. A frame is looked at after the one it is in: if that moved or sized
     // anything this time, what is inside waits for the next, when it is where it will stay.
+    // This runs after every render, the camera's steps too, so what is in each frame is found by lookup and not by reading every layer for every frame.
     const depth = (frame: CanvasFrame) => {
       let at = 0;
-      for (let up = frame.parent; up; up = shapes.find((one) => one.id === up)?.parent) at++;
+      for (let up = frame.parent; up; up = byId.get(up)?.parent) at++;
       return at;
     };
+    const depths = new Map(shapes.map((one) => [one.id, depth(one)]));
+    const piecesIn = groupByParent(pieces.filter((piece) => copyOf.has(copyKey("stage", piece.id))));
     const touched = new Set<string>();
     const waiting = (frame: CanvasFrame) => {
-      for (let up = frame.parent; up; up = shapes.find((one) => one.id === up)?.parent) if (touched.has(up)) return true;
+      for (let up = frame.parent; up; up = byId.get(up)?.parent) if (touched.has(up)) return true;
       return false;
     };
-    for (const frame of [...shapes].sort((a, b) => depth(a) - depth(b))) {
+    for (const frame of [...shapes].sort((a, b) => depths.get(a.id)! - depths.get(b.id)!)) {
       if (waiting(frame)) continue;
       const hugW = frameMode(frame, "width") === "hug";
       const hugH = frameMode(frame, "height") === "hug";
-      const mine = pieces.filter((piece) => piece.parent === frame.id && copyOf.has(copyKey("stage", piece.id)));
-      const inside = shapes.filter((one) => one.parent === frame.id);
+      const mine = piecesIn.get(frame.id) ?? [];
+      const inside = framesByParent.get(frame.id) ?? [];
       if (!mine.length && !inside.length) continue;
       let patch: Partial<Area> = {};
       if (frame.layout) {
@@ -3055,6 +3071,7 @@ export function FlowCanvas({
   const layerRows = (): LayerRow[] => {
     const rows: LayerRow[] = [];
     const frameIds = new Set(shapes.map((one) => one.id));
+    const piecesByFrame = groupByParent(pieces.filter((piece) => copyOf.has(copyKey("stage", piece.id))));
     // The elements of a page, from where its real content starts (`start`: -1 for the whole page), each folded until opened.
     const nodeRows = (id: string, tree: PageTree, start: number, depth: number, pickedIx: number) => {
       const add = (ix: number, level: number) => {
@@ -3093,10 +3110,10 @@ export function FlowCanvas({
     };
     // Frames, with the frames and pieces in them beneath, however deep.
     const frameRows = (frame: CanvasFrame, depth: number) => {
-      const kids = pieces.filter((piece) => piece.parent === frame.id && copyOf.has(copyKey("stage", piece.id))).reverse();
-      const inner = shapes.filter((one) => one.parent === frame.id).reverse();
+      const kids = [...(piecesByFrame.get(frame.id) ?? [])].reverse();
+      const inner = [...(framesByParent.get(frame.id) ?? [])].reverse();
       const open = !folded.has(frame.id);
-      rows.push({ id: frame.id, kind: "frame", shape: frame.shape, name: frame.name, depth, own: true, hovered: hoverShape === frame.id, hidden: frame.hidden, locked: frame.locked, expandable: kids.length + inner.length > 0, open, selected: shape === frame.id || bunch.frames.includes(frame.id) });
+      rows.push({ id: frame.id, kind: "frame", shape: frame.shape, name: frame.name, depth, own: true, hidden: frame.hidden, locked: frame.locked, expandable: kids.length + inner.length > 0, open, selected: shape === frame.id || bunch.frames.includes(frame.id) });
       if (!open) return;
       for (const one of inner) frameRows(one, depth + 1);
       for (const piece of kids) pieceRows(piece, depth + 1);
@@ -4273,36 +4290,10 @@ export function FlowCanvas({
       className={`absolute inset-0 touch-none overflow-hidden ${panning ? "cursor-grab active:cursor-grabbing [&_*]:!cursor-[inherit]" : placing ? "[&_*:not([data-ui],[data-ui]_*)]:!cursor-[inherit]" : ""}`}
     >
       <div ref={worldEl} className="absolute left-0 top-0 origin-top-left" style={{ visibility: size ? undefined : "hidden" }}>
-        {(isolated ? [] : shapes.filter((one) => one.shape !== "sticky")).map((one) => (
-          <div
-            key={one.id}
-            onPointerDown={(event) => frameDown(event, one)}
-            onContextMenu={(event) => openMenu(event, { frame: one.id })}
-            onPointerMove={(event) => frameMove(event, one)}
-            onPointerUp={frameUp}
-            onPointerEnter={() => setHoverShape(one.id)}
-            onPointerLeave={() => setHoverShape((now) => (now === one.id ? null : now))}
-            style={{ left: one.x, top: one.y, width: one.width, height: one.height, opacity: one.opacity, clipPath: clipFor(one.parent, one), background: drawnAsLines(one.shape) ? "transparent" : backgroundOf(one), borderRadius: one.shape === "ellipse" ? "50%" : one.radius, display: frameState(one.id, "hidden") ? "none" : undefined, pointerEvents: frameState(one.id, "locked") ? "none" : undefined, boxShadow: one.shape === "sticky" ? "var(--elev-floating)" : one.stroke ? `inset 0 0 0 ${one.strokeWidth ?? 1}px ${one.stroke}` : undefined, outline: dropInto === one.id ? `${3 / view.scale}px solid var(--selection)` : shape === one.id || bunch.frames.includes(one.id) ? `${2 / view.scale}px solid var(--selection)` : hoverShape === one.id ? `${1 / view.scale}px solid var(--selection)` : undefined, outlineOffset: 0, transition: popping === one.id ? "width var(--dur-fast) var(--curve-spatial)" : undefined }}
-            className="absolute cursor-default"
-          >
-            {drawnAsLines(one.shape) ? (
-              <svg aria-hidden viewBox={`0 0 ${Math.max(one.width, 1)} ${Math.max(one.height, 1)}`} preserveAspectRatio="none" className="pointer-events-none absolute inset-0 size-full overflow-visible">
-                {one.shape === "line" || one.shape === "arrow" ? (
-                  <>
-                    <line x1={0} y1={one.flip ? one.height : 0} x2={one.width} y2={one.flip ? 0 : one.height} stroke={one.stroke ?? "#111111"} strokeWidth={one.strokeWidth ?? 1} strokeLinecap="round" />
-                    {one.shape === "arrow" ? (
-                      <polyline points={arrowhead(one)} fill="none" stroke={one.stroke ?? "#111111"} strokeWidth={one.strokeWidth ?? 1} strokeLinecap="round" strokeLinejoin="round" />
-                    ) : null}
-                  </>
-                ) : one.closed ? (
-                  <polygon points={(one.points ?? []).map(([x, y]) => `${x * one.width},${y * one.height}`).join(" ")} fill={one.fill ?? "none"} stroke={one.stroke ?? "none"} strokeWidth={one.strokeWidth ?? 1} strokeLinejoin="round" />
-                ) : (
-                  <polyline points={(one.points ?? []).map(([x, y]) => `${x * one.width},${y * one.height}`).join(" ")} fill="none" stroke={one.stroke ?? "#111111"} strokeWidth={one.strokeWidth ?? 1} strokeLinejoin="round" strokeLinecap="round" />
-                )}
-              </svg>
-            ) : null}
-          </div>
-        ))}
+        {(isolated ? [] : worldFrames).map(({ one, clip, hidden, locked }) => {
+          const outline = dropInto === one.id ? "drop" : shape === one.id || bunch.frames.includes(one.id) ? "selected" : undefined;
+          return <FrameBox key={one.id} one={one} clip={clip} hidden={hidden} locked={locked} outline={outline} scale={outline ? view.scale : 1} popping={popping === one.id} handlers={frameHandlers} hover={hover} camera={camera} />;
+        })}
         {standIn ? (
           <div aria-hidden className="pointer-events-none absolute grid place-items-center rounded-[var(--r-device)] border border-border bg-surface-inset pulse-soft" style={{ left: standIn.x, top: standIn.y, width: standIn.width, height: standIn.height }}>
             <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" className="spin size-6 text-foreground-subtle" style={{ scale: 1 / view.scale }}>
@@ -4484,7 +4475,8 @@ export function FlowCanvas({
                 scale={view.scale}
                 corner={toScreen(one.x, one.y)}
                 background={backgroundOf(one)}
-                outline={dropInto === one.id ? "3px solid var(--selection)" : shape === one.id || bunch.frames.includes(one.id) ? "2px solid var(--selection)" : hoverShape === one.id ? "1px solid var(--selection)" : undefined}
+                outline={dropInto === one.id ? "3px solid var(--selection)" : shape === one.id || bunch.frames.includes(one.id) ? "2px solid var(--selection)" : undefined}
+                hover={hover}
                 transition={popping === one.id ? "width var(--dur-fast) var(--curve-spatial)" : undefined}
                 locked={(viewOnly && !(stickies && mine.has(one.id))) || frameState(one.id, "locked")}
                 editing={editingSticky === one.id}
@@ -4630,7 +4622,7 @@ export function FlowCanvas({
           {(isolated ? [] : shapes).map((one) => {
             // Only a top-level frame is named on the canvas; what is in one is named in the layers.
             // A sticky note isn't named: it says what it says, and who by.
-            if (frameState(one.id, "hidden") || one.parent || one.shape === "sticky") return null;
+            if (one.parent || one.shape === "sticky" || frameState(one.id, "hidden")) return null;
             const spot = toScreen(one.x, one.y);
             // Double-clicked, the name is a field, right where it is.
             if (renaming === one.id)
@@ -5653,6 +5645,111 @@ export function FlowCanvas({
  * What a screen is drawn with: the page running in a frame, or (when copies are on and the page can be read) a static
  * copy of it. While a copy is being read the screen is a placeholder, and a page that can't be read stays live.
  */
+/** The frames by id, so a frame's parent is found without reading the whole list. */
+const byIdOf = (frames: CanvasFrame[]) => new Map(frames.map((one) => [one.id, one]));
+/** What is directly in each frame, by the frame's id, in the order they were given. */
+function groupByParent<T extends { parent?: string }>(items: T[]) {
+  const groups = new Map<string, T[]>();
+  for (const item of items) {
+    if (!item.parent) continue;
+    const list = groups.get(item.parent);
+    if (list) list.push(item);
+    else groups.set(item.parent, [item]);
+  }
+  return groups;
+}
+/** Whether a frame, or any frame it is in, is hidden or locked. */
+function stateThrough(byId: Map<string, CanvasFrame>, id: string | undefined, what: "hidden" | "locked"): boolean {
+  const one = id ? byId.get(id) : undefined;
+  return !!one && (!!one[what] || stateThrough(byId, one.parent, what));
+}
+/** What cuts a box off at the edge of the frames it is in, as a `clip-path`; undefined when nothing does. */
+function clipThrough(byId: Map<string, CanvasFrame>, parentId: string | undefined, box: { x: number; y: number; width: number; height: number }) {
+  let [left, top, right, bottom] = [-Infinity, -Infinity, Infinity, Infinity];
+  for (let up = parentId; up; ) {
+    const frame = byId.get(up);
+    if (!frame) break;
+    if (frame.clip) [left, top, right, bottom] = [Math.max(left, frame.x), Math.max(top, frame.y), Math.min(right, frame.x + frame.width), Math.min(bottom, frame.y + frame.height)];
+    up = frame.parent;
+  }
+  if (left === -Infinity) return undefined;
+  const cut = [Math.max(0, top - box.y), Math.max(0, box.x + box.width - right), Math.max(0, box.y + box.height - bottom), Math.max(0, left - box.x)];
+  return cut.some((n) => n > 0) ? `inset(${cut.map((n) => `${n}px`).join(" ")})` : undefined;
+}
+
+/** What a frame's handlers are told: the same functions every render, so a frame whose own props did not change is not drawn again (see `FrameBox`). */
+type FrameHandlers = {
+  down: (event: React.PointerEvent<HTMLElement>, one: CanvasFrame) => void;
+  menu: (event: React.MouseEvent, one: CanvasFrame) => void;
+  move: (event: React.PointerEvent<HTMLElement>, one: CanvasFrame) => void;
+  up: () => void;
+  enter: (id: string) => void;
+  leave: (id: string) => void;
+};
+
+/**
+ * One frame in the world. Moving the camera re-draws the canvas for every step, and a canvas can hold hundreds of frames; a frame is only drawn again
+ * when something about it changed. So everything that comes from the rest of the canvas arrives as a plain value: `clip`, `hidden` and `locked` worked out
+ * once per change of the frames (not per step), and `scale`, which only a frame with an outline cares about (its line is a fixed width on screen), is 1 for all others.
+ */
+const FrameBox = memo(function FrameBox({ one, clip, hidden, locked, outline, scale, popping, handlers, hover, camera }: { one: CanvasFrame; clip: string | undefined; hidden: boolean; locked: boolean; outline: "drop" | "selected" | undefined; scale: number; popping: boolean; handlers: FrameHandlers; hover: HoverStore; camera: CanvasCamera }) {
+  // Whether the pointer is over it: this frame hears of that, and no other.
+  const hovered = useSyncExternalStore(
+    useCallback((listener: () => void) => hover.subscribe(one.id, listener), [hover, one.id]),
+    () => hover.get() === one.id,
+    () => false,
+  );
+  return (
+    <div
+      onPointerDown={(event) => handlers.down(event, one)}
+      onContextMenu={(event) => handlers.menu(event, one)}
+      onPointerMove={(event) => handlers.move(event, one)}
+      onPointerUp={handlers.up}
+      onPointerEnter={() => handlers.enter(one.id)}
+      onPointerLeave={() => handlers.leave(one.id)}
+      style={{
+        left: one.x,
+        top: one.y,
+        width: one.width,
+        height: one.height,
+        opacity: one.opacity,
+        clipPath: clip,
+        background: drawnAsLines(one.shape) ? "transparent" : backgroundOf(one),
+        borderRadius: one.shape === "ellipse" ? "50%" : one.radius,
+        display: hidden ? "none" : undefined,
+        pointerEvents: locked ? "none" : undefined,
+        boxShadow: one.shape === "sticky" ? "var(--elev-floating)" : one.stroke ? `inset 0 0 0 ${one.strokeWidth ?? 1}px ${one.stroke}` : undefined,
+        outline: outline === "drop" ? `${3 / scale}px solid var(--selection)` : outline === "selected" ? `${2 / scale}px solid var(--selection)` : undefined,
+        outlineOffset: 0,
+        transition: popping ? "width var(--dur-fast) var(--curve-spatial)" : undefined,
+      }}
+      className="absolute cursor-default"
+    >
+      {drawnAsLines(one.shape) ? (
+        <svg aria-hidden viewBox={`0 0 ${Math.max(one.width, 1)} ${Math.max(one.height, 1)}`} preserveAspectRatio="none" className="pointer-events-none absolute inset-0 size-full overflow-visible">
+          {one.shape === "line" || one.shape === "arrow" ? (
+            <>
+              <line x1={0} y1={one.flip ? one.height : 0} x2={one.width} y2={one.flip ? 0 : one.height} stroke={one.stroke ?? "#111111"} strokeWidth={one.strokeWidth ?? 1} strokeLinecap="round" />
+              {one.shape === "arrow" ? <polyline points={arrowhead(one)} fill="none" stroke={one.stroke ?? "#111111"} strokeWidth={one.strokeWidth ?? 1} strokeLinecap="round" strokeLinejoin="round" /> : null}
+            </>
+          ) : one.closed ? (
+            <polygon points={(one.points ?? []).map(([x, y]) => `${x * one.width},${y * one.height}`).join(" ")} fill={one.fill ?? "none"} stroke={one.stroke ?? "none"} strokeWidth={one.strokeWidth ?? 1} strokeLinejoin="round" />
+          ) : (
+            <polyline points={(one.points ?? []).map(([x, y]) => `${x * one.width},${y * one.height}`).join(" ")} fill="none" stroke={one.stroke ?? "#111111"} strokeWidth={one.strokeWidth ?? 1} strokeLinejoin="round" strokeLinecap="round" />
+          )}
+        </svg>
+      ) : null}
+      {hovered && !outline ? <HoverRing radius={one.shape === "ellipse" ? "50%" : one.radius} camera={camera} /> : null}
+    </div>
+  );
+});
+
+/** The line round the frame under the pointer: a hair on screen however far in or out, so it follows the zoom while it is there (and only then). */
+function HoverRing({ radius, camera }: { radius: string | number | undefined; camera: CanvasCamera }) {
+  const scale = useSyncExternalStore(camera.subscribe, () => camera.target.scale, () => camera.target.scale);
+  return <span aria-hidden className="pointer-events-none absolute inset-0" style={{ borderRadius: radius, outline: `${1 / scale}px solid var(--selection)`, outlineOffset: 0 }} />;
+}
+
 function ScreenSurface({ asCopies, live, interactive, onLeave, known, registerCopy, components, ...frame }: { /** Names to take as components in this screen's copy (a component put on the canvas). */ components?: string[]; asCopies: boolean; live: boolean; interactive: boolean; onLeave: () => void; known: boolean; registerCopy: (page: FramePage | null) => void } & Omit<React.ComponentProps<typeof ScreenFrame>, "interactive" | "onLeave" | "donate">) {
   // The selected screen is the one being worked on, so it is the page itself.
   const wantsCopy = asCopies && !live;
