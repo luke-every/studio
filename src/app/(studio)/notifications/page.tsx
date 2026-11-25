@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 
+import { PageFrame } from "@/components/shell/page-frame";
 import { NotificationList } from "@/components/shell/notification-list";
 import { useActivity } from "@/lib/use-activity";
 
@@ -16,8 +17,8 @@ export default function NotificationsPage() {
   useEffect(() => () => void readAll.current(), []);
 
   return (
-    <div className="w-full px-5 pb-8 pt-2">
-      <NotificationList feed={feed} onNavigate={feed.readAll} />
-    </div>
+    <PageFrame title="Notifications">
+      <NotificationList feed={feed} onNavigate={feed.readAll} listClassName="" />
+    </PageFrame>
   );
 }

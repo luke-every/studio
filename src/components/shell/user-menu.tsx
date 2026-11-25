@@ -1,5 +1,7 @@
 "use client";
 
+import type { ReactNode } from "react";
+
 import { MotionPopover } from "@/components/motion";
 import { IconButton } from "@/components/ui/button";
 import { useHoverOpen } from "@/lib/use-hover-open";
@@ -13,7 +15,20 @@ import { menuItem } from "@/components/ui/menu-item";
 const item = `${menuItem} text-foreground`;
 
 /** The person at the top right: who you are, how to get set up, and a way to switch or leave. */
-export function UserMenu({ onSwitch, onSetup, onSettings, onEditProfile }: { onSwitch: () => void; onSetup: () => void; onSettings: () => void; onEditProfile: () => void }) {
+export function UserMenu({
+  onSwitch,
+  onSetup,
+  onSettings,
+  onEditProfile,
+  trigger,
+}: {
+  onSwitch: () => void;
+  onSetup: () => void;
+  onSettings: () => void;
+  onEditProfile: () => void;
+  /** Another control to open it from (the side nav's row), which also opens the menu upward from the bottom left. */
+  trigger?: (control: { open: boolean; toggle: () => void }) => ReactNode;
+}) {
   const { ready, name, leave } = useUser();
   const { open, setOpen, hoverProps } = useHoverOpen();
 
@@ -25,7 +40,12 @@ export function UserMenu({ onSwitch, onSetup, onSettings, onEditProfile }: { onS
       open={open}
       onClose={() => setOpen(false)}
       className="w-60"
+      align={trigger ? "start" : "end"}
+      above={!!trigger}
       trigger={
+        trigger ? (
+          trigger({ open, toggle: () => setOpen((value) => !value) })
+        ) : (
         <IconButton
           label={name || "Guest"}
           variant="ghost"
@@ -39,6 +59,7 @@ export function UserMenu({ onSwitch, onSetup, onSettings, onEditProfile }: { onS
         >
           <UserAvatar name={name} className="size-6" />
         </IconButton>
+        )
       }
     >
       <div role="menu" aria-label="User" className="flex flex-col">

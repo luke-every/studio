@@ -415,6 +415,11 @@ export async function listReviews(slug: string) {
   return attempt(async () => reviews.publicReviews(await reviews.readReviews(slug)), []);
 }
 
+/** The review requests the Feedback page doesn't have yet: all of them without a `since`, else only those that changed after it. */
+export async function reviewChanges(since?: string) {
+  return attempt(() => reviews.feedbackSince(since), []);
+}
+
 /** The studio's people: names, and a Slack photo for those who have one. */
 export async function listPeople() {
   return attempt(async () => (await directory.readDirectory()).map(({ name, image }) => ({ name, image })), []);

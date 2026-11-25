@@ -5,6 +5,7 @@ import { useState } from "react";
 import { SetupDialog } from "@/components/onboarding/setup-dialog";
 import { FirstSteps } from "@/components/shell/first-steps";
 import { EditProfileModal } from "@/components/shell/profile-modal";
+import { PageFrame } from "@/components/shell/page-frame";
 import { SettingsDialog } from "@/components/shell/settings-dialog";
 import { UserAvatar } from "@/components/shell/user-avatar";
 import { menuItem } from "@/components/ui/menu-item";
@@ -22,7 +23,8 @@ export default function MePage() {
   if (!ready) return null;
 
   return (
-    <div className="flex w-full flex-col gap-5 px-5 pb-8 pt-2">
+    <PageFrame title="Me">
+      <div className="flex flex-col gap-5">
       <div className="flex items-center gap-3">
         <UserAvatar name={name} className="size-14" />
         <div className="min-w-0">
@@ -50,6 +52,7 @@ export default function MePage() {
       <SetupDialog open={setupOpen} onClose={() => setSetupOpen(false)} />
       <SettingsDialog open={settingsOpen} onClose={() => setSettingsOpen(false)} onSetup={() => setSetupOpen(true)} />
       <EditProfileModal open={profileOpen} onClose={() => setProfileOpen(false)} />
-    </div>
+      </div>
+    </PageFrame>
   );
 }

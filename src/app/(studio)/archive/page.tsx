@@ -2,6 +2,7 @@
 
 import { FeedGrid } from "@/components/home/feed-grid";
 import { FeedTile } from "@/components/home/feed-tile";
+import { PageFrame } from "@/components/shell/page-frame";
 import { useStudio } from "@/lib/data/studio-store";
 
 /** Every archived prototype, most recently updated first. Built from the snapshot, so it stays prerendered. */
@@ -10,7 +11,7 @@ export default function ArchivePage() {
   const archived = prototypes.filter((prototype) => prototype.archived && !prototype.slug.startsWith("qa-")).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 
   return (
-    <div className="w-full px-5 pb-8 pt-2 sm:px-8 sm:pb-10">
+    <PageFrame title="Archive">
       {archived.length === 0 ? (
         <p className="py-10 text-sm text-foreground-muted">Nothing archived.</p>
       ) : (
@@ -30,6 +31,6 @@ export default function ArchivePage() {
           ))}
         </FeedGrid>
       )}
-    </div>
+    </PageFrame>
   );
 }

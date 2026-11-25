@@ -222,6 +222,28 @@ function ServicesList({ open }: { open: boolean }) {
   );
 }
 
+/** The same settings as a page's body, with Services below instead of a step in. */
+export function SettingsBody({ onSetup }: { onSetup: () => void }) {
+  return (
+    <div className="flex flex-col gap-5">
+      <ThemeRow />
+      <NotificationsRow />
+      <SlackRow />
+      <div className={row}>
+        <span className="text-sm text-foreground">Setup</span>
+        <Button onClick={onSetup}>Open</Button>
+      </div>
+      <VersionRow />
+      {process.env.NODE_ENV !== "production" ? (
+        <div className="flex flex-col gap-1">
+          <p className={`${row} text-sm text-foreground`}>Services</p>
+          <ServicesList open />
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 /** What can be changed about how the studio looks and behaves, and, a step in, what runs on this machine. Opened from the user menu. */
 export function SettingsDialog({ open, onClose, onSetup }: { open: boolean; onClose: () => void; onSetup: () => void }) {
   const [step, setStep] = useState(0);

@@ -152,6 +152,11 @@
 
   /* --- Layout ------------------------------------------------------------- */
   --nav-height: 4rem;
+  /* The side nav on Home and the teams: open, and collapsed to icons. */
+  --sidebar-width: 15rem;
+  --sidebar-rail: 3.5rem;
+  /* Left and right of a page's body beside the side nav, on the pages that aren't Home. */
+  --page-gutter: 7.5rem;
   /* The tab bar floating at the bottom of a phone: its height, and how far it sits in from the edges. */
   --tab-height: 3.75rem;
   --tab-inset: 0.75rem;
