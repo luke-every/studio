@@ -1,5 +1,6 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 
 import { RouteTransition } from "@/components/motion";
@@ -7,21 +8,25 @@ import { useStudio } from "@/lib/data/studio-store";
 import { useActivity } from "@/lib/use-activity";
 import { useUser } from "@/lib/use-user";
 
+import { useShellDialogs } from "./shell-dialogs";
+import { hasSidebar, Sidebar } from "./sidebar";
 import { TabBar } from "./tab-bar";
 import { TopNav } from "./top-nav";
 import { UserPicker } from "./user-picker";
 
 /**
- * The studio frame: a sticky bar across the top, content beneath it.
- *
- * The bar persists across every navigation, so the content area is the only
- * thing that changes.
+ * The studio frame. From a laptop up, Home and the teams get a side nav on the left; everywhere else (and on a
+ * phone) a sticky bar across the top. Either persists across navigation, so the content area is the only thing
+ * that changes.
  */
 export function AppShell({ children }: { children: ReactNode }) {
   const { error, dismissError } = useStudio();
   const { ready, current } = useUser();
   const [switching, setSwitching] = useState(false);
   const feed = useActivity();
+  const pathname = usePathname();
+  const side = hasSidebar(pathname);
+  const { actions, dialogs } = useShellDialogs();
 
   // A tapped notification can ask this page to go to a comment (see public/sw.js).
   useEffect(() => {
@@ -35,25 +40,30 @@ export function AppShell({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <div className="flex min-h-dvh flex-col">
-      <TopNav feed={feed} onSwitchUser={() => setSwitching(true)} />
+    <div className="flex min-h-dvh">
+      {side ? <Sidebar feed={feed} actions={actions} onSwitchUser={() => setSwitching(true)} /> : null}
 
-      {error ? (
-        <button
-          type="button"
-          onClick={dismissError}
-          className="border-b border-border bg-surface-hover px-6 py-2 text-left text-11 text-foreground"
-        >
-          {error} <span className="text-foreground-subtle">Tap to dismiss</span>
-        </button>
-      ) : null}
+      <div className="flex min-w-0 flex-1 flex-col">
+        <TopNav feed={feed} actions={actions} onSwitchUser={() => setSwitching(true)} hiddenOnDesktop={side} />
 
-      <main className="min-w-0 flex-1">
-        <RouteTransition>{children}</RouteTransition>
-      </main>
+        {error ? (
+          <button
+            type="button"
+            onClick={dismissError}
+            className="border-b border-border bg-surface-hover px-6 py-2 text-left text-11 text-foreground"
+          >
+            {error} <span className="text-foreground-subtle">Tap to dismiss</span>
+          </button>
+        ) : null}
 
-      <TabBar unread={feed.unread} />
+        <main className={`min-w-0 flex-1 ${side ? "lg:pt-6" : ""}`}>
+          <RouteTransition>{children}</RouteTransition>
+        </main>
 
+        <TabBar unread={feed.unread} />
+      </div>
+
+      {dialogs}
       <UserPicker open={ready && (current === null || switching)} onClose={() => setSwitching(false)} />
     </div>
   );

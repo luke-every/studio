@@ -9,13 +9,22 @@ import type { ActivityFeed } from "@/lib/use-activity";
 import { UserAvatar } from "./user-avatar";
 
 /** The latest comments from the team, each opening the prototype it is on. */
-export function NotificationList({ feed, onNavigate }: { feed: ActivityFeed; onNavigate: () => void }) {
+export function NotificationList({
+  feed,
+  onNavigate,
+  listClassName = "max-h-[min(24rem,70dvh)] overflow-y-auto",
+}: {
+  feed: ActivityFeed;
+  onNavigate: () => void;
+  /** The popover caps the list and scrolls it; a page lets it run. */
+  listClassName?: string;
+}) {
   if (!feed.items.length) {
     return <p className="px-3 py-6 text-center text-12 text-foreground-muted">Nothing yet. Comments from your team show up here.</p>;
   }
 
   return (
-    <ul className="flex max-h-[min(24rem,70dvh)] flex-col overflow-y-auto">
+    <ul className={`flex flex-col ${listClassName}`}>
       {feed.items.map((item: Activity) => (
         <li key={item.id}>
           <Link

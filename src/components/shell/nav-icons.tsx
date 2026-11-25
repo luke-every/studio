@@ -815,6 +815,16 @@ export function ReviewIcon(props: IconProps) {
   );
 }
 
+/** A tick in a circle: checked, as in Design QA. */
+export function CheckCircleIcon(props: IconProps) {
+  return (
+    <Frame {...props}>
+      <circle cx="8" cy="8" r="5.75" />
+      <path d="m5.5 8.25 1.75 1.75 3.25-3.5" />
+    </Frame>
+  );
+}
+
 export function ClockIcon(props: IconProps) {
   return (
     <Frame {...props}>

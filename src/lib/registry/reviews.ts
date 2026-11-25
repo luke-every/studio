@@ -1,11 +1,11 @@
 import "server-only";
 
 import type { Comment } from "@/lib/comments";
-import { dueLabel, reviewsFileSchema, variantSchema, type Review } from "@/lib/reviews";
+import { dueLabel, reviewsFileSchema, variantSchema, type FeedbackReview, type Review } from "@/lib/reviews";
 import { z } from "zod";
 
 import { isStoreConfigured, readStoreFileShared, updateStoreFile } from "./store";
-import { getPrototype } from "./index";
+import { getPrototype, getPrototypes } from "./index";
 import { rememberPeople } from "./directory";
 import { linkLine, matchMember, slackMembers, tellOnSlack, tellSlackId } from "./slack";
 import { versionSegment } from "./version";
@@ -23,6 +23,72 @@ function pathFor(slug: string) {
 export async function readReviews(slug: string): Promise<Review[]> {
   const text = await readStoreFileShared(pathFor(slug));
   return text ? reviewsFileSchema.parse(JSON.parse(text)) : [];
+}
+
+/**
+ * A short log of which requests changed and when, newest first, so the Feedback page can ask "what is new since I last looked"
+ * and read only those, not every prototype's file. A request is in it once, at its latest change. It keeps the last LOG_MAX
+ * requests; somebody who has been away longer than that reads everything again.
+ */
+const LOG = "reviews/_changes.json";
+const LOG_MAX = 500;
+type Change = { slug: string; id: string; at: string };
+
+async function readLog(): Promise<Change[]> {
+  const text = await readStoreFileShared(LOG);
+  return text ? (JSON.parse(text) as Change[]) : [];
+}
+
+/** Written after the change itself, and never the reason it fails: a missed entry costs the page one full read. */
+async function noteChange(slug: string, id: string) {
+  try {
+    await updateStoreFile(LOG, (text) => {
+      const log = text ? (JSON.parse(text) as Change[]) : [];
+      const next = [{ slug, id, at: new Date().toISOString() }, ...log.filter((one) => !(one.slug === slug && one.id === id))].slice(0, LOG_MAX);
+      return { content: JSON.stringify(next), message: `Review activity on ${slug}` };
+    });
+  } catch (error) {
+    console.error("noting a review change failed", error);
+  }
+}
+
+const slim = (slug: string, review: Review): FeedbackReview => ({
+  slug,
+  id: review.id,
+  version: review.version,
+  due: review.due,
+  dueBy: review.dueBy,
+  by: review.by,
+  at: review.at,
+  reviewers: review.reviewers.map(({ name, openedAt, doneAt, verdict }) => ({ name, openedAt, doneAt, verdict })),
+});
+
+/**
+ * What the Feedback page needs: every request when it has none yet (or has been away past the log), otherwise only the
+ * requests that changed after `since`. `cursor` is what to ask from next time.
+ */
+export async function feedbackSince(since?: string): Promise<{ full: boolean; cursor: string; reviews: FeedbackReview[] }> {
+  const started = new Date().toISOString();
+  const log = await readLog();
+  const gone = !since || (log.length >= LOG_MAX && log[log.length - 1].at > since);
+
+  if (gone) {
+    const all = await Promise.all((await getPrototypes()).map(async (prototype) => (await readReviews(prototype.slug)).map((review) => slim(prototype.slug, review))));
+    return { full: true, cursor: log[0]?.at ?? started, reviews: all.flat() };
+  }
+
+  const fresh = log.filter((one) => one.at > since);
+  const files = new Map<string, Promise<Review[]>>();
+  const reviews = (
+    await Promise.all(
+      fresh.map(async (one) => {
+        if (!files.has(one.slug)) files.set(one.slug, readReviews(one.slug));
+        const found = (await files.get(one.slug)!).find((review) => review.id === one.id);
+        return found ? [slim(one.slug, found)] : [];
+      }),
+    )
+  ).flat();
+  return { full: false, cursor: fresh[0]?.at ?? since, reviews };
 }
 
 type Request = { slug: string; version: string; message: string; due?: string; dueBy?: "lunch" | "eod"; reviewers: { name: string; slackId?: string }[]; by?: string; variants?: { setup: string; label: string }[] };
@@ -66,6 +132,7 @@ export async function requestReview(input: Request): Promise<Review> {
     content: JSON.stringify([review, ...(text ? reviewsFileSchema.parse(JSON.parse(text)) : [])]),
     message: `Review of ${input.slug} ${review.version} requested of ${people.map((one) => one.name).join(", ")}`,
   }));
+  await noteChange(input.slug, review.id);
 
   // Everybody on it joins the studio's people, with their Slack photo if they have one. Like the messages, never the reason a request fails.
   try {
@@ -108,6 +175,7 @@ async function changeReviewer(slug: string, id: string, name: string, change: (r
     after = { ...found, reviewers: found.reviewers.map((one) => (same(one.name, name) ? change(one) : one)) };
     return { content: JSON.stringify(all.map((item) => (item.id === id ? after : item))), message: `Review of ${slug} ${found.version}: ${name}` };
   });
+  await noteChange(slug, id);
   return { before, after };
 }
 

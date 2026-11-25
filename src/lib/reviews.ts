@@ -48,6 +48,12 @@ export const reviewSchema = z.object({
     .max(20),
 });
 
+/** A request as the Feedback page keeps it: who was asked and where each has got to, without what was said. */
+export type FeedbackReview = Pick<Review, "id" | "version" | "due" | "dueBy" | "by" | "at"> & {
+  slug: string;
+  reviewers: Pick<Review["reviewers"][number], "name" | "openedAt" | "doneAt" | "verdict">[];
+};
+
 export const VERDICTS = { approved: "Approved", changes: "Changes needed" } as const;
 
 export const reviewsFileSchema = z.array(reviewSchema);
