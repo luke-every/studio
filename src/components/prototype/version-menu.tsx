@@ -8,6 +8,7 @@ import { canHover, MotionPopover } from "@/components/motion";
 import { ChevronDownIcon, CopyIcon } from "@/components/shell/nav-icons";
 import { copyShareLink } from "@/components/prototype/share-menu";
 import { menuItem } from "@/components/ui/menu-item";
+import { QaPageRow, type QaPage } from "@/components/prototype/qa-address";
 import { Stamp } from "@/components/ui/stamp";
 import { useStudio } from "@/lib/data/studio-store";
 import type { PrototypeVersion } from "@/lib/registry/types";
@@ -105,6 +106,7 @@ export function VersionList({
   onPick,
   server,
   setServer,
+  page,
 }: {
   slug: string;
   versions: PrototypeVersion[];
@@ -112,6 +114,8 @@ export function VersionList({
   onPick: (version: PrototypeVersion) => void;
   server: Server;
   setServer: (server: Server) => void;
+  /** A design QA's page to open on, set from the Live row. */
+  page?: QaPage;
 }) {
   const { notify } = useStudio();
   return (
@@ -132,6 +136,7 @@ export function VersionList({
                   onPick(version);
                 }}
               />
+              {page ? <QaPageRow value={page.value} onApply={page.onApply} /> : null}
             </li>
           );
         }
@@ -191,11 +196,13 @@ export function VersionMenu({
   versions,
   selectedId,
   onSelect,
+  page,
 }: {
   slug: string;
   versions: PrototypeVersion[];
   selectedId: string;
   onSelect: (version: PrototypeVersion) => void;
+  page?: QaPage;
 }) {
   const [open, setOpen] = useState(false);
   const [server, setServer] = useState<Server>("running");
@@ -225,7 +232,7 @@ export function VersionMenu({
         </IconButton>
       }
     >
-      <VersionList slug={slug} versions={versions} selectedId={selectedId} onPick={(version) => (onSelect(version), setOpen(false))} server={server} setServer={setServer} />
+      <VersionList slug={slug} versions={versions} selectedId={selectedId} onPick={(version) => (onSelect(version), setOpen(false))} server={server} setServer={setServer} page={page} />
     </MotionPopover>
   );
 }

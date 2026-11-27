@@ -3,13 +3,15 @@
 import { useRef, useState } from "react";
 
 import { IconButton } from "@/components/ui/button";
-import { PlusIcon, ImageIcon, AlignBottomIcon, EyeIcon, EyeOffIcon, AlignCenterXIcon, AlignLeftIcon, AlignMiddleIcon, AlignRightIcon, AlignTopIcon, DistributeXIcon, DistributeYIcon } from "@/components/shell/nav-icons";
+import { PlusIcon, LinkIcon, ImageIcon, AlignBottomIcon, EyeIcon, EyeOffIcon, AlignCenterXIcon, AlignLeftIcon, AlignMiddleIcon, AlignRightIcon, AlignTopIcon, DistributeXIcon, DistributeYIcon } from "@/components/shell/nav-icons";
 import { TokenColourField } from "@/components/prototype/colour-picker";
 import { Check, Choice, ColorField, Field, FLOW_OPTIONS, Glyph, NumberField, PanelButton, PanelTitle, PresetMenu, Row, SelectField, Section, SizeField } from "@/components/prototype/edit-fields";
 import { SPACING } from "@/lib/canvas-layout";
 import { copiedFill } from "@/lib/canvas-clipboard";
 import { toHex } from "@/lib/edit-dom";
-import { fillsOf, type CanvasFrame, type FillLayer } from "@/lib/canvas-saved";
+import type { TypeStyle } from "@/lib/design-system/type-styles";
+import { ExportSection } from "@/components/prototype/export-section";
+import { fillsOf, type CanvasFrame, type ExportSetting, type FillLayer } from "@/lib/canvas-saved";
 
 type Mode = "fixed" | "hug" | "fill";
 /** How a frame lays out what is in it: nothing (freeform: things stay where they were put), or a row or a column. */
@@ -174,6 +176,22 @@ export function MultiPanel({ targets, onAlign, onChange }: { targets: MultiTarge
       )}
       <Coming />
     </div>
+  );
+}
+
+/** Keeps a layer's shape when one side of it is resized: an icon beside the width and height. */
+function RatioLock({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <button
+      type="button"
+      aria-label="Keep proportions"
+      aria-pressed={on}
+      title="Keep proportions"
+      onClick={() => onChange(!on)}
+      className={`grid size-7 shrink-0 place-items-center rounded-[var(--r-md)] transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] ${on ? "bg-[var(--selection)] text-[var(--selection-foreground)]" : "text-foreground-muted hover:bg-surface-inset hover:text-foreground"}`}
+    >
+      <LinkIcon className="size-4" />
+    </button>
   );
 }
 
@@ -503,17 +521,20 @@ function StrokeSection({ stroke, width, always, unit, onChange }: { stroke?: str
   );
 }
 
+/** A layer's Export rows and what makes the files: `name` is the layer's, for the button. */
+export type ExportPanel = { name: string; settings: ExportSetting[] | undefined; onChange: (next: ExportSetting[] | undefined) => void; onExport: (settings: ExportSetting[]) => Promise<void> };
+
 /** What every layer will have under its stroke, not made yet: a row each, to say where they will be. */
-function Coming() {
+function Coming({ exporting }: { exporting?: ExportPanel }) {
   return (
     <>
       <Section title="Effects" applied={false} onAdd={() => {}} />
-      <Section title="Export" applied={false} onAdd={() => {}} />
+      {exporting ? <ExportSection name={exporting.name} settings={exporting.settings} onChange={exporting.onChange} onExport={exporting.onExport} /> : <Section title="Export" applied={false} onAdd={() => {}} />}
     </>
   );
 }
 
-export function FramePanel({ frame, unit, surface, inLayout, pin, onFillImage, pictures, onAlign, onChange, onAutoLayout }: { frame: CanvasFrame; /** Set when it is in a frame with no layout. */ pin?: PinPanel; /** When it is in a frame: lines it up with that. */ onAlign?: (mode: AlignMode) => void; /** Puts a picture from disk in the fill at that place in the list; `pictures` gives a picture by its name. */ onFillImage?: (file: File, at: number) => void; pictures?: (name: string) => string | undefined; /** It is in a frame with a layout, so it can fill the room that leaves. */ inLayout?: boolean; /** How many pixels a canvas unit is: the canvas draws things at half size, so sizes are shown in the pixels they stand for. */ unit: number; /** The colour a frame has until it is given one. */ surface: string; onChange: (patch: Partial<CanvasFrame>) => void; /** Reads how what is in the frame is arranged and lays it out that way. */ onAutoLayout: (direction?: "row" | "column" | "grid") => void }) {
+export function FramePanel({ origin, exporting, frame, unit, surface, inLayout, pin, onFillImage, pictures, onAlign, onChange, onAutoLayout }: { /** The corner of the frame it is in, when it is in one: its position is shown from there, as a layer's is. */ origin?: { x: number; y: number }; exporting?: ExportPanel; frame: CanvasFrame; /** Set when it is in a frame with no layout. */ pin?: PinPanel; /** When it is in a frame: lines it up with that. */ onAlign?: (mode: AlignMode) => void; /** Puts a picture from disk in the fill at that place in the list; `pictures` gives a picture by its name. */ onFillImage?: (file: File, at: number) => void; pictures?: (name: string) => string | undefined; /** It is in a frame with a layout, so it can fill the room that leaves. */ inLayout?: boolean; /** How many pixels a canvas unit is: the canvas draws things at half size, so sizes are shown in the pixels they stand for. */ unit: number; /** The colour a frame has until it is given one. */ surface: string; onChange: (patch: Partial<CanvasFrame>) => void; /** Reads how what is in the frame is arranged and lays it out that way. */ onAutoLayout: (direction?: "row" | "column" | "grid") => void }) {
   return (
     <div className="flex min-h-full flex-col">
       <PanelTitle name={frame.shape ? { rectangle: "Rectangle", ellipse: "Ellipse", line: "Line", arrow: "Arrow", polygon: "Polygon", star: "Star", path: "Path", sticky: "Sticky note" }[frame.shape] : "Frame"} />
@@ -525,8 +546,8 @@ export function FramePanel({ frame, unit, surface, inLayout, pin, onFillImage, p
         ) : null}
         <Field caption="Position">
           <Row>
-            <NumberField glyph={<span className="text-11">X</span>} label="X" value={px(frame.x * unit)} onCommit={(css) => onChange({ x: number(css) / unit })} />
-            <NumberField glyph={<span className="text-11">Y</span>} label="Y" value={px(frame.y * unit)} onCommit={(css) => onChange({ y: number(css) / unit })} />
+            <NumberField glyph={<span className="text-11">X</span>} label="X" value={px((frame.x - (origin?.x ?? 0)) * unit)} onCommit={(css) => onChange({ x: (origin?.x ?? 0) + number(css) / unit })} />
+            <NumberField glyph={<span className="text-11">Y</span>} label="Y" value={px((frame.y - (origin?.y ?? 0)) * unit)} onCommit={(css) => onChange({ y: (origin?.y ?? 0) + number(css) / unit })} />
           </Row>
         </Field>
         {pin ? (
@@ -550,14 +571,17 @@ export function FramePanel({ frame, unit, surface, inLayout, pin, onFillImage, p
           />
         ) : null}
         <Field caption="Resizing">
-          <Row>
+          <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-center gap-2">
             <SizeField
               glyph={<span className="text-11">W</span>}
               label="Width"
               mode={frame.shape ? "fixed" : (frame.sizing?.width ?? (frame.layout ? "hug" : "fixed"))}
               modes={frame.shape ? ["fixed"] : inLayout ? ["fixed", "hug", "fill"] : ["fixed", "hug"]}
               value={px(frame.width * unit)}
-              onCommit={(css) => onChange({ width: Math.max(8, number(css)) / unit, sizing: { ...frame.sizing, width: "fixed" } })}
+              onCommit={(css) => {
+                const width = Math.max(8, number(css)) / unit;
+                onChange(frame.lockRatio && frame.width ? { width, height: Math.max(8 / unit, (width * frame.height) / frame.width), sizing: { width: "fixed", height: "fixed" } } : { width, sizing: { ...frame.sizing, width: "fixed" } });
+              }}
               onMode={(mode) => onChange({ sizing: { ...frame.sizing, width: mode as Mode } })}
             />
             <SizeField
@@ -566,10 +590,14 @@ export function FramePanel({ frame, unit, surface, inLayout, pin, onFillImage, p
               mode={frame.shape ? "fixed" : (frame.sizing?.height ?? (frame.layout ? "hug" : "fixed"))}
               modes={frame.shape ? ["fixed"] : inLayout ? ["fixed", "hug", "fill"] : ["fixed", "hug"]}
               value={px(frame.height * unit)}
-              onCommit={(css) => onChange({ height: Math.max(8, number(css)) / unit, sizing: { ...frame.sizing, height: "fixed" } })}
+              onCommit={(css) => {
+                const height = Math.max(8, number(css)) / unit;
+                onChange(frame.lockRatio && frame.height ? { height, width: Math.max(8 / unit, (height * frame.width) / frame.height), sizing: { width: "fixed", height: "fixed" } } : { height, sizing: { ...frame.sizing, height: "fixed" } });
+              }}
               onMode={(mode) => onChange({ sizing: { ...frame.sizing, height: mode as Mode } })}
             />
-          </Row>
+            <RatioLock on={!!frame.lockRatio} onChange={(lockRatio) => onChange({ lockRatio })} />
+          </div>
         </Field>
         {frame.layout ? (
           <>
@@ -679,7 +707,7 @@ export function FramePanel({ frame, unit, surface, inLayout, pin, onFillImage, p
       {frame.shape !== "line" && frame.shape !== "arrow" ? <FillsSection frame={frame} surface={surface} pictures={pictures} onChange={onChange} onPick={onFillImage} /> : null}
       {/* A line or an arrow is its stroke, so it always has one; anything else has a stroke when it is added. */}
       <StrokeSection stroke={frame.stroke} width={frame.strokeWidth} always={frame.shape === "line" || frame.shape === "arrow"} unit={unit} onChange={(stroke, strokeWidth) => onChange({ stroke, strokeWidth })} />
-      <Coming />
+      <Coming exporting={exporting} />
     </div>
   );
 }
@@ -688,7 +716,7 @@ export function FramePanel({ frame, unit, surface, inLayout, pin, onFillImage, p
  * A text, an image or a component put on the canvas, as where it is: from the corner of the frame it is in, or of the canvas when it
  * is in none. Moving it here moves it as dragging would.
  */
-export type TextStyle = { size: number; weight: number; color: string; align: "left" | "center" | "right"; /** The face (`diatype`; absent is the system's), and how tall a line is and how far apart the letters are, as percentages. */ family?: string; lineHeight?: number; letterSpacing?: number };
+export type TextStyle = { size: number; /** The typography style it is linked to (`body-14`): size, weight, line height and spacing all come from it. */ typeStyle?: string; /** The size token it is linked to (`--fs-14`): the size is then whatever the token says. */ sizeVar?: string; weight: number; color: string; align: "left" | "center" | "right"; /** The face (`diatype`; absent is the system's), and how tall a line is and how far apart the letters are, as percentages. */ family?: string; lineHeight?: number; letterSpacing?: number };
 
 export function PiecePanel({
   label,
@@ -707,6 +735,8 @@ export function PiecePanel({
   pin,
   text,
   onText,
+  sizeTokens,
+  typeStyles,
   component,
   fork,
   instance,
@@ -714,7 +744,9 @@ export function PiecePanel({
   look,
   onLook,
   image,
+  exporting,
 }: {
+  exporting?: ExportPanel;
   /** Set when it is in a frame with no layout: how it is pinned to it. */
   pin?: PinPanel;
   label: string;
@@ -737,6 +769,10 @@ export function PiecePanel({
   onAlign?: (mode: AlignMode) => void;
   /** For a text: how it is set, and the way to change it. */
   text?: TextStyle;
+  /** The sizes of the design system, to choose from where there is one to link to: `value` is the token (`--fs-14`), `px` what it comes to. */
+  sizeTokens?: { name: string; value: string; px: number }[];
+  /** The typography styles of the design system, to link to as a whole: a size, weight, line height and spacing in one. */
+  typeStyles?: TypeStyle[];
   onText?: (patch: Partial<TextStyle>) => void;
   /** For a fork: the component it is a copy of. `instance` for a copy of the fork, which is held to what a component's instance is. */
   fork?: string;
@@ -744,10 +780,10 @@ export function PiecePanel({
   /** Only where it is and how big: the rest of what is shown is the properties of an element (a fork's top element), shown beside this. */
   geometryOnly?: boolean;
   /** For a component: the other ways it can be shown (variants), the one it is, and the way to put it back as it was dragged out. */
-  component?: { /** Makes the project's own copy of it, to change freely; absent where that can't be done. `forking` while it is being made. */ onFork?: () => void; forking?: boolean; /** Its props that are plain values, as it is drawn now; `changed` for the ones set here. */ props: { key: string; value: string | number | boolean; changed: boolean }[]; onProp: (key: string, value: string | number | boolean) => void; variants: { id: string; label: string }[]; current: string; changed: boolean; onVariant: (id: string) => void; onReset: () => void };
+  component?: { /** Makes the project's own copy of it, to change freely; absent where that can't be done. `forking` while it is being made. */ onFork?: () => void; forking?: boolean; /** Takes it apart into the layers it is made of, where it is drawn as itself (see `detach-instance.ts`). */ onDetach?: () => void; /** Its props that are plain values, as it is drawn now; `changed` for the ones set here. */ props: { key: string; value: string | number | boolean; changed: boolean; /** What it can be, when it is one of a few (read from the component's own file). */ options?: string[] }[]; onProp: (key: string, value: string | number | boolean) => void; variants: { id: string; label: string }[]; current: string; changed: boolean; onVariant: (id: string) => void; onReset: () => void };
   /** How it looks, as a frame's does, and the way to change it. */
-  look?: { radius?: number; opacity?: number; fill?: string; stroke?: string; strokeWidth?: number };
-  onLook?: (patch: { radius?: number; opacity?: number; fill?: string | undefined; stroke?: string | undefined; strokeWidth?: number | undefined }) => void;
+  look?: { radius?: number; opacity?: number; fill?: string; stroke?: string; strokeWidth?: number; lockRatio?: boolean };
+  onLook?: (patch: { radius?: number; opacity?: number; fill?: string | undefined; stroke?: string | undefined; strokeWidth?: number | undefined; lockRatio?: boolean }) => void;
   /** For an image: how it sits in its box, and swapping the picture for another from disk. */
   image?: { fit: "fill" | "fit" | "stretch"; onFit: (fit: "fill" | "fit" | "stretch") => void; onReplace: (file: File) => void };
 }) {
@@ -764,6 +800,10 @@ export function PiecePanel({
             <IconButton size="sm" label={`Fork ${label}`} tooltip={false} loading={component.forking} disabled={component.forking} onClick={component.onFork}>
               Fork
             </IconButton>
+          ) : component?.onDetach ? (
+            <IconButton size="sm" label="Detach instance" tooltip={false} onClick={component.onDetach}>
+              Detach
+            </IconButton>
           ) : undefined
         }
       >
@@ -773,7 +813,9 @@ export function PiecePanel({
             <SelectField label="Variant" caption="Variant" value={component.current} options={component.variants.map((one) => ({ value: one.id, label: one.label }))} onChange={component.onVariant} />
           ) : null}
           {component.props.map((prop) =>
-            typeof prop.value === "boolean" ? (
+            prop.options?.length ? (
+              <SelectField key={prop.key} label={prop.key} caption={prop.key} value={String(prop.value)} options={prop.options.map((option) => ({ value: option, label: option }))} onChange={(next) => component.onProp(prop.key, next)} />
+            ) : typeof prop.value === "boolean" ? (
               <Check key={prop.key} label={prop.key} checked={prop.value} onChange={(value) => component.onProp(prop.key, value)} />
             ) : (
               <Field key={prop.key} caption={prop.key}>
@@ -825,14 +867,18 @@ export function PiecePanel({
       </Section>
       <Section title="Layout">
         <Field caption="Resizing">
-          <Row>
+          <div className={`grid items-center gap-2 ${resize === "both" ? "grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]" : "grid-cols-[minmax(0,1fr)_minmax(0,1fr)]"}`}>
             <SizeField
               glyph={<span className="text-11">W</span>}
               label="Width"
               mode={sizing.width as Mode}
               modes={sizing.widthModes as Mode[]}
               value={px(width)}
-              onCommit={(css) => resize && onSize?.(Math.max(8, number(css)), height, "width")}
+              onCommit={(css) => {
+                const next = Math.max(8, number(css));
+                if (resize === "both" && look?.lockRatio && width) onSize?.(next, Math.max(8, (next * height) / width));
+                else if (resize) onSize?.(next, height, "width");
+              }}
               onMode={(mode) => onSizing("width", mode)}
             />
             {resize === "both" ? (
@@ -842,11 +888,16 @@ export function PiecePanel({
                 mode={sizing.height as Mode}
                 modes={sizing.heightModes as Mode[]}
                 value={px(height)}
-                onCommit={(css) => onSize?.(width, Math.max(8, number(css)), "height")}
+                onCommit={(css) => {
+                  const next = Math.max(8, number(css));
+                  if (look?.lockRatio && height) onSize?.(Math.max(8, (next * width) / height), next);
+                  else onSize?.(width, next, "height");
+                }}
                 onMode={(mode) => onSizing("height", mode)}
               />
             ) : null}
-          </Row>
+            {resize === "both" ? <RatioLock on={!!look?.lockRatio} onChange={(lockRatio) => onLook?.({ lockRatio })} /> : null}
+          </div>
         </Field>
       </Section>
       {geometryOnly ? null : (
@@ -887,6 +938,19 @@ export function PiecePanel({
       ) : null}
       {text && onText ? (
         <Section title="Typography">
+          {typeStyles ? (
+            <SelectField
+              label="Style"
+              caption="Style"
+              value={text.typeStyle && typeStyles.some((one) => one.id === text.typeStyle) ? text.typeStyle : "none"}
+              options={[{ value: "none", label: "No style" }, ...typeStyles.map((one) => ({ value: one.id, label: `${one.label} · ${one.size}/${one.weight}` }))]}
+              onChange={(id) => {
+                const style = typeStyles.find((one) => one.id === id);
+                // A style sets all of it at once, and the text is linked to it from then on; "no style" keeps what it comes to and lets go.
+                onText(style ? { typeStyle: style.id, size: style.size, weight: style.weight, lineHeight: style.lineHeight, letterSpacing: style.letterSpacing } : { typeStyle: "" });
+              }}
+            />
+          ) : null}
           <SelectField
             label="Font"
             value={text.family === "diatype" ? "diatype" : "system"}
@@ -899,6 +963,7 @@ export function PiecePanel({
           <Row>
             <SelectField
               label="Weight"
+              caption="Weight"
               value={`${[400, 500, 700].reduce((best, one) => (Math.abs(one - text.weight) < Math.abs(best - text.weight) ? one : best), 400)}`}
               options={[
                 { value: "400", label: "Regular" },
@@ -907,14 +972,34 @@ export function PiecePanel({
               ]}
               onChange={(weight) => onText({ weight: Number(weight) })}
             />
-            <NumberField
-              glyph={<span className="text-11">Aa</span>}
-              label="Size"
-              value={px(text.size)}
-              onCommit={(css) => onText({ size: Math.max(1, number(css)) })}
-              trailing={<PresetMenu label="Size presets" options={[8, 10, 12, 14, 16, 18, 20, 24, 32, 40, 48, 64, 96]} onPick={(size) => onText({ size })} />}
-            />
+            {sizeTokens ? (
+              <SelectField
+                label="Size"
+                caption="Size"
+                value={text.sizeVar && sizeTokens.some((one) => one.value === text.sizeVar) ? text.sizeVar : "custom"}
+                options={[{ value: "custom", label: text.sizeVar ? "Custom" : `${px(text.size)}` }, ...sizeTokens.map((one) => ({ value: one.value, label: `${one.name} · ${one.px}` }))]}
+                onChange={(value) => {
+                  const token = sizeTokens.find((one) => one.value === value);
+                  // Custom keeps the size it has and lets go of the token.
+                  onText(token ? { size: token.px, sizeVar: token.value } : { size: text.size });
+                }}
+              />
+            ) : (
+              <NumberField
+                glyph={<span className="text-11">Aa</span>}
+                label="Size"
+                caption="Size"
+                value={px(text.size)}
+                onCommit={(css) => onText({ size: Math.max(1, number(css)) })}
+                trailing={<PresetMenu label="Size presets" options={[8, 10, 12, 14, 16, 18, 20, 24, 32, 40, 48, 64, 96]} onPick={(size) => onText({ size })} />}
+              />
+            )}
           </Row>
+          {sizeTokens && !text.sizeVar ? (
+            <Row>
+              <NumberField glyph={<span className="text-11">Aa</span>} label="Custom size" caption="Custom size" value={px(text.size)} onCommit={(css) => onText({ size: Math.max(1, number(css)) })} />
+            </Row>
+          ) : null}
           <Row>
             <NumberField
               unit="number"
@@ -959,7 +1044,7 @@ export function PiecePanel({
         </Section>
       )}
       <StrokeSection stroke={look?.stroke} width={look?.strokeWidth} unit={unit} onChange={(stroke, strokeWidth) => onLook?.({ stroke, strokeWidth })} />
-      <Coming />
+      <Coming exporting={exporting} />
         </>
       )}
     </div>

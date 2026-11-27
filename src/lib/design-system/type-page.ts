@@ -1,4 +1,5 @@
 import { Page, readThemes, swatchOf, type Sheet } from "./colour.ts";
+import { readTypeStyles } from "./type-styles.ts";
 import { STEPS, type Step, type StepUsage } from "./type-usage.ts";
 
 /**
@@ -55,8 +56,27 @@ export function typeSheet(tokensCss: string, themeCss: string, usage: Record<Ste
     }
   }
 
+  // ---- The styles: a size, a weight, a line height and a spacing together. Each specimen is linked to its style, so it is the style and not a copy of it.
+  const styles = readTypeStyles(light);
+  const stylesTop = top + scaleHeight + 24;
+  const lineBox = (style: { size: number; lineHeight: number }) => (style.size * style.lineHeight) / 100;
+  const styleRow = (style: { size: number; lineHeight: number }) => Math.max(52, Math.ceil(lineBox(style)) + 24);
+  const stylesHeight = PAD + 18 + 28 + styles.reduce((sum, one) => sum + styleRow(one), 0) + PAD;
+  const stylesFrame = page.frame("Styles", 0, stylesTop, WIDTH, stylesHeight, paper, { radius: 16, stroke: line });
+  page.text("Typography styles", PAD, stylesTop + PAD, 600, 14, { weight: 500, parent: stylesFrame, family: "diatype" });
+  for (const [label, x] of [["Style", PAD], ["Is", PAD + 200], ["Set in it", PAD + 560]] as const) page.text(label, x, stylesTop + PAD + 28, 200, 11, { color: muted, parent: stylesFrame });
+  let styleTop = stylesTop + PAD + 18 + 28;
+  styles.forEach((style, at) => {
+    const height = styleRow(style);
+    if (at > 0) page.frame("Rule", PAD, styleTop, WIDTH - PAD * 2, 1, line, { parent: stylesFrame });
+    page.text(`type-${style.id}`, PAD, styleTop, 180, 12, { parent: stylesFrame, pitch: height });
+    page.text(`${style.size} · ${style.weight === 500 ? "Medium" : style.weight === 400 ? "Regular" : style.weight} · ${style.lineHeight}% · ${style.letterSpacing}%`, PAD + 200, styleTop, 340, 12, { parent: stylesFrame, pitch: height, color: muted });
+    page.text("Studio makes things visible", PAD + 560, styleTop + (height - lineBox(style)) / 2, 780, style.size, { parent: stylesFrame, family: "diatype", weight: style.weight, pitch: lineBox(style), letterSpacing: style.letterSpacing, typeStyle: style.id });
+    styleTop += height;
+  });
+
   // ---- Where each size is used.
-  const used = top + scaleHeight + 24;
+  const used = stylesTop + stylesHeight + 24;
   const ROW = (size: number) => Math.max(52, Math.ceil(size * 1.3) + 24);
   const steps = STEPS.flatMap((step) => {
     const px = pixelsOf(tokensCss, step);

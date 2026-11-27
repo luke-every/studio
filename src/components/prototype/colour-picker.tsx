@@ -8,7 +8,8 @@ import { ChevronDownIcon, CheckIcon, CloseIcon, PlusIcon, SearchIcon } from "@/c
 import { Button } from "@/components/ui/button";
 import { designTokensOf } from "@/lib/registry/actions";
 
-type Token = { name: string; value: string };
+/** A colour of the design system: `value` is what it comes to (for a swatch); `css` is what choosing it sets when it can be linked (`var(--accent)`, the token itself), and is absent for colours that are only values. */
+type Token = { name: string; value: string; css?: string };
 
 /** The tokens made here, kept in this browser only: they are never written to the design system or to a prototype. */
 const LOCAL_KEY = "canvas:local-colour-tokens";
@@ -82,7 +83,8 @@ export function TokenColourField({ label, caption, value, onCommit, trailing }: 
 
   const tokens = [...design, ...local];
   const now = spelled(value);
-  const chosen = tokens.find((one) => spelled(one.value) === now);
+  // A linked colour is the token it names; any other is the token that has its value. A colour that is only a copy of a linked token's value is not linked, so it isn't said to be.
+  const chosen = tokens.find((one) => (one.css ? one.css === value.trim() : spelled(one.value) === now));
 
   const show = () => {
     const field = anchor.current?.getBoundingClientRect();
@@ -111,7 +113,7 @@ export function TokenColourField({ label, caption, value, onCommit, trailing }: 
   }, [open]);
 
   const pick = (token: Token) => {
-    onCommit(token.value);
+    onCommit(token.css ?? token.value);
     setOpen(false);
   };
   const words = query.trim().toLowerCase();

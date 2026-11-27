@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { CloseIcon, TerminalIcon } from "@/components/shell/nav-icons";
 
 import { Button } from "@/components/ui/button";
+import type { Editing } from "@/lib/edit-target";
 import { begun, TERMINAL_HOST } from "@/lib/terminal";
 
 /** What a token holds on the page right now, so the terminal is painted from the token layer. */
@@ -31,7 +32,7 @@ export function TerminalPanel({
   slug: string;
   onStop: () => void;
   /** Choosing an element in the prototype for Claude: whether that is on (`picking`), what is chosen (`chip`), and how to change either. Null where it can't be done (the canvas, a mode of its own). `onWorking` hears whether Claude is working. */
-  select: { picking: boolean; onPicking: (on: boolean) => void; chip: string | null; onClear: () => void; onWorking: (working: boolean) => void } | null;
+  select: { picking: boolean; onPicking: (on: boolean) => void; chip: string | null; onClear: () => void; onWorking: (working: boolean) => void; /** What Claude is about to change in a file, or null when that is over. */ onEditing: (editing: Editing | null) => void } | null;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const [started, setStarted] = useState(() => begun.has(slug));
@@ -97,8 +98,9 @@ export function TerminalPanel({
           // Not the shell's words but the helper's: whether Claude is working.
           if (text.startsWith("\0")) {
             try {
-              const said = JSON.parse(text.slice(1)) as { working?: unknown };
+              const said = JSON.parse(text.slice(1)) as { working?: unknown; editing?: unknown };
               if (typeof said.working === "boolean") choosing.current?.onWorking(said.working);
+              else if ("editing" in said) choosing.current?.onEditing((said.editing as Editing | null) ?? null);
               return;
             } catch {
               // Not one of those after all: it is shown.

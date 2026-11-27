@@ -177,7 +177,7 @@ export function VariantPicker({
 }
 
 /** On a phone the variants and controls are one dropdown at the foot of the prototype, opening upward, instead of a block beside it. */
-export function VariantsDropdown({ label, children }: { label: string; children: ReactNode }) {
+export function VariantsDropdown({ label, children, above = true }: { label: string; children: ReactNode; /** Opens upward, from a control at the foot of the page; off for one in a bar. */ above?: boolean }) {
   const [open, setOpen] = useState(false);
 
   return (
@@ -185,7 +185,7 @@ export function VariantsDropdown({ label, children }: { label: string; children:
       open={open}
       onClose={() => setOpen(false)}
       align="center"
-      above
+      above={above}
       className="w-[min(20rem,calc(100vw-2rem))]"
       trigger={
         <IconButton onClick={() => setOpen((value) => !value)} aria-haspopup="true" aria-expanded={open}>

@@ -33,9 +33,10 @@ function declarations(css: string, selector: (text: string) => boolean): Tokens 
 /** The light theme (`:root`), the dark one laid over it, and which names are primitives (tokens.css) and which are roles (theme.css). */
 export function readThemes(tokensCss: string, themeCss: string) {
   const primitives = declarations(tokensCss, (s) => s === ":root");
-  const roles = declarations(themeCss, (s) => s === ":root");
+  // The light theme is `:root` (and any element with `data-theme="light"`), the dark one `[data-theme="dark"]` (on the page, or on any element).
+  const roles = declarations(themeCss, (s) => /^:root\s*(,\s*\[data-theme="light"\])?$/.test(s));
   const light = new Map([...primitives, ...roles]);
-  const dark = new Map([...light, ...declarations(themeCss, (s) => s === ':root[data-theme="dark"]')]);
+  const dark = new Map([...light, ...declarations(themeCss, (s) => /^(:root)?\[data-theme="dark"\]$/.test(s))]);
   return { light, dark, primitiveNames: [...primitives.keys()], roleNames: [...roles.keys()] };
 }
 
@@ -203,7 +204,7 @@ export class Page {
   }
 
   /** Words at a place: `x`, `y` are where the box begins. With a `pitch`, every line is that tall (its words in the middle of it). */
-  text(text: string, x: number, y: number, width: number, size: number, options: { weight?: number; color?: string; parent?: string; pitch?: number; align?: "right" | "center"; family?: "diatype"; /** As a percentage of the size: -2 is a tracking of -2%. */ letterSpacing?: number } = {}) {
+  text(text: string, x: number, y: number, width: number, size: number, options: { weight?: number; color?: string; parent?: string; pitch?: number; align?: "right" | "center"; family?: "diatype"; /** As a percentage of the size: -2 is a tracking of -2%. */ letterSpacing?: number; /** A typography style the words are linked to: its size, weight, line height and spacing are then the style's, however these numbers say. */ typeStyle?: string } = {}) {
     const id = `${this.prefix}-${++this.count}-text`;
     const line = options.pitch ?? size * 1.3;
     const lineHeight = options.pitch ? Math.round((options.pitch / size) * 100) : undefined;
@@ -213,7 +214,7 @@ export class Page {
       story: "",
       label: text.split("\n")[0] || "Text",
       parent: options.parent,
-      props: { text, size, weight: options.weight ?? 400, color: options.color ?? this.ink, w: width, ...(lineHeight ? { lineHeight } : {}), ...(options.align ? { align: options.align } : {}), ...(options.family ? { family: options.family } : {}), ...(options.letterSpacing ? { letterSpacing: options.letterSpacing } : {}) },
+      props: { text, size, weight: options.weight ?? 400, color: options.color ?? this.ink, w: width, ...(lineHeight ? { lineHeight } : {}), ...(options.align ? { align: options.align } : {}), ...(options.family ? { family: options.family } : {}), ...(options.letterSpacing ? { letterSpacing: options.letterSpacing } : {}), ...(options.typeStyle ? { typeStyle: options.typeStyle } : {}) },
       width,
       height: Math.ceil(text.split("\n").length * line),
     });

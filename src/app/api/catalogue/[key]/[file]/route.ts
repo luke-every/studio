@@ -1,12 +1,13 @@
 import { readFile } from "node:fs/promises";
-import { homedir } from "node:os";
 import { join } from "node:path";
+
+import { STUDIO_DATA } from "@/lib/paths.mjs";
 
 import { NextResponse } from "next/server";
 
 import { workingCopiesOn } from "@/lib/registry/local-prototypes";
 
-const ROOT = join(homedir(), ".prototype-studio", "catalogue");
+const ROOT = join(STUDIO_DATA, "catalogue");
 
 /**
  * One component's picture. Its address holds the set it belongs to (the production commit and the stories it was made

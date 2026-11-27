@@ -3,7 +3,8 @@ import "server-only";
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
-import { homedir, tmpdir } from "node:os";
+import { tmpdir } from "node:os";
+import { CONVENTIONS, PRODUCTION } from "@/lib/paths.mjs";
 import { basename, dirname, join, relative } from "node:path";
 import { promisify } from "node:util";
 
@@ -18,8 +19,7 @@ import { counterpartOf } from "./production";
  * Markup taken out of a page (`// Markup taken out of src/app/page.tsx:89-107`) has no original: it is new.
  */
 const run = promisify(execFile);
-const PRODUCTION = join(homedir(), "Claude", "every-website-main");
-const KITS = join(homedir(), "Claude", "team-conventions", "starter", "optional-stubs");
+const KITS = join(CONVENTIONS, "starter", "optional-stubs");
 /** The most lines of a diff or a new file that are kept: past it, the file is the place to read. */
 const MAX_LINES = 400;
 

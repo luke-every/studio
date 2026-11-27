@@ -1,5 +1,6 @@
 "use client";
 
+import { trackPage } from "@/lib/came-from";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 
@@ -20,13 +21,16 @@ import { UserPicker } from "./user-picker";
  * that changes.
  */
 export function AppShell({ children }: { children: ReactNode }) {
-  const { error, dismissError } = useStudio();
+  const { error, dismissError, teams } = useStudio();
   const { ready, current } = useUser();
   const [switching, setSwitching] = useState(false);
   const feed = useActivity();
   const pathname = usePathname();
   const side = hasSidebar(pathname);
+  // A prototype's own page has no top bar: it wants the whole window, and its bar carries the way back.
+  const bare = /^\/prototypes\/[^/]+\/?$/.test(pathname);
   const { actions, dialogs } = useShellDialogs();
+  useEffect(() => trackPage(pathname), [pathname]);
 
   // A tapped notification can ask this page to go to a comment (see public/sw.js).
   useEffect(() => {
@@ -41,10 +45,10 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="flex min-h-dvh">
-      {side ? <Sidebar feed={feed} actions={actions} onSwitchUser={() => setSwitching(true)} /> : null}
+      {side ? <Sidebar teams={teams} unread={feed.unread} actions={actions} onSwitchUser={() => setSwitching(true)} /> : null}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <TopNav feed={feed} actions={actions} onSwitchUser={() => setSwitching(true)} hiddenOnDesktop={side} />
+        {bare ? null : <TopNav feed={feed} actions={actions} onSwitchUser={() => setSwitching(true)} hiddenOnDesktop={side} />}
 
         {error ? (
           <button

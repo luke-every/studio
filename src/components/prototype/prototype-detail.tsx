@@ -1,11 +1,13 @@
 "use client";
 
+import { cameFrom } from "@/lib/came-from";
 import { useAddTemplate } from "@/components/prototype/add-template";
 import { useEditComponent } from "@/components/prototype/use-fork";
 import { CanvasNameMenu } from "@/components/prototype/canvas-name-menu";
 import { CopyDocsMenu } from "@/components/prototype/copy-docs-menu";
 import { useRouter } from "next/navigation";
-import { createPortal } from "react-dom";
+import { ChevronRightIcon } from "@/components/shell/nav-icons";
+import { IconButton } from "@/components/ui/button";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import { ViewMenu } from "@/components/prototype/view-menu";
@@ -32,6 +34,7 @@ import { markHandoffComponent, reviewToken, unmarkHandoffComponent } from "@/lib
 import { useUser } from "@/lib/use-user";
 import type { Prototype, PrototypeVersion } from "@/lib/registry/types";
 import { ReviewMenu } from "./review-menu";
+import { QA_PAGE_EVENT, readQaPage, writeQaPage } from "./qa-address";
 
 // The review and what it draws its previews with are only loaded once it is opened.
 const EMPTY_FLOW: Flow = { screens: [], edges: [] };
@@ -116,7 +119,20 @@ export function PrototypeDetail({ prototype }: { prototype: Prototype }) {
   // Where the prototype has put itself, in its own address, beyond what its controls say: a quiz's step, say. Like the
   // choices, it belongs to the version on screen.
   const [place, setPlace] = useState<{ id: string; params: Record<string, string> }>({ id: "", params: {} });
-  const extra = place.id === selected.id ? place.params : {};
+  // A design QA's page (see `QaPageRow`) is kept on this machine per QA, so coming back opens on it, not on the root.
+  const qaGo = useSyncExternalStore(
+    (notify) => {
+      window.addEventListener(QA_PAGE_EVENT, notify);
+      window.addEventListener("storage", notify);
+      return () => (window.removeEventListener(QA_PAGE_EVENT, notify), window.removeEventListener("storage", notify));
+    },
+    () => readQaPage(prototype.slug),
+    () => "",
+  );
+  const placed = place.id === selected.id ? place.params : {};
+  // Each Enter in the page field makes the address new, so the frame loads it again in place, as it does for a new path. (Starting the frame over instead left a blank one.)
+  const [qaLoads, setQaLoads] = useState(0);
+  const extra = qaGo ? { ...placed, go: qaGo, ...(qaLoads ? { "qa-load": String(qaLoads) } : {}) } : placed;
   const withVariant = (url: string) => (variant ? withParams(url, { [VARIANT_PARAM]: variant }) : url);
   const controlled = selected.url ? withParams(applyControls(selected.url, offered, values), extra) : undefined;
   // A project with no prototype yet has nothing to serve: its canvas opens on an address that is never loaded, with no screens.
@@ -258,17 +274,28 @@ export function PrototypeDetail({ prototype }: { prototype: Prototype }) {
 
   const githubUrl = repoUrl && selected.url ? `${repoUrl}/p/${selected.url.replace(/^\/p\//, "")}${selected.source ? "/_source" : ""}` : undefined;
 
-  // The name is in the nav (see `Breadcrumbs`); the menu sits beside it, in the slot the nav leaves for it.
-  const [slots, setSlots] = useState<Element[]>([]);
-  // eslint-disable-next-line react-hooks/set-state-in-effect -- the nav is outside this page; its slots can only be found once the page is on screen
-  useEffect(() => setSlots([...document.querySelectorAll("[data-nav-slot]")]), []);
   const menu = (
     <PrototypeMenu
       prototype={prototype}
       version={selected.live ? "Live" : selected.version}
-      githubUrl={githubUrl}
-      onEdit={selected.url && !showingFlow ? () => (setListing(false), setMode("edit")) : undefined}
     />
+  );
+
+  // The page this was opened from, not one step back in the browser's history: the prototype's own screens are in that history too.
+  const goBack = () => {
+    const from = cameFrom();
+    router.push(from && !from.startsWith(`/prototypes/${prototype.slug}`) ? from : prototype.teamSlug ? `/teams/${prototype.teamSlug}` : "/");
+  };
+
+  // There is no top bar on this page: the way back is the first thing on the bar, ahead of the version.
+  const back = (
+    <IconButton
+      label="Back"
+      tooltipAlign="start"
+      onClick={goBack}
+    >
+      <ChevronRightIcon className="size-4 rotate-180" />
+    </IconButton>
   );
 
   const versionMenu = (
@@ -277,6 +304,15 @@ export function PrototypeDetail({ prototype }: { prototype: Prototype }) {
       versions={prototype.versions}
       selectedId={selected.id}
       onSelect={choose}
+      page={
+        prototype.slug.startsWith("qa-")
+          ? {
+              value: extra.go ?? "",
+              // Enter loads the page again even when the path is the one already open.
+              onApply: (go) => (writeQaPage(prototype.slug, go), setQaLoads((count) => count + 1)),
+            }
+          : undefined
+      }
     />
   );
 
@@ -300,31 +336,30 @@ export function PrototypeDetail({ prototype }: { prototype: Prototype }) {
   // Two columns that always fit the window; whatever is bigger scrolls inside its own column.
   return (
     <div
-      className={`flex w-full flex-col gap-6 pb-6 pt-2 sm:px-8 ${hideAll || showingFlow ? "max-lg:!p-0" : ""} lg:relative lg:gap-4 lg:transition-[height,padding] lg:duration-[var(--dur-standard)] lg:ease-[var(--curve-standard)] overflow-x-clip lg:items-stretch ${
-        focus ? "lg:h-dvh lg:p-0" : "lg:h-[calc(100dvh-var(--nav-height))]"
+      className={`flex w-full flex-col gap-6 pb-4 pt-4 sm:px-4 ${hideAll || showingFlow ? "max-lg:!p-0" : ""} lg:relative lg:gap-4 lg:transition-[height,padding] lg:duration-[var(--dur-standard)] lg:ease-[var(--curve-standard)] overflow-x-clip lg:items-stretch ${
+        focus ? "lg:h-dvh lg:p-0" : "lg:h-dvh"
       }`}
     >
 
-      {slots.map((slot, index) =>
-        createPortal(
-          <>
-            {menu}
-          </>,
-          slot,
-          String(index),
-        ),
-      )}
       <div className="stagger-in [--i:0] min-w-0 flex-1 lg:min-h-0">
         <PrototypeFrame
-          // The version list is the first thing on the bar, then the canvas and the docs.
-          leading={versionMenu}
+          // Back, then the version list, then the prototype's menu (which used to sit in the top bar), then the canvas and the docs.
+          leading={
+            <div className="flex items-center gap-2">
+              {back}
+              {versionMenu}
+              {prototype.slug.startsWith("qa-") ? null : menu}
+              {/* A design QA's build beside any prototype (see `CompareView`); its folder's name is what follows `qa-` in the slug. */}
+              {prototype.slug.startsWith("qa-") ? <IconButton href={`/design-qa/${prototype.slug.slice(3)}/compare`}>Compare</IconButton> : null}
+            </div>
+          }
           url={frameUrl}
           reload={reload}
           openUrl={address}
           docs={!prototype.slug.startsWith("qa-") ? <CopyDocsMenu slug={prototype.slug} name={prototype.name} figmaUrl={prototype.figmaUrl} githubUrl={githubUrl} notionUrl={prototype.notionUrl} /> : undefined}
+          canvasDocs={!prototype.slug.startsWith("qa-") ? (docs) => <CopyDocsMenu slug={prototype.slug} name={prototype.name} figmaUrl={prototype.figmaUrl} githubUrl={githubUrl} notionUrl={prototype.notionUrl} variant="ghost" {...docs} /> : undefined}
           // The same menu, its links and its documents, in the canvas bar.
           canvasName={<CanvasNameMenu prototype={prototype} selected={selected} onSelect={choose} />}
-          canvasDocs={!prototype.slug.startsWith("qa-") ? (docs) => <CopyDocsMenu slug={prototype.slug} name={prototype.name} figmaUrl={prototype.figmaUrl} githubUrl={githubUrl} notionUrl={prototype.notionUrl} variant="ghost" {...docs} /> : undefined}
           device={device}
           onDevice={chooseDevice}
           zoom={zoom}
@@ -382,7 +417,7 @@ export function PrototypeDetail({ prototype }: { prototype: Prototype }) {
           editComponent={editComponent}
           focusFind={focusFind}
           // A project's canvas is the whole page, so closing it leaves, back to where it was opened from.
-          onFlowOpen={(open) => (canvasOnly && !open ? (window.history.length > 1 ? router.back() : router.push(prototype.teamSlug ? `/teams/${prototype.teamSlug}` : "/")) : setFlowOpen(open))}
+          onFlowOpen={(open) => (canvasOnly && !open ? goBack() : setFlowOpen(open))}
           mode={mode}
           onMode={setMode}
           listing={listing}

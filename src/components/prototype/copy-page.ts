@@ -195,6 +195,7 @@ export function copyPage(snapshot: Snapshot, shadow: ShadowRoot): FramePage {
         return one && one.root === ix ? one.name : null;
       }) : null;
     },
+    editTarget: async () => null,
     boxOf: async (selector) => {
       const ix = indexOfSelector(selector);
       return ix >= 0 ? box(ix) : null;

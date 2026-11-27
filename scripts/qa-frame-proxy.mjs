@@ -66,6 +66,23 @@ function open(headers) {
   return out;
 }
 
+/**
+ * The loader a prototype carries in `src/lib/studio-comments.ts` (team-conventions starter), which the website of a design QA doesn't have: when the
+ * studio asks, it loads the studio's own page code (`/studio-comments.js`) so the studio can pick, describe and comment on elements of a page on this address.
+ * Added to each page here instead, so the branch stays untouched. The website only runs scripts with its nonce (`strict-dynamic`), so the one it
+ * gave that page is put on this one, and what this one loads follows from it.
+ */
+const LOADER = `if(window.parent!==window){var l=false;window.addEventListener("message",function(e){if(e.source!==window.parent||!e.data||e.data.type!=="studio:comments:load"||l)return;if(!e.origin.startsWith(location.protocol+"//"+location.hostname+":"))return;l=true;var s=document.createElement("script");s.src=e.origin+"/studio-comments.js";document.head.append(s)});window.parent.postMessage({type:"studio:comments:here"},"*")}`;
+
+function addLoader(body, headers) {
+  if (headers["content-encoding"]) return body;
+  const nonce = /'nonce-([^']+)'/.exec(String(headers["content-security-policy"] ?? ""))?.[1];
+  const tag = `<script${nonce ? ` nonce="${nonce}"` : ""}>${LOADER}</script>`;
+  const html = body.toString("utf8");
+  const at = html.search(/<\/head>/i);
+  return Buffer.from(at === -1 ? tag + html : html.slice(0, at) + tag + html.slice(at));
+}
+
 const send = (response, page) => {
   response.writeHead(page.status, page.headers);
   response.end(page.body);
@@ -87,9 +104,12 @@ const server = http.createServer((request, response) => {
     for (const one of waiting) send(one, page);
   };
 
-  const upstream = http.request({ host: "127.0.0.1", port: target, path: request.url, method: request.method, headers: request.headers }, (answer) => {
+  // A page is read to have the loader put in it, so it is asked for as it is, not compressed.
+  const asked = String(request.headers.accept ?? "").includes("text/html") ? { ...request.headers, "accept-encoding": "identity" } : request.headers;
+  const upstream = http.request({ host: "127.0.0.1", port: target, path: request.url, method: request.method, headers: asked }, (answer) => {
     const headers = open(answer.headers);
-    if (!key) {
+    const isPage = String(headers["content-type"] ?? "").includes("text/html") && request.method === "GET";
+    if (!key && !isPage) {
       response.writeHead(answer.statusCode ?? 502, headers);
       answer.pipe(response);
       return;
@@ -97,11 +117,12 @@ const server = http.createServer((request, response) => {
     const chunks = [];
     answer.on("data", (chunk) => chunks.push(chunk));
     answer.on("end", () => {
-      const body = Buffer.concat(chunks);
+      let body = Buffer.concat(chunks);
+      if (isPage && (answer.statusCode ?? 502) === 200) body = addLoader(body, headers);
       delete headers["transfer-encoding"];
       headers["content-length"] = String(body.length);
       const page = { status: answer.statusCode ?? 502, headers, body };
-      if (page.status === 200 && String(headers["content-type"] ?? "").includes("text/html") && started === generation) {
+      if (key && page.status === 200 && String(headers["content-type"] ?? "").includes("text/html") && started === generation) {
         kept.delete(key);
         kept.set(key, page);
         while (kept.size > KEEP_MOST) kept.delete(kept.keys().next().value);

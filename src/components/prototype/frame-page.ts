@@ -4,6 +4,7 @@ import { describePart, facesFor, hideWords, hoverBox, partIn, reachFrom, type Fr
 import type { Edit } from "@/lib/edits";
 import { showsFrom } from "@/lib/tailwind-classes";
 import { treeOf, type PageTree } from "@/lib/page-tree";
+import { targetOf, type EditHint } from "@/lib/edit-target";
 import { findClip, partBox, setMarks, sourceAt, type Clip, type Find, type SourceEl, type SourceHit } from "@/lib/handoff-clip";
 
 /**
@@ -49,6 +50,8 @@ export type FramePage = {
   partOf(selector: string, components?: string[]): Promise<Part | null>;
   /** Where the element a selector names is, in the page's own pixels. Null when it isn't there. */
   boxOf(selector: string): Promise<Box | null>;
+  /** Where the element Claude is about to change is, in the page's own pixels (see `targetOf`). Null when it can't be told which. */
+  editTarget(hint: EditHint): Promise<Box | null>;
 };
 
 /**
@@ -213,6 +216,11 @@ function near(frame: HTMLIFrameElement): FramePage {
       const rect = (page ? partIn(page, selector) : null)?.getBoundingClientRect();
       return rect ? { left: rect.left, top: rect.top, width: rect.width, height: rect.height } : null;
     },
+    editTarget: async (hint) => {
+      const page = doc();
+      const rect = (page ? targetOf(page, hint) : null)?.getBoundingClientRect();
+      return rect ? { left: rect.left, top: rect.top, width: rect.width, height: rect.height } : null;
+    },
     anchorOf: async (selector) => {
       const page = doc();
       const element = page ? partIn(page, selector) : null;
@@ -270,7 +278,7 @@ function near(frame: HTMLIFrameElement): FramePage {
 /** How long a question is waited for before the page is taken not to know (it may not have the helper). */
 const ASK_MS = 1500;
 
-type Ask = { id: number; what: "tree" | "partOf" | "capture" | "anchor" | "box" | "fonts" | "reveal" | "part" | "anchorOf" | "clip" | "mark" | "sourceAt" | "handoffPartBox" | "selectorBox"; x?: number; y?: number; deep?: boolean; groups?: boolean; from?: From; owns?: string[]; anchor?: Anchor; selector?: string; components?: string[]; css?: Record<string, string>; find?: Find; finds?: Find[]; colour?: string | null; elements?: SourceEl[]; part?: Find; index?: number };
+type Ask = { id: number; what: "tree" | "partOf" | "capture" | "anchor" | "box" | "fonts" | "reveal" | "part" | "anchorOf" | "clip" | "mark" | "sourceAt" | "handoffPartBox" | "selectorBox" | "editTarget" | "raster"; ratio?: number; x?: number; y?: number; deep?: boolean; groups?: boolean; from?: From; owns?: string[]; anchor?: Anchor; selector?: string; components?: string[]; css?: Record<string, string>; find?: Find; finds?: Find[]; colour?: string | null; elements?: SourceEl[]; part?: Find; index?: number; hint?: EditHint };
 type Link = {
   /** The page's own address, once it has said hello; questions wait until then. */
   origin: string | null;
@@ -453,7 +461,7 @@ export function markChanged(frame: HTMLIFrameElement, finds: Find[], colour: str
 }
 
 /** Puts a question to a page on another address; `missing` if it hasn't answered in `wait`. */
-function askOf<T>(win: Window | null, question: Omit<Ask, "id">, wait: number, missing: T) {
+export function askOf<T>(win: Window | null, question: Omit<Ask, "id">, wait: number, missing: T) {
   return new Promise<T>((resolve) => {
     if (!win) return resolve(missing);
     const link = linkOf(win);
@@ -486,6 +494,7 @@ function across(frame: HTMLIFrameElement, plain = false): FramePage {
     fonts: (css) => ask<Face[]>({ what: "fonts", css }, 8000, []),
     tree: () => ask<PageTree | null>({ what: "tree", components: names }, 5000, null),
     boxOf: (selector) => ask<Box | null>({ what: "selectorBox", selector }, ASK_MS, null),
+    editTarget: (hint) => ask<Box | null>({ what: "editTarget", hint }, ASK_MS, null),
     capture: (selector) => ask<Capture | null>({ what: "capture", selector }, ASK_MS * 2, null),
     partOf: (selector, components) => ask<Part | null>({ what: "partOf", selector, components: plain ? [] : [...(designSystem ?? []), ...(components ?? [])] }, ASK_MS, null).then(heardPart),
     anchorOf: (selector) => ask<Anchor | null>({ what: "anchorOf", selector, owns: [...new URL(frame.src, window.location.href).searchParams.keys()] }, ASK_MS, null),

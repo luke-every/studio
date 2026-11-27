@@ -3,11 +3,11 @@ import "server-only";
 import { execFile, spawn } from "node:child_process";
 import { closeSync, openSync } from "node:fs";
 import { mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
-import { homedir } from "node:os";
 import { createServer } from "node:net";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 
+import { WEBSITE_REPO } from "@/lib/paths.mjs";
 import { QA_FRAME_OFFSET, QA_PREFIX, QA_ROOT, workingCopiesOn } from "./local-prototypes";
 
 const run = promisify(execFile);
@@ -23,7 +23,7 @@ const run = promisify(execFile);
  * What is known about each one is a small file in `.meta` beside the folders (the folder itself is the branch's, and is
  * left as the developer made it); an item is archived, never deleted.
  */
-const REPO = join(homedir(), "Claude", "every-website");
+const REPO = WEBSITE_REPO;
 const ROOT = QA_ROOT;
 const META = join(ROOT, ".meta");
 const FIRST_PORT = 3100;
@@ -34,6 +34,8 @@ export type QaItem = {
   /** The developer's branch, which the QA branch is taken from and a pull request would go back into. */
   branch: string;
   createdAt: string;
+  /** When it was last brought up to date with its branch, if it has been since it was first pulled. */
+  pulledAt?: string;
   port: number;
   archived?: boolean;
   /** What the studio calls it as a prototype, once its server runs. */
@@ -48,7 +50,7 @@ export type QaItem = {
   problem?: string;
   path: string;
 };
-type Meta = Pick<QaItem, "id" | "branch" | "createdAt" | "port" | "archived">;
+type Meta = Pick<QaItem, "id" | "branch" | "createdAt" | "pulledAt" | "port" | "archived">;
 
 const guard = () => {
   if (!workingCopiesOn()) throw new Error("Design QA is only on this machine.");
@@ -264,6 +266,48 @@ export async function stopItem(id: string) {
     }
   }
   return describe(meta);
+}
+
+const inFolder = (path: string, ...args: string[]) => run("git", ["-C", path, ...args], { maxBuffer: 32_000_000, timeout: 120_000 });
+
+/** What the agent is first told when a pull has put someone's changes aside: where they are and what to do with them. */
+const keptBrief = (branch: string, files: string[]) =>
+  `I just pulled the latest ${branch} into this folder, which replaced my own changes here. They are saved as a patch: .studio/kept-changes.patch (files: ${files.slice(0, 30).join(", ")}${files.length > 30 ? ` and ${files.length - 30} more` : ""}). First read the patch against the code as it is now. Then re-apply what still applies cleanly (git apply --3way is a starting point), and show me what you did. For any change that can't be applied as it is, because the code it touched has moved or been rewritten, don't force it: tell me what conflicts and give me a plan to bring it across, then wait for my go-ahead. Leave the patch file in place.`;
+
+/**
+ * Brings one up to date with its branch as it is on the remote now. It makes the folder match the branch, so anything changed
+ * in it (edits, commits of its own) would be lost. Unless told what to do about that (`overwrite`, or `keep`) it stops and says what
+ * there is. `keep` saves the changes as a patch first, in the folder's `.studio` (which git never sees), and leaves the agent a first prompt
+ * there for re-applying them. Files git doesn't track (settings, installed packages) are left alone, and the running server follows the new files by itself.
+ */
+export async function pullItem(id: string, mode: "check" | "overwrite" | "keep"): Promise<{ pulled: true; kept?: boolean } | { pulled: false; files: string[]; ahead: number }> {
+  guard();
+  const meta = await readMeta(id);
+  const path = join(ROOT, id);
+  await git("fetch", "origin", meta.branch);
+  const remote = `origin/${meta.branch}`;
+  const files = (await inFolder(path, "status", "--porcelain", "--untracked-files=no")).stdout.split("\n").filter(Boolean).map((line) => line.slice(3));
+  const ahead = Number((await inFolder(path, "rev-list", "--count", `${remote}..HEAD`)).stdout.trim()) || 0;
+  const changed = files.length > 0 || ahead > 0;
+  if (changed && mode === "check") return { pulled: false, files, ahead };
+
+  if (changed && mode === "keep") {
+    // Everything this folder has that the branch didn't when it was pulled: its commits and what is changed on top of them.
+    const base = (await inFolder(path, "merge-base", "HEAD", remote)).stdout.trim();
+    const patch = (await inFolder(path, "diff", "--binary", base)).stdout;
+    const names = (await inFolder(path, "diff", "--name-only", base)).stdout.split("\n").filter(Boolean);
+    await mkdir(join(path, ".studio"), { recursive: true });
+    await writeFile(join(path, ".studio", "kept-changes.patch"), patch);
+    await writeFile(join(path, ".studio", "first-prompt.txt"), keptBrief(meta.branch, names));
+  }
+
+  const lock = async () => (await inFolder(path, "rev-parse", "HEAD:pnpm-lock.yaml").catch(() => ({ stdout: "" }))).stdout.trim();
+  const before = await lock();
+  await inFolder(path, "reset", "--hard", remote);
+  // New packages: the server can't follow those by itself.
+  if (before !== (await lock())) await run("pnpm", ["install", "--frozen-lockfile"], { cwd: path, env: cleanEnv(), timeout: 600_000, maxBuffer: 8_000_000 }).catch(() => run("pnpm", ["install"], { cwd: path, env: cleanEnv(), timeout: 600_000, maxBuffer: 8_000_000 }));
+  await writeFile(metaFile(id), JSON.stringify({ ...meta, pulledAt: new Date().toISOString() }, null, 2));
+  return { pulled: true, kept: changed && mode === "keep" };
 }
 
 /** Puts one away: its server stopped, its folder kept. */

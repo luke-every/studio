@@ -1,6 +1,5 @@
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
-import { homedir } from "node:os";
 
 import { bring, componentIndex, problemIn, resolveAlias } from "./extract-section.mjs";
 
@@ -11,7 +10,7 @@ import { bring, componentIndex, problemIn, resolveAlias } from "./extract-sectio
  *
  * `record` is the fork's entry in `.studio/forks.json`. Returns it changed (`{ record }`), or `{ error }`; nothing is left half done.
  */
-const PRODUCTION = join(homedir(), "Claude", "every-website-main");
+import { PRODUCTION } from "../src/lib/paths.mjs";
 const strip = (file) => file.replace(/\.tsx?$/, "").replace(/[\\/]index$/, "");
 
 /** Whether an import (`specifier`, written in `from`) is the file `target`. */

@@ -25,7 +25,7 @@ import { UserMenu } from "./user-menu";
  */
 export function TopNav({ feed, actions, onSwitchUser, hiddenOnDesktop = false }: { feed: ActivityFeed; actions: ShellActions; onSwitchUser: () => void; hiddenOnDesktop?: boolean }) {
   const pathname = usePathname();
-  const atHome = pathname === "/" || pathname === "/pulse" || pathname === "/storybook" || pathname === "/design-qa";
+  const atHome = pathname === "/" || pathname === "/pulse" || pathname === "/storybook" || pathname === "/design-qa" || pathname === "/components";
   const onPrototype = pathname.startsWith("/prototypes/");
   // Starting a prototype is something the helper on this machine does, so the button is only there when it is reachable.
   const starts = useStarts();
@@ -52,8 +52,8 @@ export function TopNav({ feed, actions, onSwitchUser, hiddenOnDesktop = false }:
         </div>
 
         <nav aria-label="Studio" className="flex items-center gap-1 max-sm:hidden">
-          {starts && !onPrototype ? (
-            <IconButton onClick={actions.create}>
+          {!onPrototype ? (
+            <IconButton onClick={actions.create} disabled={!starts}>
               <PlusIcon className="size-4" />
               New
             </IconButton>

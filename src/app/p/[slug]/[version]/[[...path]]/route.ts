@@ -60,7 +60,9 @@ export async function GET(
     const { search } = new URL(request.url);
     // Opened from a phone, "localhost" is the phone: send it to the host it used to reach the studio. That is the Host header: Next reports request.url as localhost.
     const host = request.headers.get("host")?.replace(/:\d+$/, "") || "localhost";
-    if (!path.length) return NextResponse.redirect(`${live.replace("localhost", host)}/${search}`);
+    // A design QA can open on a page of the website: `go` is its path and query. Only a path on that server is taken, never another address.
+    const go = slug.startsWith(QA_PREFIX) ? new URL(request.url).searchParams.get("go") : null;
+    if (!path.length) return NextResponse.redirect(`${live.replace("localhost", host)}${go && /^\/(?!\/)/.test(go) ? go : `/${search}`}`);
     // The website a design QA runs has none of these, and asked for one it draws a whole page (seconds each, five of them as the
     // prototype opens), which holds up the page itself on the same server. They can only be files in its folder, so they are read there.
     if (slug.startsWith(QA_PREFIX) && path.length === 1 && STUDIO_FILES.has(path[0])) {

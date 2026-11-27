@@ -7,7 +7,7 @@ import { CanvasCamera, zoomAbout } from "@/lib/canvas-camera";
 import { dataUrlOf, encodeImage } from "@/lib/image";
 import { detectLayout, flow as flowLayout, paddingOf, type Layout } from "@/lib/canvas-layout";
 import { copiedFill } from "@/lib/canvas-clipboard";
-import { fillsOf, readCanvas, STICKY_COLORS, writeCanvas, type CanvasFrame, type CanvasPage, type CanvasShape, type FillLayer, type Offsets, type Piece } from "@/lib/canvas-saved";
+import { fillsOf, readCanvas, STICKY_COLORS, writeCanvas, type CanvasFrame, type CanvasPage, type CanvasShape, type ExportSetting, type FillLayer, type Offsets, type Piece } from "@/lib/canvas-saved";
 import { COMPONENT_DRAG_TYPE } from "./components-panel";
 import { donate, useCopiesChoice, useScreenCopy } from "@/lib/screen-copies";
 import { ScreenCopy } from "./screen-copy";
@@ -33,13 +33,21 @@ import { editable, type Part } from "@/lib/edit-part";
 
 import { TextInPlace } from "./edit-layer";
 import type { EditComponent } from "./use-fork";
+import { keepOriginal, originalSwaps } from "@/lib/canvas-originals";
+import { exportLayer } from "@/lib/export-layer";
 import { BunchPanel, FramePanel, MultiPanel, PiecePanel, type AlignMode, type MultiPatch, type MultiTarget, type TextStyle } from "./frame-panel";
 import { LayersPanel, type LayerRow } from "./layers-panel";
 import { selectorFor } from "@/lib/edit-dom";
 import { pressedOf, replaySteps, type Step } from "@/lib/state-replay";
 import { StickyNote } from "./sticky-note";
 import { PagePanel } from "./page-panel";
-import { stageOf } from "@/lib/design-system/components";
+import { STAGE as STAGE_ENTRIES, type StageEntry } from "@/components/design-system/stage-components";
+import { STUDIO_CANVAS, STUDIO_COMPONENTS, stageOf } from "@/lib/design-system/components";
+import { readInstance, toLayers } from "@/lib/detach-instance";
+import { TYPE_SIZES } from "@/lib/design-system/type-scale";
+import { typeStylesNow } from "@/lib/design-system/type-styles";
+import { designSystemOf } from "@/lib/registry/actions";
+import type { PropSpec } from "@/lib/registry/design-system";
 import { createHoverStore, type HoverStore } from "@/lib/hover-store";
 import { StickyTool } from "./sticky-tool";
 import { ToolGroup, type ToolOption } from "./tool-group";
@@ -92,7 +100,7 @@ const SNAP_PX = 4;
 /** Resizing snaps from a little further off than moving does: an edge is hard to put exactly on another's. */
 const RESIZE_SNAP_PX = 7;
 /** Where the stage prototype is served: the empty page that draws one real component of the website, given its story. */
-const STAGE = "/p/stage/v0-0";
+const STAGE_URL = "/p/stage/v0-0";
 /** A fork's master: the project's own copy of a component, plain code that is changed like any layer. Copies of it are instances, held to what a component's instance is. */
 const isMaster = (piece?: Piece) => !!piece?.fork && !piece.instance;
 /** Whether a copy's key is a placed component's (see `pieceDevice`): it is drawn as the component alone, with no frame, name or page behind it. */
@@ -100,7 +108,12 @@ const isPiece = (id: string) => id.startsWith("stage/");
 /** A component placed on the canvas is a screen of its own on this device, as big as the component is. */
 const pieceDevice = (piece: Piece): Device => ({ id: "stage", name: "Component", kind: "desktop", width: piece.width, height: piece.height });
 const LAYER = "/canvas-layer.html";
-const pieceScreen = (piece: Piece, forkBase?: string, stage = STAGE): FlowScreen => piece.kind === "state" && piece.state ? { id: piece.id, name: piece.label, url: piece.state.url, params: { ...piece.state.params, "studio-state": piece.id } } : piece.kind ? { id: piece.id, name: piece.label, url: LAYER, params: { kind: piece.kind, ...Object.fromEntries(Object.entries(piece.props).filter(([key]) => !(piece.kind === "text" && key === "w")).map(([key, value]) => [key, String(value)])) } } : ({ id: piece.id, name: piece.label, url: piece.fork && forkBase ? `${forkBase}/studio-stage` : stage, params: { id: piece.story, ...(Object.keys(piece.props).length ? { props: JSON.stringify(piece.props) } : {}), ...(piece.texts && Object.keys(piece.texts).length ? { texts: JSON.stringify(piece.texts) } : {}) } });
+/**
+ * A component of the studio's own, on the studio's own canvas, is drawn right here as the component itself (see `ComponentBox`), and not as a page of its own: it is
+ * code of this app, so it needs no frame to load, no copy of it to read, and no second React to run in. On any other canvas a component is the stage prototype's.
+ */
+const directOf = (piece: Piece | undefined, slug?: string): StageEntry | undefined => (slug === STUDIO_CANVAS && piece && !piece.kind ? STAGE_ENTRIES.find((one) => one.id === piece.story) : undefined);
+const pieceScreen = (piece: Piece, forkBase?: string, stage = STAGE_URL): FlowScreen => piece.kind === "state" && piece.state ? { id: piece.id, name: piece.label, url: piece.state.url, params: { ...piece.state.params, "studio-state": piece.id } } : piece.kind ? { id: piece.id, name: piece.label, url: LAYER, params: { kind: piece.kind, ...Object.fromEntries(Object.entries(piece.props).filter(([key]) => !(piece.kind === "text" && key === "w")).map(([key, value]) => [key, String(value)])) } } : ({ id: piece.id, name: piece.label, url: piece.fork && forkBase ? `${forkBase}/studio-stage` : stage, params: { id: piece.story, ...(Object.keys(piece.props).length ? { props: JSON.stringify(piece.props) } : {}), ...(piece.texts && Object.keys(piece.texts).length ? { texts: JSON.stringify(piece.texts) } : {}) } });
 /** The bar's shapes menu: what each draws. */
 const SHAPE_OPTIONS: ToolOption[] = [
   { id: "rectangle", label: "Rectangle", icon: <RectangleIcon className="size-4" />, shortcut: "R" },
@@ -408,6 +421,8 @@ export function FlowCanvas({
   const pieceByKey = (key: string) => piecesByKey.get(key) ?? (isoPieces.length ? isoPieces.find((piece) => copyKey("stage", piece.id) === key) : undefined);
   // A text is drawn by the canvas itself (see `TextBox`), not as a page of its own: there is nothing to load, so it is ready as soon as it is there.
   const isText = (id: string) => pieceByKey(id)?.kind === "text";
+  // What is drawn here and not as a page: a text, and a component of the studio's own on its own canvas. Nothing to load, so ready as soon as it is there.
+  const isDrawn = (id: string) => isText(id) || !!directOf(pieceByKey(id), cloud?.slug);
   // Nothing is shown while the pages load: a quiet loader, then every screen arrives together, left to right, at the size it will stay.
   // That is once. A device switched on later has its screens put in place at once, each a breathing placeholder that
   // its page fades in over when it has loaded, so the room made for it is never blank; the rest stay as they are.
@@ -416,12 +431,12 @@ export function FlowCanvas({
   const [revealed, setRevealed] = useState(false);
   // The screens that were there for that arrival: only they come in together.
   const [opening, setOpening] = useState<ReadonlySet<string>>(new Set());
-  if (!revealed && copies.every((copy) => readyIds.has(copy.id) || isText(copy.id))) {
+  if (!revealed && copies.every((copy) => readyIds.has(copy.id) || isDrawn(copy.id))) {
     setRevealed(true);
     setOpening(new Set(copies.map((copy) => copy.id)));
   }
   // A text is there as soon as it is drawn. Everything else is a page: it is there once the canvas has been revealed and it has loaded.
-  const arrived = (id: string) => isText(id) || (revealed && readyIds.has(id));
+  const arrived = (id: string) => isDrawn(id) || (revealed && readyIds.has(id));
   // The loader is for a prototype's screens, which are hidden until they have loaded. A canvas of frames, words and components has nothing hidden, so nothing to wait for.
   const loadingScreens = !revealed && copies.some((copy) => !isPiece(copy.id));
   // Once they have arrived it is forgotten, or a screen hidden with its device and shown again would arrive a second time.
@@ -1129,7 +1144,7 @@ export function FlowCanvas({
   // A press on a screen or its name moves that screen (`screen`, from where it was: `origin`), and only that screen (or all that are
   // selected together, if it is one of them). One on the canvas around them draws a box that selects what it touches; with Space
   // held, a press anywhere pans instead, as in Figma.
-  const drag = useRef<{ x: number; y: number; from: View; moved: boolean; pan: boolean; /** Pressed with Space (or the middle button): only moves the view, and leaves the selection as it is. */ spaced?: boolean; lasso?: boolean; screen?: string; origin?: { x: number; y: number }; group?: GroupBase; /** Pressed with Alt: a copy is left behind once it is dragged. */ dup?: Chosen; /** The copy has been left: how far this goes is what ⌘D then repeats. */ copied?: boolean; /** Pressed with Alt on an element of a screen: it is being pulled out onto the canvas. */ pull?: { copyId: string } } | null>(null);
+  const drag = useRef<{ x: number; y: number; from: View; moved: boolean; pan: boolean; /** Pressed with Space (or the middle button): only moves the view, and leaves the selection as it is. */ spaced?: boolean; lasso?: boolean; screen?: string; origin?: { x: number; y: number }; group?: GroupBase; /** Pressed with Alt: a copy is left behind once it is dragged. */ dup?: Chosen; /** What a copy would be of, kept from the press: Alt pressed later, during the drag, makes it then. */ canDup?: Chosen; /** The copy has been left: how far this goes is what ⌘D then repeats. */ copied?: boolean; /** Pressed with Alt on an element of a screen: it is being pulled out onto the canvas. */ pull?: { copyId: string } } | null>(null);
   const space = useRef(false);
   const [panning, setPanning] = useState(false);
   useEffect(() => {
@@ -1186,6 +1201,15 @@ export function FlowCanvas({
   const moveGroup = (base: GroupBase, dx: number, dy: number) => {
     setOffsets((now) => ({ ...now, ...Object.fromEntries(Object.entries(base.copies).map(([key, from]) => [key, { x: from.x + dx, y: from.y + dy }])) }));
     setShapes((now) => now.map((one) => (base.frames[one.id] ? { ...one, x: base.frames[one.id].x + dx, y: base.frames[one.id].y + dy } : one)));
+  };
+  /** How far a group has been dragged from where it was pressed, read from one layer in it (they all go the same way). */
+  const gone = (base: GroupBase) => {
+    const [frameId, was] = Object.entries(base.frames)[0] ?? [];
+    const now = frameId ? shapes.find((one) => one.id === frameId) : undefined;
+    if (now && was) return { x: now.x - was.x, y: now.y - was.y };
+    const [key, from] = Object.entries(base.copies)[0] ?? [];
+    const at = key ? offsets[key] : undefined;
+    return at && from ? { x: at.x - from.x, y: at.y - from.y } : { x: 0, y: 0 };
   };
   // What a box drawn from one corner to another (in the canvas's window) touches: a frame, or a screen not already in a frame that is touched.
   const touching = (area: { x: number; y: number; x2: number; y2: number }) => {
@@ -1329,7 +1353,7 @@ export function FlowCanvas({
   });
   const removeFrameNow = useRef<(id: string) => void>(() => {});
   const deleteGroupNow = useRef<(together: { copies: string[]; frames: string[] }) => void>(() => {});
-  const movingShape = useRef<{ id: string; x: number; y: number; from: { x: number; y: number }; scale: number; group?: GroupBase; dup?: Chosen; copied?: boolean; moved?: boolean } | null>(null);
+  const movingShape = useRef<{ id: string; x: number; y: number; from: { x: number; y: number }; scale: number; group?: GroupBase; dup?: Chosen; /** What a copy would be of, kept from the press: Alt pressed later, during the drag, makes it then. */ canDup?: Chosen; copied?: boolean; moved?: boolean } | null>(null);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
@@ -1570,8 +1594,9 @@ export function FlowCanvas({
       if (pickingNow.current?.target) pickingNow.current.onPick(null, null);
       letGoInspect.current();
     }
-    const dup = event.altKey && !viewOnly ? (together ? selectedPieces() : { keys: childrenOf(one.id), frames: [one.id, ...framesIn(one.id)] }) : undefined;
-    movingShape.current = { id: one.id, x: event.clientX, y: event.clientY, from: { x: one.x, y: one.y }, scale: camera.target.scale, group: together ? groupBase() : undefined, dup };
+    // What a copy would be of is kept even without Alt: pressed during the drag, it is made then, as if it had been held from the start.
+    const canDup = !viewOnly ? (together ? selectedPieces() : { keys: childrenOf(one.id), frames: [one.id, ...framesIn(one.id)] }) : undefined;
+    movingShape.current = { id: one.id, x: event.clientX, y: event.clientY, from: { x: one.x, y: one.y }, scale: camera.target.scale, group: together ? groupBase() : undefined, dup: event.altKey ? canDup : undefined, canDup };
   };
   const frameMove = (event: React.PointerEvent<HTMLElement>, one: CanvasFrame) => {
     const move = movingShape.current;
@@ -1582,6 +1607,11 @@ export function FlowCanvas({
     if (move.dup && move.moved) {
       leaveCopy(move.dup);
       move.dup = undefined;
+      move.copied = true;
+    } else if (move.moved && !move.copied && move.canDup && event.altKey) {
+      // Alt pressed during the drag: the copy is left where it was pressed, which is not where it is now.
+      const away = move.group ? gone(move.group) : { x: (shapes.find((item) => item.id === one.id)?.x ?? move.from.x) - move.from.x, y: (shapes.find((item) => item.id === one.id)?.y ?? move.from.y) - move.from.y };
+      if (move.canDup.keys.length || move.canDup.frames.length) spawn(readHeld(move.canDup), -away.x, -away.y, false);
       move.copied = true;
     }
     let dx = (event.clientX - move.x) / move.scale;
@@ -1685,6 +1715,8 @@ export function FlowCanvas({
   // round it then takes the size it really came to (a component can refuse to be smaller than what it holds).
   const fitComponent = (id: string, width?: number, height?: number) => {
     const piece = pieceByKey(id);
+    // Drawn directly: its fixed sizes are what it is drawn with, and it reports the size it turns out to be (see `ComponentBox`).
+    if (directOf(piece, cloud?.slug)) return;
     const stage = (copyPages.current.get(id)?.scope?.querySelector("[data-stage]") ?? frames.current.get(id)?.contentDocument?.querySelector("[data-stage]")) as HTMLElement | null | undefined;
     const root = stage?.firstElementChild as HTMLElement | null | undefined;
     const [w, h] = [width ?? piece?.fixedWidth, height ?? piece?.fixedHeight];
@@ -1712,10 +1744,28 @@ export function FlowCanvas({
       for (const piece of list) if (!piece.kind) fitComponent(copyKey("stage", piece.id), piece.fixedWidth ?? 0, piece.fixedHeight ?? 0);
     });
   // What a placed piece was given for a size is put on it again when its page comes or loads again.
+  // A component drawn directly is as big as it comes out (or as it was given): the size it reports is the size of its layer.
+  const measureDirect = (id: string, width: number, height: number) => {
+    if (!width || !height) return;
+    setPieces((all) => all.map((one) => (copyKey("stage", one.id) === id && (one.width !== width || one.height !== height) ? { ...one, width, height } : one)));
+  };
+  // A text with no width of its own is as big as its words come to, and is measured again whenever how they are set changes (the line height, the size, the style): the layer follows.
+  const fitHug = (id: string) => {
+    const layer = textEls.current.get(id);
+    if (!layer) return;
+    layer.style.width = "";
+    layer.style.whiteSpace = "pre";
+    layer.style.maxWidth = "none";
+    const [width, height] = [Math.ceil(layer.offsetWidth), Math.ceil(layer.offsetHeight)];
+    if (!width || !height) return;
+    setPieces((all) => all.map((piece) => (copyKey("stage", piece.id) === id && (piece.width !== width || piece.height !== height) ? { ...piece, width, height } : piece)));
+  };
   const applyFixed = (id: string) => {
     const piece = pieceByKey(id);
-    if (piece?.kind === "text") fitText(id);
-    else if (piece && !piece.kind && (piece.fixedWidth || piece.fixedHeight)) fitComponent(id);
+    if (piece?.kind === "text") {
+      if (piece.props.w) fitText(id);
+      else fitHug(id);
+    } else if (piece && !piece.kind && (piece.fixedWidth || piece.fixedHeight)) fitComponent(id);
   };
   // Twice on a handle: that side goes back to hugging what the component holds.
   const hugComponent = (id: string, [hx, hy]: [number, number]) => {
@@ -1830,6 +1880,14 @@ export function FlowCanvas({
     setPieces((all) => all.map((piece) => (copyKey("stage", piece.id) !== now.id ? piece : piece.kind === "text" ? { ...piece, width, props: { ...piece.props, w: width } } : { ...piece, width, height, props: { ...piece.props, w: width, h: height } })));
   };
   // `only`: just that side was given a size (typed in its field), so just that side becomes fixed, from hug or fill; the other keeps how it is sized.
+  /** A box of the world (in the canvas's own units), made once for each of the layer's export settings and saved as files (see `exportLayer`). */
+  const exportBox = async (rect: { x: number; y: number; width: number; height: number }, name: string, settings: ExportSetting[]) => {
+    const world = worldEl.current;
+    if (!world) throw new Error("Nothing drawn.");
+    // The pictures as they were dropped, where they were kept, in place of the shrunk ones the canvas draws.
+    const swaps = await originalSwaps(pictures);
+    for (const setting of settings) await exportLayer(world, rect, 1 / SCREEN_SCALE, name, setting, swaps);
+  };
   const sizePiece = (id: string, width: number, height: number, only?: "width" | "height") => {
     if (pieceByKey(id)?.kind === "text") requestAnimationFrame(() => fitText(id, width));
     if (pieceByKey(id) && !pieceByKey(id)!.kind) {
@@ -1887,7 +1945,21 @@ export function FlowCanvas({
   const setPieceProp = (id: string, key: string, value: string | number | boolean) => setPieces((all) => all.map((piece) => (copyKey("stage", piece.id) === id ? { ...piece, props: { ...piece.props, [key]: value } } : piece)));
   /** Words inside one component instance, and no other. */
   const setPieceText = (id: string, selector: string, text: string) => setPieces((all) => all.map((piece) => (copyKey("stage", piece.id) === id ? { ...piece, texts: { ...piece.texts, [selector]: text } } : piece)));
-  const styleText = (id: string, patch: Partial<TextStyle>) => setPieces((all) => all.map((piece) => (copyKey("stage", piece.id) === id ? { ...piece, props: { ...piece.props, ...patch } } : piece)));
+  // A size, line height or spacing set by hand is no longer the token it was linked to; one chosen from the tokens (`sizeVar` comes with it) is.
+  const styleText = (id: string, patch: Partial<TextStyle>) =>
+    setPieces((all) =>
+      all.map((piece) => {
+        if (copyKey("stage", piece.id) !== id) return piece;
+        const props: Record<string, unknown> = { ...piece.props, ...patch };
+        if ("size" in patch && !("sizeVar" in patch)) delete props.sizeVar;
+        if ("lineHeight" in patch) delete props.leadingVar;
+        if ("letterSpacing" in patch) delete props.trackingVar;
+        // Changing any one thing about the type is no longer the style; choosing a style (`typeStyle` comes with it) is.
+        if (!("typeStyle" in patch) && ("size" in patch || "weight" in patch || "lineHeight" in patch || "letterSpacing" in patch)) delete props.typeStyle;
+        if ("typeStyle" in patch && !patch.typeStyle) delete props.typeStyle;
+        return { ...piece, props };
+      }),
+    );
   const HANDLES: [number, number][] = [[0, 0], [0.5, 0], [1, 0], [1, 0.5], [1, 1], [0.5, 1], [0, 1], [0, 0.5]];
   const handlesFor = (id: string, image: boolean, area: Area, sides = false, fit?: (handle: [number, number]) => void, label?: string, tone = "var(--selection)", sticky = false) => {
     const corner = toScreen(area.x, area.y);
@@ -2166,6 +2238,37 @@ export function FlowCanvas({
     setOffsets((now) => ({ ...now, ...Object.fromEntries(made.map((one) => [copyKey("stage", one.piece.id), one.spot])) }));
     setShapes((now) => [...now, ...madeFrames]);
     return { loose: made.filter((one) => !one.own).map((one) => copyKey("stage", one.piece.id)), frames: data.frames.flatMap((one, at) => (one.parent && frameIds.has(one.parent) ? [] : [madeFrames[at].id])) };
+  };
+  // A picture kept in this browser under a name, from the data it is already (an icon read off a component); the canvas sends it with the rest.
+  const storeDataUrl = (data: string) => {
+    const name = newId();
+    pictures.set(name, data);
+    try {
+      localStorage.setItem(`proto:canvas-image:${name}`, data);
+    } catch {
+      // Storage full: it is there for this session, and not kept for the next.
+    }
+    return name;
+  };
+  // Detach instance (⌥⌘B): a component drawn on the canvas as itself is taken apart into the layers it is made of (see `lib/detach-instance.ts`): a frame for each element,
+  // as grouped as the code is, with its words as text and its icons as pictures, each of which can be picked and changed. It goes where the component was, in the frame it was in.
+  const detachInstance = async (key: string) => {
+    const piece = pieceByKey(key);
+    const root = textEls.current.get(key)?.firstElementChild;
+    if (viewOnly || !piece || !directOf(piece, cloud?.slug) || !(root instanceof HTMLElement)) return;
+    const { tree, theme } = await readInstance(root);
+    const made = toLayers(tree, at(key), { scale: SCREEN_SCALE, parent: piece.parent, name: piece.label, theme, id: rand, picture: storeDataUrl });
+    setShapes((was) => [...was, ...made.frames]);
+    setPieces((was) => [...was.filter((one) => copyKey("stage", one.id) !== key), ...made.pieces.map((one) => one.piece)]);
+    setOffsets((was) => {
+      const next = { ...was };
+      delete next[key];
+      for (const one of made.pieces) next[copyKey("stage", one.piece.id)] = { x: one.x, y: one.y - LABEL_HEIGHT };
+      return next;
+    });
+    setBunch({ copies: [], frames: [] });
+    setSelected(null);
+    setShape(made.root);
   };
   /** A copy left where the original is, for when the original is dragged away with Alt held. */
   const leaveCopy = (sel: Chosen) => {
@@ -2527,8 +2630,9 @@ export function FlowCanvas({
       return;
     }
     const alone = !bunch.copies.includes(id);
-    const dup = event.altKey && !viewOnly && (alone ? isPiece(id) : true) ? (alone ? { keys: [id], frames: [] } : selectedPieces()) : undefined;
-    drag.current = { x: event.clientX, y: event.clientY, from: camera.target, moved: false, pan: false, screen: id, origin: offsets[id] ?? { x: 0, y: 0 }, group: alone ? undefined : groupBase(), dup };
+    // What a copy would be of is kept even without Alt: pressed during the drag, it is made then, as if it had been held from the start.
+    const canDup = !viewOnly && (alone ? isPiece(id) : true) ? (alone ? { keys: [id], frames: [] } : selectedPieces()) : undefined;
+    drag.current = { x: event.clientX, y: event.clientY, from: camera.target, moved: false, pan: false, screen: id, origin: offsets[id] ?? { x: 0, y: 0 }, group: alone ? undefined : groupBase(), dup: event.altKey ? canDup : undefined, canDup };
   };
   // What a screen, a piece or a text does with the pointer (the same for each, so a text drawn by `TextBox` is handled as any other layer is).
   const screenMove = (event: React.PointerEvent, id: string) => {
@@ -2573,7 +2677,7 @@ export function FlowCanvas({
   // The same functions for every text, whatever the render (see `TextBox`): what they call is the latest of each.
   const textActs = useRef<Omit<TextHandlers, "element"> | null>(null);
   useEffect(() => {
-    textActs.current = { down: grab, menu: (event, id) => openMenu(event, { copy: id }), move: screenMove, leave: screenLeave, up: screenUp, edit: screenDouble, fit: applyFixed };
+    textActs.current = { down: grab, menu: (event, id) => openMenu(event, { copy: id }), move: screenMove, leave: screenLeave, up: screenUp, edit: screenDouble, fit: applyFixed, measure: measureDirect };
   });
   const textHandlers = useMemo<TextHandlers>(
     () => ({
@@ -2584,6 +2688,7 @@ export function FlowCanvas({
       up: (event, id) => textActs.current?.up(event, id),
       edit: (event, id) => textActs.current?.edit(event, id),
       fit: (id) => textActs.current?.fit(id),
+      measure: (id, width, height) => textActs.current?.measure(id, width, height),
       element: (id, element) => (element ? textEls.current.set(id, element) : textEls.current.delete(id)),
     }),
     [],
@@ -2847,11 +2952,16 @@ export function FlowCanvas({
   };
   const wrapNow = useRef(wrap);
   const unwrapNow = useRef(unwrap);
+  const detachNow = useRef<() => void>(() => {});
   const autoLayoutNow = useRef(autoLayout);
   const actsNow = useRef({ flipSelected, reorderSelected });
   useEffect(() => {
     wrapNow.current = wrap;
     unwrapNow.current = unwrap;
+    detachNow.current = () => {
+      const key = selectedNow.current;
+      if (key) void detachInstance(key);
+    };
     autoLayoutNow.current = autoLayout;
     actsNow.current = { flipSelected, reorderSelected };
   });
@@ -2862,6 +2972,9 @@ export function FlowCanvas({
       if (event.code === "KeyG" && event.altKey && (event.metaKey || event.ctrlKey)) {
         event.preventDefault();
         wrapNow.current(false);
+      } else if (event.code === "KeyB" && event.altKey && (event.metaKey || event.ctrlKey)) {
+        event.preventDefault();
+        detachNow.current();
       } else if (event.code === "KeyG" && event.shiftKey && !event.altKey && (event.metaKey || event.ctrlKey)) {
         // Always the canvas's: the browser would take it for "find previous".
         event.preventDefault();
@@ -3226,10 +3339,38 @@ export function FlowCanvas({
   };
   const pageFor = (id: string) => {
     const frame = frames.current.get(id);
-    return copyPages.current.get(id) ?? (frame ? pageOf(frame) : isText(id) ? NO_PAGE : null);
+    return copyPages.current.get(id) ?? (frame ? pageOf(frame) : isDrawn(id) ? NO_PAGE : null);
   };
   // A selected component's own props (what it was drawn with, read from the page), so they can be changed from its panel.
   const [rootProps, setRootProps] = useState<{ id: string; name: string; values: Record<string, string | number | boolean> } | null>(null);
+  // A component drawn directly has no page to ask: its props are its baseline with what was changed laid over (the plain ones, which is what a field can show).
+  const selectedEntry = selected ? directOf(pieceByKey(selected), cloud?.slug) : undefined;
+  const directProps =
+    selected && selectedEntry
+      ? {
+          id: selected,
+          name: STUDIO_COMPONENTS.find((one) => one.id === selectedEntry.id)?.label ?? selectedEntry.id,
+          values: Object.fromEntries(Object.entries({ ...selectedEntry.props, ...pieceByKey(selected)?.props }).filter(([key, value]) => key !== "theme" && ["string", "number", "boolean"].includes(typeof value))) as Record<string, string | number | boolean>,
+        }
+      : null;
+  const propsShown = directProps ?? rootProps;
+  // On the studio's own canvas, what each prop of the selected component can be (the options of a `variant`, say), read from the component's own file.
+  const [propSpecs, setPropSpecs] = useState<{ name: string; specs: PropSpec[] } | null>(null);
+  const specsOf = propsShown?.name;
+  useEffect(() => {
+    if (cloud?.slug !== STUDIO_CANVAS || !specsOf) return undefined;
+    let stale = false;
+    void designSystemOf(STUDIO_CANVAS, specsOf).then((result) => {
+      if (!stale && result.ok) setPropSpecs({ name: specsOf, specs: result.value.props });
+    });
+    return () => {
+      stale = true;
+    };
+  }, [cloud?.slug, specsOf]);
+  const optionsOf = (key: string) => {
+    const spec = propSpecs && propSpecs.name === propsShown?.name ? propSpecs.specs.find((one) => one.name === key) : undefined;
+    return spec?.kind === "options" ? spec.options : undefined;
+  };
   const propsComponent = selected && isPiece(selected) && !picked && pieceByKey(selected) && !pieceByKey(selected)!.kind && !isMaster(pieceByKey(selected)) ? selected : null;
   const propsKey = JSON.stringify(pieceByKey(propsComponent ?? "")?.props ?? null);
   useEffect(() => {
@@ -3506,6 +3647,7 @@ export function FlowCanvas({
       const data = await dataUrlOf(encoded.blob);
       const name = newId();
       pictures.set(name, data);
+      void keepOriginal(name, file);
       try {
         localStorage.setItem(`proto:canvas-image:${name}`, data);
       } catch {
@@ -3522,7 +3664,7 @@ export function FlowCanvas({
     if (!size) return;
     const stored = await storeImage(file);
     if (!stored) return;
-    const width = Math.min(stored.width, 400) * SCREEN_SCALE;
+    const width = stored.width * SCREEN_SCALE;
     const height = Math.max((width * stored.height) / stored.width, 1);
     const rect = box.current!.getBoundingClientRect();
     const centre = worldAt(where?.x ?? rect.left + size.width / 2, where?.y ?? rect.top + size.height / 2);
@@ -3632,7 +3774,7 @@ export function FlowCanvas({
     });
     const frame = copy ? frames.current.get(copy.id) ?? null : null;
     // The page a question is put to: the live one, or the copy's.
-    const page = frame ? pageOf(frame) : copy ? copyPages.current.get(copy.id) ?? (isText(copy.id) ? NO_PAGE : null) : null;
+    const page = frame ? pageOf(frame) : copy ? copyPages.current.get(copy.id) ?? (isDrawn(copy.id) ? NO_PAGE : null) : null;
     if (!copy || !page) return null;
     const spot = at(copy.id);
     return { copy, frame, page, x: (world.x - spot.x) / SCREEN_SCALE, y: (world.y - spot.y) / SCREEN_SCALE };
@@ -4109,7 +4251,8 @@ export function FlowCanvas({
           const runs = !!key && copyOf.has(key) && (!piece || piece.kind === "state" || !!piece.fork);
           return [
             ...(runs ? [{ label: usingId === key ? "Stop interacting" : "Interact", keys: "⌘I", run: () => void toggleUsing.current() }] : []),
-            ...(editComponent && key && piece && isComponentPiece(key) && !piece.fork ? [{ label: "Fork", run: () => forkPiece(piece), off: editComponent.busy }] : []),
+            ...(key && piece && directOf(piece, cloud?.slug) ? [{ label: "Detach instance", keys: "⌥⌘B", run: () => void detachInstance(key) }] : []),
+            ...(editComponent && key && piece && isComponentPiece(key) && !piece.fork && !directOf(piece, cloud?.slug) ? [{ label: "Fork", run: () => forkPiece(piece), off: editComponent.busy }] : []),
             // A component a fork uses and doesn't own (drawn purple inside it): to change it, it is forked too, or the change would be the shared original's.
             ...(editComponent && piece && isMaster(piece) && nested && part?.loc && !part.loc.startsWith("src/components/forks/") ? [{ label: `Fork ${nested} too`, run: () => void editComponent.forkNested(piece.story, nested), off: editComponent.busy }] : []),
             ...(instances().length ? [{ label: "Reset instance", run: resetInstances, off: !instances().some((key) => changedInstance(pieceByKey(key)!)) }] : []),
@@ -4239,6 +4382,22 @@ export function FlowCanvas({
             if (carried) start.screen = carried;
           } else leaveCopy(start.dup);
           start.dup = undefined;
+          start.copied = true;
+        } else if (!start.copied && start.screen && start.canDup && event.altKey) {
+          // Alt pressed during the drag: as if it had been held from the start. A piece on its own: it goes back where it was pressed, and the copy is what the pointer carries.
+          // Otherwise a copy is left where it was pressed, which is not where it is now.
+          if (!start.group && !start.canDup.frames.length && start.canDup.keys.length === 1) {
+            const [carried] = spawn(readHeld(start.canDup), 0, 0, false).loose;
+            if (carried) {
+              const back = start.origin ?? { x: 0, y: 0 };
+              const original = start.screen;
+              setOffsets((now) => ({ ...now, [original]: back }));
+              start.screen = carried;
+            }
+          } else {
+            const away = start.group ? gone(start.group) : { x: 0, y: 0 };
+            if (start.canDup.keys.length || start.canDup.frames.length) spawn(readHeld(start.canDup), -away.x, -away.y, false);
+          }
           start.copied = true;
         }
         const { screen, origin } = start;
@@ -4389,6 +4548,34 @@ export function FlowCanvas({
           const shown = copyOf.has(id) && inIsolation(id);
           const spot = shown ? at(id) : { x: 0, y: 0 };
           const words = pieceByKey(id);
+          // A component of the studio's own, on its own canvas, is drawn here as itself, and not as a page of its own: see `ComponentBox`.
+          const entry = directOf(words, cloud?.slug);
+          if (words && entry) {
+            const chosen = selected === id || bunch.copies.includes(id);
+            const outlined = chosen && picked?.copyId !== id && tapping !== id;
+            const pointed = hoverLayer === id && !chosen;
+            return (
+              <ComponentBox
+                key={id}
+                id={id}
+                piece={words}
+                entry={entry}
+                label={devices.length > 1 ? `${screen.name} · ${on.name}` : screen.name}
+                index={index}
+                left={spot.x}
+                top={spot.y}
+                width={widthOf(id)}
+                height={heightOf(id)}
+                shown={shown}
+                chosen={chosen}
+                outline={outlined ? `${2 / view.scale}px solid ${pieceTone(id)}` : pointed ? `${1 / view.scale}px solid ${pieceTone(id)}` : undefined}
+                unseen={(interact?.id === id && loadedId === screen.id) || stateOfKey(id, "hidden")}
+                untouchable={stateOfKey(id, "hidden") || stateOfKey(id, "locked")}
+                clip={clipOf(id, spot)}
+                handlers={textHandlers}
+              />
+            );
+          }
           // A text is drawn here, as words, and not as a page of its own: see `TextBox`.
           if (words?.kind === "text") {
             const chosen = selected === id || bunch.copies.includes(id);
@@ -4514,6 +4701,7 @@ export function FlowCanvas({
         {writing && copyOf.has(writing) ? (
           <textarea
             key={writing}
+            data-theme={pieceByKey(writing)?.props.theme === "dark" || pieceByKey(writing)?.props.theme === "light" ? String(pieceByKey(writing)?.props.theme) : undefined}
             autoFocus
             rows={1}
             wrap="off"
@@ -4531,8 +4719,8 @@ export function FlowCanvas({
               }
             }}
             onPointerDown={(event) => event.stopPropagation()}
-            style={{ left: at(writing).x, top: at(writing).y, fontSize: Number(pieceByKey(writing)?.props.size) || 24, fontWeight: Number(pieceByKey(writing)?.props.weight) || 400, color: String(pieceByKey(writing)?.props.color ?? "#111111"), textAlign: (pieceByKey(writing)?.props.align as React.CSSProperties["textAlign"]) ?? "left", fontFamily: pieceByKey(writing)?.props.family === "diatype" ? "var(--font-diatype), \"ABC Diatype\", system-ui, sans-serif" : undefined, lineHeight: (Number(pieceByKey(writing)?.props.lineHeight) || 130) / 100, letterSpacing: Number(pieceByKey(writing)?.props.letterSpacing) ? `${Number(pieceByKey(writing)?.props.letterSpacing) / 100}em` : undefined, transform: `scale(${SCREEN_SCALE})`, transformOrigin: "top left", outline: `${2 / view.scale / SCREEN_SCALE}px solid var(--selection)`, borderRadius: 0 } as React.CSSProperties}
-            className="absolute m-0 box-content block resize-none overflow-hidden whitespace-pre border-0 bg-transparent p-0 font-[-apple-system,BlinkMacSystemFont,'Segoe_UI',system-ui,sans-serif] font-normal tracking-normal text-[#111]"
+            style={{ left: at(writing).x, top: at(writing).y, fontSize: Number(pieceByKey(writing)?.props.size) || 24, fontWeight: Number(pieceByKey(writing)?.props.weight) || 400, color: String(pieceByKey(writing)?.props.color ?? "#111111"), textAlign: (pieceByKey(writing)?.props.align as React.CSSProperties["textAlign"]) ?? "left", fontFamily: pieceByKey(writing)?.props.family === "diatype" ? "var(--font-diatype), \"ABC Diatype\", system-ui, sans-serif" : undefined, lineHeight: (Number(pieceByKey(writing)?.props.lineHeight) || 130) / 100, letterSpacing: Number(pieceByKey(writing)?.props.letterSpacing) ? `${Number(pieceByKey(writing)?.props.letterSpacing) / 100}em` : 0, transform: `scale(${SCREEN_SCALE})`, transformOrigin: "top left", outline: `${2 / view.scale / SCREEN_SCALE}px solid var(--selection)`, borderRadius: 0 } as React.CSSProperties}
+            className="absolute m-0 box-content block resize-none overflow-hidden whitespace-pre border-0 bg-transparent p-0 subpixel-antialiased font-[-apple-system,BlinkMacSystemFont,'Segoe_UI',system-ui,sans-serif] font-normal text-[#111]"
           />
         ) : null}
         {size && sheet && withSheet && !isolated ? <ComponentsFrame marks={sheet.marks} pages={Object.fromEntries(flow.screens.map((screen) => [screen.id, `${withParams(base, screen.params)}${Object.keys(screen.params).length ? "&" : "?"}${PREVIEW_QUERY}`]))} devices={devices} scale={SCREEN_SCALE} onSize={setSheetSize} left={flowWidth + GAP.x} /> : null}
@@ -5150,16 +5338,24 @@ export function FlowCanvas({
                 return { width: fill("width") ? "fill" : piece.fixedWidth ? "fixed" : "hug", height: fill("height") ? "fill" : piece.fixedHeight ? "fixed" : "hug", widthModes: filling ? ["fixed", "hug", "fill"] : ["fixed", "hug"], heightModes: filling ? ["fixed", "hug", "fill"] : ["fixed", "hug"] } as const;
               })()}
               onSizing={(side, mode) => modePiece(selected, side, mode)}
+              exporting={{
+                name: piece.kind === "text" ? "Text" : piece.kind === "image" ? "Image" : piece.label,
+                settings: piece.exports,
+                onChange: (exports) => setPieces((all) => all.map((one) => (copyKey("stage", one.id) === selected ? { ...one, exports } : one))),
+                onExport: (settings) => exportBox({ x: spot.x, y: spot.y, width: piece.width * SCREEN_SCALE, height: piece.height * SCREEN_SCALE }, piece.kind === "text" ? "Text" : piece.kind === "image" ? "Image" : piece.label, settings),
+              }}
               onAlign={frame ? alignSelected : undefined}
               pin={frame && !frame.layout ? { x: piece.pin?.x ?? "none", y: piece.pin?.y ?? "none", onChange: (axis, value) => pinLayer(selected, axis, value) } : undefined}
-              look={{ radius: piece.radius, opacity: piece.opacity, fill: piece.fill, stroke: piece.stroke, strokeWidth: piece.strokeWidth }}
+              look={{ radius: piece.radius, opacity: piece.opacity, fill: piece.fill, stroke: piece.stroke, strokeWidth: piece.strokeWidth, lockRatio: piece.lockRatio }}
               onLook={(patch) => setPieces((all) => all.map((one) => (copyKey("stage", one.id) === selected ? { ...one, ...patch } : one)))}
               fork={piece.fork}
               instance={!!piece.instance}
-              component={!piece.kind && !isMaster(piece) ? { onFork: editComponent && !piece.fork ? () => forkPiece(piece) : undefined, forking: editComponent?.busy, props: rootProps?.id === selected ? Object.entries(rootProps.values).map(([key, value]) => ({ key, value, changed: key in piece.props })) : [], onProp: (key, value) => setPieces((all) => all.map((one) => (copyKey("stage", one.id) === selected ? { ...one, props: { ...one.props, [key]: value } } : one))), variants: variants.map((one) => ({ id: one.id, label: variantLabel(one.name) })), current: piece.story, changed: Object.keys(piece.props).length > 0, onVariant: (story) => showVariant(selected, story), onReset: () => showVariant(selected, piece.story) } : undefined}
+              component={!piece.kind && !isMaster(piece) ? { onFork: editComponent && !piece.fork && !directOf(piece, cloud?.slug) ? () => forkPiece(piece) : undefined, onDetach: directOf(piece, cloud?.slug) ? () => void detachInstance(selected) : undefined, forking: editComponent?.busy, props: propsShown?.id === selected ? Object.entries(propsShown.values).map(([key, value]) => ({ key, value, changed: key in piece.props, options: optionsOf(key) })) : [], onProp: (key, value) => setPieces((all) => all.map((one) => (copyKey("stage", one.id) === selected ? { ...one, props: { ...one.props, [key]: value } } : one))), variants: variants.map((one) => ({ id: one.id, label: variantLabel(one.name) })), current: piece.story, changed: Object.keys(piece.props).length > 0, onVariant: (story) => showVariant(selected, story), onReset: () => showVariant(selected, piece.story) } : undefined}
               image={piece.kind === "image" ? { fit: piece.props.fit === "fit" || piece.props.fit === "stretch" ? piece.props.fit : "fill", onFit: (fit) => setPieces((all) => all.map((one) => (copyKey("stage", one.id) === selected ? { ...one, props: { ...one.props, fit } } : one))), onReplace: (file) => replaceImage(selected, file) } : undefined}
-              text={piece.kind === "text" ? { size: Number(piece.props.size) || 24, weight: Number(piece.props.weight) || 400, color: String(piece.props.color ?? "#111111"), align: (piece.props.align as TextStyle["align"]) ?? "left", family: piece.props.family ? String(piece.props.family) : undefined, lineHeight: Number(piece.props.lineHeight) || undefined, letterSpacing: Number(piece.props.letterSpacing) || undefined } : undefined}
+              text={piece.kind === "text" ? { size: Number(piece.props.size) || 24, typeStyle: typeof piece.props.typeStyle === "string" ? piece.props.typeStyle : undefined, sizeVar: typeof piece.props.sizeVar === "string" ? piece.props.sizeVar : undefined, weight: Number(piece.props.weight) || 400, color: String(piece.props.color ?? "#111111"), align: (piece.props.align as TextStyle["align"]) ?? "left", family: piece.props.family ? String(piece.props.family) : undefined, lineHeight: Number(piece.props.lineHeight) || undefined, letterSpacing: Number(piece.props.letterSpacing) || undefined } : undefined}
               onText={(patch) => styleText(selected, patch)}
+              typeStyles={cloud?.slug === STUDIO_CANVAS ? typeStylesNow() : undefined}
+              sizeTokens={cloud?.slug === STUDIO_CANVAS ? TYPE_SIZES.map((px) => ({ name: `text-${px}`, value: `--fs-${px}`, px })) : undefined}
               x={spot.x - origin.x}
               y={spot.y - origin.y}
               inFrame={frame?.name}
@@ -5180,7 +5376,7 @@ export function FlowCanvas({
       ) : null}
       {frameSelected ? (
         <div>
-          <FramePanel frame={shapes.find((one) => one.id === shape)!} onFillImage={(file, at) => fillWith(shape!, file, at)} pictures={pictureOf} onAlign={shapes.find((one) => one.id === shape)?.parent ? alignSelected : undefined} pin={(() => { const own = shapes.find((one) => one.id === shape); const parent = shapes.find((one) => one.id === own?.parent); return own && parent && !parent.layout ? { x: own.pin?.x ?? "none", y: own.pin?.y ?? "none", onChange: (axis: "x" | "y", value: "none" | "start" | "end" | "both" | "center") => pinLayer(`frame:${own.id}`, axis, value) } : undefined; })()} inLayout={!!shapes.find((one) => one.id === shapes.find((item) => item.id === shape)?.parent)?.layout} unit={1 / SCREEN_SCALE} surface="#ffffff" onChange={(patch) => {
+          <FramePanel origin={(() => { const parent = shapes.find((one) => one.id === shapes.find((item) => item.id === shape)?.parent); return parent ? { x: parent.x, y: parent.y } : undefined; })()} exporting={(() => { const own = shapes.find((one) => one.id === shape)!; return { name: own.name, settings: own.exports, onChange: (exports: ExportSetting[] | undefined) => updateFrame(shape!, { exports }), onExport: (settings: ExportSetting[]) => exportBox({ x: own.x, y: own.y, width: own.width, height: own.height }, own.name, settings) }; })()} frame={shapes.find((one) => one.id === shape)!} onFillImage={(file, at) => fillWith(shape!, file, at)} pictures={pictureOf} onAlign={shapes.find((one) => one.id === shape)?.parent ? alignSelected : undefined} pin={(() => { const own = shapes.find((one) => one.id === shape); const parent = shapes.find((one) => one.id === own?.parent); return own && parent && !parent.layout ? { x: own.pin?.x ?? "none", y: own.pin?.y ?? "none", onChange: (axis: "x" | "y", value: "none" | "start" | "end" | "both" | "center") => pinLayer(`frame:${own.id}`, axis, value) } : undefined; })()} inLayout={!!shapes.find((one) => one.id === shapes.find((item) => item.id === shape)?.parent)?.layout} unit={1 / SCREEN_SCALE} surface="#ffffff" onChange={(patch) => {
                 const current = shapes.find((one) => one.id === shape);
                 if (patch.sizing?.width === "fill" && current?.sizing?.width !== "fill") roomToFill(current?.parent, "width");
                 if (patch.sizing?.height === "fill" && current?.sizing?.height !== "fill") roomToFill(current?.parent, "height");
@@ -5577,7 +5773,7 @@ export function FlowCanvas({
                 trigger={
                   <IconButton label="Options" tooltip={false} variant="ghost" className="gap-1.5 px-3" aria-haspopup="menu" aria-expanded={optionsOpen} onClick={() => setOptionsOpen((on) => !on)}>
                     <span>Options</span>
-                    <ChevronDownIcon className="size-3.5 rotate-180 text-foreground-subtle" />
+                    <ChevronDownIcon className="size-3.5 text-foreground-subtle" />
                   </IconButton>
                 }
               >
@@ -5588,7 +5784,8 @@ export function FlowCanvas({
             ) : null}
           </div>
         ) : null}
-        <div role="toolbar" aria-label="Canvas tools" inert={!!usingId} style={usingId ? { display: "none" } : undefined} className="pointer-events-auto flex items-center gap-1 rounded-[var(--r-tile)] border border-border bg-surface-elevated p-1 shadow-floating">
+        <div role="toolbar" aria-label="Canvas tools" inert={!!usingId} style={usingId ? { display: "none" } : undefined} className="pointer-events-auto flex items-center gap-3 rounded-[var(--r-control)] border border-border bg-surface-elevated p-1 shadow-floating [&_button:not([role=radio])]:rounded-[var(--r-xl)] [&_button:not([role=radio],[aria-haspopup])]:min-w-8 [&_button:not([role=radio],[aria-haspopup])]:px-2">
+          <div className="flex items-center gap-1">
           <IconButton
             tooltipSide="above"
             label="Move (V)"
@@ -5657,16 +5854,17 @@ export function FlowCanvas({
               {stickyTool}
             </>
           )}
+          </div>
           {bar ? (
             <>
-              <span aria-hidden className="mx-1 h-5 w-px shrink-0 bg-border" />
-              {bar}
+              <span aria-hidden className="h-5 w-px shrink-0 bg-border" />
+              <div className="flex items-center gap-1">{bar}</div>
             </>
           ) : null}
           {viewToggle ? (
             <>
-              <span aria-hidden className="mx-1 h-5 w-px shrink-0 bg-border" />
-              {viewToggle}
+              <span aria-hidden className="h-5 w-px shrink-0 bg-border" />
+              <div className="flex items-center [--toggle-radius:var(--r-xl)]">{viewToggle}</div>
             </>
           ) : null}
         </div>
@@ -5781,6 +5979,7 @@ const FrameBox = memo(function FrameBox({ one, clip, hidden, locked, outline, sc
   );
   return (
     <div
+      data-theme={one.theme}
       onPointerDown={(event) => handlers.down(event, one)}
       onContextMenu={(event) => handlers.menu(event, one)}
       onPointerMove={(event) => handlers.move(event, one)}
@@ -5842,6 +6041,8 @@ type TextHandlers = {
   fit: (id: string) => void;
   /** Hands over the element the words are in (null when it goes). */
   element: (id: string, element: HTMLElement | null) => void;
+  /** A component drawn directly says how big it came out, in its own pixels (see `ComponentBox`). */
+  measure: (id: string, width: number, height: number) => void;
 };
 
 /** A page that has nothing in it to point at: what a text answers, since it is not a page but words (see `TextBox`). */
@@ -5860,8 +6061,14 @@ const NO_PAGE: FramePage = {
   },
   tree: async () => null,
   partOf: async () => null,
+  editTarget: async () => null,
   boxOf: async () => null,
 };
+
+/** A token a layer is linked to, as the value it stands for (`--fs-14` is `var(--fs-14)`): only a custom property's name, whatever a saved canvas says. */
+/** A typography style a layer is linked to (`body-14`): its size, weight, line height and spacing all come from the style's tokens. Only a name, whatever a saved canvas says. */
+const styleOf = (name: unknown) => (typeof name === "string" && /^[a-z0-9-]+$/.test(name) ? name : undefined);
+const linked = (name: unknown) => (typeof name === "string" && /^--[\w-]+$/.test(name) ? `var(${name})` : undefined);
 
 const TEXT_FACE = '-apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif';
 
@@ -5874,6 +6081,7 @@ const TEXT_FACE = '-apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, san
 const TextBox = memo(function TextBox({ id, piece, label, index, left, top, width, height, shown, arrived, chosen, outline, underlined, scale, unseen, untouchable, clip, handlers }: { id: string; piece: Piece; label: string; index: number; left: number; top: number; width: number; height: number; shown: boolean; arrived: boolean; chosen: boolean; outline: string | undefined; underlined: boolean; scale: number; unseen: boolean; untouchable: boolean; clip: string | undefined; handlers: TextHandlers }) {
   const { props } = piece;
   const [size, weight, lineHeight, tracking, wide] = [Number(props.size) || 24, Number(props.weight) || 400, Number(props.lineHeight), Number(props.letterSpacing), Number(props.w)];
+  const style = styleOf(props.typeStyle);
   // Fitted to its width after it is drawn, and again when its words or style change; a width is first put on by the style, so it only has its height to find.
   useEffect(() => {
     const frame = requestAnimationFrame(() => handlers.fit(id));
@@ -5911,16 +6119,19 @@ const TextBox = memo(function TextBox({ id, piece, label, index, left, top, widt
       } as React.CSSProperties}
       className={`absolute block text-left outline-none ${arrived ? "" : "pointer-events-none"}`}
     >
-      <div aria-hidden className="pointer-events-none" style={{ width: piece.width, height: piece.height, transform: `scale(${SCREEN_SCALE})`, transformOrigin: "top left", overflow: "clip" }}>
+      {/* A flex box, so the words are the first thing in it and take their own height: in a block they would sit in a line of the box's own, and be moved by its baseline. */}
+      <div aria-hidden className="pointer-events-none" style={{ display: "flex", alignItems: "flex-start", width: piece.width, height: piece.height, transform: `scale(${SCREEN_SCALE})`, transformOrigin: "top left", overflow: "clip" }}>
         <div
           ref={(element) => handlers.element(id, element)}
+          data-theme={props.theme === "dark" || props.theme === "light" ? props.theme : undefined}
           style={{
             display: "inline-block",
             fontFamily: props.family === "diatype" ? '"ABC Diatype", -apple-system, BlinkMacSystemFont, system-ui, sans-serif' : TEXT_FACE,
-            fontSize: size,
-            fontWeight: weight,
-            lineHeight: lineHeight ? lineHeight / 100 : 1.3,
-            letterSpacing: tracking ? `${tracking / 100}em` : undefined,
+            fontSize: style ? `var(--type-${style}-size)` : (linked(props.sizeVar) ?? size),
+            fontWeight: style ? `var(--type-${style}-weight)` : weight,
+            lineHeight: style ? `var(--type-${style}-leading)` : (linked(props.leadingVar) ?? (lineHeight ? lineHeight / 100 : 1.3)),
+            // No tracking of its own is none, as in the field it is typed in; left unset it would take the studio's own (-1%) from the page.
+            letterSpacing: style ? `var(--type-${style}-tracking)` : (linked(props.trackingVar) ?? (tracking ? `${tracking / 100}em` : 0)),
             color: String(props.color ?? "#111111"),
             textAlign: props.align as React.CSSProperties["textAlign"],
             // With a width it wraps there; without, it is as wide as its words (a line break is only where one was typed).
@@ -5940,6 +6151,94 @@ const TextBox = memo(function TextBox({ id, piece, label, index, left, top, widt
       {/* A layer of the canvas's own over the words, so a swipe lands on the canvas and never on something inside. */}
       <span aria-hidden className="absolute inset-0" />
     </button>
+  );
+});
+
+/**
+ * A component of the studio's own, drawn on the studio's own canvas as the component itself: the `Button` in `components/ui/button.tsx`, in this page, scaled like everything
+ * else. It was a page of its own (a frame loading `/studio-stage`, which is a whole copy of the app, then a copy of that read into a shadow root): a canvas of components
+ * waited on dozens of those and ran a React for each. Here there is nothing to load, and it is drawn again only when something about it changed, as `FrameBox` and `TextBox`
+ * are.
+ *
+ *  - Its theme is its own: `data-theme` puts the light or the dark tokens on it (see `theme.css`), so a light and a dark one can sit side by side.
+ *  - It is set up as the page it would be on (face, size, spacing, colour), not as whatever the canvas around it has.
+ *  - It is as big as it comes out, and says so; a size it was given (`fixedWidth`, `fixedHeight`) is put on it and it fills that.
+ *  - It is a picture to the canvas: nothing in it takes the pointer, so a press lands on the layer.
+ */
+const ComponentBox = memo(function ComponentBox({ id, piece, entry, label, index, left, top, width, height, shown, chosen, outline, unseen, untouchable, clip, handlers }: { id: string; piece: Piece; entry: StageEntry; label: string; index: number; left: number; top: number; width: number; height: number; shown: boolean; chosen: boolean; outline: string | undefined; unseen: boolean; untouchable: boolean; clip: string | undefined; handlers: TextHandlers }) {
+  const { theme, ...given } = piece.props;
+  const measured = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const node = measured.current;
+    if (!node) return undefined;
+    // Handed over, so what it is made of can be read (Detach instance).
+    handlers.element(id, node);
+    const report = () => handlers.measure(id, Math.ceil(node.offsetWidth), Math.ceil(node.offsetHeight));
+    report();
+    const watch = new ResizeObserver(report);
+    watch.observe(node);
+    return () => {
+      watch.disconnect();
+      handlers.element(id, null);
+    };
+  }, [handlers, id]);
+  return (
+    // Not a button, since what is in it may be one.
+    <div
+      role="button"
+      tabIndex={0}
+      data-screen=""
+      data-screen-label={label}
+      aria-label={label}
+      aria-pressed={chosen}
+      onPointerDown={(event) => handlers.down(event, id)}
+      onContextMenu={(event) => handlers.menu(event, id)}
+      onPointerMove={(event) => handlers.move(event, id)}
+      onPointerLeave={() => handlers.leave(id)}
+      onPointerUp={(event) => handlers.up(event, id)}
+      onDoubleClick={(event) => handlers.edit(event, id)}
+      style={{
+        display: shown ? undefined : "none",
+        left,
+        top,
+        width,
+        height,
+        outline,
+        outlineOffset: 0,
+        "--i": Math.min(index, 8),
+        opacity: piece.opacity,
+        background: piece.fill,
+        borderRadius: piece.radius || undefined,
+        overflow: piece.radius ? "hidden" : undefined,
+        visibility: unseen ? "hidden" : undefined,
+        pointerEvents: untouchable ? "none" : undefined,
+        clipPath: clip,
+      } as React.CSSProperties}
+      className="absolute block text-left outline-none"
+    >
+      <div aria-hidden inert className="pointer-events-none" style={{ width: piece.width, height: piece.height, transform: `scale(${SCREEN_SCALE})`, transformOrigin: "top left", overflow: "clip" }}>
+        <div
+          ref={measured}
+          data-theme={theme === "dark" || theme === "light" ? theme : undefined}
+          className={`inline-block ${piece.fixedWidth ? "[&>*]:!w-full" : ""} ${piece.fixedHeight ? "[&>*]:!h-full" : ""}`}
+          style={{
+            width: piece.fixedWidth || undefined,
+            height: piece.fixedHeight || undefined,
+            color: "var(--foreground)",
+            fontFamily: "var(--font-family)",
+            fontSize: "var(--fs-16)",
+            fontWeight: 400,
+            lineHeight: "var(--leading-normal)",
+            letterSpacing: "var(--tracking-normal)",
+          }}
+        >
+          {entry.render({ ...entry.props, ...given })}
+        </div>
+      </div>
+      {piece.stroke ? <div aria-hidden className="pointer-events-none absolute inset-0" style={{ border: `${piece.strokeWidth ?? SCREEN_SCALE}px solid ${piece.stroke}`, borderRadius: piece.radius || undefined }} /> : null}
+      {/* A layer of the canvas's own over it, so a press lands on the canvas and never on something inside. */}
+      <span aria-hidden className="absolute inset-0" />
+    </div>
   );
 });
 

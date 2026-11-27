@@ -1,5 +1,4 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 
 import ts from "typescript";
@@ -16,7 +15,7 @@ import ts from "typescript";
  *
  * Returns the record for `.studio/forks.json` (the helper writes that, and the registry the preview draws from), or `{ error }` or `{ level: "C", reason }`.
  */
-const PRODUCTION = join(homedir(), "Claude", "every-website-main");
+import { PRODUCTION } from "../src/lib/paths.mjs";
 const EXTENSIONS = [".tsx", ".ts", "/index.tsx", "/index.ts"];
 
 /** The id a component is known by (in the records, the registry and the address of its preview): `GlobalUspGridV2` is `global-usp-grid-v2`. */

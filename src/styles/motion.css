@@ -494,6 +494,12 @@
 }
 
 @utility feed-enter {
+  /* Each entering tile is its own layer from the first frame: a tile holds frames and pictures that fade in on their own, and
+   * Safari repaints them as the tile's opacity changes, which shows as a flicker. */
+  & > :nth-child(-n + 6) {
+    will-change: opacity, transform;
+    backface-visibility: hidden;
+  }
   & > :nth-child(-n + 2) {
     animation: feed-enter var(--dur-deliberate) var(--curve-entrance) both;
     animation-delay: calc(var(--i) * var(--feed-stagger));

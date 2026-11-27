@@ -2,6 +2,7 @@
 @import "../styles/tokens.css";
 @import "../styles/theme.css";
 @import "../styles/motion.css";
+@import "../styles/typography.css";
 
 @font-face {
   font-family: "ABC Diatype";
@@ -149,8 +150,9 @@
       color var(--dur-standard) var(--curve-standard);
   }
 
+  /* Highlighted words are blue, as they are everywhere else on a Mac: strong enough to see on any colour, in light and in dark. */
   ::selection {
-    background-color: var(--accent-muted);
+    background-color: var(--selection-highlight);
   }
 
   :focus-visible {

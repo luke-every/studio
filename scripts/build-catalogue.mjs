@@ -19,9 +19,11 @@ import { join } from "node:path";
 
 import sharp from "sharp";
 
-const library = process.env.EVERY_WEBSITE_DIR ?? join(homedir(), "Claude", "every-website-main");
-const conventions = join(homedir(), "Claude", "team-conventions", "storybook");
-const root = join(homedir(), ".prototype-studio", "catalogue");
+import { CONVENTIONS, PRODUCTION, STUDIO_DATA } from "../src/lib/paths.mjs";
+
+const library = PRODUCTION;
+const conventions = join(CONVENTIONS, "storybook");
+const root = join(STUDIO_DATA, "catalogue");
 const force = process.argv.includes("--force");
 
 const VIEWPORT = { width: 1024, height: 768 };

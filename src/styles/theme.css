@@ -1,5 +1,6 @@
 /* ---------------------------------------------------------------------------
- * Studio — semantic tokens
+ * Studio — semantic tokens (light and dark also apply to any element with `data-theme`,
+ * so something drawn on the canvas can be in the other theme from the page)
  *
  * Components consume ONLY these. Changing the identity of the product means
  * editing this file and tokens.css, never the components.
@@ -14,7 +15,8 @@
  * with JavaScript disabled.
  * ------------------------------------------------------------------------- */
 
-:root {
+:root,
+[data-theme="light"] {
   --background: var(--paper-50);
   --background-sunken: var(--paper-300);
   /* The welcome's backdrop: lit in the middle, falling away at the edges. */
@@ -194,7 +196,7 @@
   }
 }
 
-:root[data-theme="dark"] {
+[data-theme="dark"] {
   --background: var(--ink-900);
   --background-sunken: #100e0a;
   --backdrop-far: var(--ink-1000);
@@ -262,4 +264,72 @@
   --selection-hover: var(--dev-hover);
   --selection-highlight: var(--dev-highlight);
   --pin-target-edge: var(--dev);
+}
+
+/* ---------------------------------------------------------------------------
+ * Typography styles
+ *
+ * A style is a size, a weight, a line height and a letter spacing together, named for
+ * what it is for: a layer on the canvas links to the whole style, and so can code
+ * (`type-body-14`, see typography.css). Built from the primitives in tokens.css, so
+ * changing the scale changes the styles; chosen from what the app uses today.
+ * Headings are medium and tight; text is regular; labels are medium at text sizes.
+ * ------------------------------------------------------------------------- */
+
+:root {
+  /* Headings */
+  --type-display-48-size: var(--fs-48);
+  --type-display-48-weight: var(--fw-medium);
+  --type-display-48-leading: var(--leading-tight);
+  --type-display-48-tracking: var(--tracking-tight);
+  --type-heading-32-size: var(--fs-32);
+  --type-heading-32-weight: var(--fw-medium);
+  --type-heading-32-leading: var(--leading-tight);
+  --type-heading-32-tracking: var(--tracking-tight);
+  --type-heading-24-size: var(--fs-24);
+  --type-heading-24-weight: var(--fw-medium);
+  --type-heading-24-leading: var(--leading-snug);
+  --type-heading-24-tracking: var(--tracking-tight);
+  --type-heading-20-size: var(--fs-20);
+  --type-heading-20-weight: var(--fw-medium);
+  --type-heading-20-leading: var(--leading-snug);
+  --type-heading-20-tracking: var(--tracking-tight);
+  --type-title-16-size: var(--fs-16);
+  --type-title-16-weight: var(--fw-medium);
+  --type-title-16-leading: var(--leading-normal);
+  --type-title-16-tracking: var(--tracking-tight);
+  /* Text */
+  --type-body-18-size: var(--fs-18);
+  --type-body-18-weight: var(--fw-regular);
+  --type-body-18-leading: var(--leading-normal);
+  --type-body-18-tracking: var(--tracking-normal);
+  --type-body-16-size: var(--fs-16);
+  --type-body-16-weight: var(--fw-regular);
+  --type-body-16-leading: var(--leading-normal);
+  --type-body-16-tracking: var(--tracking-normal);
+  --type-body-14-size: var(--fs-14);
+  --type-body-14-weight: var(--fw-regular);
+  --type-body-14-leading: var(--leading-normal);
+  --type-body-14-tracking: var(--tracking-normal);
+  --type-body-12-size: var(--fs-12);
+  --type-body-12-weight: var(--fw-regular);
+  --type-body-12-leading: var(--leading-normal);
+  --type-body-12-tracking: var(--tracking-normal);
+  --type-body-11-size: var(--fs-11);
+  --type-body-11-weight: var(--fw-regular);
+  --type-body-11-leading: var(--leading-normal);
+  --type-body-11-tracking: var(--tracking-normal);
+  /* Labels */
+  --type-label-14-size: var(--fs-14);
+  --type-label-14-weight: var(--fw-medium);
+  --type-label-14-leading: var(--leading-normal);
+  --type-label-14-tracking: var(--tracking-normal);
+  --type-label-12-size: var(--fs-12);
+  --type-label-12-weight: var(--fw-medium);
+  --type-label-12-leading: var(--leading-normal);
+  --type-label-12-tracking: var(--tracking-normal);
+  --type-label-11-size: var(--fs-11);
+  --type-label-11-weight: var(--fw-medium);
+  --type-label-11-leading: var(--leading-normal);
+  --type-label-11-tracking: var(--tracking-normal);
 }

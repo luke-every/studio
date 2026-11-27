@@ -4,6 +4,10 @@ import { useEffect, useRef, useState } from "react";
 
 import { LivePreview } from "./live-preview";
 
+/** The pictures that have loaded in this visit, and the ones that turned out not to exist: those go straight to the running prototype next time, with no request for a picture that is not there. */
+const seen = new Set<string>();
+const absent = new Set<string>();
+
 /**
  * What a tile shows of a prototype: the picture taken when it was pushed.
  *
@@ -17,16 +21,17 @@ import { LivePreview } from "./live-preview";
  */
 export function TilePicture({ url, title, priority = false }: { url: string; title: string; priority?: boolean }) {
   const image = useRef<HTMLImageElement>(null);
-  const [state, setState] = useState<"loading" | "ready" | "missing">(
-    "loading",
-  );
+  // One that has been seen already this visit is ready at once: coming back to the feed it is there, not faded in again.
+  const [state, setState] = useState<"loading" | "ready" | "missing">(seen.has(url) ? "ready" : absent.has(url) ? "missing" : "loading");
 
   // The server-rendered <img> can finish, or fail, before React is listening.
   useEffect(() => {
     const element = image.current;
     if (!element?.complete) return;
+    if (element.naturalWidth > 0) seen.add(url);
+    if (element.naturalWidth === 0) absent.add(url);
     setState(element.naturalWidth > 0 ? "ready" : "missing");
-  }, []);
+  }, [url]);
 
   if (state === "missing") return <LivePreview src={url} title={title} />;
 
@@ -45,8 +50,14 @@ export function TilePicture({ url, title, priority = false }: { url: string; tit
         fetchPriority={priority ? "high" : undefined}
         decoding="async"
         draggable={false}
-        onLoad={() => setState("ready")}
-        onError={() => setState("missing")}
+        onLoad={() => {
+          seen.add(url);
+          setState("ready");
+        }}
+        onError={() => {
+          absent.add(url);
+          setState("missing");
+        }}
         data-ready={state === "ready" || undefined}
         className="fade-in absolute inset-0 size-full object-cover object-top"
       />

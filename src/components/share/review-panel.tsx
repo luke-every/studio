@@ -1,5 +1,8 @@
 "use client";
 
+import { REVIEW_COMMENTED } from "@/lib/review-events";
+import { useSharedComments } from "@/components/prototype/shared-comments";
+import { listSharedComments } from "@/lib/registry/actions";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 
@@ -59,6 +62,23 @@ export function ReviewPanel({ slug, title, versionLabel, request, reviewer, curr
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the first look, from the store
     void load();
   }, [load]);
+
+  // Comments are saved as they are left, but a review isn't sent until Submit: closing the tab between the two asks first.
+  const shared = useSharedComments();
+  const [commented, setCommented] = useState(false);
+  useEffect(() => {
+    const mark = () => setCommented(true);
+    window.addEventListener(REVIEW_COMMENTED, mark);
+    if (shared) void listSharedComments(shared.token).then((result) => result.ok && result.value.some((one) => one.author.name === reviewer.name) && mark());
+    return () => window.removeEventListener(REVIEW_COMMENTED, mark);
+  }, [shared, reviewer.name]);
+  const unsent = commented && mine !== undefined && !mine?.doneAt;
+  useEffect(() => {
+    if (!unsent) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [unsent]);
 
   const needsOpening = mine !== undefined && mine !== null && !mine.openedAt;
   useEffect(() => {

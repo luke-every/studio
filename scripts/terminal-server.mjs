@@ -21,6 +21,7 @@ import { createRequire } from "node:module";
 import { spawn } from "node-pty";
 import { WebSocketServer } from "ws";
 
+import { CONVENTIONS, DESIGN_QA, PRODUCTION, PROTOTYPES } from "../src/lib/paths.mjs";
 import { extractSection, snapshotSection } from "./extract-section.mjs";
 import { forkNested } from "./fork-nested.mjs";
 import { ensureTagging, ensureNoBrowserZoom } from "./tag-source.mjs";
@@ -30,12 +31,10 @@ const STUDIO_PORT = Number(process.env.STUDIO_PORT ?? 4747);
 const ALLOWED_ORIGINS = new Set([`http://localhost:${STUDIO_PORT}`, `http://127.0.0.1:${STUDIO_PORT}`]);
 const ALLOWED_HOSTS = new Set([`localhost:${PORT}`, `127.0.0.1:${PORT}`]);
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-const ROOT = process.env.PROTOTYPES_DIR ?? join(homedir(), "Claude", "prototypes");
-const QA_ROOT = join(homedir(), "Claude", "design-qa");
+const ROOT = PROTOTYPES;
+const QA_ROOT = DESIGN_QA;
 const QA_PREFIX = "qa-";
-const CONVENTIONS = join(homedir(), "Claude", "team-conventions");
 const SCAFFOLD = join(homedir(), ".claude", "skills", "newprototype", "scaffold.sh");
-const PRODUCTION = process.env.EVERY_WEBSITE_DIR ?? join(homedir(), "Claude", "every-website-main");
 const KITS = join(CONVENTIONS, "starter", "optional-stubs");
 /** How much of the screen a reconnecting panel gets back. */
 const KEEP = 200_000;
@@ -60,8 +59,10 @@ const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/
 // started here load, with `claude --settings`: as a prompt is sent, the hook asks this helper what is selected and Claude
 // Code adds it to the prompt; as Claude finishes, the hook says so. The token keeps anything but those hooks from calling them.
 const HOOK_TOKEN = process.env.STUDIO_HOOK_TOKEN ?? randomUUID();
-const hook = (kind) => ({ hooks: [{ type: "command", command: `"${process.execPath}" "${join(dirname(fileURLToPath(import.meta.url)), "studio-hook.mjs")}" ${kind}`, timeout: 5 }] });
-const SETTINGS = JSON.stringify({ hooks: { UserPromptSubmit: [hook("prompt")], Stop: [hook("stop")] } });
+const hook = (kind, matcher) => ({ ...(matcher ? { matcher } : {}), hooks: [{ type: "command", command: `"${process.execPath}" "${join(dirname(fileURLToPath(import.meta.url)), "studio-hook.mjs")}" ${kind}`, timeout: 5 }] });
+// Around each edit Claude makes to a file, the studio is told what it is about to change, so it can point at it on the page.
+const EDITS = "Edit|MultiEdit|Write";
+const SETTINGS = JSON.stringify({ hooks: { UserPromptSubmit: [hook("prompt")], Stop: [hook("stop")], PreToolUse: [hook("edit", EDITS)], PostToolUse: [hook("edited", EDITS)] } });
 /** A Claude that is working keeps its screen moving (a spinner); this long without a change and it is taken to have stopped (an interrupt runs no hook). */
 const QUIET = 5000;
 
@@ -117,12 +118,19 @@ function sessionFor(slug, cols, rows) {
   if (live) return live;
   // Interactive and login, like a Terminal window, so ~/.zshrc runs: that is where `claude` gets onto the PATH and where nvm
   // is loaded. Quitting claude leaves a shell, not a dead panel.
-  const pty = spawn(process.env.SHELL || "/bin/zsh", ["-ilc", 'claude --settings "$STUDIO_SETTINGS"; exec $SHELL -l'], {
+  // A first prompt left in the folder (a pull that put someone's changes aside) is what this session starts with, once.
+  const firstFile = join(folderOf(slug), ".studio", "first-prompt.txt");
+  let first = "";
+  try {
+    first = readFileSync(firstFile, "utf8").trim();
+    rmSync(firstFile, { force: true });
+  } catch {}
+  const pty = spawn(process.env.SHELL || "/bin/zsh", ["-ilc", `claude --settings "$STUDIO_SETTINGS"${first ? ' "$STUDIO_FIRST"' : ""}; exec $SHELL -l`], {
     name: "xterm-256color",
     cols,
     rows,
     cwd: folderOf(slug),
-    env: { ...env, TERM: "xterm-256color", COLORTERM: "truecolor", STUDIO_SLUG: slug, STUDIO_HOOK_TOKEN: HOOK_TOKEN, STUDIO_HELPER: `127.0.0.1:${PORT}`, STUDIO_SETTINGS: SETTINGS },
+    env: { ...env, TERM: "xterm-256color", COLORTERM: "truecolor", STUDIO_SLUG: slug, STUDIO_HOOK_TOKEN: HOOK_TOKEN, STUDIO_HELPER: `127.0.0.1:${PORT}`, STUDIO_SETTINGS: SETTINGS, STUDIO_FIRST: first },
   });
   const session = { pty, tail: "", sockets: new Set(), selection: null, delivered: false, briefed: false, working: false, quiet: undefined, idle: undefined };
   pty.onData((data) => {
@@ -781,6 +789,21 @@ const server = createServer((request, response) => {
   // The hooks of a session started here: what to add to a prompt, and that Claude has finished.
   if (request.method === "POST" && url.pathname.startsWith("/hook/") && request.headers["x-studio-hook"] === HOOK_TOKEN && SLUG.test(slug)) {
     const session = sessions.get(slug);
+    if (session && url.pathname === "/hook/edit") {
+      // What the edit is about (the hint is words and classes, never the code), kept small whatever is sent.
+      let sent = "";
+      request.on("data", (chunk) => void (sent.length < 16384 && (sent += chunk)));
+      request.on("end", () => {
+        try {
+          const { file, verb, place, texts, classes, climb } = JSON.parse(sent);
+          const list = (items) => (Array.isArray(items) ? items.slice(0, 8).map((item) => String(item).slice(0, 200)) : []);
+          working(session, true);
+          tell(session, { editing: { file: String(file).split("/").pop(), verb: verb === "Writing" ? "Writing" : "Editing", place: ["in", "after", "before"].includes(place) ? place : null, texts: list(texts), classes: list(classes), climb: Math.min(Math.max(Number(climb) || 0, 0), 4) } });
+        } catch {}
+        response.writeHead(200, { "Content-Type": "text/plain" }).end();
+      });
+      return;
+    }
     let said = "";
     if (session && url.pathname === "/hook/prompt") {
       working(session, true);
@@ -797,6 +820,9 @@ const server = createServer((request, response) => {
       }
     } else if (session && url.pathname === "/hook/stop") {
       working(session, false);
+      tell(session, { editing: null });
+    } else if (session && url.pathname === "/hook/edited") {
+      tell(session, { editing: null });
     }
     response.writeHead(200, { "Content-Type": "text/plain" }).end(said);
     return;

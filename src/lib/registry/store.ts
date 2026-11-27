@@ -5,6 +5,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
 import { isContentRepoConfigured, readRepoFile, readRepoFileWithSha, RepoConflict, writeRepoFile } from "./github";
+import { forgetRegistry } from "./registry-cache";
 import type { PrototypeRecord, ProjectRecord, TeamRecord, VersionRecord } from "./schema";
 
 /**
@@ -60,13 +61,15 @@ export async function readRegistryDocument(): Promise<RegistryDocument | null> {
  * Change the registry. See `updateStoreFile`; `current` is null until the
  * first write.
  */
-export const updateRegistryDocument = (
+export const updateRegistryDocument = async (
   fn: (current: RegistryDocument | null) => RegistryDocument | Promise<RegistryDocument>,
-) =>
-  updateStoreFile(REGISTRY_PATH, async (text) => ({
+) => {
+  await updateStoreFile(REGISTRY_PATH, async (text) => ({
     content: JSON.stringify(await fn(text === null ? null : (JSON.parse(text) as RegistryDocument))),
     message: "Update the registry",
   }));
+  forgetRegistry();
+};
 
 /**
  * Any other file in the store, by path: comments live beside the registry,

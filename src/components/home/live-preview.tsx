@@ -7,13 +7,15 @@ import { PHONE_HEIGHT, PHONE_WIDTH } from "@/lib/phone";
 
 
 /**
- * Previews that may be loading at once. A feed of six would otherwise open
- * six whole prototypes together, and the page would stutter while they all
- * parse; two at a time keeps the first screen quick, and the rest follow.
+ * Previews that may be loading at once: the first screenful, together. A long feed would otherwise open every prototype
+ * at once and the page would stutter while they all parse; the rest follow as these finish.
  */
-const MAX_LOADING = 2;
+const MAX_LOADING = 6;
 /** A slot is given back after this long even if the prototype never says it has loaded. */
 const LOAD_TIMEOUT_MS = 8000;
+
+/** The frames that have loaded in this visit, so a feed that comes back doesn't breathe grey again. */
+const loadedBefore = new Set<string>();
 
 let loading = 0;
 const waiting: Array<() => void> = [];
@@ -68,6 +70,8 @@ export function LivePreview({ src, title }: { src: string; title: string }) {
   const [near, setNear] = useState(false);
   const [started, setStarted] = useState(false);
   const [loaded, setLoaded] = useState(false);
+  // Coming back to a feed whose frames have loaded before: they load again, but from a still grey, not a breathing one.
+  const before = loadedBefore.has(src);
   const measured = scale !== null;
 
   useEffect(() => {
@@ -86,24 +90,30 @@ export function LivePreview({ src, title }: { src: string; title: string }) {
     };
   }, []);
 
+  // Asked for once, when it first comes near. It is kept after that, even scrolled well away: taking it down and loading it
+  // again is the flash on scrolling back. A frame gives its place in the queue back as soon as it has loaded.
+  const asked = useRef(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => {
-    if (!near || !measured) return;
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    if (!near || !measured || asked.current) return;
+    asked.current = true;
     release.current = takeSlot(() => {
       setStarted(true);
-      timer = setTimeout(() => release.current(), LOAD_TIMEOUT_MS);
+      timer.current = setTimeout(() => release.current(), LOAD_TIMEOUT_MS);
     });
-    return () => {
-      clearTimeout(timer);
-      release.current();
-      setStarted(false);
-      setLoaded(false);
-    };
   }, [near, measured]);
+  useEffect(
+    () => () => {
+      clearTimeout(timer.current);
+      release.current();
+      asked.current = false;
+    },
+    [],
+  );
 
   return (
     <div ref={box} className="absolute inset-0 isolate overflow-hidden [transform:translateZ(0)]">
-      <div aria-hidden className={`absolute inset-0 bg-surface ${loaded ? "" : "pulse-soft"}`} />
+      <div aria-hidden className={`absolute inset-0 bg-surface ${loaded || before ? "" : "pulse-soft"}`} />
       {started && scale ? (
         <iframe
           src={`${src}${src.includes("?") ? "&" : "?"}${PREVIEW_QUERY}`}
@@ -112,6 +122,7 @@ export function LivePreview({ src, title }: { src: string; title: string }) {
           tabIndex={-1}
           inert
           onLoad={() => {
+            loadedBefore.add(src);
             setLoaded(true);
             release.current();
           }}

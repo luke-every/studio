@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type RefObject } from "react";
 
+import type { Editing } from "@/lib/edit-target";
 import type { Part } from "@/lib/edit-part";
 import { childrenIn } from "@/lib/page-tree";
 import { selectionLine } from "@/lib/selection-line";
@@ -12,6 +13,9 @@ import { useGlass } from "./use-glass";
 
 /** An element chosen to tell Claude about: what it is on the page, how to say so (`line`), a short name for the chip, and a count of choices so choosing the same one again is a new one. */
 export type Selected = { part: Part; line: string; chip: string; n: number };
+
+/** How tall the dashed place held for something Claude is about to add is, in the page's own pixels. */
+const INSERT = 48;
 
 /**
  * Choosing an element in the prototype for Claude. While `picking`, a sheet of glass over the prototype outlines what is
@@ -25,6 +29,7 @@ export function SelectLayer({
   picking,
   selected,
   pulse,
+  editing,
   onSelect,
   onExit,
 }: {
@@ -33,11 +38,24 @@ export function SelectLayer({
   picking: boolean;
   selected: Selected | null;
   pulse: boolean;
+  /** What Claude is about to change, to point at on the page and name; null between edits. */
+  editing: Editing | null;
   onSelect: (selected: Selected) => void;
   onExit: () => void;
 }) {
   const { target, point, glass } = useGlass(frame, scale, picking);
   const count = useRef(0);
+
+  // Where what Claude is about to change is: asked of the page once for each edit, not watched.
+  const [aimed, setAimed] = useState<{ at: Editing; box: Part["box"] | null } | null>(null);
+  useEffect(() => {
+    const element = frame.current;
+    if (!editing || !element) return undefined;
+    let stale = false;
+    void pageOf(element).editTarget(editing).then((box) => stale || setAimed({ at: editing, box }));
+    return () => void (stale = true);
+  }, [frame, editing]);
+  const aim = editing && aimed?.at === editing ? aimed.box : null;
 
   const choose = async (part: Part) => {
     const element = frame.current;
@@ -112,6 +130,19 @@ export function SelectLayer({
           className="pointer-events-auto absolute inset-0"
         />
       ) : null}
+      {aim && editing ? (
+        // Changing what is there: its outline breathes. Adding beside it: a dashed place where it will go, at the edge it is added to.
+        <PinTarget
+          strong={editing.place !== "after" && editing.place !== "before"}
+          dashed={editing.place === "after" || editing.place === "before"}
+          pulse
+          left={aim.left * scale}
+          top={(editing.place === "after" ? aim.top + aim.height : editing.place === "before" ? aim.top - INSERT : aim.top) * scale}
+          width={aim.width * scale}
+          height={(editing.place === "after" || editing.place === "before" ? INSERT : aim.height) * scale}
+        />
+      ) : null}
+      {editing ? <span className="pulse-soft absolute left-3 top-3 rounded-[var(--r-control)] border border-border bg-surface-elevated px-3 py-1 text-12 text-foreground-muted">{editing.verb} {editing.file}</span> : null}
       {box ? <PinTarget strong pulse={pulse} left={box.left * scale} top={box.top * scale} width={box.width * scale} height={box.height * scale} component={!!(selected?.part.component || selected?.part.inside)} /> : null}
       {picking && target ? <PinTarget left={target.left * scale} top={target.top * scale} width={target.width * scale} height={target.height * scale} component={target.component} /> : null}
     </div>

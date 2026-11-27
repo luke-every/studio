@@ -7,6 +7,10 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 
+import { DESIGN_QA, PROTOTYPES } from "@/lib/paths.mjs";
+
+import { forgetRegistry } from "./registry-cache";
+
 const run = promisify(execFile);
 
 /**
@@ -24,12 +28,12 @@ const run = promisify(execFile);
  *
  * The version is always `v0.0`, so it can't be mistaken for one that was pushed.
  */
-const ROOT = join(homedir(), "Claude", "prototypes");
+const ROOT = PROTOTYPES;
 /**
  * Design QA's folders (see `design-qa.ts`) are working copies too, so a branch being checked opens in the same view a prototype does.
  * Their name carries a prefix, so one can never be taken for a prototype, or share its name.
  */
-export const QA_ROOT = join(homedir(), "Claude", "design-qa");
+export const QA_ROOT = DESIGN_QA;
 export const QA_PREFIX = "qa-";
 /** A design QA is framed through a second server this many ports above its dev server (see `scripts/qa-frame-proxy.mjs`). */
 export const QA_FRAME_OFFSET = 1000;
@@ -88,6 +92,12 @@ async function lookup() {
   return servers;
 }
 
+/** Something started or stopped a dev server without going through here (a design QA's own): the next lookup looks again. */
+export function forgetServers() {
+  seen = null;
+  forgetRegistry();
+}
+
 /** Which prototypes have a dev server running, and on which port. */
 export async function devServers() {
   return new Map([...(await lookup())].map(([slug, { port }]) => [slug, port]));
@@ -105,6 +115,7 @@ export async function stopDevServer(slug: string) {
   if (!server) return false;
   process.kill(server.pid, "SIGTERM");
   seen = null;
+  forgetRegistry();
   return true;
 }
 
@@ -114,6 +125,7 @@ const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
 async function waitFor(slug: string, running: boolean, seconds: number) {
   for (let tries = 0; tries < seconds * 2; tries++) {
     seen = null;
+    forgetRegistry();
     if ((await lookup()).has(slug) === running) return true;
     await pause(500);
   }
@@ -166,9 +178,10 @@ export async function moveToTrash(folder: string) {
     await rename(folder, join(homedir(), ".Trash", folder.slice(folder.lastIndexOf("/") + 1)));
   } catch {
     await run("osascript", ["-e", 'on run argv\ntell application "Finder" to delete POSIX file (item 1 of argv)\nend run', folder]);
+  } finally {
+    forgetRegistry();
   }
 }
-
 /** The prototype folders that are running or have been built, with when they last were built. */
 export async function workingCopies() {
   if (!workingCopiesOn()) return [];
@@ -241,6 +254,7 @@ export function updateStudioFile(slug: string, name: StudioFile, fn: (text: stri
       await mkdir(join(file, ".."), { recursive: true });
       await writeFile(`${file}.tmp`, content);
       await rename(`${file}.tmp`, file);
+      forgetRegistry();
     });
   queue.set(file, next);
   return next;

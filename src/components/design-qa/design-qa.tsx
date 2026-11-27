@@ -9,7 +9,9 @@ import { PlusIcon } from "@/components/shell/nav-icons";
 import { IconButton } from "@/components/ui/button";
 import { DialogForm, fieldClass } from "@/components/ui/dialog-form";
 import { Stamp } from "@/components/ui/stamp";
-import { archiveQaItem, discardQaItem, listQaBranches, listQaItems, newQaItem, openQaInITerm, revealQaFolder, startQaItem, stopQaItem } from "@/lib/registry/actions";
+import { Toggle } from "@/components/ui/toggle";
+import { openTerminalOnArrival, TERMINAL_HOST } from "@/lib/terminal";
+import { archiveQaItem, discardQaItem, listQaBranches, listQaItems, newQaItem, openQaInITerm, pullQaItem, revealQaFolder, startQaItem, stopQaItem } from "@/lib/registry/actions";
 import type { QaItem } from "@/lib/registry/design-qa";
 
 const tile = "relative flex items-center justify-center rounded-[var(--r-tile)] md:h-[var(--tile-height)]";
@@ -136,6 +138,31 @@ function Tile({ item, act, open }: { item: QaItem; act: Act; open: (item: QaItem
     window.setTimeout(() => setWaiting((now) => (now === kind ? null : now)), WAIT_MS);
     if (!(await act(work))) setWaiting(null);
   };
+  // Pulling over changes made here asks first: what would be lost is said, and nothing is touched until it is chosen what to do about it.
+  const [overwrite, setOverwrite] = useState<{ files: string[]; ahead: number } | null>(null);
+  const [choice, setChoice] = useState<"keep" | "overwrite">("keep");
+  const pull = async (mode: "check" | "overwrite" | "keep") => {
+    setPending("pull");
+    let asked = false;
+    let kept = false;
+    await act(async () => {
+      const result = await pullQaItem(item.id, mode);
+      if (result.ok && !result.value.pulled) {
+        setOverwrite({ files: result.value.files, ahead: result.value.ahead });
+        asked = true;
+      }
+      kept = result.ok && result.value.pulled && !!result.value.kept;
+      return result.ok ? { ok: true } : result;
+    });
+    if (!asked) setOverwrite(null);
+    setPending(null);
+    // Their changes are set aside: the agent opens on its own page, already told what to do with them. One running before has to end, to start with it.
+    if (kept && item.state === "running") {
+      await fetch(`http://${TERMINAL_HOST}/end?slug=${item.slug}`, { method: "POST" }).catch(() => {});
+      openTerminalOnArrival(item.slug);
+      open(item);
+    }
+  };
   const starting = waiting === "start" && item.state === "stopped";
   const stopping = waiting === "stop" && item.state === "running";
   return (
@@ -160,11 +187,12 @@ function Tile({ item, act, open }: { item: QaItem; act: Act; open: (item: QaItem
         <div className="min-w-0">
           <p className="truncate text-16 font-medium text-foreground">{item.branch}</p>
           <p className="truncate text-12 text-foreground-muted">
-            {item.state === "running" ? `localhost:${item.port} · ` : ""}Pulled <Stamp iso={item.createdAt} relative />
+            {item.state === "running" ? `localhost:${item.port} · ` : ""}Pulled <Stamp iso={item.pulledAt ?? item.createdAt} relative />
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
           {item.state === "running" ? <IconButton onClick={() => open(item)}>Open</IconButton> : null}
+          {item.state === "running" ? <IconButton href={`/design-qa/${item.id}/compare`}>Compare</IconButton> : null}
           {item.state === "stopped" ? (
             <IconButton loading={starting} disabled={starting} onClick={() => void wait("start", () => startQaItem(item.id))}>
               Start
@@ -173,6 +201,11 @@ function Tile({ item, act, open }: { item: QaItem; act: Act; open: (item: QaItem
           {item.state === "running" ? (
             <IconButton loading={stopping} disabled={stopping} onClick={() => void wait("stop", () => stopQaItem(item.id))}>
               Stop
+            </IconButton>
+          ) : null}
+          {item.state !== "preparing" && item.state !== "failed" ? (
+            <IconButton loading={pending === "pull" && !overwrite} disabled={pending === "pull"} onClick={() => void pull("check")}>
+              Pull latest
             </IconButton>
           ) : null}
           {item.state !== "preparing" && item.state !== "failed" ? (
@@ -197,6 +230,41 @@ function Tile({ item, act, open }: { item: QaItem; act: Act; open: (item: QaItem
           ) : null}
         </div>
       </div>
+      {overwrite ? (
+        <DialogForm
+          title="You have changes here"
+          description={`${[overwrite.files.length ? `${overwrite.files.length} changed ${overwrite.files.length === 1 ? "file" : "files"}` : "", overwrite.ahead ? `${overwrite.ahead} ${overwrite.ahead === 1 ? "commit" : "commits"} of its own` : ""].filter(Boolean).join(" and ")} in ${item.branch}.`}
+          submitLabel={choice === "keep" ? "Pull and keep" : "Pull and overwrite"}
+          busyLabel="Pulling…"
+          destructive={choice === "overwrite"}
+          onClose={() => setOverwrite(null)}
+          onSubmit={async () => {
+            await pull(choice);
+            setOverwrite(null);
+          }}
+        >
+          <Toggle
+            label="What to do with them"
+            value={choice}
+            onChange={setChoice}
+            options={[
+              { id: "keep", label: "Keep my changes" },
+              { id: "overwrite", label: "Overwrite" },
+            ]}
+          />
+          <p className="text-12 text-foreground-muted">
+            {choice === "keep" ? "They are saved, the branch is pulled, and the agent opens to review them and put back what still fits. Anything that doesn't, it makes a plan for." : "They are lost. The folder becomes the branch as it is now."}
+          </p>
+          {overwrite.files.length ? (
+            <ul className="max-h-40 overflow-y-auto text-12 text-foreground-muted [scrollbar-width:thin]">
+              {overwrite.files.slice(0, 20).map((file) => (
+                <li key={file} className="truncate">{file}</li>
+              ))}
+              {overwrite.files.length > 20 ? <li>and {overwrite.files.length - 20} more</li> : null}
+            </ul>
+          ) : null}
+        </DialogForm>
+      ) : null}
     </article>
   );
 }

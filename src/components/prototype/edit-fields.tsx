@@ -202,7 +202,7 @@ export function NumberField({
 
   return (
     <Field caption={caption}>
-    <label className={`${well} flex h-7 items-center gap-1 pl-1.5 pr-1 text-11 focus-within:ring-1 focus-within:ring-[var(--selection)]`}>
+    <label className={`${well} flex h-7 min-w-0 items-center gap-1 pl-1.5 pr-1 text-11 focus-within:ring-1 focus-within:ring-[var(--selection)]`}>
       <span
         title={`${label} — drag to change`}
         onPointerDown={(event) => {

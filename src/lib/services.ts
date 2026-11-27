@@ -4,6 +4,8 @@ import { execFile, execFileSync, spawn, type ChildProcess } from "node:child_pro
 import { openSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+
+import { CONVENTIONS, PRODUCTION } from "@/lib/paths.mjs";
 import { promisify } from "node:util";
 
 import { listItems, startItem, stopItem } from "@/lib/registry/design-qa";
@@ -15,9 +17,9 @@ const STORYBOOK_PORT = 6006;
 const TERMINAL_PORT = 4748;
 const STUDIO_PORT = 4747;
 const STUDIO_LABEL = "com.luke.prototype-studio";
-const WEBSITE = join(homedir(), "Claude", "every-website-main");
+const WEBSITE = PRODUCTION;
 /** The stories and Storybook's settings live with the team's conventions, not in the website's repo: sync.mjs copies the stories and their settings (as .storybook-studio) into WEBSITE while it runs. */
-const STORYBOOK_DIR = join(homedir(), "Claude", "team-conventions", "storybook");
+const STORYBOOK_DIR = join(CONVENTIONS, "storybook");
 
 export type Service = { id: string; name: string; port: number | null; running: boolean; actions: ("start" | "stop" | "restart")[] };
 export type Action = "start" | "stop" | "restart";

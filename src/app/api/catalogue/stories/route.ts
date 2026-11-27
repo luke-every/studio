@@ -1,13 +1,14 @@
 import { readFile } from "node:fs/promises";
-import { homedir } from "node:os";
 import { join } from "node:path";
+
+import { PROTOTYPES } from "@/lib/paths.mjs";
 
 import { NextResponse, type NextRequest } from "next/server";
 
 import { workingCopiesOn } from "@/lib/registry/local-prototypes";
 
 /** The stage prototype's list of stories (see its scripts/build-registry.mjs): every way each component can be shown. Only on this machine. */
-const REGISTRY = join(homedir(), "Claude", "prototypes", "stage", "src", "lib", "stage-registry.js");
+const REGISTRY = join(PROTOTYPES, "stage", "src", "lib", "stage-registry.js");
 
 /** Each component's variants, by the part of a story's id before `--`: `{ "shared-button": [{ id: "shared-button--dark", name: "Dark" }, …] }`. */
 export async function GET(request: NextRequest) {

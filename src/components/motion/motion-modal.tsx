@@ -1,10 +1,50 @@
 "use client";
 
-import { useEffect, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useState, type KeyboardEvent, type ReactNode, type Ref } from "react";
 
 import { layerExit, useOverlayBehaviour } from "@/lib/motion";
 
 import { MotionScrim } from "./motion-scrim";
+
+/**
+ * The card of a modal, drawn alone: its colour, corners, shadow and padding, with none of what makes it a modal (the overlay over the window, the scrim, the focus
+ * trap, the way it moves). `MotionModal` puts it in all of that; the design system canvas places it as it is. `motion` is a class that moves it (`layer-in`).
+ */
+export function ModalPanel({
+  children,
+  label,
+  className,
+  fill,
+  motion,
+  ref,
+  onKeyDown,
+}: {
+  children: ReactNode;
+  label: string;
+  className?: string;
+  fill?: boolean;
+  motion?: string;
+  ref?: Ref<HTMLDivElement>;
+  onKeyDown?: (event: KeyboardEvent<HTMLDivElement>) => void;
+}) {
+  return (
+    <div
+      ref={ref}
+      role="dialog"
+      aria-modal="true"
+      aria-label={label}
+      tabIndex={-1}
+      onKeyDown={onKeyDown}
+      className={`${motion ?? ""} relative max-h-full w-full min-w-0 bg-surface-elevated shadow-[var(--elev-overlay)] outline-none ${
+        fill
+          ? "flex h-full max-w-[var(--modal-fill-width)] flex-col overflow-hidden sm:rounded-[var(--r-xl)]"
+          : "max-w-[32rem] overflow-y-auto overscroll-contain rounded-[var(--r-xl)] p-6"
+      } ${className ?? ""}`}
+    >
+      {children}
+    </div>
+  );
+}
 
 /**
  * MotionModal — a focused decision, centred.
@@ -75,21 +115,9 @@ export function MotionModal({
       style={{ zIndex: "var(--z-modal)" }}
     >
       {leaving && successor ? null : <MotionScrim onClick={onClose} continuing={continuing} leaving={leaving} />}
-      <div
-        ref={container}
-        role="dialog"
-        aria-modal="true"
-        aria-label={label}
-        tabIndex={-1}
-        onKeyDown={onKeyDown}
-        className={`${leaving ? "layer-out" : "layer-in"} relative max-h-full w-full min-w-0 bg-surface-elevated shadow-[var(--elev-overlay)] outline-none ${
-          fill
-            ? "flex h-full max-w-[var(--modal-fill-width)] flex-col overflow-hidden sm:rounded-[var(--r-xl)]"
-            : "max-w-[32rem] overflow-y-auto overscroll-contain rounded-[var(--r-xl)] p-6"
-        } ${className ?? ""}`}
-      >
+      <ModalPanel ref={container} label={label} fill={fill} className={className} motion={leaving ? "layer-out" : "layer-in"} onKeyDown={onKeyDown}>
         {children}
-      </div>
+      </ModalPanel>
     </div>
   );
 }

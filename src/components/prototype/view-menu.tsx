@@ -39,8 +39,9 @@ export function ViewMenu({
   fit: boolean;
   /** While scaled to fit: the size that works out to. */
   fitted: number | null;
-  inApp: InApp;
-  onInApp: (app: InApp) => void;
+  /** Left out where there are no bars to draw (the compare page): the "Opened in" choice goes with them. */
+  inApp?: InApp;
+  onInApp?: (app: InApp) => void;
   onDevice: (device: Device) => void;
   onZoom: (zoom: number) => void;
   onFit: (fit: boolean) => void;
@@ -68,7 +69,7 @@ export function ViewMenu({
         <IconButton onClick={() => setOpen((value) => canHover() || !value)} aria-haspopup="menu" aria-expanded={open}>
           <span>
             {device.name}
-            {device.kind === "phone" && inApp.id !== "none" ? ` · ${inApp.name}` : ""} · {percent(now)}
+            {device.kind === "phone" && inApp && inApp.id !== "none" ? ` · ${inApp.name}` : ""} · {percent(now)}
           </span>
           <ChevronDownIcon className="size-3.5 text-foreground-subtle" />
         </IconButton>
@@ -132,7 +133,7 @@ export function ViewMenu({
         </div>
 
         {/* In app: what a phone is opened inside, as from an ad. Only a phone has one. */}
-        {device.kind === "phone" ? (
+        {device.kind === "phone" && inApp && onInApp ? (
           <div className="flex flex-col gap-1.5">
             <span className="px-1 text-11 text-foreground-muted">Opened in</span>
             <div role="radiogroup" aria-label="Opened in" className="grid grid-cols-3 gap-1.5">

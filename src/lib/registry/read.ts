@@ -9,6 +9,7 @@ import { aliased } from "./people";
 import { prototypeSchema, teamsFileSchema, versionSchema } from "./schema";
 import type { Person, Project, Prototype, PrototypeVersion, RegistrySnapshot, Team } from "./types";
 import { InfraError } from "./errors";
+import { registryCache } from "./registry-cache";
 
 /**
  * Reading the registry.
@@ -206,7 +207,7 @@ export function checkRelationships(data: RegistryDocument): string[] {
   return problems;
 }
 
-export async function readRegistry(): Promise<RegistrySnapshot> {
+async function buildRegistry(): Promise<RegistrySnapshot> {
   const data = await loadRegistry();
 
   const teams: Team[] = data.teams.map((team) => ({
@@ -296,6 +297,46 @@ export async function readRegistry(): Promise<RegistrySnapshot> {
     projects,
     prototypes,
   };
+}
+
+/** How long, on this machine, a read of the registry is used as it is before the next one is started behind it. */
+const STALE_MS = 5_000;
+
+/**
+ * The registry. Built and prerendered, it is read fresh, once. On this machine every page is made when it is asked for, and
+ * reading the content repository and the working copies each time is most of the wait before the feed shows. So the last
+ * read is answered at once, and once it is a few seconds old the next one is started behind it: a refresh shows what was
+ * read last, and the one after it what has changed since. Anything that changes the registry forgets it (`forgetRegistry`).
+ */
+export async function readRegistry(): Promise<RegistrySnapshot> {
+  if (process.env.NODE_ENV === "production") return buildRegistry();
+
+  const refresh = () => {
+    const generation = registryCache.generation;
+    return (registryCache.refreshing ??= buildRegistry()
+      .then((snapshot) => {
+        if (generation !== registryCache.generation) return;
+        registryCache.snapshot = snapshot;
+        registryCache.at = Date.now();
+      })
+      .catch(() => {})
+      .finally(() => {
+        registryCache.refreshing = null;
+      }));
+  };
+
+  if (!registryCache.snapshot) {
+    // Nothing kept yet, or something has just changed it: this one is waited for. An error is thrown, as it always was.
+    const generation = registryCache.generation;
+    const snapshot = await buildRegistry();
+    if (generation === registryCache.generation) {
+      registryCache.snapshot = snapshot;
+      registryCache.at = Date.now();
+    }
+    return snapshot;
+  }
+  if (Date.now() - registryCache.at > STALE_MS) void refresh();
+  return registryCache.snapshot;
 }
 
 /** Where a version is served from. Paths use v0-2 so a dot never needs escaping. */

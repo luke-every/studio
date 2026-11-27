@@ -2,14 +2,14 @@ import "server-only";
 
 import { existsSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
-import { homedir } from "node:os";
 import { basename, join, relative } from "node:path";
 
 /**
  * What the studio can tell about a prototype's files from production's own code, wherever production is on this machine: whether a file has a counterpart there,
  * what a file says it is a port, extension or new component of, and what is in production's file. Only facts, read off the two: nothing here says what to do about them.
  */
-export const PRODUCTION = join(homedir(), "Claude", "every-website-main");
+import { PRODUCTION } from "@/lib/paths.mjs";
+export { PRODUCTION };
 
 const SKIP = new Set(["node_modules", ".next", ".git", "dist", "build", "coverage"]);
 let index: { at: number; byName: Map<string, string[]> } | null = null;

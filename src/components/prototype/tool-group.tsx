@@ -50,7 +50,7 @@ export function ToolGroup({ options, current, active, onChoose, onActivate }: { 
         onClick={() => setOpen((now) => !now)}
         className={`grid h-9 w-6 place-items-center rounded-[var(--r-control)] text-foreground-subtle transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] hover:bg-surface-hover hover:text-foreground ${open ? "bg-surface-hover text-foreground" : ""}`}
       >
-        <ChevronDownIcon className="size-3 rotate-180" />
+        <ChevronDownIcon className="size-3" />
       </button>
       {open ? (
         <div role="menu" className="absolute bottom-full left-0 mb-3 flex w-56 flex-col rounded-[var(--r-tile)] border border-border bg-surface-elevated p-1 shadow-floating">

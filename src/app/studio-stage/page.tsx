@@ -3,6 +3,7 @@
 import { Component, useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
 
 import { STAGE } from "@/components/design-system/stage-components";
+import { STUDIO_COMPONENTS } from "@/lib/design-system/components";
 
 /** A component that throws while drawing says why here, instead of taking the page down with it. */
 class Caught extends Component<{ children: ReactNode }, { error: string | null }> {
@@ -48,11 +49,15 @@ export default function StudioStage() {
 
   const entry = STAGE.find((one) => one.id === id);
   if (!entry) return <p className="p-4 text-12 text-foreground-muted">{id ? `No component called ${id}.` : "Choose a component."}</p>;
+  // What the canvas reads to show the component's props: its name, and the props that are plain values (as JSON), as it is drawn now.
+  const name = STUDIO_COMPONENTS.find((one) => one.id === entry.id)?.label ?? entry.id;
+  const drawn = { ...entry.props, ...props };
+  const plain = Object.fromEntries(Object.entries(drawn).filter(([, value]) => ["string", "number", "boolean"].includes(typeof value)));
   return (
     <>
       <style>{"html,body{background:transparent!important;margin:0}"}</style>
-      <div ref={box} data-stage data-studio-component={entry.id} className="inline-block">
-        <Caught key={id}>{entry.render({ ...entry.props, ...props })}</Caught>
+      <div ref={box} data-stage data-studio-component={name} data-studio-props={JSON.stringify(plain)} className="inline-block">
+        <Caught key={id}>{entry.render(drawn)}</Caught>
       </div>
     </>
   );

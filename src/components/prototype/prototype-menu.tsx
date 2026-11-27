@@ -5,17 +5,16 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { MotionPopover } from "@/components/motion";
-import { ArchiveIcon, CheckIcon, EllipsisIcon, GithubIcon, PencilIcon, ReviewIcon, SendIcon, ShuffleIcon, SlidersIcon, TrashIcon, UndoIcon } from "@/components/shell/nav-icons";
+import { ArchiveIcon, CheckIcon, EllipsisIcon, PencilIcon, ReviewIcon, SendIcon, TrashIcon, UndoIcon } from "@/components/shell/nav-icons";
 import { IconButton } from "@/components/ui/button";
 import { DialogForm, fieldClass } from "@/components/ui/dialog-form";
 import { useStudio } from "@/lib/data/studio-store";
 import type { Prototype, PrototypeVersion } from "@/lib/registry/types";
 import { useUser } from "@/lib/use-user";
 
-import { RemixDialog } from "./remix-dialog";
 import { menuItem } from "@/components/ui/menu-item";
 
-type Dialog = "rename" | "move" | "remix" | "archive" | "delete" | "delete-prototype";
+type Dialog = "rename" | "move" | "archive" | "delete" | "delete-prototype";
 
 const item = menuItem;
 
@@ -42,7 +41,7 @@ export function ReadyForDevItem({ prototype, version, className, onDone }: { pro
   );
 }
 
-export function PrototypeMenu({ prototype, version, githubUrl, onEdit }: { prototype: Prototype; version: string; githubUrl?: string; onEdit?: () => void }) {
+export function PrototypeMenu({ prototype, version }: { prototype: Prototype; version: string }) {
   const { isSaving, updatePrototype } = useStudio();
   const [open, setOpen] = useState(false);
   const [dialog, setDialog] = useState<Dialog | null>(null);
@@ -65,7 +64,6 @@ export function PrototypeMenu({ prototype, version, githubUrl, onEdit }: { proto
           <IconButton
             label="More"
             loading={isSaving("prototype")}
-            variant="ghost"
             tooltipAlign="end"
             onClick={() => setOpen((value) => !value)}
             aria-haspopup="menu"
@@ -91,24 +89,6 @@ export function PrototypeMenu({ prototype, version, githubUrl, onEdit }: { proto
             </button>
           ) : (
             <>
-              {onEdit ? (
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setOpen(false);
-                    onEdit();
-                  }}
-                  className={`${item} text-foreground max-sm:hidden`}
-                >
-                  <SlidersIcon />
-                  Edit design
-                </button>
-              ) : null}
-              <button type="button" role="menuitem" onClick={() => choose("remix")} className={`${item} text-foreground`}>
-                <ShuffleIcon />
-                Remix
-              </button>
               <Link role="menuitem" href={`/prototypes/${prototype.slug}/reviews`} onClick={() => setOpen(false)} className={`${item} text-foreground`}>
                 <ReviewIcon />
                 Reviews
@@ -122,13 +102,6 @@ export function PrototypeMenu({ prototype, version, githubUrl, onEdit }: { proto
                 <SendIcon />
                 Move to…
               </button>
-              {githubUrl ? (
-                <a role="menuitem" href={githubUrl} target="_blank" rel="noreferrer" onClick={() => setOpen(false)} className={`${item} text-foreground`}>
-                  <GithubIcon />
-                  Open in GitHub
-                </a>
-              ) : null}
-              <ReadyForDevItem prototype={prototype} version={prototype.versions.find((one) => !one.live && one.version === version)} className={`${item} text-foreground`} onDone={() => setOpen(false)} />
               <div role="separator" className="my-1 h-px bg-border" />
               {prototype.versions.length > 1 ? (
                 <button type="button" role="menuitem" onClick={() => choose("delete")} className={`${item} text-destructive`}>
@@ -154,11 +127,10 @@ export function PrototypeMenu({ prototype, version, githubUrl, onEdit }: { proto
         </div>
       </MotionPopover>
 
-      <RemixDialog slug={prototype.slug} version={version} name={prototype.name} open={dialog === "remix"} onClose={close} />
       {dialog === "rename" ? <RenameDialog prototype={prototype} onClose={close} /> : null}
       {dialog === "move" ? <MoveDialog prototype={prototype} onClose={close} /> : null}
       {dialog === "delete" ? <DeleteVersionDialog prototype={prototype} version={version} onClose={close} /> : null}
-            {dialog === "archive" ? <ArchiveDialog prototype={prototype} onClose={close} /> : null}
+      {dialog === "archive" ? <ArchiveDialog prototype={prototype} onClose={close} /> : null}
       {dialog === "delete-prototype" ? <DeletePrototypeDialog prototype={prototype} onClose={close} /> : null}
     </>
   );

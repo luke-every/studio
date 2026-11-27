@@ -3,8 +3,10 @@ import type { Anchor } from "@/lib/comments";
 import { describePart, facesFor, hideWords, hoverBox, painter, partIn, reachFrom, captureOf } from "@/lib/edit-part";
 import type { Edit } from "@/lib/edits";
 import { treeOf } from "@/lib/page-tree";
+import { targetOf, type EditHint } from "@/lib/edit-target";
 import { findClip, isFind, partBox, setMarks, sourceAt } from "@/lib/handoff-clip";
 import { readPage } from "@/lib/export-images";
+import { rasterise } from "@/lib/raster";
 
 /**
  * Comments on, and edits to, a prototype the studio can't see into: a live version, running on its own dev server at
@@ -193,9 +195,18 @@ const ANYWAY_MS = 1000;
           const height = Number(data.height) || window.innerHeight;
           return void readPage(window, typeof data.screen === "string" ? data.screen : "", Array.isArray(data.sections) ? data.sections : [], height).then(answer, () => answer(null));
         }
+        // A picture of this page as it is drawn, for an export of the layer it sits in (the studio can't draw a frame on another address).
+        if (data.what === "raster") {
+          const root = document.documentElement;
+          return void rasterise(root, { width: window.innerWidth, height: window.innerHeight, pixelRatio: Number(data.ratio) || 1 }).then((canvas) => answer(canvas.toDataURL("image/png")), () => answer(null));
+        }
         if (data.what === "selectorBox") {
           const element = typeof data.selector === "string" && document.body ? partIn(document, data.selector) : null;
           const rect = element?.getBoundingClientRect();
+          return answer(rect ? { left: rect.left, top: rect.top, width: rect.width, height: rect.height } : null);
+        }
+        if (data.what === "editTarget") {
+          const rect = document.body && data.hint ? targetOf(document, data.hint as EditHint)?.getBoundingClientRect() : null;
           return answer(rect ? { left: rect.left, top: rect.top, width: rect.width, height: rect.height } : null);
         }
         if (data.what === "handoffPartBox") return answer(document.body && isFind(data.part) ? partBox(document, data.part, Number(data.index) || 0) : null);

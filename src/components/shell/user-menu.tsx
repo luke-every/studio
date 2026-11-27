@@ -9,7 +9,7 @@ import { useHoverOpen } from "@/lib/use-hover-open";
 import { useUser } from "@/lib/use-user";
 
 import { FirstSteps } from "./first-steps";
-import { ComponentIcon, GearIcon, LogOutIcon, PencilIcon, ShuffleIcon } from "./nav-icons";
+import { BoxIcon, ComponentIcon, GearIcon, LogOutIcon, PencilIcon, ShuffleIcon } from "./nav-icons";
 import { UserAvatar } from "./user-avatar";
 import { menuItem } from "@/components/ui/menu-item";
 
@@ -107,6 +107,10 @@ export function UserMenu({
         />
 
         <div className="flex flex-col border-t border-divider pt-1">
+          <Link href="/components" role="menuitem" onClick={() => setOpen(false)} className={item}>
+            <BoxIcon />
+            Components
+          </Link>
           <Link href="/design-system" role="menuitem" onClick={() => setOpen(false)} className={item}>
             <ComponentIcon />
             Design system

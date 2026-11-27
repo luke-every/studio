@@ -1,9 +1,10 @@
 import { readdir, readFile } from "node:fs/promises";
-import { homedir } from "node:os";
+import { PRODUCTION, WEBSITE_REPO } from "@/lib/paths.mjs";
 import { join } from "node:path";
 
 import { readThemes, swatchOf } from "@/lib/design-system/colour";
 import { STUDIO_CANVAS as CANVAS, STUDIO_COMPONENTS } from "@/lib/design-system/components";
+import { propsOf } from "@/lib/design-system/props";
 
 import { workingFolder } from "./local-prototypes";
 
@@ -12,7 +13,7 @@ import { workingFolder } from "./local-prototypes";
  * (and `modals/` in it) the icons in `src/components/icons/` and the site's pieces in `src/components/website/` (the kit's header, footer and the like), and a component's props are its `Props` type, read
  * with the TypeScript compiler without running anything.
  */
-export type PropSpec = { name: string; optional: boolean; kind: "options" | "boolean" | "string" | "number" | "other"; options?: string[] };
+export type { PropSpec } from "@/lib/design-system/props";
 
 const DIRS = [join("src", "components", "shared"), join("src", "components", "shared", "modals"), join("src", "components", "icons"), join("src", "components", "website")];
 
@@ -49,63 +50,21 @@ async function files(folder: string) {
   return found;
 }
 
-async function propsOf(path: string, name: string): Promise<PropSpec[]> {
-  const ts = await import("typescript");
-  const source = ts.createSourceFile(path, await readFile(path, "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
-  const aliases = new Map<string, import("typescript").TypeNode>();
-  const members: import("typescript").TypeElement[] = [];
-  const collect = (node: import("typescript").TypeNode) => {
-    if (ts.isTypeLiteralNode(node)) members.push(...node.members);
-    else if (ts.isIntersectionTypeNode(node)) node.types.forEach(collect);
-    else if (ts.isParenthesizedTypeNode(node)) collect(node.type);
-  };
-  for (const statement of source.statements) {
-    if (ts.isTypeAliasDeclaration(statement)) aliases.set(statement.name.text, statement.type);
-  }
-  for (const statement of source.statements) {
-    if (ts.isTypeAliasDeclaration(statement) && (statement.name.text === "Props" || statement.name.text === `${name}Props`)) collect(statement.type);
-    else if (ts.isInterfaceDeclaration(statement) && (statement.name.text === "Props" || statement.name.text === `${name}Props`)) members.push(...statement.members);
-  }
-
-  const kindOf = (node: import("typescript").TypeNode): Pick<PropSpec, "kind" | "options"> => {
-    if (ts.isTypeReferenceNode(node) && ts.isIdentifier(node.typeName) && aliases.has(node.typeName.text)) return kindOf(aliases.get(node.typeName.text)!);
-    if (node.kind === ts.SyntaxKind.BooleanKeyword) return { kind: "boolean" };
-    if (node.kind === ts.SyntaxKind.StringKeyword) return { kind: "string" };
-    if (node.kind === ts.SyntaxKind.NumberKeyword) return { kind: "number" };
-    if (ts.isUnionTypeNode(node)) {
-      // `undefined` and `null` only say it is optional.
-      const rest = node.types.filter((type) => type.kind !== ts.SyntaxKind.UndefinedKeyword && !(ts.isLiteralTypeNode(type) && type.literal.kind === ts.SyntaxKind.NullKeyword));
-      const options = rest.flatMap((type) => (ts.isLiteralTypeNode(type) && ts.isStringLiteral(type.literal) ? [type.literal.text] : []));
-      if (rest.length && options.length === rest.length) return { kind: "options", options };
-      return rest.length === 1 ? kindOf(rest[0]) : { kind: "other" };
-    }
-    if (ts.isLiteralTypeNode(node) && ts.isStringLiteral(node.literal)) return { kind: "options", options: [node.literal.text] };
-    return { kind: "other" };
-  };
-
-  return members.flatMap((member) =>
-    ts.isPropertySignature(member) && member.type && (ts.isIdentifier(member.name) || ts.isStringLiteral(member.name))
-      ? [{ name: member.name.text, optional: !!member.questionToken, ...kindOf(member.type) }]
-      : [],
-  );
-}
-
 const STUDIO_CANVAS = CANVAS;
 
 /**
- * The studio's own colours, from its stylesheets: each role by name with its light value, and again as "(dark)" where dark differs, then the primitives
- * they are made of. Read from this working folder, so only the local studio has them.
+ * The studio's own colours, from its stylesheets: each role by name, then the primitives they are made of. A colour chosen from these is the token itself (`css` is
+ * `var(--accent)`, which the canvas draws in the studio's own page, so it follows the theme and the token), not a copy of the colour it comes to; `value` is only for a swatch.
+ * Read from this working folder, so only the local studio has them.
  */
 async function studioTokens() {
   const styles = join(process.cwd(), "src", "styles");
   const [tokens, theme] = await Promise.all([readFile(join(styles, "tokens.css"), "utf8"), readFile(join(styles, "theme.css"), "utf8")]);
-  const { light, dark, primitiveNames, roleNames } = readThemes(tokens, theme);
-  const colours: { name: string; value: string }[] = [];
+  const { light, primitiveNames, roleNames } = readThemes(tokens, theme);
+  const colours: { name: string; value: string; css?: string }[] = [];
   for (const name of [...roleNames, ...primitiveNames]) {
-    const [now, night] = [swatchOf(name, light), swatchOf(name, dark)];
-    if (!now) continue;
-    colours.push({ name: name.slice(2), value: now.css });
-    if (night && night.css !== now.css) colours.push({ name: `${name.slice(2)} (dark)`, value: night.css });
+    const now = swatchOf(name, light);
+    if (now) colours.push({ name: name.slice(2), value: now.css, css: `var(${name})` });
   }
   return colours;
 }
@@ -124,7 +83,7 @@ export async function designTokens(slug: string) {
   } catch {
     // Not on this machine: the production design system stands in.
   }
-  folders.push(join(homedir(), "Claude", "every-website-main"), join(homedir(), "Claude", "every-website"));
+  folders.push(PRODUCTION, WEBSITE_REPO);
   for (const folder of folders) {
     for (const app of [join("src", "app"), "app"]) {
       const css = await readFile(join(folder, app, "globals.css"), "utf8").catch(() => null);
@@ -152,7 +111,7 @@ export async function designSystem(slug: string, name?: string) {
     return { names: STUDIO_COMPONENTS.map((one) => one.label), props: own && name ? await propsOf(join(process.cwd(), own.file), name) : [] };
   }
   // A prototype's components are its own folder's and the website's, which it imports through the path overlay and so does not have a copy of: both are known by name.
-  const found = new Map([...(await files(join(homedir(), "Claude", "every-website-main"))), ...(await files(workingFolder(slug)))]);
+  const found = new Map([...(await files(PRODUCTION)), ...(await files(workingFolder(slug)))]);
   const path = name ? found.get(name) : undefined;
   return { names: [...found.keys()], props: path && name ? await propsOf(path, name) : [] };
 }

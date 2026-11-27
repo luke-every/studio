@@ -36,6 +36,7 @@ import { describePart, partIn, type Part, type Tokens } from "@/lib/edit-part";
 import { copyDocument } from "@/components/prototype/copy-page";
 import { NotesPanel } from "@/components/prototype/notes-panel";
 import { SelectLayer, type Selected } from "@/components/prototype/select-layer";
+import type { Editing } from "@/lib/edit-target";
 import { sendSelection, useTerminal } from "@/lib/terminal";
 import type { ControlValues, Controls } from "@/lib/controls";
 import { CanvasViewMenu } from "@/components/prototype/canvas-view-menu";
@@ -78,7 +79,7 @@ const SIZING_MS = 280;
 /** The stage's left padding in px: the usual `px-8`, and with the options panel open (2rem in, 15rem wide, 1rem clear) 18rem. Keep in step with the classes on the stage. */
 const STAGE_PAD = 32;
 const STAGE_PAD_SIDE = 288;
-const SIZING = "transition-[width,height,transform] duration-[var(--dur-standard)] ease-[var(--curve-spatial)]";
+export const SIZING = "transition-[width,height,transform] duration-[var(--dur-standard)] ease-[var(--curve-spatial)]";
 // Into and out of full screen the frame is sized as a share of the stage, which is itself growing or shrinking: the
 // same duration and curve as the page's own, so the two move as one and arrive together.
 const FILLING = "transition-[width,height,transform] duration-[var(--dur-standard)] ease-[var(--curve-standard)]";
@@ -458,11 +459,14 @@ export function PrototypeFrame({
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<Selected | null>(null);
   const [claudeWorking, setClaudeWorking] = useState(false);
+  // What Claude is about to change in a file, as the helper heard it from Claude Code; it is over when the edit is or when Claude stops.
+  const [claudeEditing, setClaudeEditing] = useState<Editing | null>(null);
   const canSelect = terminalShown && mode === "view" && !showingFlow && !minimal;
-  if (!canSelect && (selecting || selected || claudeWorking)) {
+  if (!canSelect && (selecting || selected || claudeWorking || claudeEditing)) {
     setSelecting(false);
     setSelected(null);
     setClaudeWorking(false);
+    setClaudeEditing(null);
   }
   const told = useRef(false);
   useEffect(() => {
@@ -1219,7 +1223,7 @@ export function PrototypeFrame({
               inspect={dev && !showingFlow ? { ...inspect, picking: !interacting } : null}
               // A page on another address (a live version) can't be picked from inside: it is asked, through the studio's own layer over it.
               across={editing && !interacting && !showingFlow ? { part, onPick: pickPart, onText: session.setText } : null}
-              select={canSelect ? { picking: selecting, selected, pulse: claudeWorking, onSelect: setSelected, onExit: () => setSelecting(false) } : null}
+              select={canSelect ? { picking: selecting, selected, pulse: claudeWorking, editing: claudeEditing, onSelect: setSelected, onExit: () => setSelecting(false) } : null}
               onKey={(event) => hotkeyRef.current(event)}
               comments={showingFlow ? null : commentsUi}
               onPlace={onPlace}
@@ -1270,14 +1274,15 @@ export function PrototypeFrame({
             // Design or Dev, at the far right of the bar at the foot, as in Figma: icons. Dev is the canvas for looking at the code: no tools, nothing to change.
             viewToggle={
               !minimal ? (
-                <span role="group" aria-label="View" className="flex items-center gap-1">
-                  <IconButton tooltipSide="above" label="Design" variant="ghost" aria-pressed={!devView} className={!devView ? "bg-surface-inset text-foreground" : ""} onClick={() => chooseView("design")}>
-                    <PencilIcon className="size-[1.125rem]" />
-                  </IconButton>
-                  <IconButton tooltipSide="above" label="Dev" variant="ghost" aria-pressed={devView} className={devView ? "bg-[var(--dev)] text-[var(--dev-foreground)] hover:bg-[var(--dev-hover)]" : ""} onClick={() => chooseView("dev")}>
-                    <CodeIcon className="size-[1.125rem]" />
-                  </IconButton>
-                </span>
+                <Toggle
+                  label="View"
+                  value={devView ? "dev" : "design"}
+                  onChange={chooseView}
+                  options={[
+                    { id: "design", label: "Design", icon: <PencilIcon className="size-[1.125rem]" /> },
+                    { id: "dev", label: "Dev", icon: <CodeIcon className="size-[1.125rem]" /> },
+                  ]}
+                />
               ) : undefined
             }
             // The website's components, with the text and image tools at the foot.
@@ -1434,7 +1439,7 @@ export function PrototypeFrame({
 
     {/* Claude Code in the prototype's folder: a column of its own on the right, for the canvas and the prototype alike, with a grip to resize it. Not when only the prototype is on screen. */}
     {pushOpen && terminalSlug ? <PushDialog slug={terminalSlug} onClose={() => setPushOpen(false)} /> : null}
-    {terminalSlug && terminal.available ? <TerminalDock slug={terminalSlug} open={terminalShown} onStop={terminal.stop} square={fullscreen} select={canSelect ? { picking: selecting, onPicking: setSelecting, chip: selected?.chip ?? null, onClear: () => setSelected(null), onWorking: setClaudeWorking } : null} /> : null}
+    {terminalSlug && terminal.available ? <TerminalDock slug={terminalSlug} open={terminalShown} onStop={terminal.stop} square={fullscreen} select={canSelect ? { picking: selecting, onPicking: setSelecting, chip: selected?.chip ?? null, onClear: () => setSelected(null), onWorking: (on) => (setClaudeWorking(on), on || setClaudeEditing(null)), onEditing: setClaudeEditing } : null} /> : null}
 
     {/* On a phone the list is a sheet over the prototype. */}
     <MotionSheet open={narrow && listOpen} onClose={() => setListOpen(false)} label="Comments">
@@ -1544,13 +1549,20 @@ function FrameBody({
   /** Edit mode on a page on another address (a live version), which `inspect` can't reach into: the part picked, and what to tell (see `EditLayer`). */
   across: { part: Part | null; onPick: (frame: HTMLIFrameElement, part: Part | null) => void; onText: (part: Part, text: string) => void } | null;
   /** Choosing an element for Claude (see `SelectLayer`). */
-  select: { picking: boolean; selected: Selected | null; pulse: boolean; onSelect: (selected: Selected) => void; onExit: () => void } | null;
+  select: { picking: boolean; selected: Selected | null; pulse: boolean; /** What Claude is about to change (see `Editing`). */ editing: Editing | null; onSelect: (selected: Selected) => void; onExit: () => void } | null;
   /** Keys pressed inside the prototype, for the studio's own shortcuts. Dev mode takes them through `inspect` instead. */
   onKey: (event: KeyboardEvent) => void;
   comments: CommentsUi | null;
   onPlace?: (search: string) => void;
 }) {
   const [posterFailed, setPosterFailed] = useState(false);
+  // The picture only shows once it has loaded: until then (or if it never does) a broken image would be drawn in its place.
+  const [posterReady, setPosterReady] = useState(false);
+  const posterImage = useRef<HTMLImageElement>(null);
+  useEffect(() => {
+    // A picture already in the browser's cache can finish before React is listening.
+    if (posterImage.current?.complete && posterImage.current.naturalWidth > 0) setPosterReady(true);
+  }, []);
   const [loaded, setLoaded] = useState(false);
   // Counts every document the frame has loaded, so a link inside the
   // prototype to another page is styled too.
@@ -1564,7 +1576,17 @@ function FrameBody({
     setPrototypeFrame(frame.current);
     return () => setPrototypeFrame(null);
   }, [loaded]);
+  // A new frame starts as an empty page and Safari calls that complete: it isn't the prototype arriving, and counting it
+  // takes the picture away to a blank frame until the real page loads. A page on another address can't be read, and its load is real.
+  const empty = () => {
+    try {
+      return frame.current?.contentDocument?.location.href === "about:blank";
+    } catch {
+      return false;
+    }
+  };
   const arrived = () => {
+    if (empty()) return;
     setLoaded(true);
     setElsewhere(!frame.current?.contentDocument);
     setDocuments((count) => count + 1);
@@ -1685,21 +1707,23 @@ function FrameBody({
       {scale && select ? <SelectLayer frame={frame} scale={scale} {...select} /> : null}
       {scale && across && elsewhere ? <EditLayer frame={frame} scale={scale} part={across.part} onPick={across.onPick} onText={across.onText} /> : null}
       {scale && comments ? <CommentLayer key={comments.placing ? "placing" : "looking"} frame={frame} scale={scale} comments={comments} /> : null}
-      {loaded ? null : poster && !posterFailed ? (
-        // The same picture the tile shows, so the page looks right at once and
-        // the real prototype replaces it without a flash. It breathes while
-        // the prototype loads, so it doesn't look frozen.
+      {/* Eases away when the prototype has loaded, not cut: a page that is still painting is never seen as a blank frame. */}
+      <div aria-hidden data-ready={loaded ? undefined : ""} className={`fade-in pointer-events-none absolute inset-0 bg-surface ${posterReady || loaded ? "" : "pulse-soft"}`} />
+      {/* The same picture the tile shows, so the page looks right at once; once the prototype has loaded it eases out over
+          the prototype rather than being cut away, so whatever the page is still painting is never seen as a blank. */}
+      {poster && !posterFailed ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img
+          ref={posterImage}
           src={poster}
           alt=""
           draggable={false}
+          onLoad={() => setPosterReady(true)}
           onError={() => setPosterFailed(true)}
-          className="pulse-soft absolute inset-0 size-full bg-surface object-cover object-top"
+          data-ready={(posterReady && !loaded) || undefined}
+          className="fade-in pointer-events-none absolute inset-0 size-full bg-surface object-cover object-top"
         />
-      ) : (
-        <div aria-hidden className="pulse-soft absolute inset-0 bg-surface" />
-      )}
+      ) : null}
     </div>
   );
 }

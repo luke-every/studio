@@ -4,9 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { createContext, useContext, useSyncExternalStore, type ButtonHTMLAttributes, type ReactNode } from "react";
 
-import { useStudio } from "@/lib/data/studio-store";
 import { useStarts } from "@/lib/terminal";
-import type { ActivityFeed } from "@/lib/use-activity";
 import { useUser } from "@/lib/use-user";
 
 import { Logo } from "./logo";
@@ -29,7 +27,7 @@ export function hasSidebar(pathname: string) {
     pathname === "/pulse" ||
     pathname === "/design-system" ||
     pathname === "/storybook" ||
-    pathname === "/design-qa" ||
+    pathname.startsWith("/design-qa") ||
     pathname.startsWith("/teams/")
   );
 }
@@ -92,9 +90,9 @@ export function SidebarItem({
   onClick?: () => void;
   active?: boolean;
   badge?: ReactNode;
-} & Pick<ButtonHTMLAttributes<HTMLButtonElement>, "aria-haspopup" | "aria-expanded">) {
+} & Pick<ButtonHTMLAttributes<HTMLButtonElement>, "aria-haspopup" | "aria-expanded" | "disabled">) {
   const collapsed = useContext(Collapsed);
-  const classes = `flex h-8 w-full items-center gap-3 rounded-[var(--r-control)] px-3 text-left text-14 transition-colors duration-[var(--dur-instant)] hover:bg-surface-hover ${active ? "bg-surface-hover text-foreground" : "text-foreground-muted hover:text-foreground"}`;
+  const classes = `flex h-8 w-full items-center gap-3 rounded-[var(--r-control)] px-3 text-left text-14 transition-colors duration-[var(--dur-instant)] hover:bg-surface-hover disabled:pointer-events-none disabled:opacity-40 ${active ? "bg-surface-hover text-foreground" : "text-foreground-muted hover:text-foreground"}`;
   const content = (
     <>
       <span className="relative grid size-4 shrink-0 place-items-center">
@@ -140,21 +138,31 @@ function TeamMark({ name }: { name: string }) {
  * Home, Search and Notifications; the teams, which scroll on their own when there are many; and at the foot
  * Archive and you; the collapse control is at the top right. Collapsed, it shrinks to a rail of icons.
  */
-export function Sidebar({ feed, actions, onSwitchUser }: { feed: ActivityFeed; actions: ShellActions; onSwitchUser: () => void }) {
+export function Sidebar({
+  teams,
+  unread,
+  actions,
+  onSwitchUser,
+}: {
+  /** Null until the studio's data has arrived: the frame is on screen before it, with the teams' places held. */
+  teams: { slug: string; name: string; archived?: boolean }[] | null;
+  unread: number;
+  actions: ShellActions;
+  onSwitchUser: () => void;
+}) {
   const pathname = usePathname();
   const router = useRouter();
-  const { teams } = useStudio();
   const { name } = useUser();
   const starts = useStarts();
   const { collapsed, toggle } = useCollapsed();
 
-  const visible = teams.filter((team) => !team.archived);
+  const visible = teams?.filter((team) => !team.archived) ?? null;
 
   return (
     <Collapsed.Provider value={collapsed}>
       <aside
         data-collapsed={collapsed ? "" : undefined}
-        className="group/side sticky top-0 hidden h-dvh w-[var(--sidebar-width)] shrink-0 flex-col gap-3 border-r border-border bg-background px-2 py-3 transition-[width] duration-[var(--dur-standard)] ease-[var(--curve-standard)] data-[collapsed]:w-[var(--sidebar-rail)] motion-reduce:transition-none lg:flex"
+        className="group/side sticky top-0 z-[var(--z-sticky)] hidden h-dvh w-[var(--sidebar-width)] shrink-0 flex-col gap-3 border-r border-border bg-background px-2 py-3 transition-[width] duration-[var(--dur-standard)] ease-[var(--curve-standard)] data-[collapsed]:w-[var(--sidebar-rail)] motion-reduce:transition-none lg:flex"
       >
         <nav aria-label="Studio" className="flex min-h-0 flex-1 flex-col gap-3">
           {/* The mark on the left, the collapse control on the right. Collapsed, the rail has room for one: the control stays and the mark fades away. */}
@@ -178,7 +186,8 @@ export function Sidebar({ feed, actions, onSwitchUser }: { feed: ActivityFeed; a
           </div>
 
           <div className="flex flex-col gap-0.5">
-            {starts ? <SidebarItem icon={<PlusIcon />} label="New" onClick={actions.create} /> : null}
+            {/* Always there; it is only off while the helper that starts prototypes can't be reached. */}
+            <SidebarItem icon={<PlusIcon />} label="New" onClick={actions.create} disabled={!starts} />
             <SidebarItem icon={<HomeIcon />} label="Home" href="/" active={pathname === "/"} />
             <SidebarItem icon={<SearchIcon />} label="Search" href="/search" active={pathname === "/search"} />
             <SidebarItem
@@ -186,7 +195,7 @@ export function Sidebar({ feed, actions, onSwitchUser }: { feed: ActivityFeed; a
               label="Notifications"
               href="/notifications"
               active={pathname === "/notifications"}
-              badge={<UnreadBadge count={feed.unread} />}
+              badge={<UnreadBadge count={unread} />}
             />
             <SidebarItem icon={<ReviewIcon />} label="Feedback" href="/feedback" active={pathname === "/feedback"} />
           </div>
@@ -194,7 +203,14 @@ export function Sidebar({ feed, actions, onSwitchUser }: { feed: ActivityFeed; a
           <div className="-mx-2 flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-2 [scrollbar-width:none]">
             <div className="flex flex-col gap-0.5">
               <Heading>Teams</Heading>
-              {visible.map((team) => (
+              {visible === null
+                ? [0, 1, 2].map((place) => (
+                    <div key={place} aria-hidden className="flex h-8 items-center px-3">
+                      <span className="pulse-soft h-3 w-full rounded-[var(--r-tag)] bg-surface" />
+                    </div>
+                  ))
+                : null}
+              {(visible ?? []).map((team) => (
                 <SidebarItem
                   key={team.slug}
                   icon={<TeamMark name={team.name} />}
@@ -208,7 +224,7 @@ export function Sidebar({ feed, actions, onSwitchUser }: { feed: ActivityFeed; a
             {SHOW_TOOLS ? (
               <div className="flex flex-col gap-0.5">
                 <Heading>Tools</Heading>
-                <SidebarItem icon={<CheckCircleIcon />} label="Design QA" href="/design-qa" active={pathname === "/design-qa"} />
+                <SidebarItem icon={<CheckCircleIcon />} label="Design QA" href="/design-qa" active={pathname.startsWith("/design-qa")} />
                 <SidebarItem icon={<ComponentIcon />} label="Design system" href="/design-system" active={pathname === "/design-system"} />
               </div>
             ) : null}

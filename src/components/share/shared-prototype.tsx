@@ -21,6 +21,7 @@ import { FindYourself } from "./find-yourself";
 import { ShareQr } from "./share-qr";
 import { HoldMenu, PhoneComposer } from "./phone-comment";
 import { ReviewTip, ReviewWelcome } from "./review-welcome";
+import { REVIEW_COMMENTED } from "@/lib/review-events";
 import { ReviewPanel } from "./review-panel";
 import { SharedDocsMenu, type DocLinks } from "./shared-docs-menu";
 
@@ -381,6 +382,7 @@ function Shared({
               return result.error;
             }
             pin(composing.id, "saved");
+            if (request) window.dispatchEvent(new Event(REVIEW_COMMENTED));
             setComposing(null);
             return null;
           }}

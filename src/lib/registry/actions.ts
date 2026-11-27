@@ -467,6 +467,9 @@ export async function startQaItem(id: string) {
 export async function stopQaItem(id: string) {
   return attempt(() => designQa.stopItem(id), []);
 }
+export async function pullQaItem(id: string, mode: "check" | "overwrite" | "keep") {
+  return attempt(() => designQa.pullItem(id, mode), []);
+}
 export async function archiveQaItem(id: string, archived: boolean) {
   return attempt(() => designQa.archiveItem(id, archived), []);
 }

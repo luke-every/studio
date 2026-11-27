@@ -1,0 +1,95 @@
+/* ---------------------------------------------------------------------------
+ * Typography styles as classes: `type-body-14` is that style's size, weight, line height and
+ * letter spacing at once (see the styles in theme.css). Written out, so Tailwind sees each.
+ * ------------------------------------------------------------------------- */
+
+@utility type-display-48 {
+  font-size: var(--type-display-48-size);
+  font-weight: var(--type-display-48-weight);
+  line-height: var(--type-display-48-leading);
+  letter-spacing: var(--type-display-48-tracking);
+}
+
+@utility type-heading-32 {
+  font-size: var(--type-heading-32-size);
+  font-weight: var(--type-heading-32-weight);
+  line-height: var(--type-heading-32-leading);
+  letter-spacing: var(--type-heading-32-tracking);
+}
+
+@utility type-heading-24 {
+  font-size: var(--type-heading-24-size);
+  font-weight: var(--type-heading-24-weight);
+  line-height: var(--type-heading-24-leading);
+  letter-spacing: var(--type-heading-24-tracking);
+}
+
+@utility type-heading-20 {
+  font-size: var(--type-heading-20-size);
+  font-weight: var(--type-heading-20-weight);
+  line-height: var(--type-heading-20-leading);
+  letter-spacing: var(--type-heading-20-tracking);
+}
+
+@utility type-title-16 {
+  font-size: var(--type-title-16-size);
+  font-weight: var(--type-title-16-weight);
+  line-height: var(--type-title-16-leading);
+  letter-spacing: var(--type-title-16-tracking);
+}
+
+@utility type-body-18 {
+  font-size: var(--type-body-18-size);
+  font-weight: var(--type-body-18-weight);
+  line-height: var(--type-body-18-leading);
+  letter-spacing: var(--type-body-18-tracking);
+}
+
+@utility type-body-16 {
+  font-size: var(--type-body-16-size);
+  font-weight: var(--type-body-16-weight);
+  line-height: var(--type-body-16-leading);
+  letter-spacing: var(--type-body-16-tracking);
+}
+
+@utility type-body-14 {
+  font-size: var(--type-body-14-size);
+  font-weight: var(--type-body-14-weight);
+  line-height: var(--type-body-14-leading);
+  letter-spacing: var(--type-body-14-tracking);
+}
+
+@utility type-body-12 {
+  font-size: var(--type-body-12-size);
+  font-weight: var(--type-body-12-weight);
+  line-height: var(--type-body-12-leading);
+  letter-spacing: var(--type-body-12-tracking);
+}
+
+@utility type-body-11 {
+  font-size: var(--type-body-11-size);
+  font-weight: var(--type-body-11-weight);
+  line-height: var(--type-body-11-leading);
+  letter-spacing: var(--type-body-11-tracking);
+}
+
+@utility type-label-14 {
+  font-size: var(--type-label-14-size);
+  font-weight: var(--type-label-14-weight);
+  line-height: var(--type-label-14-leading);
+  letter-spacing: var(--type-label-14-tracking);
+}
+
+@utility type-label-12 {
+  font-size: var(--type-label-12-size);
+  font-weight: var(--type-label-12-weight);
+  line-height: var(--type-label-12-leading);
+  letter-spacing: var(--type-label-12-tracking);
+}
+
+@utility type-label-11 {
+  font-size: var(--type-label-11-size);
+  font-weight: var(--type-label-11-weight);
+  line-height: var(--type-label-11-leading);
+  letter-spacing: var(--type-label-11-tracking);
+}

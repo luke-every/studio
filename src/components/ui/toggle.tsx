@@ -31,12 +31,12 @@ export function Toggle<T extends string>({
     <div
       role="radiogroup"
       aria-label={label}
-      className="relative inline-flex h-9 shrink-0 items-stretch rounded-[var(--r-control)] border border-border bg-surface p-0.5"
+      className="relative inline-flex h-9 shrink-0 items-stretch rounded-[var(--toggle-radius,var(--r-control))] border border-border bg-surface p-0.5"
     >
       {at ? (
         <span
           aria-hidden
-          className="absolute inset-y-0.5 left-0 rounded-[calc(var(--r-control)-0.125rem)] bg-accent transition-[transform,width] duration-[var(--dur-fast)] ease-[var(--curve-standard)]"
+          className="absolute inset-y-0.5 left-0 rounded-[calc(var(--toggle-radius,var(--r-control))-0.125rem)] bg-accent transition-[transform,width] duration-[var(--tab-slide-duration)] ease-[var(--tab-slide-curve)]"
           style={{ width: at.width, transform: `translateX(${at.left}px)` }}
         />
       ) : null}
@@ -53,7 +53,7 @@ export function Toggle<T extends string>({
           aria-label={option.showLabel ? undefined : option.label}
           title={option.showLabel ? undefined : option.label}
           onClick={() => onChange(option.id)}
-          className={`relative flex min-w-9 items-center justify-center gap-1.5 rounded-[calc(var(--r-control)-0.125rem)] px-3 text-14 font-medium transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] ${
+          className={`relative flex min-w-9 items-center justify-center gap-1.5 rounded-[calc(var(--toggle-radius,var(--r-control))-0.125rem)] px-3 text-14 font-medium transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] ${
             option.id === value ? `text-accent-foreground ${at ? "" : "bg-accent"}` : "text-foreground-muted hover:text-foreground"
           }`}
         >

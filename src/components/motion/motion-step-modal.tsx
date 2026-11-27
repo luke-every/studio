@@ -9,6 +9,10 @@ import { captureWithBorders } from "@/lib/motion/wave-capture";
 
 import { MotionModal } from "./motion-modal";
 
+/** What the card of a stepped dialog is for a step: its height (one of three, by what the step holds), how it eases between them, and its corners. Shared by the dialog and by the design system, which draws the card in place. */
+export const stepsPanelClass = (step: number, tallSteps: number[], formSteps: number[], wave: boolean) =>
+  `${tallSteps.includes(step) ? "h-[var(--modal-steps-height-tall)]" : formSteps.includes(step) ? "h-[var(--modal-steps-height-form)]" : "h-[var(--modal-steps-height)]"} transition-[height] duration-[var(--dur-standard)] ease-[var(--curve-standard)] !overflow-hidden !rounded-[var(--r-modal-steps)] ${wave ? "!p-0" : ""}`;
+
 /**
  * MotionStepModal — a dialog that takes its decision in steps.
  *
@@ -52,7 +56,7 @@ export function MotionStepModal({
 }) {
   const steps = <MotionSteps step={step}>{children}</MotionSteps>;
   return (
-    <MotionModal open={open} onClose={onClose} label={label} successor={successor} className={`${tallSteps.includes(step) ? "h-[var(--modal-steps-height-tall)]" : formSteps.includes(step) ? "h-[var(--modal-steps-height-form)]" : "h-[var(--modal-steps-height)]"} transition-[height] duration-[var(--dur-standard)] ease-[var(--curve-standard)] !overflow-hidden !rounded-[var(--r-modal-steps)] ${waveRef ? "!p-0" : ""}`}>
+    <MotionModal open={open} onClose={onClose} label={label} successor={successor} className={stepsPanelClass(step, tallSteps, formSteps, !!waveRef)}>
       {waveRef ? (
         <DistortionWave ref={waveRef} type="center" capture={captureWithBorders} onFinish={onWaveFinish} className="h-full rounded-[var(--r-modal-steps)] p-6">
           {steps}

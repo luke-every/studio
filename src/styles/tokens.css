@@ -203,6 +203,10 @@
   --tracking-wide: 0.04em;
   --tracking-caps: 0.09em;
 
+  /* Weights: the two the type uses. */
+  --fw-regular: 400;
+  --fw-medium: 500;
+
   /* --- Z-index scale ------------------------------------------------------ */
   --z-base: 0;
   --z-raised: 10;

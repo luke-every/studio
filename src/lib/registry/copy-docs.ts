@@ -173,10 +173,13 @@ const NOTION_SERVER = JSON.stringify({
   mcpServers: { notion: { type: "http", url: "https://mcp.notion.com/mcp" } },
 });
 
-let known: { at: number; names: string[] } | null = null;
+// Kept on globalThis so a dev reload doesn't lose it; the tools an account has change rarely, so it holds for hours.
+const cache = globalThis as { __copyTools?: { at: number; names: string[] } | null };
+const TOOLS_TTL = 6 * 60 * 60_000;
 /** The names of every tool Claude Code would start with here, read from the start of a run that is stopped as soon as it has said them. */
 function everyTool(binary: string, cwd: string) {
-  if (known && Date.now() - known.at < 10 * 60_000)
+  const known = cache.__copyTools;
+  if (known && Date.now() - known.at < TOOLS_TTL)
     return Promise.resolve(known.names);
   return new Promise<string[]>((resolve) => {
     const child = spawn(
@@ -206,7 +209,7 @@ function everyTool(binary: string, cwd: string) {
         if (!line.includes('"subtype":"init"')) continue;
         try {
           const names = (JSON.parse(line) as { tools?: string[] }).tools ?? [];
-          known = { at: Date.now(), names };
+          cache.__copyTools = { at: Date.now(), names };
           return done(names);
         } catch {
           // A line not yet whole.

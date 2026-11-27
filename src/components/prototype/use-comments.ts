@@ -6,6 +6,7 @@ import { setupOf, type Anchor, type Comment, type CommentKind } from "@/lib/comm
 import { useUser } from "@/lib/use-user";
 import { addComment, addSharedComment, deleteComment, editNote, likeComment, likeSharedComment, listComments, listSharedComments, resolveComment, undoClaudeChange } from "@/lib/registry/actions";
 
+import { REVIEW_COMMENTED } from "@/lib/review-events";
 import { useSharedComments } from "./shared-comments";
 
 const SHOW_KEY = "proto.show-comments";
@@ -194,6 +195,7 @@ export function useComments(slug: string | undefined, version: string | undefine
       return null;
     }
     setError(null);
+    if (sharedAs?.as) window.dispatchEvent(new Event(REVIEW_COMMENTED));
     setPosted((count) => count + 1);
     // Swapped in place; if a refresh has dropped the pending one meanwhile, the saved comment is added unless it is already there.
     setLoaded((now) => {

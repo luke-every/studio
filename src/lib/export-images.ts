@@ -43,7 +43,7 @@ const FORMATS = { png: "image/png", webp: "image/webp", jpeg: "image/jpeg" } as 
 /** What a background says it draws: the address inside `url(...)`, or nothing for a gradient. */
 const backgroundOf = (value: string) => value.match(/url\((['"]?)(.*?)\1\)/)?.[2] ?? "";
 /** The largest picture a `srcset` offers ("a.jpg 640w, b.jpg 1280w", or 1x and 2x); empty when it offers none. */
-const largestOf = (srcset: string) =>
+export const largestOf = (srcset: string) =>
   srcset
     .split(/,\s+/)
     .map((candidate) => candidate.trim().split(/\s+/))
