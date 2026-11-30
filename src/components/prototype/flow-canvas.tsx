@@ -2,7 +2,7 @@
 
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useRef, useState, useMemo, useSyncExternalStore } from "react";
 
-import { ArrowIcon, ChevronDownIcon, CodeIcon, ComponentIcon, EllipseIcon, PolygonIcon, StarIcon, FrameIcon, LineIcon, RectangleIcon, ImageIcon, IsolateIcon, PlayIcon, PointerIcon, StopIcon, TextIcon } from "@/components/shell/nav-icons";
+import { ArrowIcon, ChevronDownIcon, CodeIcon, ComponentIcon, EllipseIcon, PolygonIcon, StarIcon, FrameIcon, SectionIcon, LineIcon, RectangleIcon, ImageIcon, IsolateIcon, PlayIcon, PointerIcon, StopIcon, TextIcon } from "@/components/shell/nav-icons";
 import { CanvasCamera, zoomAbout } from "@/lib/canvas-camera";
 import { dataUrlOf, encodeImage } from "@/lib/image";
 import { detectLayout, flow as flowLayout, paddingOf, type Layout } from "@/lib/canvas-layout";
@@ -114,6 +114,11 @@ const LAYER = "/canvas-layer.html";
  */
 const directOf = (piece: Piece | undefined, slug?: string): StageEntry | undefined => (slug === STUDIO_CANVAS && piece && !piece.kind ? STAGE_ENTRIES.find((one) => one.id === piece.story) : undefined);
 const pieceScreen = (piece: Piece, forkBase?: string, stage = STAGE_URL): FlowScreen => piece.kind === "state" && piece.state ? { id: piece.id, name: piece.label, url: piece.state.url, params: { ...piece.state.params, "studio-state": piece.id } } : piece.kind ? { id: piece.id, name: piece.label, url: LAYER, params: { kind: piece.kind, ...Object.fromEntries(Object.entries(piece.props).filter(([key]) => !(piece.kind === "text" && key === "w")).map(([key, value]) => [key, String(value)])) } } : ({ id: piece.id, name: piece.label, url: piece.fork && forkBase ? `${forkBase}/studio-stage` : stage, params: { id: piece.story, ...(Object.keys(piece.props).length ? { props: JSON.stringify(piece.props) } : {}), ...(piece.texts && Object.keys(piece.texts).length ? { texts: JSON.stringify(piece.texts) } : {}) } });
+/** The bar's frame menu: a frame to start from, or a section to hold frames. */
+const FRAME_OPTIONS: ToolOption[] = [
+  { id: "frame", label: "Frame", icon: <FrameIcon className="size-4" />, shortcut: "F" },
+  { id: "section", label: "Section", icon: <SectionIcon className="size-4" />, shortcut: "⇧S" },
+];
 /** The bar's shapes menu: what each draws. */
 const SHAPE_OPTIONS: ToolOption[] = [
   { id: "rectangle", label: "Rectangle", icon: <RectangleIcon className="size-4" />, shortcut: "R" },
@@ -159,6 +164,8 @@ const backgroundOf = (frame: CanvasFrame) => {
     .filter((fill) => !fill.hidden)
     .map((fill) => (fill.kind === "solid" ? `linear-gradient(${fill.color}, ${fill.color})` : pictureOf(fill.name) ? `url("${pictureOf(fill.name)}") ${FILL_MODES[fill.mode]}` : ""))
     .filter(Boolean);
+  // A section with no fill of its own is tinted from the text colour, so it reads a little off the canvas in light and dark alike.
+  if (frame.section && !frame.fills && !frame.fill && !frame.fillImage) return "linear-gradient(color-mix(in srgb, var(--foreground) var(--section-tint), transparent), color-mix(in srgb, var(--foreground) var(--section-tint), transparent))";
   return layers.length ? layers.join(", ") : "transparent";
 };
 const FILL_MODES = { fill: "center / cover no-repeat", fit: "center / contain no-repeat", tile: "0 0 / auto repeat", stretch: "0 0 / 100% 100% no-repeat" } as const;
@@ -1312,6 +1319,8 @@ export function FlowCanvas({
   };
   // F: the frame tool. A drag draws a frame (a click makes a square one), and the tool is let go of when it has. Escape lets go of it first.
   const [framing, setFraming] = useState(false);
+  // What the frame tool draws: a frame, or a section (Shift S), chosen from the menu beside it.
+  const [framingKind, setFramingKind] = useState<"frame" | "section">("frame");
   // A shape tool in hand (R rectangle, O ellipse, L line, P pen): the first three are drawn by dragging; the pen by clicking its points, ending on Enter, a double-click, or a click back on the first.
   const [shaping, setShaping] = useState<CanvasShape | null>(null);
   const [penned, setPenned] = useState<{ x: number; y: number }[]>([]);
@@ -1345,9 +1354,11 @@ export function FlowCanvas({
   const [writing, setWriting] = useState<string | null>(null);
   const textingNow = useRef(false);
   const framingNow = useRef(false);
+  const framingKindNow = useRef<"frame" | "section">("frame");
   const shapeNow = useRef<string | null>(null);
   useEffect(() => {
     framingNow.current = framing;
+    framingKindNow.current = framingKind;
     textingNow.current = texting;
     shapeNow.current = shape;
   });
@@ -1378,13 +1389,15 @@ export function FlowCanvas({
         setSketch(null);
         setFraming(false);
         setTexting((on) => !on);
-      } else if (event.key.toLowerCase() === "f" && !event.repeat) {
+      } else if ((event.key.toLowerCase() === "f" || (event.shiftKey && event.key.toLowerCase() === "s")) && !event.repeat && !viewOnly) {
+        const kind = event.key.toLowerCase() === "s" ? "section" : "frame";
+        if (kind !== framingKindNow.current) setFramingKind(kind);
         setShaping(null);
         setPenned([]);
         setTexting(false);
         setShape(null);
         setSketch(null);
-        setFraming((on) => !on);
+        setFraming((on) => (on && kind === framingKindNow.current ? false : true));
       } else if (event.key === "Backspace" || event.key === "Delete") {
         // Anything put on the canvas can go: a frame, or a placed component. The prototype's own screens stay.
         // An element picked inside something is not the thing: Delete takes that element out, and leaves what it was in.
@@ -1453,19 +1466,21 @@ export function FlowCanvas({
   }, [loadingFrame]);
   const addFrame = (area: { x: number; y: number; x2: number; y2: number }) => {
     const now = camera.target;
+    const section = framingKind === "section";
     const wide = Math.abs(area.x2 - area.x) >= 4 && Math.abs(area.y2 - area.y) >= 4;
     const x = whole((Math.min(area.x, area.x2) - now.x) / now.scale);
     const y = whole((Math.min(area.y, area.y2) - now.y) / now.scale);
     const frame: CanvasFrame = {
       id: `frame-${Math.random().toString(36).slice(2, 8)}`,
-      name: `Frame ${shapes.length + 1}`,
-      // Drawn inside a frame, it is in it, as in Figma: the frame the drawing was begun in.
-      parent: frameAt((area.x - now.x) / now.scale, (area.y - now.y) / now.scale),
+      name: `${section ? "Section" : "Frame"} ${shapes.filter((one) => !!one.section === section && !one.shape).length + 1}`,
+      // Drawn inside a frame, it is in it, as in Figma: the frame the drawing was begun in. A section is always at the top level.
+      parent: section ? undefined : frameAt((area.x - now.x) / now.scale, (area.y - now.y) / now.scale),
+      ...(section ? { section: true } : {}),
       x,
       y,
       width: wide ? Math.max(whole(Math.abs(area.x2 - area.x) / now.scale), SCREEN_SCALE) : 100,
       height: wide ? Math.max(whole(Math.abs(area.y2 - area.y) / now.scale), SCREEN_SCALE) : 100,
-      fill: "#ffffff",
+      fill: section ? undefined : "#ffffff",
     };
     // Drawn over other layers, it takes them in (only by dragging it out: a click makes a frame of a size of its own, and takes nothing): whatever sits wholly inside it, at the level it was
     // drawn at (the frames and texts, images and components there, not a prototype's screens), is in it now, drawn above it, and carries what it holds with it.
@@ -1503,6 +1518,15 @@ export function FlowCanvas({
     setTexting(false);
     if (kind !== "path" && kind !== "sticky") setShapeKind(kind);
     setShaping((now) => (now === kind && !chosen ? null : kind));
+  };
+  const pickFraming = (kind: "frame" | "section", chosen = false) => {
+    setShape(null);
+    setSketch(null);
+    setTexting(false);
+    setShaping(null);
+    setPenned([]);
+    setFramingKind(kind);
+    setFraming((on) => (on && kind === framingKind && !chosen ? false : true));
   };
   const shapeNames: Record<CanvasShape, string> = { rectangle: "Rectangle", ellipse: "Ellipse", line: "Line", arrow: "Arrow", polygon: "Polygon", star: "Star", path: "Path", sticky: "Sticky note" };
   /** The corners of a triangle, or of a five-pointed star, as fractions of the box they fill. */
@@ -4886,9 +4910,9 @@ export function FlowCanvas({
             );
           })}
           {(isolated ? [] : shapes).map((one) => {
-            // Only a top-level frame is named on the canvas; what is in one is named in the layers.
+            // Only a top-level frame is named on the canvas; what is in one is named in the layers. A section is not a frame to name things by: what is in one stays top level.
             // A sticky note isn't named: it says what it says, and who by.
-            if (one.parent || one.shape === "sticky" || frameState(one.id, "hidden")) return null;
+            if ((one.parent && !byId.get(one.parent)?.section) || one.shape === "sticky" || frameState(one.id, "hidden")) return null;
             const spot = toScreen(one.x, one.y);
             // Double-clicked, the name is a field, right where it is.
             if (renaming === one.id)
@@ -4927,8 +4951,8 @@ export function FlowCanvas({
                 onPointerEnter={() => setHoverShape(one.id)}
                 onPointerLeave={() => setHoverShape((now) => (now === one.id ? null : now))}
                 onDoubleClick={() => !viewOnly && !one.locked && setRenaming(one.id)}
-                style={{ left: spot.x, top: spot.y - 22, maxWidth: Math.max(60, one.width * view.scale) }}
-                className={`absolute select-none truncate text-11 font-medium ${placing || framing || one.locked ? "pointer-events-none" : "pointer-events-auto cursor-default"} ${shape === one.id || bunch.frames.includes(one.id) ? "text-foreground" : "text-foreground-muted"}`}
+                style={{ left: spot.x, top: spot.y - (one.section ? 30 : 22), maxWidth: Math.max(60, one.width * view.scale) }}
+                className={`absolute select-none truncate text-11 font-medium ${one.section ? "rounded-[var(--r-lg)] bg-surface-inset px-2.5 py-1 leading-4" : ""} ${placing || framing || one.locked ? "pointer-events-none" : "pointer-events-auto cursor-default"} ${shape === one.id || bunch.frames.includes(one.id) ? "text-foreground" : "text-foreground-muted"}`}
               >
                 {one.name}
               </span>
@@ -5734,10 +5758,10 @@ export function FlowCanvas({
         className={`pointer-events-none absolute inset-x-0 bottom-4 flex cursor-default flex-col items-center gap-2 transition-opacity duration-[var(--dur-standard)] ease-[var(--curve-standard)] ${interact || uiHidden ? "opacity-0" : ""}`}
       >
         <div
-          inert={!framing}
+          inert={!framing || framingKind !== "frame"}
           role="group"
           aria-label="Frame sizes"
-          className={`flex origin-bottom items-stretch gap-1 rounded-[var(--r-tile)] border border-border bg-surface-elevated p-1 shadow-floating transition-[opacity,translate,scale] duration-[var(--dur-standard)] ease-[var(--curve-standard)] motion-reduce:transition-none ${framing ? "pointer-events-auto" : "pointer-events-none translate-y-2 scale-95 opacity-0"}`}
+          className={`flex origin-bottom items-stretch gap-1 rounded-[var(--r-tile)] border border-border bg-surface-elevated p-1 shadow-floating transition-[opacity,translate,scale] duration-[var(--dur-standard)] ease-[var(--curve-standard)] motion-reduce:transition-none ${framing && framingKind === "frame" ? "pointer-events-auto" : "pointer-events-none translate-y-2 scale-95 opacity-0"}`}
         >
           {DEVICES.map((on) => {
             const Icon = deviceIcons[on.id];
@@ -5805,23 +5829,13 @@ export function FlowCanvas({
             <PointerIcon className="size-[1.125rem]" />
           </IconButton>
           {viewOnly ? null : (
-            <IconButton
-              tooltipSide="above"
-              label="Frame (F)"
-              variant="ghost"
-              aria-pressed={framing}
-              className={framing ? controlOn : ""}
-              onClick={() => {
-                setShape(null);
-                setSketch(null);
-                setTexting(false);
-                setShaping(null);
-                setPenned([]);
-                setFraming((on) => !on);
-              }}
-            >
-              <FrameIcon className="size-[1.125rem]" />
-            </IconButton>
+            <ToolGroup
+              options={FRAME_OPTIONS}
+              current={framingKind}
+              active={framing}
+              onActivate={() => pickFraming(framingKind)}
+              onChoose={(id) => pickFraming(id as "frame" | "section", true)}
+            />
           )}
           {viewOnly && stickies ? stickyTool : null}
           {viewOnly ? null : (

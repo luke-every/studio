@@ -560,6 +560,14 @@ export function FrameIcon(props: IconProps) {
   );
 }
 
+export function SectionIcon(props: IconProps) {
+  return (
+    <Frame {...props}>
+      <path d="M2.75 5.75v-1a1 1 0 0 1 1-1H6.5M2.75 5.75h10.5v6.5a1 1 0 0 1-1 1h-8.5a1 1 0 0 1-1-1z" />
+    </Frame>
+  );
+}
+
 export function PointerIcon(props: IconProps) {
   return (
     <Frame {...props}>
