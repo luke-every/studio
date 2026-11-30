@@ -33,6 +33,8 @@
   --terminal-foreground: var(--paper-50);
   --terminal-muted: var(--ink-400);
   --surface-inset: var(--paper-200);
+  /* How much of the text colour a section is tinted with over the canvas: a touch lighter on dark, a touch darker on light. */
+  --section-tint: 6%;
   --surface-hover: var(--alpha-ink-04);
   --menu-hover: var(--paper-200);
   /* A solid control under the pointer: the surface with the same tint mixed into it, not laid over whatever is
