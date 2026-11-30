@@ -35,6 +35,7 @@ import { editInPlace } from "@/lib/edit-dom";
 import { describePart, partIn, type Part, type Tokens } from "@/lib/edit-part";
 import { copyDocument } from "@/components/prototype/copy-page";
 import { NotesPanel } from "@/components/prototype/notes-panel";
+import { ContentLayer, type ContentUi } from "@/components/prototype/content-layer";
 import { SelectLayer, type Selected } from "@/components/prototype/select-layer";
 import type { Editing } from "@/lib/edit-target";
 import { sendSelection, useTerminal } from "@/lib/terminal";
@@ -144,6 +145,7 @@ export function PrototypeFrame({
   onBare,
   onOpenPrototype,
   docs,
+  content,
   canvasName,
   canvasDocs,
   minimal = false,
@@ -248,6 +250,8 @@ export function PrototypeFrame({
   /** A share page's link to the version's files on GitHub, for engineers. */
   /** Beside the canvas button: the prototype's documents and links (a menu of its own). */
   docs?: ReactNode;
+  /** Content mode: wording suggested for the page's text, drawn over it and chosen by clicking (see `ContentLayer`). */
+  content?: ContentUi | null;
   /** The canvas's name and its menu, after the way out. */
   canvasName?: ReactNode;
   /** The Docs menu for the canvas bar. It is given what only the frame can open: the export of the prototype's images, a row at the foot of the menu. */
@@ -1223,6 +1227,7 @@ export function PrototypeFrame({
               inspect={dev && !showingFlow ? { ...inspect, picking: !interacting } : null}
               // A page on another address (a live version) can't be picked from inside: it is asked, through the studio's own layer over it.
               across={editing && !interacting && !showingFlow ? { part, onPick: pickPart, onText: session.setText } : null}
+              content={showingFlow ? null : (content ?? null)}
               select={canSelect ? { picking: selecting, selected, pulse: claudeWorking, editing: claudeEditing, onSelect: setSelected, onExit: () => setSelecting(false) } : null}
               onKey={(event) => hotkeyRef.current(event)}
               comments={showingFlow ? null : commentsUi}
@@ -1528,6 +1533,7 @@ function FrameBody({
   inspect,
   across,
   select,
+  content,
   onKey,
   comments,
   onPlace,
@@ -1550,6 +1556,8 @@ function FrameBody({
   across: { part: Part | null; onPick: (frame: HTMLIFrameElement, part: Part | null) => void; onText: (part: Part, text: string) => void } | null;
   /** Choosing an element for Claude (see `SelectLayer`). */
   select: { picking: boolean; selected: Selected | null; pulse: boolean; /** What Claude is about to change (see `Editing`). */ editing: Editing | null; onSelect: (selected: Selected) => void; onExit: () => void } | null;
+  /** Content mode (see `ContentLayer`). */
+  content: ContentUi | null;
   /** Keys pressed inside the prototype, for the studio's own shortcuts. Dev mode takes them through `inspect` instead. */
   onKey: (event: KeyboardEvent) => void;
   comments: CommentsUi | null;
@@ -1705,6 +1713,7 @@ function FrameBody({
       />
       ) : null}
       {scale && select ? <SelectLayer frame={frame} scale={scale} {...select} /> : null}
+      {scale && content ? <ContentLayer frame={frame} scale={scale} {...content} /> : null}
       {scale && across && elsewhere ? <EditLayer frame={frame} scale={scale} part={across.part} onPick={across.onPick} onText={across.onText} /> : null}
       {scale && comments ? <CommentLayer key={comments.placing ? "placing" : "looking"} frame={frame} scale={scale} comments={comments} /> : null}
       {/* Eases away when the prototype has loaded, not cut: a page that is still painting is never seen as a blank frame. */}

@@ -41,6 +41,8 @@
   /* What is picked or hovered on a prototype's page. */
   --blue-500: #0d99ff;
   --rose-500: #ff3d6e;
+  /* Content: writing the copy in the design, as a highlighter marks words. Blue is Design, green Dev, violet components, orange forks. */
+  --amber-500: #f5a300;
   --instagram-chrome: #191b1f;
 
   /* --- Palette: handoff tones ------------------------------------------------
@@ -137,10 +139,10 @@
   --content-width: 45rem;
   --dev-panel-width: 14rem;
   /* The canvas's properties card (top right) opens at its least and can be dragged out to its most. Mirrored for JS as PROPERTIES_MIN / PROPERTIES_MAX in flow-canvas.tsx. */
-  --properties-min-width: 275px;
+  --properties-min-width: 230px;
   --properties-max-width: 400px;
   /* The layers panel, docked on the left, is the same: its least is what its header needs, and it can be dragged out to its most. Mirrored for JS as LAYERS_MIN / LAYERS_MAX in flow-canvas.tsx. */
-  --layers-min-width: 240px;
+  --layers-min-width: 230px;
   --layers-max-width: 400px;
   /* The comments panel reads like a conversation, so it keeps the wider column the side panels used to share. */
   --comments-panel-width: 20rem;

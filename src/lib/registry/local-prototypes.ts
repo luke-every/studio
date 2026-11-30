@@ -8,6 +8,8 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 
 import { DESIGN_QA, PROTOTYPES } from "@/lib/paths.mjs";
+import { workingCopiesOn } from "@/lib/local";
+import { STUDIO_PORT, TERMINAL_PORT } from "@/lib/ports.mjs";
 
 import { forgetRegistry } from "./registry-cache";
 
@@ -41,7 +43,7 @@ export const QA_FRAME_OFFSET = 1000;
 export const WORKING_VERSION = "v0.0";
 export const WORKING_SEGMENT = "v0-0";
 
-export const workingCopiesOn = () => process.env.NODE_ENV !== "production";
+export { workingCopiesOn };
 
 /** What a dev server runs as. Anything else that happens to listen from a prototype's folder (a Claude Code session opens a port of its own there) is not one. */
 const SERVER_COMMAND = /^(node|next|bun|deno|vite)/i;
@@ -140,7 +142,11 @@ export async function startDevServer(slug: string): Promise<{ ok: true } | { ok:
   if (!/^[a-z0-9-]+$/.test(slug) || slug.startsWith(QA_PREFIX)) return { ok: false, error: "That prototype can't be started from here." };
   const folder = join(ROOT, slug);
   if (!existsSync(join(folder, "package.json"))) return { ok: false, error: "This prototype has no app in its folder to start." };
-  if ((await lookup()).has(slug)) return { ok: true };
+  if ((await lookup()).has(slug)) {
+    // Already up, and perhaps started by something else: the registry is read again, so the page that asked sees it.
+    forgetRegistry();
+    return { ok: true };
+  }
   await mkdir(join(folder, ".studio"), { recursive: true });
   const log = openSync(join(folder, ".studio", "dev.log"), "a");
   const failed = await new Promise<string | null>((resolve) => {
@@ -165,7 +171,7 @@ export async function restartDevServer(slug: string) {
 
 /** The terminal helper keeps a Claude session running in a prototype's folder; this ends it, so nothing is left running in a folder that is going. Best effort: the helper may not be running. */
 export async function endTerminal(slug: string) {
-  await fetch(`http://127.0.0.1:4748/end?slug=${slug}`, { method: "POST", headers: { Origin: "http://localhost:4747" }, signal: AbortSignal.timeout(2000) }).catch(() => {});
+  await fetch(`http://127.0.0.1:${TERMINAL_PORT}/end?slug=${slug}`, { method: "POST", headers: { Origin: `http://localhost:${STUDIO_PORT}` }, signal: AbortSignal.timeout(2000) }).catch(() => {});
 }
 
 /**

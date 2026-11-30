@@ -119,7 +119,7 @@ async function announce(input: { activity: Activity; title: string; icon: string
       title: input.title,
       body: activity.text,
       icon: input.icon,
-      url: `/prototypes/${activity.slug}?v=${activity.version}&comment=${activity.comment}`,
+      url: `/prototypes/${activity.slug}?v=${activity.version}${activity.content ? "&content=1" : `&comment=${activity.comment}`}`,
     });
 
     const gone: string[] = [];
@@ -155,6 +155,26 @@ export async function announceComment(input: { slug: string; version: string; co
     },
     title: `${comment.author.name} ${comment.parentId ? "replied" : "commented"} on ${prototype}`,
     icon: faceOf(comment.author.name, input.avatar),
+  });
+}
+
+/** Somebody submitted their changes of copy for review (Content mode): everyone but them hears. */
+export async function announceContent(input: { slug: string; version: string; by: string; count: number; at: string }) {
+  const prototype = (await getPrototype(input.slug).catch(() => undefined))?.name ?? input.slug;
+  await announce({
+    activity: {
+      id: `content:${input.slug}:${input.version}:${input.by}:${input.at}`,
+      at: input.at,
+      author: input.by,
+      slug: input.slug,
+      version: input.version,
+      prototype,
+      text: `${input.count} ${input.count === 1 ? "change" : "changes"} to review`,
+      reply: false,
+      content: input.count,
+    },
+    title: `${input.by} submitted copy for ${prototype}`,
+    icon: faceOf(input.by),
   });
 }
 

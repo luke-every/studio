@@ -42,6 +42,9 @@ const controlSize = {
 /** For a control that is not a button, such as a version with nothing to choose. */
 export const barControl = `${controlBase} ${controlSize.md} border border-border bg-surface text-foreground`;
 
+/** The same for Content mode, which has a colour of its own (see `--content`). */
+export const controlContent = "!border-transparent !bg-[var(--content)] !text-[var(--content-foreground)] hover:!bg-[var(--content)] hover:!brightness-95";
+
 /** What a control looks like while it is switched on. */
 export const controlOn = "!border-transparent !bg-accent !text-accent-foreground hover:!bg-accent-hover";
 

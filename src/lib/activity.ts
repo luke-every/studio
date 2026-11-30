@@ -16,4 +16,6 @@ export type Activity = {
   to?: string;
   /** The comment to open: the thread the comment or reply belongs to. Absent on the oldest entries. */
   comment?: string;
+  /** Not a comment: somebody submitted this many changes of copy (Content mode) for review. Opens the prototype in Content mode. */
+  content?: number;
 };

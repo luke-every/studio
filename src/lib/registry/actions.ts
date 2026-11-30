@@ -11,6 +11,7 @@ import { EDIT_IMAGE_DIR, editsSchema, type Edit } from "@/lib/edits";
 import * as activity from "./activity";
 import * as canvases from "./canvas";
 import * as comments from "./comments";
+import * as content from "./content";
 import * as copyDocs from "./copy-docs";
 import * as designQa from "./design-qa";
 import * as system from "./design-system";
@@ -210,6 +211,24 @@ export async function addSharedComment(token: string, input: Omit<Parameters<typ
 
 export async function likeSharedComment(token: string, input: Omit<Parameters<typeof comments.setLiked>[0], "slug" | "version">) {
   return shared(token, (at) => comments.setLiked({ ...input, ...at }));
+}
+
+/** The wording suggested for a version's text (Content mode), by someone with its share link: read it, change it. It is kept beside the version, never in it. */
+export async function listSharedContent(token: string) {
+  return shared(token, (at) => content.readContent(at.slug, at.version));
+}
+
+export async function changeSharedContent(token: string, op: unknown, by: string) {
+  return shared(token, (at) => content.changeContent(at.slug, at.version, op, by));
+}
+
+/** The same, from inside the studio, where the door is what lets it in. */
+export async function listContent(slug: string, version: string) {
+  return attempt(() => content.readContent(slug, version), []);
+}
+
+export async function changeContent(slug: string, version: string, op: unknown, by: string) {
+  return attempt(() => content.changeContent(slug, version, op, by), []);
 }
 
 /** A version's canvas: where its screens, frames and layers were put. Saved by the studio, read by the studio and, view only, by a share link. */

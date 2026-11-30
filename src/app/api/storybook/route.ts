@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 
-import { workingCopiesOn } from "@/lib/registry/local-prototypes";
 import { startStorybook } from "@/lib/services";
+import { localRequest } from "@/lib/local";
 
 const PORT = 6006;
 
@@ -16,8 +16,7 @@ async function running() {
 
 /** Only on this machine, and only from the studio's own page. */
 function allowed(request: NextRequest) {
-  const origin = request.headers.get("origin");
-  return workingCopiesOn() && !(origin && new URL(origin).host !== request.headers.get("host"));
+  return localRequest(request);
 }
 
 /** Is Storybook up? */

@@ -1,7 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 import { listItems, startItem, stopItem } from "@/lib/registry/design-qa";
-import { forgetServers, QA_PREFIX, restartDevServer, startDevServer, stopDevServer, workingCopiesOn } from "@/lib/registry/local-prototypes";
+import { forgetServers, QA_PREFIX, restartDevServer, startDevServer, stopDevServer } from "@/lib/registry/local-prototypes";
+import { localRequest } from "@/lib/local";
 
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -29,8 +30,7 @@ async function qaServer(id: string, action: "start" | "stop" | "restart"): Promi
 
 /** Stops the dev server of a prototype in ~/Claude/prototypes. Only on this machine, and only from the studio's own page. */
 export async function DELETE(request: NextRequest) {
-  const origin = request.headers.get("origin");
-  if (!workingCopiesOn() || (origin && new URL(origin).host !== request.headers.get("host"))) {
+  if (!localRequest(request)) {
     return new NextResponse("Not found.", { status: 404 });
   }
   const slug = request.nextUrl.searchParams.get("slug") ?? "";
@@ -41,8 +41,7 @@ export async function DELETE(request: NextRequest) {
 
 /** Starts or restarts it (`action`). It answers when the server is up, which can take a few seconds. */
 export async function POST(request: NextRequest) {
-  const origin = request.headers.get("origin");
-  if (!workingCopiesOn() || (origin && new URL(origin).host !== request.headers.get("host"))) {
+  if (!localRequest(request)) {
     return new NextResponse("Not found.", { status: 404 });
   }
   const slug = request.nextUrl.searchParams.get("slug") ?? "";

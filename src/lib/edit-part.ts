@@ -137,7 +137,7 @@ export function editable(part: Part | null, x: number, y: number): Part | null {
   if (!part) return null;
   if (part.text !== null) return part;
   const piece = part.segments?.find((seg) => seg.rects.some((r) => x >= r.left && x <= r.left + r.width && y >= r.top && y <= r.top + r.height));
-  return piece ? { ...part, text: piece.text, copy: piece.copy, box: piece.box, node: piece.index, segments: undefined } : null;
+  return piece ? { ...part, text: piece.text, copy: piece.copy, box: piece.box, lineBox: piece.rects[0]?.height, node: piece.index, segments: undefined } : null;
 }
 
 /** A part as the panel needs it: what it is, how it looks now, and what each choice of sizing would set. Plain data, so it can be sent from a page on another address. */
@@ -173,6 +173,8 @@ export type Part = {
   tokens: Tokens;
   /** Where it is in its page's window, in the page's own pixels. */
   box: { left: number; top: number; width: number; height: number };
+  /** When its words run in a line of text (an element that is inline, or a piece of one): how tall one line of them is, as the font draws it. The box is that tall, not as tall as the line-height. */
+  lineBox?: number;
   /** Where this element is written in a fork's file (file:line:column), when the page was built to say so (`data-studio-loc`). */
   loc?: string;
   /** Its classes as the code has them: what an engineer copies. */
@@ -419,6 +421,7 @@ export function describePart(picked: Element, names?: string[], copyTokens?: Tok
     sizes: each((axis) => Object.fromEntries(SIZINGS.map((mode) => [mode, sizeProperties(element, axis, mode, parseFloat(css[axis]) || 0)])) as Record<Sizing, [string, string][]>),
     tokens: copyTokens ?? tokensOf(element.ownerDocument),
     box: place(rect),
+    lineBox: computed.display === "inline" ? place(element.getClientRects()[0] ?? rect).height : undefined,
     inside,
     loc: element.getAttribute("data-studio-loc") ?? undefined,
     classes: element.getAttribute("class")?.trim() || undefined,

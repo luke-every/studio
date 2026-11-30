@@ -1,12 +1,11 @@
 import { NextResponse, type NextRequest } from "next/server";
 
-import { workingCopiesOn } from "@/lib/registry/local-prototypes";
 import { control, listServices, type Action } from "@/lib/services";
+import { localRequest } from "@/lib/local";
 
 /** Only on this machine, and only from the studio's own page. */
 function allowed(request: NextRequest) {
-  const origin = request.headers.get("origin");
-  return workingCopiesOn() && !(origin && new URL(origin).host !== request.headers.get("host"));
+  return localRequest(request);
 }
 
 /** Everything that runs here, and whether it is up. */

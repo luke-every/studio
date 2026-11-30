@@ -2,15 +2,14 @@ import { NextResponse, type NextRequest } from "next/server";
 
 import { briefOf } from "@/lib/handoff-package";
 import { buildChangeSet } from "@/lib/registry/change-set";
-import { workingCopiesOn } from "@/lib/registry/local-prototypes";
+import { localRequest } from "@/lib/local";
 
 /**
  * A prototype's handoff brief as plain text (or `?format=json`), for an agent to fetch by link. Only on this machine, where the prototype's files are, and only from
  * the studio's own address; what is pushed will carry its own copy beside the version.
  */
 export async function GET(request: NextRequest) {
-  const origin = request.headers.get("origin");
-  if (!workingCopiesOn() || (origin && new URL(origin).host !== request.headers.get("host"))) return new NextResponse("Not found.", { status: 404 });
+  if (!localRequest(request)) return new NextResponse("Not found.", { status: 404 });
   const slug = request.nextUrl.searchParams.get("slug") ?? "";
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) return new NextResponse("Not found.", { status: 404 });
   try {

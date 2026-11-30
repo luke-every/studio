@@ -7,6 +7,10 @@ import { CanvasNameMenu } from "@/components/prototype/canvas-name-menu";
 import { CopyDocsMenu } from "@/components/prototype/copy-docs-menu";
 import { useRouter } from "next/navigation";
 import { ChevronRightIcon } from "@/components/shell/nav-icons";
+import { ContentPanel } from "@/components/share/content-panel";
+import type { ContentUi } from "@/components/prototype/content-layer";
+import { studioContent, useContent } from "@/components/prototype/use-content";
+import { keyOf, newContentId, ownOption, type Where } from "@/lib/content";
 import { IconButton } from "@/components/ui/button";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
@@ -115,6 +119,19 @@ export function PrototypeDetail({ prototype }: { prototype: Prototype }) {
     else url.searchParams.delete("variant");
     window.history.replaceState(null, "", url);
   };
+
+  // A dev server that comes up while this page is open is what is being worked on, so the page goes to it, even from a version chosen by hand.
+  // One that was already there when the page opened is not: the address bar's choice stands.
+  const devVersion = prototype.versions.find((version) => version.live) ?? null;
+  const hadLive = useRef(!!devVersion);
+  const goTo = useRef(choose);
+  useEffect(() => {
+    goTo.current = choose;
+  });
+  useEffect(() => {
+    if (devVersion && !hadLive.current) goTo.current(devVersion);
+    hadLive.current = !!devVersion;
+  }, [devVersion]);
 
   // Where the prototype has put itself, in its own address, beyond what its controls say: a quiz's step, say. Like the
   // choices, it belongs to the version on screen.
@@ -255,6 +272,45 @@ export function PrototypeDetail({ prototype }: { prototype: Prototype }) {
   const [markedAt, setMarkedAt] = useState(0);
   const handoffData = useHandoffData(prototype.slug, selected.key, !!handoffStatus, `${JSON.stringify(handoffStatus)}|${markedAt}`);
   const { name: me } = useUser();
+  // Content mode: writing the copy in the design and handing it in (see `ContentPanel`). Only on a pushed version, whose words carry the tags that say which line they are.
+  const [wantContent, setWantContent] = useState(false);
+  const [picking, setPicking] = useState(true);
+  const [marks, setMarks] = useState(true);
+  const [show, setShow] = useState(true);
+  const [where, setWhere] = useState<Where | null>(null);
+  const pushed = !!selected.url && !selected.live;
+  const contentOn = wantContent && pushed && !showingFlow;
+  const by = me || "Someone";
+  // A link from a notification (`?content=1`) opens Content mode.
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the address can only be read once the page is there
+    if (new URLSearchParams(window.location.search).get("content") === "1") setWantContent(true);
+  }, []);
+  const contentApi = useMemo(() => studioContent(prototype.slug, selected.key), [prototype.slug, selected.key]);
+  // A pushed version shows the writer's own changes whether or not Content mode is on.
+  const ownVersion = pushed && !showingFlow;
+  const content = useContent(contentApi, by, ownVersion);
+  // Lines other people have handed in, which are for looking at.
+  const waiting = content.lines.filter((line) => line.options.some((option) => option.sent && option.by !== by)).length;
+  const typeOver = (at: Where, text: string) => {
+    const line = content.lines.find((one) => keyOf(one) === keyOf(at));
+    const typed = text.trim();
+    // Nothing is changed by clearing the words, or by typing what they already say.
+    if (!typed || (!line && typed === at.was.trim())) return;
+    content.change({ kind: "suggest", ...at, id: newContentId(), option: line ? ownOption(line, by)?.id : undefined, text });
+  };
+  const contentUi: ContentUi | null = ownVersion
+    ? {
+        picking: contentOn && picking && mode === "view",
+        show,
+        by: by,
+        marks: contentOn && marks,
+        lines: content.lines,
+        selected: contentOn && where ? keyOf(where) : null,
+        onSelect: (next) => (setWhere(next), next && setShow(true)),
+        onType: typeOver,
+      }
+    : null;
   const markers = handoffData && (!handoffStatus?.signedBy || selected.live)
     ? {
         onMark: async (mark: Parameters<typeof markHandoffComponent>[0]["mark"]) => {
@@ -356,7 +412,8 @@ export function PrototypeDetail({ prototype }: { prototype: Prototype }) {
           url={frameUrl}
           reload={reload}
           openUrl={address}
-          docs={!prototype.slug.startsWith("qa-") ? <CopyDocsMenu slug={prototype.slug} name={prototype.name} figmaUrl={prototype.figmaUrl} githubUrl={githubUrl} notionUrl={prototype.notionUrl} /> : undefined}
+          content={contentUi}
+          docs={!prototype.slug.startsWith("qa-") ? <CopyDocsMenu slug={prototype.slug} name={prototype.name} figmaUrl={prototype.figmaUrl} githubUrl={githubUrl} notionUrl={prototype.notionUrl} content={pushed ? { on: wantContent, waiting, onToggle: () => (setWantContent((now) => !now), setWhere(null)) } : undefined} /> : undefined}
           canvasDocs={!prototype.slug.startsWith("qa-") ? (docs) => <CopyDocsMenu slug={prototype.slug} name={prototype.name} figmaUrl={prototype.figmaUrl} githubUrl={githubUrl} notionUrl={prototype.notionUrl} variant="ghost" {...docs} /> : undefined}
           // The same menu, its links and its documents, in the canvas bar.
           canvasName={<CanvasNameMenu prototype={prototype} selected={selected} onSelect={choose} />}
@@ -441,7 +498,9 @@ export function PrototypeDetail({ prototype }: { prototype: Prototype }) {
           share={{ slug: prototype.slug }}
           review={!prototype.slug.startsWith("qa-") ? <ReviewMenu prototype={prototype} version={selected.live ? "" : selected.version} /> : undefined}
           side={
-            side && !focus && options ? <div className="flex flex-col gap-6 rounded-[var(--r-control)] border border-border p-4">{options}</div> : undefined
+            contentOn && !focus ? (
+              <ContentPanel title={prototype.name} versionLabel={selected.version} lines={content.lines} selected={where} by={by} picking={picking} onPicking={setPicking} show={show} onShow={setShow} marks={marks} onMarks={setMarks} onChange={content.change} onSelect={(next) => setWhere(next)} error={content.error} />
+            ) : side && !focus && options ? <div className="flex flex-col gap-6 rounded-[var(--r-control)] border border-border p-4">{options}</div> : undefined
           }
           bottom={options ? <VariantsDropdown label={variantsLabel}>{options}</VariantsDropdown> : undefined}
         />

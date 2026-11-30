@@ -28,7 +28,7 @@ export function NotificationList({
       {feed.items.map((item: Activity) => (
         <li key={item.id}>
           <Link
-            href={`/prototypes/${item.slug}?v=${item.version}${item.comment ? `&comment=${item.comment}` : ""}`}
+            href={`/prototypes/${item.slug}?v=${item.version}${item.content ? "&content=1" : item.comment ? `&comment=${item.comment}` : ""}`}
             onClick={(event) => {
               if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
               // The prototype page reads the comment it is asked for when it loads, so this is a full load, like a tapped notification.
@@ -41,7 +41,7 @@ export function NotificationList({
             <UserAvatar name={item.author} className="size-8" />
             <div className="min-w-0 flex-1">
               <p className="text-12 text-foreground">
-                <span className="font-medium">{item.author}</span> {item.like ? "liked your comment on" : item.reply ? "replied on" : "commented on"}{" "}
+                <span className="font-medium">{item.author}</span> {item.content ? "submitted copy for" : item.like ? "liked your comment on" : item.reply ? "replied on" : "commented on"}{" "}
                 <span className="font-medium">{item.prototype}</span>
               </p>
               <p className="line-clamp-2 text-12 text-foreground-muted">{item.text}</p>

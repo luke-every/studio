@@ -9,5 +9,7 @@ run npx eslint --quiet
 run npx tsc --noEmit --pretty false
 # The phone's comment script loads the studio's anchor code, built from src/lib/anchor.ts.
 run npx tsx scripts/build-anchor.ts
+# The helper scripts (the terminal helper above all) are run with bare node and never built, so a typo in one only shows when it starts.
+run sh -c 'for file in scripts/*.mjs; do node --check "$file" || exit 1; done'
 run npx next build
 echo "ok: lint, types, build"

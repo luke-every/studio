@@ -1,6 +1,6 @@
 import "server-only";
 
-import { anchorSchema, commentsFileSchema, type Anchor, type Comment } from "@/lib/comments";
+import { anchorSchema, commentSchema, commentsFileSchema, type Anchor, type Comment } from "@/lib/comments";
 import type { CommentKind } from "@/lib/comments";
 
 import * as claude from "./claude-runs";
@@ -30,6 +30,15 @@ function pathFor(slug: string, version: string) {
   return `comments/${slug}/${versionSegment(version)}.json`;
 }
 
+/**
+ * What a file holds, for showing. A comment this copy of the studio can't read is left out rather than hiding all the rest.
+ * Saving doesn't do this (see `update`): it stops instead, so a comment that couldn't be read is never written away.
+ */
+const readable = (text: string | null): Comment[] => {
+  const items: unknown = text ? JSON.parse(text) : [];
+  return Array.isArray(items) ? items.flatMap((item) => { const comment = commentSchema.safeParse(item); return comment.success ? [comment.data] : []; }) : [];
+};
+
 async function load(slug: string, version: string) {
   const path = pathFor(slug, version);
   if (working(version)) {
@@ -37,12 +46,12 @@ async function load(slug: string, version: string) {
     const runs = await claude.runsOf(slug);
     const changes = await claude.changesOf(slug);
     const text = await readStudioFile(slug, "comments.json");
-    return (text ? commentsFileSchema.parse(JSON.parse(text)) : []).map((item) =>
+    return readable(text).map((item) =>
       runs[item.id] || changes[item.id] ? { ...item, claude: runs[item.id], undo: changes[item.id] } : item,
     );
   }
   const text = await readStoreFileShared(path);
-  return text ? commentsFileSchema.parse(JSON.parse(text)) : [];
+  return readable(text);
 }
 
 /**

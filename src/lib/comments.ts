@@ -39,14 +39,18 @@ export const anchorSchema = z.object({
   fy: z.number().min(0).max(1),
 });
 
+/**
+ * A comment as it is kept. Loose: a field this copy of the studio doesn't know (a newer one wrote it) is kept as it is,
+ * not stripped, so saving a comment never takes it away. What comes in from a browser is checked by `anchorSchema` itself, which stays strict.
+ */
 export const commentSchema = z.object({
   id: z.string().min(1),
   /** Counts up within the version: the "#3" people say out loud. */
   n: z.number().int().positive(),
-  author: z.object({ login: z.string().min(1), name: z.string().min(1) }),
+  author: z.object({ login: z.string().min(1), name: z.string().min(1) }).loose(),
   at: z.string(),
   text: z.string().min(1).max(2000),
-  anchor: anchorSchema,
+  anchor: anchorSchema.loose(),
   /** A comment is resolved, never deleted. */
   resolvedAt: z.string().optional(),
   /** The setup it was left on: the query of the prototype's address (its controls, its own place, a studio variant; see `setupOf`), none for the version as it is. */
@@ -67,7 +71,7 @@ export const commentSchema = z.object({
   claude: z.enum(["queued", "working"]).optional(),
   /** On Claude's finished reply in a live version's thread: the change it made can be put back by the studio ("offered"), or has been and can be made again ("undone"). Read from Claude's runs, never saved. */
   undo: z.enum(["offered", "undone"]).optional(),
-});
+}).loose();
 
 export { CLAUDE_AUTHOR } from "@/lib/claude-author";
 

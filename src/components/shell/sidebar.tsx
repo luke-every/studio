@@ -134,8 +134,8 @@ function TeamMark({ name }: { name: string }) {
 }
 
 /**
- * The side nav for Home and the teams: the studio's way round, in place of the top bar from a laptop up. New,
- * Home, Search and Notifications; the teams, which scroll on their own when there are many; and at the foot
+ * The side nav for Home and the teams: the studio's way round, in place of the top bar from a laptop up. Home,
+ * New, Search and Notifications; the teams, which scroll on their own when there are many; and at the foot
  * Archive and you; the collapse control is at the top right. Collapsed, it shrinks to a rail of icons.
  */
 export function Sidebar({
@@ -186,9 +186,9 @@ export function Sidebar({
           </div>
 
           <div className="flex flex-col gap-0.5">
+            <SidebarItem icon={<HomeIcon />} label="Home" href="/" active={pathname === "/"} />
             {/* Always there; it is only off while the helper that starts prototypes can't be reached. */}
             <SidebarItem icon={<PlusIcon />} label="New" onClick={actions.create} disabled={!starts} />
-            <SidebarItem icon={<HomeIcon />} label="Home" href="/" active={pathname === "/"} />
             <SidebarItem icon={<SearchIcon />} label="Search" href="/search" active={pathname === "/search"} />
             <SidebarItem
               icon={<BellIcon />}

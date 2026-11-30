@@ -6,6 +6,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 
 import { CONVENTIONS, PRODUCTION } from "@/lib/paths.mjs";
+import { STUDIO_PORT, TERMINAL_PORT } from "@/lib/ports.mjs";
 import { promisify } from "node:util";
 
 import { listItems, startItem, stopItem } from "@/lib/registry/design-qa";
@@ -14,8 +15,6 @@ import { devServers, endTerminal, QA_PREFIX, restartDevServer, startDevServer, s
 const run = promisify(execFile);
 
 const STORYBOOK_PORT = 6006;
-const TERMINAL_PORT = 4748;
-const STUDIO_PORT = 4747;
 const STUDIO_LABEL = "com.luke.prototype-studio";
 const WEBSITE = PRODUCTION;
 /** The stories and Storybook's settings live with the team's conventions, not in the website's repo: sync.mjs copies the stories and their settings (as .storybook-studio) into WEBSITE while it runs. */

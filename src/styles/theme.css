@@ -88,6 +88,11 @@
   --dev-foreground: var(--paper-50);
   --dev-hover: color-mix(in oklab, var(--green-500) 88%, var(--ink-900));
   --dev-highlight: color-mix(in oklab, var(--green-500) 30%, transparent);
+  /* Content (writing the copy in the design): amber where Design is blue and Dev green, the same in every theme. */
+  --content: var(--amber-500);
+  --content-muted: color-mix(in oklab, var(--amber-500) 16%, transparent);
+  --content-foreground: var(--ink-900);
+  --content-highlight: color-mix(in oklab, var(--amber-500) 34%, transparent);
   /* Alignment guides and measured distances over the canvas: a signal colour apart from the selection's blue, the same in every theme. */
   --guide: var(--rose-500);
   --guide-foreground: var(--paper-50);

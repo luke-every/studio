@@ -14,6 +14,7 @@ import {
   ImageIcon,
   ImportIcon,
   LinkIcon,
+  PencilIcon,
   PlusIcon,
   UploadIcon,
 } from "@/components/shell/nav-icons";
@@ -60,6 +61,8 @@ type Props = {
   variant?: "ghost";
   /** Opens the export of the prototype's images, a row at the foot of the menu. */
   onExport?: () => void;
+  /** Content mode (writing the copy in the design): its row, with how many submitted changes wait to be looked at. */
+  content?: { on: boolean; waiting: number; onToggle: () => void };
 };
 
 /** Only where documents can be made (on this machine, in development): there it is always in the bar, from the first paint; elsewhere it isn't built in. */
@@ -72,7 +75,7 @@ export function CopyDocsMenu(props: Props) {
  * The prototype's copy documents, beside the canvas button: a Claude doc and a Notion copy, each made, linked (one made already, somewhere),
  * opened and taken away on its own, and the links the prototype has (its design, its source, its write-up).
  */
-function Menu({ slug, name, figmaUrl, githubUrl, notionUrl, variant, onExport }: Props) {
+function Menu({ slug, name, figmaUrl, githubUrl, notionUrl, variant, onExport, content }: Props) {
   const [docs, setDocs] = useState<CopyDocs | null>(null);
   const [here, setHere] = useState(true);
   const [open, setOpen] = useState(false);
@@ -497,6 +500,21 @@ function Menu({ slug, name, figmaUrl, githubUrl, notionUrl, variant, onExport }:
           {projectRow("figma")}
           <div className="mt-1 flex flex-col border-t border-divider pt-1">
             <p className={`${note} text-eyebrow`}>Copy</p>
+            {content ? (
+              <button
+                type="button"
+                role="menuitem"
+                className={row}
+                onClick={() => {
+                  setOpen(false);
+                  content.onToggle();
+                }}
+              >
+                <PencilIcon />
+                Content
+                <span className="ml-auto text-12 text-foreground-subtle">{content.waiting ? `${content.waiting} to review` : content.on ? "On" : ""}</span>
+              </button>
+            ) : null}
             {section("claude")}
             {section("notion")}
             <button

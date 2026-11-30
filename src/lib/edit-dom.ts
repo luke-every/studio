@@ -232,8 +232,8 @@ export function toHex(color: string) {
 
 /**
  * Type into an element where it sits. Plain text only, so nothing else can
- * creep into the markup. Enter makes a new line; clicking away or ⌘/Ctrl+Enter
- * finishes, and Escape puts it back. The element is restored before `done`
+ * creep into the markup. Enter makes a new line; clicking away, Escape or ⌘/Ctrl+Enter
+ * finishes, keeping what was typed. The element is restored before `done`
  * is told, so the change is made once, the same way as any other edit.
  */
 export function editInPlace(element: HTMLElement, done: (text: string) => void) {
@@ -250,7 +250,6 @@ export function editInPlace(element: HTMLElement, done: (text: string) => void) 
   selection?.removeAllRanges();
   selection?.addRange(range);
 
-  let cancelled = false;
   const typed = () => {
     let text = "";
     for (const node of element.childNodes) text += node.nodeName === "BR" ? "\n" : (node.textContent ?? "");
@@ -260,10 +259,7 @@ export function editInPlace(element: HTMLElement, done: (text: string) => void) 
   const keys = (event: KeyboardEvent) => {
     // Keys are for the text, not for anything the prototype listens for.
     event.stopPropagation();
-    if (event.key === "Escape") {
-      cancelled = true;
-      element.blur();
-    } else if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+    if (event.key === "Escape" || (event.key === "Enter" && (event.metaKey || event.ctrlKey))) {
       event.preventDefault();
       element.blur();
     }
@@ -274,7 +270,7 @@ export function editInPlace(element: HTMLElement, done: (text: string) => void) 
     const text = typed();
     element.removeAttribute("contenteditable");
     element.innerHTML = original;
-    if (!cancelled && text !== before) done(text);
+    if (text !== before) done(text);
   };
   element.addEventListener("keydown", keys);
   element.addEventListener("blur", finish);

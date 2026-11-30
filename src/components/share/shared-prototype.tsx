@@ -18,6 +18,7 @@ import { useUser } from "@/lib/use-user";
 
 import { AboutSheet } from "./about-sheet";
 import { FindYourself } from "./find-yourself";
+import { ContentPanel } from "./content-panel";
 import { ShareQr } from "./share-qr";
 import { HoldMenu, PhoneComposer } from "./phone-comment";
 import { ReviewTip, ReviewWelcome } from "./review-welcome";
@@ -31,7 +32,11 @@ import { useVersionVariants } from "@/components/prototype/use-version-variants"
 import { usePrototypeFlow } from "@/components/prototype/use-prototype-flow";
 import { usePrototypeControls } from "@/components/prototype/use-prototype-controls";
 import { AvatarStack } from "@/components/shell/user-avatar";
-import { Button } from "@/components/ui/button";
+import { Button, controlContent, IconButton } from "@/components/ui/button";
+import type { ContentUi } from "@/components/prototype/content-layer";
+import { sharedContent, useContent } from "@/components/prototype/use-content";
+import { PencilIcon } from "@/components/shell/nav-icons";
+import { keyOf, newContentId, ownOption, type Where } from "@/lib/content";
 import { Stamp } from "@/components/ui/stamp";
 import { useLiveControls } from "@/components/prototype/use-live-controls";
 import { applyControls, controlParams, defaultValues, splitQuery, variantControl, type ControlValues } from "@/lib/controls";
@@ -280,7 +285,42 @@ function Shared({
   // Comments are the studio's own; nothing else of its toolbar comes with them.
   const user = useUser();
   // On a personal review link they are who the link is for; otherwise who this browser chose (asked for by search, as a share link does).
+  // Content mode: suggesting new wording for the page's text. It needs somebody to say it is from, so it opens once there is one.
+  const [wantContent, setWantContent] = useState(false);
+  const [picking, setPicking] = useState(true);
+  const [marks, setMarks] = useState(true);
+  const [show, setShow] = useState(true);
+  const [where, setWhere] = useState<Where | null>(null);
   const author = reviewer?.name ?? user.name;
+  const contentOn = wantContent && !!author && !request;
+  // Whoever has said who they are sees their own version of the prototype, in Content mode or out of it.
+  const mine = !!author && !request;
+  const contentApi = useMemo(() => sharedContent(token), [token]);
+  const content = useContent(contentApi, author ?? "", mine);
+  // A link that ends in ?content=1 opens it.
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the address can only be read once the page is there
+    if (new URLSearchParams(window.location.search).get("content") === "1") setWantContent(true);
+  }, []);
+  const typeOver = (at: Where, text: string) => {
+    const line = content.lines.find((one) => keyOf(one) === keyOf(at));
+    const typed = text.trim();
+    // Nothing is suggested by clearing the words, or by typing what they already say.
+    if (!typed || (!line && typed === at.was.trim())) return;
+    content.change({ kind: "suggest", ...at, id: newContentId(), option: line ? ownOption(line, author ?? "")?.id : undefined, text });
+  };
+  const contentUi: ContentUi | null = mine
+    ? {
+        picking: contentOn && picking,
+        show,
+        by: author ?? "",
+        marks: contentOn && marks,
+        lines: content.lines,
+        selected: contentOn && where ? keyOf(where) : null,
+        onSelect: (next) => (setWhere(next), next && setShow(true)),
+        onType: typeOver,
+      }
+    : null;
   // The pin goes down once the comment has somebody to be from (a share link asks first), with their face.
   const composingId = composing?.id;
   useEffect(() => {
@@ -340,7 +380,9 @@ function Shared({
     </>
   );
 
-  const info = request && reviewer ? (
+  const info = contentOn ? (
+    <ContentPanel title={name} versionLabel={version.label} lines={content.lines} selected={where} by={author ?? ""} picking={picking} onPicking={setPicking} show={show} onShow={setShow} marks={marks} onMarks={setMarks} onChange={content.change} onSelect={(next) => setWhere(next)} error={content.error} />
+  ) : request && reviewer ? (
     <ReviewPanel slug={slug} title={name} versionLabel={version.label} request={request} reviewer={reviewer} current={chosenAddress.split("?")[1] ?? ""} onSetup={showSetup} />
   ) : (
     about
@@ -507,7 +549,17 @@ function Shared({
             }
           }}
           onOpenPrototype={request ? undefined : () => window.location.assign(address)}
-          docs={request ? undefined : <SharedDocsMenu links={docs} />}
+          content={contentUi}
+          docs={
+            request ? undefined : (
+              <>
+                <IconButton label="Content" aria-pressed={wantContent} className={wantContent ? controlContent : ""} onClick={() => (setWantContent((now) => !now), setWhere(null))}>
+                  <PencilIcon />
+                </IconButton>
+                <SharedDocsMenu links={docs} />
+              </>
+            )
+          }
           minimal
           devLink={dev}
           shareToken={dev ? token : undefined}
@@ -526,16 +578,19 @@ function Shared({
       ) : null}
 
       <FindYourself
-        open={naming || (!!composing && !author)}
+        open={naming || (!!composing && !author) || (wantContent && !author)}
         slug={slug}
         version={version.url.split("/").pop() ?? ""}
         token={review}
         onClose={() => {
           setNaming(false);
           setComposing(null);
+          setWantContent(false);
         }}
         onChosen={() => {
           setNaming(false);
+          // Suggesting opens as it is, on the person just found.
+          if (wantContent) return;
           // A comment held on a phone carries on into its box; on a computer, comment mode opens.
           if (!composing) {
             setMode("comment");

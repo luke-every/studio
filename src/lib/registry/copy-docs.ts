@@ -1,10 +1,10 @@
 import "server-only";
 
 import { spawn } from "node:child_process";
-import { constants, readFileSync, statSync } from "node:fs";
-import { access, readFile, writeFile } from "node:fs/promises";
+import { readFileSync, statSync } from "node:fs";
+import { readFile, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { delimiter, join, resolve, sep } from "node:path";
+import { join, resolve, sep } from "node:path";
 
 import {
   cellText,
@@ -13,6 +13,7 @@ import {
   readCopy,
   replaceCopy,
 } from "@/lib/copy-doc-build";
+import { claudeBinary } from "./claude-binary";
 import { reviewCopy, rowsFromTable, type PastedRow } from "@/lib/copy-import";
 import { tablesFromDocXml } from "@/lib/doc-xml";
 import { getPrototypeHistory } from "@/lib/registry";
@@ -136,28 +137,6 @@ const change = (slug: string, apply: (docs: CopyDocs) => CopyDocs) =>
 // ---------------------------------------------------------------------------------------------------------------------------------
 // Putting it in the two places: Claude Code, given only the one service, and the exact text.
 // ---------------------------------------------------------------------------------------------------------------------------------
-
-async function claudeBinary() {
-  const places = [
-    join(homedir(), ".local", "bin", "claude"),
-    join(homedir(), ".claude", "local", "claude"),
-    ...(process.env.PATH ?? "")
-      .split(delimiter)
-      .filter(Boolean)
-      .map((dir) => join(dir, "claude")),
-    "/opt/homebrew/bin/claude",
-    "/usr/local/bin/claude",
-  ];
-  for (const place of places)
-    if (
-      await access(place, constants.X_OK).then(
-        () => true,
-        () => false,
-      )
-    )
-      return place;
-  return null;
-}
 
 /** The studio's own environment out of it, as for any other program it starts (see `design-qa.ts`). */
 const cleanEnv = () =>

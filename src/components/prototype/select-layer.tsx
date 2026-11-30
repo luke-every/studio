@@ -14,9 +14,6 @@ import { useGlass } from "./use-glass";
 /** An element chosen to tell Claude about: what it is on the page, how to say so (`line`), a short name for the chip, and a count of choices so choosing the same one again is a new one. */
 export type Selected = { part: Part; line: string; chip: string; n: number };
 
-/** How tall the dashed place held for something Claude is about to add is, in the page's own pixels. */
-const INSERT = 48;
-
 /**
  * Choosing an element in the prototype for Claude. While `picking`, a sheet of glass over the prototype outlines what is
  * under the pointer and a click chooses it, the way edit mode does (the page is asked what is there, so a live version on
@@ -131,16 +128,8 @@ export function SelectLayer({
         />
       ) : null}
       {aim && editing ? (
-        // Changing what is there: its outline breathes. Adding beside it: a dashed place where it will go, at the edge it is added to.
-        <PinTarget
-          strong={editing.place !== "after" && editing.place !== "before"}
-          dashed={editing.place === "after" || editing.place === "before"}
-          pulse
-          left={aim.left * scale}
-          top={(editing.place === "after" ? aim.top + aim.height : editing.place === "before" ? aim.top - INSERT : aim.top) * scale}
-          width={aim.width * scale}
-          height={(editing.place === "after" || editing.place === "before" ? INSERT : aim.height) * scale}
-        />
+        // What is being changed: its outline breathes.
+        <PinTarget strong pulse left={aim.left * scale} top={aim.top * scale} width={aim.width * scale} height={aim.height * scale} />
       ) : null}
       {editing ? <span className="pulse-soft absolute left-3 top-3 rounded-[var(--r-control)] border border-border bg-surface-elevated px-3 py-1 text-12 text-foreground-muted">{editing.verb} {editing.file}</span> : null}
       {box ? <PinTarget strong pulse={pulse} left={box.left * scale} top={box.top * scale} width={box.width * scale} height={box.height * scale} component={!!(selected?.part.component || selected?.part.inside)} /> : null}

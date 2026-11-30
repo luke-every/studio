@@ -54,7 +54,7 @@ export function Welcome({ next, pictures }: { next: string; pictures: string[] }
         setLeaving(true);
         return;
       }
-      setProblem(response.status === 401 ? "Wrong password." : "Couldn't reach the studio. Try again.");
+      setProblem(response.status === 401 ? "Wrong password." : response.status === 429 ? "Too many tries. Wait a few minutes, then try again." : "Couldn't reach the studio. Try again.");
     } catch {
       setProblem("Couldn't reach the studio. Try again.");
     }

@@ -3,7 +3,8 @@ import { join } from "node:path";
 
 import { NextResponse, type NextRequest } from "next/server";
 
-import { workingCopiesOn } from "@/lib/registry/local-prototypes";
+import { localRequest } from "@/lib/local";
+import { TERMINAL_PORT } from "@/lib/ports.mjs";
 
 /**
  * Starts the terminal helper (`scripts/terminal-server.mjs`) when it isn't running: the terminal panel's Start button.
@@ -11,12 +12,11 @@ import { workingCopiesOn } from "@/lib/registry/local-prototypes";
  * when the studio restarts.
  */
 export async function POST(request: NextRequest) {
-  const origin = request.headers.get("origin");
-  if (!workingCopiesOn() || (origin && new URL(origin).host !== request.headers.get("host"))) {
+  if (!localRequest(request)) {
     return new NextResponse("Not found.", { status: 404 });
   }
   // Any answer at all, even a refusal, means it is there.
-  const running = await fetch("http://127.0.0.1:4748/", { signal: AbortSignal.timeout(1000) }).then(() => true, () => false);
+  const running = await fetch(`http://127.0.0.1:${TERMINAL_PORT}/`, { signal: AbortSignal.timeout(1000) }).then(() => true, () => false);
   if (!running) {
     spawn(process.execPath, [join(process.cwd(), "scripts", "terminal-server.mjs")], { cwd: process.cwd(), detached: true, stdio: "ignore" }).unref();
   }

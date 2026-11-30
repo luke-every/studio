@@ -14,7 +14,7 @@ import { useGlass } from "./use-glass";
 /**
  * A part's words, typed over where they are: the studio's own text box laid on the element, at the size the words are
  * drawn at there, so it works the same on a page the studio can't put a cursor into (a canvas screen, which is inert;
- * a live version, on another address). Enter or clicking away finishes; Escape leaves the words as they were.
+ * a live version, on another address). Enter, Escape or clicking away finishes, keeping the words as they were typed.
  * `onDone` is given the new words, or null when nothing changed.
  */
 export function TextInPlace({
@@ -40,7 +40,7 @@ export function TextInPlace({
   height: number;
   /** How big the page is drawn here: its own pixels times this. */
   scale: number;
-  /** Told the words as they are typed (and the original again if Escape puts them back), so every frame the part is in follows. */
+  /** Told the words as they are typed, so every frame the part is in follows. */
   onLive?: (text: string) => void;
   onDone: (text: string | null) => void;
 }) {
@@ -60,14 +60,16 @@ export function TextInPlace({
     });
   }, [frame, part.css]);
   const finished = useRef(false);
-  const changed = useRef(false);
-  const finish = (text: string | null) => {
+  const finish = (text: string) => {
     if (finished.current) return;
     finished.current = true;
-    if (text === null && changed.current) onLive?.(part.text ?? "");
-    onDone(text !== null && text !== part.text ? text : null);
+    onDone(text !== part.text ? text : null);
   };
   const px = (property: string) => (parseFloat(part.css[property]) ? `${parseFloat(part.css[property]) * scale}px` : undefined);
+  // Words in a line of text are boxed by the font's height, but the box lays them out in the line-height, splitting the difference above and below: a heading's
+  // line-height of 50px around words 58px tall would lift them 4px. The box is moved by that, so the first line sits where it was.
+  const lineHeight = parseFloat(part.css["line-height"]);
+  const lift = part.lineBox && lineHeight ? ((lineHeight - part.lineBox) / 2) * scale : 0;
 
   return (
     <textarea
@@ -81,10 +83,7 @@ export function TextInPlace({
       }}
       aria-label="Text"
       defaultValue={part.text ?? ""}
-      onChange={(event) => {
-        changed.current = true;
-        onLive?.(event.target.value);
-      }}
+      onChange={(event) => onLive?.(event.target.value)}
       // Nothing typed or pressed here is the canvas's, the prototype's or a shortcut.
       onPointerDown={(event) => event.stopPropagation()}
       onPointerUp={(event) => event.stopPropagation()}
@@ -92,8 +91,7 @@ export function TextInPlace({
       onDoubleClick={(event) => event.stopPropagation()}
       onKeyDown={(event) => {
         event.stopPropagation();
-        if (event.key === "Escape") finish(null);
-        else if (event.key === "Enter" && !event.shiftKey) {
+        if (event.key === "Escape" || (event.key === "Enter" && !event.shiftKey)) {
           event.preventDefault();
           finish(event.currentTarget.value);
         }
@@ -101,7 +99,7 @@ export function TextInPlace({
       onBlur={(event) => finish(event.target.value)}
       style={{
         left,
-        top,
+        top: top - lift,
         width,
         minHeight: height,
         fontSize: px("font-size"),

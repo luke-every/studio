@@ -1,9 +1,12 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 
+import { TERMINAL_PORT } from "@/lib/ports.mjs";
+
 /** Where the terminal (`scripts/terminal-server.mjs`) listens. Only the studio running on this machine can reach it. */
-export const TERMINAL_HOST = "127.0.0.1:4748";
+export const TERMINAL_HOST = `127.0.0.1:${TERMINAL_PORT}`;
 
 /** The prototype whose terminal panel is open, if any: it is open for one prototype, never for whichever page comes next. */
 let openSlug: string | null = null;
@@ -80,7 +83,12 @@ export function useTerminal(slug: string | null) {
     } catch {}
   }, [slug]);
   const available = !!slug && probe?.slug === slug && probe.status !== "missing";
-  const toggle = useCallback(() => set(openSlug === slug ? null : slug), [slug]);
+  const router = useRouter();
+  const toggle = useCallback(() => {
+    // Opening the agent brings the prototype's dev server up, if it isn't (`pnpm dev`, no Claude involved); one that is running is left alone.
+    if (slug && openSlug !== slug) void fetch(`/api/dev-server?slug=${encodeURIComponent(slug)}&action=start`, { method: "POST" }).then(() => router.refresh(), () => {});
+    set(openSlug === slug ? null : slug);
+  }, [slug, router]);
   // Ends the session in the folder, not only the panel: a closed panel leaves it running, and this is how it is let go.
   const stop = useCallback(() => {
     set(null);

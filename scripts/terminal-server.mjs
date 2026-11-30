@@ -22,12 +22,13 @@ import { spawn } from "node-pty";
 import { WebSocketServer } from "ws";
 
 import { CONVENTIONS, DESIGN_QA, PRODUCTION, PROTOTYPES } from "../src/lib/paths.mjs";
+import { STUDIO_PORT as DEFAULT_STUDIO_PORT, TERMINAL_PORT as DEFAULT_TERMINAL_PORT } from "../src/lib/ports.mjs";
 import { extractSection, snapshotSection } from "./extract-section.mjs";
 import { forkNested } from "./fork-nested.mjs";
 import { ensureTagging, ensureNoBrowserZoom } from "./tag-source.mjs";
 
-const PORT = Number(process.env.TERMINAL_PORT ?? 4748);
-const STUDIO_PORT = Number(process.env.STUDIO_PORT ?? 4747);
+const PORT = Number(process.env.TERMINAL_PORT ?? DEFAULT_TERMINAL_PORT);
+const STUDIO_PORT = Number(process.env.STUDIO_PORT ?? DEFAULT_STUDIO_PORT);
 const ALLOWED_ORIGINS = new Set([`http://localhost:${STUDIO_PORT}`, `http://127.0.0.1:${STUDIO_PORT}`]);
 const ALLOWED_HOSTS = new Set([`localhost:${PORT}`, `127.0.0.1:${PORT}`]);
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -90,7 +91,25 @@ function working(session, on) {
   tell(session, { working: on });
 }
 
+/**
+ * What the studio points at while Claude changes a file. An edit takes a few milliseconds and the studio has to ask the page where the element is, so the
+ * pointing is kept for at least this long after it starts (a new edit replaces it), or it would be gone before it could be drawn.
+ */
+const POINT_HOLD = 1500;
+function point(session, editing) {
+  clearTimeout(session.unpoint);
+  session.pointedAt = Date.now();
+  tell(session, { editing });
+}
+function unpoint(session) {
+  clearTimeout(session.unpoint);
+  session.unpoint = setTimeout(() => tell(session, { editing: null }), Math.max(0, POINT_HOLD - (Date.now() - (session.pointedAt ?? 0))));
+}
+
 const folderOf = (slug) => (slug.startsWith(QA_PREFIX) ? join(QA_ROOT, slug.slice(QA_PREFIX.length)) : join(ROOT, slug));
+
+/** Told to each session once: the studio shows the person where Claude is changing the page, and only the Edit and Write tools say so (see `scripts/studio-hook.mjs`); a file rewritten through Bash is not seen. */
+const EDIT_TOOLS = "Change the prototype's code with your Edit or Write tools, not through Bash (sed, python, cat > file): the studio highlights what you are changing on the page as you edit, and can only do it for those tools.";
 
 /**
  * What a session is told about the prototype's Notion brief (`notion` in `.studio/new.json`, or the one linked from the docs menu): with no summary yet, to read the
@@ -753,7 +772,7 @@ function pushPrototype(ws, slug) {
 
 // A plain GET is the studio asking whether this prototype can have a terminal: 204 if so, 404 if not. The button is shown on that.
 // `/templates` is the same question for the New prototype button, and answers with what it can start from.
-const server = createServer((request, response) => {
+const server = createServer(async (request, response) => {
   const origin = request.headers.origin ?? "";
   const url = new URL(request.url ?? "/", "http://terminal");
   const ours = ALLOWED_ORIGINS.has(origin) && ALLOWED_HOSTS.has(request.headers.host ?? "");
@@ -795,10 +814,9 @@ const server = createServer((request, response) => {
       request.on("data", (chunk) => void (sent.length < 16384 && (sent += chunk)));
       request.on("end", () => {
         try {
-          const { file, verb, place, texts, classes, climb } = JSON.parse(sent);
-          const list = (items) => (Array.isArray(items) ? items.slice(0, 8).map((item) => String(item).slice(0, 200)) : []);
+          const { file, verb, loc } = JSON.parse(sent);
           working(session, true);
-          tell(session, { editing: { file: String(file).split("/").pop(), verb: verb === "Writing" ? "Writing" : "Editing", place: ["in", "after", "before"].includes(place) ? place : null, texts: list(texts), classes: list(classes), climb: Math.min(Math.max(Number(climb) || 0, 0), 4) } });
+          point(session, { file: String(file).split("/").pop(), verb: verb === "Writing" ? "Writing" : "Editing", ...(typeof loc === "string" && /^src\/[^"\s]{1,300}:\d+:\d+$/.test(loc) ? { loc } : {}) });
         } catch {}
         response.writeHead(200, { "Content-Type": "text/plain" }).end();
       });
@@ -815,14 +833,14 @@ const server = createServer((request, response) => {
       // The brief, once for each session: the whole page on the first run (and the summary written from it), the summary alone after that.
       if (!session.briefed) {
         session.briefed = true;
-        const brief = briefFor(slug);
-        if (brief) said = said ? `${said}\n\n${brief}` : brief;
+        const first = [briefFor(slug), EDIT_TOOLS].filter(Boolean).join("\n\n");
+        said = said ? `${said}\n\n${first}` : first;
       }
     } else if (session && url.pathname === "/hook/stop") {
       working(session, false);
-      tell(session, { editing: null });
+      unpoint(session);
     } else if (session && url.pathname === "/hook/edited") {
-      tell(session, { editing: null });
+      unpoint(session);
     }
     response.writeHead(200, { "Content-Type": "text/plain" }).end(said);
     return;

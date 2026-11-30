@@ -76,11 +76,11 @@ const SCREEN_SCALE = 0.5;
 /** How thick the invisible strip along each edge is, in screen pixels: the width of the handle it replaces, and how far a corner's own handle reaches along it. */
 const EDGE_GRIP = 8;
 /** The properties card's width: where it opens, and the most it can be dragged to (mirrors `--properties-min-width` and `--properties-max-width` in tokens.css). Kept per browser. */
-const PROPERTIES_MIN = 275;
+const PROPERTIES_MIN = 230;
 const PROPERTIES_MAX = 400;
 const PROPERTIES_KEY = "canvas-properties-width";
 /** The docked layers panel's least and most (mirrors `--layers-min-width` and `--layers-max-width` in tokens.css). Kept per browser. */
-const LAYERS_MIN = 240;
+const LAYERS_MIN = 230;
 const LAYERS_MAX = 400;
 const LAYERS_KEY = "canvas-layers-width";
 /** How far from the edge of what can be seen the right-click menu stays. */
@@ -5726,12 +5726,12 @@ export function FlowCanvas({
       ) : null}
       <div
         inert={!!interact || uiHidden}
-        style={{ zIndex: "var(--z-sticky)", paddingLeft: dock.left, paddingRight: dock.right }}
+        style={{ zIndex: "var(--z-sticky)" }}
         // A press on the bar is not a press on the canvas: letting go of one would count as a tap there, and let go of the selection the bar is about.
         onPointerDown={(event) => event.stopPropagation()}
         onPointerUp={(event) => event.stopPropagation()}
         data-ui=""
-        className={`pointer-events-none absolute inset-x-0 bottom-4 flex cursor-default flex-col items-center gap-2 transition-[opacity,padding] duration-[var(--dur-standard)] ease-[var(--curve-standard)] ${interact || uiHidden ? "opacity-0" : ""}`}
+        className={`pointer-events-none absolute inset-x-0 bottom-4 flex cursor-default flex-col items-center gap-2 transition-opacity duration-[var(--dur-standard)] ease-[var(--curve-standard)] ${interact || uiHidden ? "opacity-0" : ""}`}
       >
         <div
           inert={!framing}
