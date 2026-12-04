@@ -29,7 +29,7 @@ import { barsOf, DEVICES, type Device, type InApp } from "@/lib/phone";
 import { watchScrolled } from "./frame-page";
 import { InAppChrome } from "./in-app-chrome";
 import { applyEmbed, freezeMotion } from "@/lib/embed";
-import { controlParams, embedded, PREVIEW_QUERY, variantControl, type ControlValues, type Controls } from "@/lib/controls";
+import { controlParams, describeValues, embedded, PREVIEW_QUERY, variantControl, type ControlValues, type Controls } from "@/lib/controls";
 
 import { ComponentsFrame } from "./components-frame";
 import { Card, CommentCard, Composer, DraftPin, NOTE_GAP, NOTE_WIDTH, NoteMark, noteHeight, noteScale, Pin, PinTarget, type CommentsUi } from "./comment-parts";
@@ -117,7 +117,9 @@ const LAYER = "/canvas-layer.html";
  * code of this app, so it needs no frame to load, no copy of it to read, and no second React to run in. On any other canvas a component is the stage prototype's.
  */
 const directOf = (piece: Piece | undefined, slug?: string): StageEntry | undefined => (slug === STUDIO_CANVAS && piece && !piece.kind ? STAGE_ENTRIES.find((one) => one.id === piece.story) : undefined);
-const pieceScreen = (piece: Piece, forkBase?: string, stage = STAGE_URL): FlowScreen => piece.kind === "state" && piece.state ? { id: piece.id, name: piece.label, url: piece.state.url, params: { ...piece.state.params, "studio-state": piece.id } } : piece.kind ? { id: piece.id, name: piece.label, url: LAYER, params: { kind: piece.kind, ...Object.fromEntries(Object.entries(piece.props).filter(([key]) => !(piece.kind === "text" && key === "w")).map(([key, value]) => [key, String(value)])) } } : ({ id: piece.id, name: piece.label, url: piece.fork && forkBase ? `${forkBase}/studio-stage` : stage, params: { id: piece.story, ...(Object.keys(piece.props).length ? { props: JSON.stringify(piece.props) } : {}), ...(piece.texts && Object.keys(piece.texts).length ? { texts: JSON.stringify(piece.texts) } : {}) } });
+/** A saved screen's address on the version the canvas is on: one saved on an earlier version (the canvas is carried forward at each push) follows this one. */
+const onVersion = (url: string, base: string) => (base.startsWith("/p/") && /^\/p\/[^/]+\/[^/]+/.test(url) ? url.replace(/^\/p\/[^/]+\/[^/]+/, base) : url);
+const pieceScreen = (piece: Piece, forkBase?: string, stage = STAGE_URL, base = ""): FlowScreen => piece.kind === "state" && piece.state ? { id: piece.id, name: piece.label, url: onVersion(piece.state.url, base), params: { ...piece.state.params, "studio-state": piece.id } } : piece.kind ? { id: piece.id, name: piece.label, url: LAYER, params: { kind: piece.kind, ...Object.fromEntries(Object.entries(piece.props).filter(([key]) => !(piece.kind === "text" && key === "w")).map(([key, value]) => [key, String(value)])) } } : ({ id: piece.id, name: piece.label, url: piece.fork && forkBase ? `${forkBase}/studio-stage` : stage, params: { id: piece.story, ...(Object.keys(piece.props).length ? { props: JSON.stringify(piece.props) } : {}), ...(piece.texts && Object.keys(piece.texts).length ? { texts: JSON.stringify(piece.texts) } : {}) } });
 /** The bar's frame menu: a frame to start from, or a section to hold frames. */
 const FRAME_OPTIONS: ToolOption[] = [
   { id: "frame", label: "Frame", icon: <FrameIcon className="size-4" />, shortcut: "F" },
@@ -428,7 +430,7 @@ export function FlowCanvas({
     : [];
   /** Whether a screen or piece is drawn: all are, but while one is isolated, only it and its other widths. */
   const inIsolation = (key: string) => !isolated || key === isolated.key || key.includes("~");
-  const pieceCopies = [...pieces, ...isoPieces].map((piece, index) => ({ id: copyKey("stage", piece.id), screen: pieceScreen(piece, forkBase, stageOf(cloud?.slug)), device: pieceDevice(piece), index: flow.screens.length + index }));
+  const pieceCopies = [...pieces, ...isoPieces].map((piece, index) => ({ id: copyKey("stage", piece.id), screen: pieceScreen(piece, forkBase, stageOf(cloud?.slug), base), device: pieceDevice(piece), index: flow.screens.length + index }));
   const copies = [...devices.flatMap((on) => flow.screens.map((screen, index) => ({ id: copyKey(on.id, screen.id), screen, device: on, index }))), ...pieceCopies];
   const copyOf = new Map(copies.map((copy) => [copy.id, copy]));
   // Every device that has been on since the canvas opened, in the order they were switched on. A device switched off
@@ -1637,7 +1639,7 @@ export function FlowCanvas({
   });
 
   // Pressing a frame, on its body or its name, selects it and (dragged) moves it, with the others if it is one of several selected.
-  // A recorded flow's section: it can be selected (and what is in it, for its link), but its shape and place are not worked on here; the viewer is where a flow is changed.
+  // A recorded flow's section: it can be selected and moved as a whole (its screens with it), but its shape is not worked on here and nothing in it is moved alone; the viewer is where a flow is changed.
   const isFlow = (one: CanvasFrame | undefined) => !!one?.section && pieces.some((piece) => piece.parent === one.id && piece.kind === "state");
   // A screen of a recorded flow: selected, played, noted and pulled taller by its bottom edge, and nothing else (the viewer is where a flow is changed).
   const isFlowScreen = (key: string) => {
@@ -1659,10 +1661,8 @@ export function FlowCanvas({
       if (pickingNow.current?.target) pickingNow.current.onPick(null, null);
       letGoInspect.current();
     }
-    // Selected, not moved.
-    if (isFlow(one)) return;
-    // What a copy would be of is kept even without Alt: pressed during the drag, it is made then, as if it had been held from the start.
-    const canDup = !viewOnly ? (together ? selectedPieces() : { keys: childrenOf(one.id), frames: [one.id, ...framesIn(one.id)] }) : undefined;
+    // What a copy would be of is kept even without Alt: pressed during the drag, it is made then, as if it had been held from the start. A flow is moved, not copied.
+    const canDup = !viewOnly && !isFlow(one) ? (together ? selectedPieces() : { keys: childrenOf(one.id), frames: [one.id, ...framesIn(one.id)] }) : undefined;
     movingShape.current = { id: one.id, x: event.clientX, y: event.clientY, from: { x: one.x, y: one.y }, scale: camera.target.scale, group: together ? groupBase() : undefined, dup: event.altKey ? canDup : undefined, canDup };
   };
   const frameMove = (event: React.PointerEvent<HTMLElement>, one: CanvasFrame) => {
@@ -2653,6 +2653,7 @@ export function FlowCanvas({
   };
   const openInteract = (id: string) => {
     setUsing(null);
+    setPreviewOptions(false);
     // The press that opened it is over. A tap on a screen leaves it recorded as a drag begun (nothing clears it, as the
     // screen keeps the release to itself), and the next pointer movement over the canvas would carry the screen along.
     drag.current = null;
@@ -3656,6 +3657,23 @@ export function FlowCanvas({
     if (variantId && own) delete params[own.param ?? own.id];
     return JSON.stringify({ ...params, ...usingScreen?.params });
   })();
+  // The same controls, in the preview of a screen (Play): all of them, the one the screens are variants of too. A screen's own parameters hold unless a control is moved off its default.
+  const previewControls = interact && prototypeControls?.controls.controls.length && (!isPiece(interact.id) || pieceByKey(interact.id)?.kind === "state") ? prototypeControls : null;
+  const previewScreen = interact ? copyOf.get(interact.id)?.screen : undefined;
+  const previewParams = previewControls && previewScreen ? JSON.stringify({ ...previewScreen.params, ...controlParams(previewControls.controls, previewControls.values) }) : null;
+  const previewFrame = useRef<HTMLIFrameElement | null>(null);
+  const [previewOptions, setPreviewOptions] = useState(false);
+  useEffect(() => {
+    const frame = previewFrame.current;
+    if (!frame?.contentWindow || previewParams === null) return undefined;
+    const send = (origin: string) => frame.contentWindow?.postMessage({ type: "studio:controls", params: JSON.parse(previewParams) }, origin);
+    send("*");
+    const onMessage = (event: MessageEvent) => {
+      if (event.data?.type === "studio:ready" && event.source === frame.contentWindow) send(event.origin);
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, [previewParams, loadedId]);
   const pageIs = useRef<{ window: Window; origin: string } | null>(null);
   const latestParams = useRef<string | null>(null);
   useEffect(() => {
@@ -3760,6 +3778,45 @@ export function FlowCanvas({
     bringIntoView({ ...world, width: widthOf(origin), height: state.height * SCREEN_SCALE });
     setRenaming(kept);
   };
+  // The screen being previewed, as it is now (the page and every option chosen), put on the canvas beside it: the same page with the options as its address, so it is as
+  // live as the prototype and nothing is a picture. Said in a line, since the preview stays open for the next one.
+  const copyToCanvas = () => {
+    if (!interact) return;
+    const copy = copyOf.get(interact.id);
+    const mine = pieceByKey(interact.id);
+    if (!copy) return;
+    const began = mine?.kind === "state" && mine.state ? mine.state : null;
+    const origin = began?.origin ?? interact.id;
+    const params = { ...(began?.params ?? copy.screen.params), ...(prototypeControls ? controlParams(prototypeControls.controls, prototypeControls.values) : {}) };
+    delete params["studio-state"];
+    const said = describeValues(prototypeControls?.controls ?? null, prototypeControls?.values ?? {});
+    const taken = new Set(pieces.map((piece) => piece.label));
+    const named = said.length ? `${copy.screen.name} · ${said.join(" · ")}` : `${copy.screen.name} · copy`;
+    let label = named;
+    for (let n = 2; taken.has(label); n++) label = `${named} ${n}`;
+    const state: Piece = {
+      id: newId(),
+      kind: "state",
+      story: "",
+      label,
+      props: {},
+      width: copy.device.width,
+      height: Math.round(pageHeight(origin)),
+      state: { url: began?.url ?? copy.screen.url ?? base, params, steps: began?.steps ?? [], origin },
+    };
+    // Beside the screen it is of, past anything already there.
+    const [w, h] = [widthOf(origin), state.height * SCREEN_SCALE];
+    const y = at(origin).y;
+    const blocked = (x: number) =>
+      copies.some(({ id }) => {
+        const spot = at(id);
+        return x < spot.x + widthOf(id) + DEVICE_GAP / 2 && x + w > spot.x - DEVICE_GAP / 2 && y < spot.y + heightOf(id) && y + h > spot.y;
+      });
+    let x = at(origin).x + w + DEVICE_GAP;
+    for (let tries = 0; blocked(x) && tries < 80; tries++) x += w + DEVICE_GAP;
+    putDown(state, { x, y }, false);
+    notify(`Added ${label}`);
+  };
   // A recorded flow put on the canvas: a section named for it, and in it each screen live (the prototype at its address, a dialog's presses played), one after another, each at
   // the height it needs and joined to the one before by an arrow that says what was pressed. Below everything already there.
   const placeFlow = (made: RecordedFlow, existing?: CanvasFrame) => {
@@ -3820,6 +3877,23 @@ export function FlowCanvas({
     // eslint-disable-next-line react-hooks/set-state-in-effect
     if (fixes.size) setShapes((was) => was.map((one) => (fixes.has(one.id) ? { ...one, locked: false, y: one.y + fixes.get(one.id)!, height: one.height - fixes.get(one.id)! } : one)));
   }, [shapes, pieces, offsets, viewOnly]);
+  // The flows sit below the prototype's own screens, which are laid out from what is measured of their pages: when those grow (or the canvas comes to a version with more of
+  // them than there were when the flow was put down) a flow can end up under them. It goes down, with its screens, to just clear of them.
+  useEffect(() => {
+    if (viewOnly || !revealed) return;
+    const map = copies.filter(({ id }) => !isPiece(id) && placed.has(id));
+    const flows = shapes.filter((one) => isFlow(one) && !one.parent);
+    if (!map.length || !flows.length) return;
+    const left = Math.min(...map.map(({ id }) => at(id).x));
+    const right = Math.max(...map.map(({ id }) => at(id).x + widthOf(id)));
+    const top = Math.min(...map.map(({ id }) => at(id).y));
+    const bottom = Math.max(...map.map(({ id }) => at(id).y + heightOf(id)));
+    const under = flows.filter((one) => one.x < right && one.x + one.width > left && one.y + one.height > top);
+    const need = Math.round(bottom + DEVICE_GAP * 2 - Math.min(...under.map((one) => one.y)));
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (under.length && need > 1) moveBy(Object.fromEntries(under.map((one) => [`frame:${one.id}`, { dx: 0, dy: need }])));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [revealed, viewOnly, shapes, offsets, pageHeights]);
   // Playing a flow is using its first screen, as the Interact button does: the prototype opens, centred and large, from the start.
   const playFlow = (section: CanvasFrame) => {
     const first = pieces.filter((piece) => piece.parent === section.id && piece.kind === "state").sort((a, b) => at(copyKey("stage", a.id)).x - at(copyKey("stage", b.id)).x)[0];
@@ -3843,7 +3917,7 @@ export function FlowCanvas({
         id: piece.id,
         label: piece.label,
         note: piece.story,
-        url: piece.state!.url,
+        url: onVersion(piece.state!.url, base),
         params: piece.state!.params,
         height: piece.height,
         steps: piece.state!.steps,
@@ -5765,7 +5839,7 @@ export function FlowCanvas({
                 onPointerUp={(event) => event.stopPropagation()}
                 onPointerMove={(event) => event.stopPropagation()}
                 onDoubleClick={(event) => event.stopPropagation()}
-                className={`absolute inset-0 z-[var(--z-raised)] ${interact ? "" : "pointer-events-none invisible"}`}
+                className={`absolute inset-0 z-[var(--z-sticky)] ${interact ? "" : "pointer-events-none invisible"}`}
               >
                 {/* Only while it is open: a blurred layer left over the canvas is one more layer for the browser to composite, which is what makes scaled pages soft in Safari. */}
                 {interact ? (
@@ -5773,6 +5847,32 @@ export function FlowCanvas({
                     <div onClick={closeInteract} style={fade} className="absolute inset-0 bg-[var(--scrim)] backdrop-blur-sm" />
                     <div style={{ height: INTERACT.top, ...fade }} // Above the screen beneath it, so a menu opened from here hangs over the screen and not behind it.
                       className="pointer-events-none absolute inset-x-0 top-0 z-[var(--z-raised)] grid grid-cols-[1fr_auto_1fr] items-center px-4">
+                      {/* The prototype's options, and the page as it is with them put on the canvas. */}
+                      <div className="pointer-events-auto flex items-center gap-1 [grid-column:1] justify-self-start">
+                        {previewControls ? (
+                          <MotionPopover
+                            open={previewOptions}
+                            onClose={() => setPreviewOptions(false)}
+                            align="start"
+                            className="w-72"
+                            trigger={
+                              <IconButton label="Options" tooltip={false} className="gap-1.5 px-3" aria-haspopup="menu" aria-expanded={previewOptions} onClick={() => setPreviewOptions((on) => !on)}>
+                                <span>Options</span>
+                                <ChevronDownIcon className="size-3.5 text-foreground-subtle" />
+                              </IconButton>
+                            }
+                          >
+                            <div className="max-h-[60dvh] overflow-y-auto p-3">
+                              <ControlsPanel controls={previewControls.controls} values={previewControls.values} onChange={previewControls.onChange} />
+                            </div>
+                          </MotionPopover>
+                        ) : null}
+                        {!viewOnly ? (
+                          <IconButton tooltip={false} label="Copy to canvas" className="px-3" onClick={copyToCanvas}>
+                            <span>Copy to canvas</span>
+                          </IconButton>
+                        ) : null}
+                      </div>
                       {/* Picking a phone makes no sense on a phone. */}
                       <div className="pointer-events-auto hidden [grid-column:2] sm:block">{controls?.({ scale, device })}</div>
                       <IconButton className="pointer-events-auto [grid-column:3] justify-self-end" onClick={closeInteract}>
@@ -5803,6 +5903,9 @@ export function FlowCanvas({
                     className="absolute left-0 top-0"
                   >
                     <iframe
+                      ref={(element) => {
+                        previewFrame.current = element;
+                      }}
                       src={embedded(withParams(screen.url ?? base, screen.params))}
                       title={screen.name}
                       onLoad={(event) => {

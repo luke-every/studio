@@ -93,6 +93,19 @@ export function defaultValues(controls: Controls | null): ControlValues {
   return Object.fromEntries((controls?.controls ?? []).map((control) => [control.id, defaultOf(control)]));
 }
 
+/** What the controls are set to, in words, for those not at their default ("B", "Nuts"): to name a screen made with them. */
+export function describeValues(controls: Controls | null, values: ControlValues): string[] {
+  if (!controls) return [];
+  return visibleControls(controls, values).flatMap((control) => {
+    const value = values[control.id] ?? defaultOf(control);
+    if (value === defaultOf(control)) return [];
+    if (control.type === "choice") return [control.options.find((option) => option.value === value)?.label ?? value];
+    if (control.type === "toggle") return [value === "on" ? control.label : `No ${control.label.toLowerCase()}`];
+    if (control.type === "range") return [`${control.label} ${value}`];
+    return [control.options.filter((option) => value.split(",").includes(option.value)).map((option) => option.label).join(" + ")];
+  });
+}
+
 /** The controls to show now, given what the others are set to. */
 export function visibleControls(controls: Controls, values: ControlValues) {
   return controls.controls.filter(
