@@ -15,7 +15,8 @@ export function Toggle<T extends string>({
 }: {
   value: T;
   onChange: (value: T) => void;
-  options: { id: T; label: string; icon?: ReactNode; showLabel?: boolean }[];
+  /** `hint`: the key that chooses it, shown small beside its label (the page must listen for the key itself). */
+  options: { id: T; label: string; icon?: ReactNode; showLabel?: boolean; hint?: string }[];
   label: string;
 }) {
   const buttons = useRef(new Map<T, HTMLButtonElement>());
@@ -51,6 +52,7 @@ export function Toggle<T extends string>({
           role="radio"
           aria-checked={option.id === value}
           aria-label={option.showLabel ? undefined : option.label}
+          aria-keyshortcuts={option.hint}
           title={option.showLabel ? undefined : option.label}
           onClick={() => onChange(option.id)}
           className={`relative flex min-w-9 items-center justify-center gap-1.5 rounded-[calc(var(--toggle-radius,var(--r-control))-0.125rem)] px-3 text-14 font-medium transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] ${
@@ -59,6 +61,11 @@ export function Toggle<T extends string>({
         >
           {option.icon}
           {option.showLabel ? option.label : null}
+          {option.hint ? (
+            <span aria-hidden className="text-12 opacity-60">
+              {option.hint}
+            </span>
+          ) : null}
         </button>
       ))}
     </div>

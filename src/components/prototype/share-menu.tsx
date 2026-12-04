@@ -1,14 +1,16 @@
 "use client";
 
 import { useRef, useState, type PointerEvent } from "react";
+import { createPortal } from "react-dom";
 
 import { MotionPopover } from "@/components/motion";
-import { CodeIcon, ExternalIcon, LinkIcon, ShareIcon, UploadIcon } from "@/components/shell/nav-icons";
+import { CodeIcon, ExternalIcon, LinkIcon, PencilIcon, ShareIcon, UploadIcon } from "@/components/shell/nav-icons";
 import { IconButton } from "@/components/ui/button";
 import { useStudio } from "@/lib/data/studio-store";
 import { shareLink } from "@/lib/registry/actions";
 
 import { menuItem } from "@/components/ui/menu-item";
+import { CopywriterDialog } from "./copywriter-dialog";
 
 const item = `${menuItem} text-foreground`;
 
@@ -73,8 +75,12 @@ export function ShareMenu({
     copyShareLink(slug, notify, done, { canvas: kind === "canvas", dev: kind === "dev" });
   };
 
+  // Which lines the copywriter writes is chosen first (see `CopywriterDialog`), and then their link is copied.
+  const [choosing, setChoosing] = useState(false);
+
   return (
     <div onPointerEnter={enter} onPointerLeave={leave}>
+      {choosing ? createPortal(<CopywriterDialog slug={slug} notify={notify} onClose={() => setChoosing(false)} />, document.body) : null}
       <MotionPopover
         open={open}
         onClose={() => setOpen(false)}
@@ -106,6 +112,10 @@ export function ShareMenu({
           <button type="button" role="menuitem" onClick={() => copy("dev")} className={item}>
             <CodeIcon />
             Copy dev link
+          </button>
+          <button type="button" role="menuitem" aria-haspopup="dialog" onClick={() => (setOpen(false), setChoosing(true))} className={item}>
+            <PencilIcon />
+            Copy copywriting link
           </button>
           {newTab ? (
             onOpenNew ? (
