@@ -642,6 +642,12 @@ export function PrototypeFrame({
   const hotkey = (event: KeyboardEvent) => {
     // A dialog is asking something: its keys are its own.
     if (leaving) return;
+    // Writing copy: W makes a click choose words to write over, I makes it the prototype's own.
+    if (content?.onPicking && !showingFlow && !event.repeat && !event.shiftKey && !event.metaKey && !event.ctrlKey && !event.altKey && ["w", "i"].includes(event.key.toLowerCase())) {
+      event.preventDefault();
+      content.onPicking(event.key.toLowerCase() === "w");
+      return;
+    }
     if (onBare && url && mode === "view") {
       if (event.key === "." && (event.metaKey || event.ctrlKey) && !event.altKey) {
         event.preventDefault();
@@ -938,8 +944,6 @@ export function PrototypeFrame({
         ) : (
           <IconButton label="Comment (C)" onClick={() => { changeMode("comment"); setListing(true); setNoting(false); }}>
             <CommentIcon />
-            {/* On a share or review page the controls say what they are: there are few of them, and nobody has been shown the studio. */}
-            {minimal ? <span>Comments</span> : null}
             {openCount ? <span>{openCount}</span> : null}
           </IconButton>
         )}
@@ -1108,6 +1112,19 @@ export function PrototypeFrame({
                     </IconButton>
                   </div>
                 )
+              ) : null}
+              {content?.onPicking && !showingFlow ? (
+                <span className="max-sm:hidden">
+                  <Toggle
+                    label="What a click does"
+                    value={content.picking ? "write" : "interact"}
+                    onChange={(next) => content.onPicking?.(next === "write")}
+                    options={[
+                      { id: "write", label: "Write", showLabel: true, hint: "W" },
+                      { id: "interact", label: "Interact", showLabel: true, hint: "I" },
+                    ]}
+                  />
+                </span>
               ) : null}
               {docs && url && addressed && !showingFlow ? <span className="max-sm:hidden">{docs}</span> : null}
             </div>

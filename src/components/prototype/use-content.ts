@@ -2,13 +2,16 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { applyContent, type ContentLine, type ContentOp } from "@/lib/content";
+import { applyContent, reversal, type ContentLine, type ContentOp } from "@/lib/content";
 import { changeContent, changeSharedContent, listContent, listSharedContent } from "@/lib/registry/actions";
 
 /**
  * A version's suggested wording, for someone with its share link (see `src/lib/content.ts`). A change shows at once and is kept in the
  * order it was made; what the server says it holds then replaces what is shown, unless more changes are on their way. Read again every
  * so often while it is on, so what others suggest turns up. Nothing is asked until `on`.
+ *
+ * Words suggested can be taken back and put again (`undo`, `redo`): each suggestion is kept with the change that reverses it, so only this person's own
+ * words are ever changed, and what others suggested meanwhile is left alone.
  */
 const EVERY = 15_000;
 
@@ -18,6 +21,8 @@ export type ContentApi = { list: () => Promise<Result>; change: (op: ContentOp, 
 export const sharedContent = (token: string): ContentApi => ({ list: () => listSharedContent(token), change: (op, by) => changeSharedContent(token, op, by) });
 export const studioContent = (slug: string, version: string): ContentApi => ({ list: () => listContent(slug, version), change: (op, by) => changeContent(slug, version, op, by) });
 
+type Step = { back: ContentOp; again: ContentOp };
+
 export function useContent(api: ContentApi, by: string, on: boolean) {
   const [lines, setLines] = useState<ContentLine[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -25,13 +30,19 @@ export function useContent(api: ContentApi, by: string, on: boolean) {
   // Counts every change made and kept: a read that began before the latest of them is out of date, and never replaces what the writer has typed since.
   const stamp = useRef(0);
   const chain = useRef<Promise<unknown>>(Promise.resolve());
+  // What is shown, as of the last change made or read: what a change is weighed against to find what reverses it.
+  const shown = useRef<ContentLine[]>([]);
+  const past = useRef<Step[]>([]);
+  const future = useRef<Step[]>([]);
 
   const load = useCallback(async () => {
     const began = stamp.current;
     const result = await api.list().catch(() => null);
     if (pending.current || stamp.current !== began) return;
-    if (result?.ok) setLines(result.value);
-    else if (result) setError(result.error);
+    if (result?.ok) {
+      shown.current = result.value;
+      setLines(result.value);
+    } else if (result) setError(result.error);
   }, [api]);
 
   useEffect(() => {
@@ -42,10 +53,12 @@ export function useContent(api: ContentApi, by: string, on: boolean) {
     return () => window.clearInterval(timer);
   }, [on, load]);
 
-  const change = useCallback(
+  /** Shows a change at once and has it kept, in order. */
+  const send = useCallback(
     (op: ContentOp) => {
       setError(null);
-      setLines((now) => applyContent(now, op, by, new Date().toISOString()));
+      shown.current = applyContent(shown.current, op, by, new Date().toISOString());
+      setLines(shown.current);
       pending.current += 1;
       stamp.current += 1;
       chain.current = chain.current.then(async () => {
@@ -53,7 +66,10 @@ export function useContent(api: ContentApi, by: string, on: boolean) {
         pending.current -= 1;
         stamp.current += 1;
         if (result?.ok) {
-          if (!pending.current) setLines(result.value);
+          if (!pending.current) {
+            shown.current = result.value;
+            setLines(result.value);
+          }
         } else {
           // What was typed stays on screen: reading again would put the old words back over it.
           setError(result ? result.error : "That didn't save. Check your connection and try again.");
@@ -63,5 +79,34 @@ export function useContent(api: ContentApi, by: string, on: boolean) {
     [api, by],
   );
 
-  return { lines, error, change };
+  const change = useCallback(
+    (op: ContentOp) => {
+      const back = reversal(shown.current, op, by);
+      if (back) {
+        past.current.push({ back, again: op });
+        // A new change ends the way forward, as in any editor.
+        future.current = [];
+      }
+      send(op);
+    },
+    [send, by],
+  );
+
+  const undo = useCallback(() => {
+    const step = past.current.pop();
+    if (!step) return false;
+    future.current.push(step);
+    send(step.back);
+    return true;
+  }, [send]);
+
+  const redo = useCallback(() => {
+    const step = future.current.pop();
+    if (!step) return false;
+    past.current.push(step);
+    send(step.again);
+    return true;
+  }, [send]);
+
+  return { lines, error, change, undo, redo };
 }

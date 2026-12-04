@@ -62,7 +62,7 @@ type Props = {
   /** Opens the export of the prototype's images, a row at the foot of the menu. */
   onExport?: () => void;
   /** Content mode (writing the copy in the design): its row, with how many submitted changes wait to be looked at. */
-  content?: { on: boolean; waiting: number; onToggle: () => void };
+  content?: { on: boolean; waiting: number; onToggle: () => void; /** The pushed version the suggestions are for, and who is looking after the copy: what taking them is recorded against. */ version: string; by: string };
 };
 
 /** Only where documents can be made (on this machine, in development): there it is always in the bar, from the first paint; elsewhere it isn't built in. */
@@ -99,6 +99,8 @@ function Menu({ slug, name, figmaUrl, githubUrl, notionUrl, variant, onExport, c
     null,
   );
   const [importing, setImporting] = useState(false);
+  // The words writers handed in, looked at straight away rather than after choosing where to take copy from.
+  const [reviewing, setReviewing] = useState(false);
   // The Claude doc's lines that no longer say what the prototype says, read each time the menu is opened; and the dialog that brings them up to date.
   const [outdated, setOutdated] = useState<{
     changed: DocChange[];
@@ -512,7 +514,23 @@ function Menu({ slug, name, figmaUrl, githubUrl, notionUrl, variant, onExport, c
               >
                 <PencilIcon />
                 Content
-                <span className="ml-auto text-12 text-foreground-subtle">{content.waiting ? `${content.waiting} to review` : content.on ? "On" : ""}</span>
+                <span className="ml-auto text-12 text-foreground-subtle">{content.on ? "On" : ""}</span>
+              </button>
+            ) : null}
+            {content?.waiting ? (
+              <button
+                type="button"
+                role="menuitem"
+                aria-haspopup="dialog"
+                className={row}
+                onClick={() => {
+                  setOpen(false);
+                  setReviewing(true);
+                }}
+              >
+                <CheckIcon />
+                Review suggestions
+                <span className="ml-auto text-12 text-foreground-subtle">{content.waiting}</span>
               </button>
             ) : null}
             {section("claude")}
@@ -670,7 +688,10 @@ function Menu({ slug, name, figmaUrl, githubUrl, notionUrl, variant, onExport, c
           )
         : null}
       {importing ? (
-        <CopyImportDialog slug={slug} canPull={!!docs?.claude} onClose={() => setImporting(false)} />
+        <CopyImportDialog slug={slug} canPull={!!docs?.claude} suggestions={content ? { version: content.version, waiting: content.waiting, by: content.by } : undefined} onClose={() => setImporting(false)} />
+      ) : null}
+      {reviewing && content ? (
+        <CopyImportDialog slug={slug} canPull={false} start="suggestions" suggestions={{ version: content.version, waiting: content.waiting, by: content.by }} onClose={() => setReviewing(false)} />
       ) : null}
       {updating
         ? createPortal(

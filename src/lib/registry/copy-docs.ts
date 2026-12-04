@@ -16,8 +16,11 @@ import {
 import { claudeBinary } from "./claude-binary";
 import { reviewCopy, rowsFromTable, type PastedRow } from "@/lib/copy-import";
 import { tablesFromDocXml } from "@/lib/doc-xml";
+import { awaitingReview } from "@/lib/content";
 import { getPrototypeHistory } from "@/lib/registry";
 import { LATEST, mintShareToken } from "@/lib/share";
+
+import { readContent, readCopyFile } from "./content";
 
 import {
   readStudioFile,
@@ -714,6 +717,31 @@ const clean = (rows: PastedRow[]) =>
     status: String(row.status ?? "").slice(0, 60),
     section: String(row.section ?? "").slice(0, 200),
   }));
+
+/**
+ * The words writers have handed in for a pushed version (Content mode), as the rows a copy document would give, so they are weighed against the prototype's
+ * words and taken by the same review. A line is found by its number in the pushed version's copy file, which says which key it was written for whatever has
+ * been added to the working copy since; its `current` is the words the writer saw, so a line changed since is flagged. Nothing is approved here: the status says
+ * so only so the review lists the row as one that can be taken, and what is taken is the person's choice, by ticking. Where several people suggested for a
+ * line, the one shown (else the latest) is offered. `options` says which suggestion each row is, so the ones taken can be marked.
+ */
+export async function suggestedCopyRows(slug: string, version: string) {
+  guard();
+  const [lines, sections] = await Promise.all([readContent(slug, version, true), readCopyFile(slug, version)]);
+  if (!sections) throw new Error("This version was pushed without its source, so its lines can't be matched to the prototype's words.");
+  const keyOfLine = new Map(sections.flatMap((section) => section.entries.map((entry) => [entry.index, { key: entry.key, section: section.name }] as const)));
+  const rows: PastedRow[] = [];
+  const options: Record<string, string> = {};
+  for (const line of awaitingReview(lines)) {
+    const at = keyOfLine.get(line.line!);
+    const waiting = line.options.filter((option) => option.sent && !option.approved && option.text.trim() && option.text.trim() !== line.was.trim());
+    const chosen = waiting.find((option) => option.id === line.shown) ?? waiting[waiting.length - 1];
+    if (!at || !chosen) continue;
+    rows.push({ key: at.key, current: line.was, next: chosen.text, status: "Approved", section: chosen.by });
+    options[at.key] = chosen.id;
+  }
+  return { rows, options };
+}
 
 /** What a paste of a copy document would change in the prototype's words, row by row, without changing anything. */
 export async function previewCopyImport(slug: string, rows: PastedRow[]) {

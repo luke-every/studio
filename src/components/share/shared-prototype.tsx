@@ -18,7 +18,8 @@ import { useUser } from "@/lib/use-user";
 
 import { AboutSheet } from "./about-sheet";
 import { FindYourself } from "./find-yourself";
-import { ContentPanel } from "./content-panel";
+import { ContentPanel, type ContentView } from "./content-panel";
+import { useSharedCopy } from "./copy-doc";
 import { ShareQr } from "./share-qr";
 import { HoldMenu, PhoneComposer } from "./phone-comment";
 import { ReviewTip, ReviewWelcome } from "./review-welcome";
@@ -32,10 +33,9 @@ import { useVersionVariants } from "@/components/prototype/use-version-variants"
 import { usePrototypeFlow } from "@/components/prototype/use-prototype-flow";
 import { usePrototypeControls } from "@/components/prototype/use-prototype-controls";
 import { AvatarStack } from "@/components/shell/user-avatar";
-import { Button, controlContent, IconButton } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import type { ContentUi } from "@/components/prototype/content-layer";
 import { sharedContent, useContent } from "@/components/prototype/use-content";
-import { PencilIcon } from "@/components/shell/nav-icons";
 import { keyOf, newContentId, ownOption, type Where } from "@/lib/content";
 import { Stamp } from "@/components/ui/stamp";
 import { useLiveControls } from "@/components/prototype/use-live-controls";
@@ -291,12 +291,31 @@ function Shared({
   const [marks, setMarks] = useState(true);
   const [show, setShow] = useState(true);
   const [where, setWhere] = useState<Where | null>(null);
+  // The version's words are a document beside the prototype, and the line its cursor is in is the one the prototype shows.
+  const [view, setView] = useState<ContentView>("lines");
+  const [docFocus, setDocFocus] = useState<number | null>(null);
   const author = reviewer?.name ?? user.name;
   const contentOn = wantContent && !!author && !request;
   // Whoever has said who they are sees their own version of the prototype, in Content mode or out of it.
   const mine = !!author && !request;
   const contentApi = useMemo(() => sharedContent(token), [token]);
   const content = useContent(contentApi, author ?? "", mine);
+  // Command Z takes back the last words suggested, Command Y (or Shift Command Z) puts them again. A field being typed in has its own, so it is left to.
+  const { undo, redo } = content;
+  useEffect(() => {
+    if (!contentOn) return undefined;
+    const pressed = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
+      const key = event.key.toLowerCase();
+      const again = key === "y" || (key === "z" && event.shiftKey);
+      if (key !== "z" && !again) return;
+      if ((event.target as HTMLElement | null)?.closest?.("input,textarea,[contenteditable]:not([contenteditable='false'])")) return;
+      event.preventDefault();
+      (again ? redo : undo)();
+    };
+    window.addEventListener("keydown", pressed);
+    return () => window.removeEventListener("keydown", pressed);
+  }, [contentOn, undo, redo]);
   // A link that ends in ?content=1 opens it.
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the address can only be read once the page is there
@@ -309,15 +328,29 @@ function Shared({
     if (!typed || (!line && typed === at.was.trim())) return;
     content.change({ kind: "suggest", ...at, id: newContentId(), option: line ? ownOption(line, author ?? "")?.id : undefined, text });
   };
+  const copy = useSharedCopy(token, contentOn);
+  const docOpen = contentOn && view === "doc" && copy.status !== "none";
+  /** Words typed into a line of the document: a suggestion for it, the same as words typed over it in the design (a line nobody has touched has no place on the page yet, which the page finds by its tag). */
+  const writeLine = (line: number, was: string, text: string) => {
+    const existing = content.lines.find((one) => one.line === line);
+    const own = existing ? ownOption(existing, author ?? "") : null;
+    // As in the design: nothing is suggested by clearing the words, or by typing what they already say.
+    if (!own && (!text.trim() || text.trim() === was.trim())) return;
+    content.change({ kind: "suggest", line, selector: existing?.selector ?? "", node: existing?.node, was: existing?.was ?? was, id: newContentId(), option: own?.id, text });
+  };
   const contentUi: ContentUi | null = mine
     ? {
         picking: contentOn && picking,
+        // W and I, and the switch beside the Canvas button, choose between writing over words and using the prototype.
+        onPicking: contentOn ? setPicking : undefined,
         show,
         by: author ?? "",
         marks: contentOn && marks,
         lines: content.lines,
         selected: contentOn && where ? keyOf(where) : null,
-        onSelect: (next) => (setWhere(next), next && setShow(true)),
+        focus: docOpen ? docFocus : null,
+        // Choosing words in the design hands the document's mark to them.
+        onSelect: (next) => (setWhere(next), setDocFocus(null), next && setShow(true)),
         onType: typeOver,
       }
     : null;
@@ -381,7 +414,7 @@ function Shared({
   );
 
   const info = contentOn ? (
-    <ContentPanel title={name} versionLabel={version.label} lines={content.lines} selected={where} by={author ?? ""} picking={picking} onPicking={setPicking} show={show} onShow={setShow} marks={marks} onMarks={setMarks} onChange={content.change} onSelect={(next) => setWhere(next)} error={content.error} />
+    <ContentPanel title={name} versionLabel={version.label} lines={content.lines} selected={where} by={author ?? ""} show={show} onShow={setShow} marks={marks} onMarks={setMarks} onChange={content.change} onSelect={(next) => setWhere(next)} error={content.error} view={view} onView={setView} copy={copy} onFocusLine={(line) => (setDocFocus(line), line !== null && setWhere(null))} onText={writeLine} />
   ) : request && reviewer ? (
     <ReviewPanel slug={slug} title={name} versionLabel={version.label} request={request} reviewer={reviewer} current={chosenAddress.split("?")[1] ?? ""} onSetup={showSetup} />
   ) : (
@@ -458,7 +491,7 @@ function Shared({
   }
 
   return (
-    <div className={`flex w-full flex-col gap-6 overflow-x-clip py-4 sm:px-8 ${full || flowOpen ? "max-lg:!p-0" : ""} lg:h-dvh lg:flex-row lg:gap-4 lg:transition-[padding] lg:duration-[var(--dur-standard)] lg:ease-[var(--curve-standard)] ${full || flowOpen ? "lg:p-0" : "lg:p-4"}`}>
+    <div style={docOpen ? ({ "--detail-side-width": "var(--detail-doc-width)" } as React.CSSProperties) : undefined} className={`flex w-full flex-col gap-6 overflow-x-clip py-4 sm:px-8 ${full || flowOpen ? "max-lg:!p-0" : ""} lg:h-dvh lg:flex-row lg:gap-4 lg:transition-[padding] lg:duration-[var(--dur-standard)] lg:ease-[var(--curve-standard)] ${full || flowOpen ? "lg:p-0" : "lg:p-4"}`}>
       {!request && columnOpen && !full ? <ColumnHandle offset={drag} onDrag={setDrag} onHide={() => setHidden(true)} edge="1rem" vertical="inset-y-4" /> : null}
       {!request && hidden && !full && wide ? <RevealTab onShow={() => setHidden(false)} /> : null}
       <aside
@@ -550,16 +583,8 @@ function Shared({
           }}
           onOpenPrototype={request ? undefined : () => window.location.assign(address)}
           content={contentUi}
-          docs={
-            request ? undefined : (
-              <>
-                <IconButton label="Content" aria-pressed={wantContent} className={wantContent ? controlContent : ""} onClick={() => (setWantContent((now) => !now), setWhere(null))}>
-                  <PencilIcon />
-                </IconButton>
-                <SharedDocsMenu links={docs} />
-              </>
-            )
-          }
+          // A copywriting link (Content mode, always on there) is for writing: the prototype's other documents aren't offered.
+          docs={request || wantContent ? undefined : <SharedDocsMenu links={docs} />}
           minimal
           devLink={dev}
           shareToken={dev ? token : undefined}
@@ -585,7 +610,6 @@ function Shared({
         onClose={() => {
           setNaming(false);
           setComposing(null);
-          setWantContent(false);
         }}
         onChosen={() => {
           setNaming(false);

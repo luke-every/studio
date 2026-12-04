@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { ModalStep, MotionModal, MotionStepModal } from "@/components/motion";
@@ -8,6 +8,7 @@ import {
   CloseIcon,
   DocumentIcon,
   ImportIcon,
+  PencilIcon,
 } from "@/components/shell/nav-icons";
 import { Button, IconButton } from "@/components/ui/button";
 import { ChoiceCards } from "@/components/ui/choice-cards";
@@ -21,8 +22,10 @@ import {
 } from "@/lib/copy-import";
 import {
   applyCopyImport,
+  approveSuggestions,
   previewCopyImport,
   pullCopyFromDoc,
+  suggestedCopy,
 } from "@/lib/registry/actions";
 
 /** What each kind of row is called, in the order the review lists them. */
@@ -60,20 +63,32 @@ function Marked({ text, against }: { text: string; against: string }) {
  * Taking a copy document back into the prototype, either pulled from the Claude doc (the studio reads its tables itself) or pasted from it. Its table is read down to its rows; each is weighed against the words in
  * the prototype's `copy.ts` and listed with what is wrong with it, if anything. Only rows whose status says Approved, and that have new copy, can be
  * taken, and nothing is written until Apply, and then only the lines still ticked.
+ *
+ * The words writers hand in on a copywriting link (Content mode) are a third way in: each submitted suggestion becomes a row, weighed and listed the same way,
+ * with the writer's name, and the ones applied are then marked approved, so they stop waiting to be looked at.
  */
 export function CopyImportDialog({
   slug,
   canPull,
+  suggestions,
+  start,
   onClose,
 }: {
   slug: string;
   /** There is a Claude doc to pull from. */
   canPull: boolean;
+  /** Writers' suggestions for a pushed version: its key, how many lines wait, and who is looking after the copy. */
+  suggestions?: { version: string; waiting: number; by: string };
+  /** Opens straight into the suggestions, not the choice of where to take copy from. */
+  start?: "suggestions";
   onClose: () => void;
 }) {
   const [phase, setPhase] = useState<
     "choose" | "pulling" | "paste" | "review" | "done"
-  >("choose");
+  >(start && suggestions ? "pulling" : "choose");
+  // Where the rows came from, and (for suggestions) which suggestion each key's row is.
+  const [from, setFrom] = useState<"doc" | "suggestions">(start && suggestions ? "suggestions" : "doc");
+  const optionOf = useRef<Record<string, string>>({});
   const [text, setText] = useState("");
   const [html, setHtml] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
@@ -88,6 +103,7 @@ export function CopyImportDialog({
 
   const read = async (pastedHtml: string, pastedText: string) => {
     setProblem(null);
+    setFrom("doc");
     const rows: PastedRow[] = parseCopyPaste(pastedHtml, pastedText);
     if (!rows.length)
       return setProblem(
@@ -99,6 +115,7 @@ export function CopyImportDialog({
   /** Pulled from the doc: its tables are read for us, and then weighed as a paste is. */
   const pull = async () => {
     setProblem(null);
+    setFrom("doc");
     setPhase("pulling");
     const pulled = await pullCopyFromDoc(slug);
     if (!pulled.ok) {
@@ -126,6 +143,29 @@ export function CopyImportDialog({
     );
     setPhase("review");
   };
+
+  /** The words writers handed in: found, and then weighed as a paste is. */
+  const loadSuggestions = async () => {
+    if (!suggestions) return;
+    setProblem(null);
+    setFrom("suggestions");
+    setPhase("pulling");
+    const found = await suggestedCopy(slug, suggestions.version);
+    if (!found.ok) {
+      setProblem(found.error);
+      return setPhase("choose");
+    }
+    optionOf.current = found.value.options;
+    await review_(found.value.rows);
+  };
+  const opened = useRef(false);
+  useEffect(() => {
+    if (!start || opened.current) return;
+    opened.current = true;
+    void loadSuggestions();
+    // Once, as it opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const grouped = useMemo(
     () =>
@@ -157,8 +197,17 @@ export function CopyImportDialog({
         after: item.next,
       })),
     );
+    if (!done.ok) {
+      setApplying(false);
+      return setProblem(done.error);
+    }
+    // What was taken (and what the prototype already says) is approved, so it stops waiting; what was left unticked or skipped still waits.
+    if (from === "suggestions" && suggestions) {
+      const taken = new Set([...done.value.applied, ...(review?.items.filter((item) => item.kind === "already").map((item) => item.key) ?? [])]);
+      const ids = [...taken].flatMap((key) => (optionOf.current[key] ? [optionOf.current[key]] : []));
+      if (ids.length) await approveSuggestions(slug, suggestions.version, ids, suggestions.by);
+    }
     setApplying(false);
-    if (!done.ok) return setProblem(done.error);
     setResult({
       applied: done.value.applied.length,
       skipped: done.value.skipped,
@@ -191,7 +240,10 @@ export function CopyImportDialog({
           <span className="size-4 shrink-0" />
         )}
         <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <p className="truncate text-11 text-foreground-subtle">{item.key}</p>
+          <p className="truncate text-11 text-foreground-subtle">
+            {item.key}
+            {from === "suggestions" && item.section ? ` · ${item.section}` : ""}
+          </p>
           {item.before ? (
             <p className="text-14 text-foreground-muted">{item.before}</p>
           ) : null}
@@ -221,13 +273,24 @@ export function CopyImportDialog({
             options={[
               { label: "Paste copy", about: "From the doc's table", icon: <ImportIcon className="size-6" />, disabled: phase === "pulling", onClick: () => setPhase("paste") },
               {
-                label: phase === "pulling" ? "Reading the doc…" : "Pull from the doc",
+                label: phase === "pulling" && from === "doc" ? "Reading the doc…" : "Pull from the doc",
                 about: "Read it from Claude",
                 icon: <DocumentIcon className="size-6" />,
                 disabled: !canPull || phase === "pulling",
                 title: canPull ? undefined : "There is no Claude doc to pull from.",
                 onClick: () => void pull(),
               },
+              ...(suggestions
+                ? [
+                    {
+                      label: phase === "pulling" && from === "suggestions" ? "Reading…" : "Writer suggestions",
+                      about: suggestions.waiting ? `${suggestions.waiting} to review` : "None waiting",
+                      icon: <PencilIcon className="size-6" />,
+                      disabled: !suggestions.waiting || phase === "pulling",
+                      onClick: () => void loadSuggestions(),
+                    },
+                  ]
+                : []),
             ]}
           />
         </ModalStep>,

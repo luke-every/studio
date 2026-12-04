@@ -10,7 +10,7 @@ import { ChevronRightIcon } from "@/components/shell/nav-icons";
 import { ContentPanel } from "@/components/share/content-panel";
 import type { ContentUi } from "@/components/prototype/content-layer";
 import { studioContent, useContent } from "@/components/prototype/use-content";
-import { keyOf, newContentId, ownOption, type Where } from "@/lib/content";
+import { awaitingReview, keyOf, newContentId, ownOption, type Where } from "@/lib/content";
 import { IconButton } from "@/components/ui/button";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
@@ -290,11 +290,12 @@ export function PrototypeDetail({ prototype }: { prototype: Prototype }) {
     if (new URLSearchParams(window.location.search).get("content") === "1") setWantContent(true);
   }, []);
   const contentApi = useMemo(() => studioContent(prototype.slug, selected.key), [prototype.slug, selected.key]);
-  // A pushed version shows the writer's own changes whether or not Content mode is on.
+  // What has been suggested is only read here (for the count of what waits): the version is drawn with it only in Content mode, and never as the copy. Whoever looks
+  // after the copy sees the prototype's own words until they take a suggestion, their own suggestions included.
   const ownVersion = pushed && !showingFlow;
   const content = useContent(contentApi, by, ownVersion);
-  // Lines other people have handed in, which are for looking at.
-  const waiting = content.lines.filter((line) => line.options.some((option) => option.sent && option.by !== by)).length;
+  // Words handed in that nobody has taken yet.
+  const waiting = awaitingReview(content.lines).length;
   const typeOver = (at: Where, text: string) => {
     const line = content.lines.find((one) => keyOf(one) === keyOf(at));
     const typed = text.trim();
@@ -302,7 +303,7 @@ export function PrototypeDetail({ prototype }: { prototype: Prototype }) {
     if (!typed || (!line && typed === at.was.trim())) return;
     content.change({ kind: "suggest", ...at, id: newContentId(), option: line ? ownOption(line, by)?.id : undefined, text });
   };
-  const contentUi: ContentUi | null = ownVersion
+  const contentUi: ContentUi | null = contentOn
     ? {
         picking: contentOn && picking && mode === "view",
         show,
@@ -416,7 +417,7 @@ export function PrototypeDetail({ prototype }: { prototype: Prototype }) {
           reload={reload}
           openUrl={address}
           content={contentUi}
-          docs={!prototype.slug.startsWith("qa-") ? <CopyDocsMenu slug={prototype.slug} name={prototype.name} figmaUrl={prototype.figmaUrl} githubUrl={githubUrl} notionUrl={prototype.notionUrl} content={pushed ? { on: wantContent, waiting, onToggle: () => (setWantContent((now) => !now), setWhere(null)) } : undefined} /> : undefined}
+          docs={!prototype.slug.startsWith("qa-") ? <CopyDocsMenu slug={prototype.slug} name={prototype.name} figmaUrl={prototype.figmaUrl} githubUrl={githubUrl} notionUrl={prototype.notionUrl} content={pushed ? { on: wantContent, waiting, onToggle: () => (setWantContent((now) => !now), setWhere(null)), version: selected.key, by } : undefined} /> : undefined}
           canvasDocs={!prototype.slug.startsWith("qa-") ? (docs) => <CopyDocsMenu slug={prototype.slug} name={prototype.name} figmaUrl={prototype.figmaUrl} githubUrl={githubUrl} notionUrl={prototype.notionUrl} variant="ghost" {...docs} /> : undefined}
           // The same menu, its links and its documents, in the canvas bar.
           canvasName={<CanvasNameMenu prototype={prototype} selected={selected} onSelect={choose} />}

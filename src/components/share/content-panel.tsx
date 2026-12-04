@@ -8,6 +8,12 @@ import { Stamp } from "@/components/ui/stamp";
 import { Toggle } from "@/components/ui/toggle";
 import { drafted, keyOf, newContentId, ownOption, ownText, type ContentLine, type ContentOp, type Where } from "@/lib/content";
 
+import { CopyDoc, type SharedCopy } from "./copy-doc";
+
+/** Which of the panel's two views is open: the version's words as a document, or the lines that have been changed (and one line at a time). */
+export type ContentView = "doc" | "lines";
+const NO_DOC: SharedCopy = { status: "none", sections: [] };
+
 /**
  * The side column in Content mode: what the words say now, what has been suggested for them, and a way to add another way of saying
  * them or a note. Nothing here changes the version: it is all kept beside it (see `src/lib/content.ts`).
@@ -27,6 +33,11 @@ export function ContentPanel({
   onChange,
   onSelect,
   error,
+  view = "lines",
+  onView,
+  copy = NO_DOC,
+  onFocusLine,
+  onText,
 }: {
   title: string;
   versionLabel: string;
@@ -34,8 +45,9 @@ export function ContentPanel({
   /** The words chosen in the design; null when none are. */
   selected: Where | null;
   by: string;
-  picking: boolean;
-  onPicking: (on: boolean) => void;
+  /** What a click does, chosen here: left out where the page offers that choice itself (a share link, in the bar above the prototype). */
+  picking?: boolean;
+  onPicking?: (on: boolean) => void;
   /** Whether the design shows this person's version or the original. */
   show: boolean;
   onShow: (on: boolean) => void;
@@ -45,10 +57,20 @@ export function ContentPanel({
   onChange: (op: ContentOp) => void;
   onSelect: (where: Where | null) => void;
   error: string | null;
+  /** The document is for whoever is writing (a share link); the studio's own view of a version lists the lines changed and leaves these out. */
+  view?: ContentView;
+  onView?: (view: ContentView) => void;
+  /** The version's words, for the document; a version that has none is only shown the lines view. */
+  copy?: SharedCopy;
+  /** The line the document's cursor moves into. */
+  onFocusLine?: (line: number | null) => void;
+  /** Words typed into a line of the document. */
+  onText?: (line: number, was: string, text: string) => void;
 }) {
   const line = selected ? lines.find((one) => keyOf(one) === keyOf(selected)) : undefined;
   const waiting = drafted(lines, by).length;
   const changed = lines.filter((one) => ownText(one, by) !== null || one.notes.some((note) => note.by === by));
+  const doc = view === "doc" && copy.status !== "none" && copy.status !== "idle";
 
   return (
     <div className="flex flex-col gap-6">
@@ -57,15 +79,29 @@ export function ContentPanel({
         <span className="shrink-0 text-14 text-foreground-subtle">{versionLabel}</span>
       </div>
 
-      <Toggle
-        label="What a click does"
-        value={picking ? "text" : "use"}
-        onChange={(next) => onPicking(next === "text")}
-        options={[
-          { id: "text", label: "Edit text", showLabel: true },
-          { id: "use", label: "Use prototype", showLabel: true },
-        ]}
-      />
+      {copy.status === "none" ? null : (
+        <Toggle
+          label="View"
+          value={view}
+          onChange={(next) => onView?.(next)}
+          options={[
+            { id: "doc", label: "Doc", showLabel: true },
+            { id: "lines", label: "Changes", showLabel: true },
+          ]}
+        />
+      )}
+
+      {onPicking ? (
+        <Toggle
+          label="What a click does"
+          value={picking ? "text" : "use"}
+          onChange={(next) => onPicking(next === "text")}
+          options={[
+            { id: "text", label: "Edit text", showLabel: true },
+            { id: "use", label: "Use prototype", showLabel: true },
+          ]}
+        />
+      ) : null}
 
       <Toggle
         label="Version shown"
@@ -90,7 +126,17 @@ export function ContentPanel({
         </p>
       ) : null}
 
-      {selected ? (
+      {doc ? (
+        copy.status === "ready" ? (
+          <CopyDoc sections={copy.sections} lines={lines} by={by} focus={selected?.line ?? null} onFocusLine={onFocusLine ?? (() => undefined)} onText={onText ?? (() => undefined)} />
+        ) : (
+          <div aria-busy className="flex flex-col gap-2" role="status" aria-label="Loading the words">
+            {[0, 1, 2, 3, 4].map((row) => (
+              <div key={row} className="h-14 animate-pulse rounded-[var(--r-control)] bg-surface-hover" />
+            ))}
+          </div>
+        )
+      ) : selected ? (
         <>
           <div>
             <Button onClick={() => onSelect(null)}>
@@ -125,7 +171,8 @@ export function ContentPanel({
         </div>
       )}
 
-      <div className="flex flex-col gap-2">
+      {/* Stays in reach however far down the document is. */}
+      <div className="flex flex-col gap-2 lg:sticky lg:bottom-0 lg:-mx-8 lg:bg-tile lg:px-8 lg:py-4">
         <Button variant="primary" className="w-full" disabled={!waiting} onClick={() => onChange({ kind: "submit" })}>
           {waiting ? `Submit ${waiting} ${waiting === 1 ? "change" : "changes"}` : changed.length ? "All submitted" : "Submit"}
         </Button>

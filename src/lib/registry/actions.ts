@@ -222,6 +222,33 @@ export async function changeSharedContent(token: string, op: unknown, by: string
   return shared(token, (at) => content.changeContent(at.slug, at.version, op, by));
 }
 
+/** The words of the version a share link opens, for the document in Content mode (null when it carries none). */
+export async function listSharedCopy(token: string) {
+  return shared(token, (at) => content.readCopyLines(at.slug, at.version));
+}
+
+/** The words writers have handed in for a pushed version, as the rows the copy review takes (see `suggestedCopyRows`), and which suggestion each is. */
+export async function suggestedCopy(slug: string, version: string) {
+  return attempt(() => copyDocs.suggestedCopyRows(slug, version), []);
+}
+
+/** Marks suggestions as taken into the prototype's words, by the person looking after the copy, so they stop waiting to be looked at. */
+export async function approveSuggestions(slug: string, version: string, ids: string[], by: string) {
+  return attempt(async () => {
+    await content.changeContent(slug, version, { kind: "approve", ids }, by);
+  }, []);
+}
+
+/** What to choose from when sending a prototype to a copywriter: the pushed version's lines, and the lines chosen last time. */
+export async function copywriterChoices(slug: string) {
+  return attempt(() => content.copyChoices(slug), []);
+}
+
+/** Keeps the lines chosen for a copywriter, and gives the link to send: Content mode, on the latest pushed version. */
+export async function copywriterLink(slug: string, keys: string[]) {
+  return attempt(() => content.copyLink(slug, keys), []);
+}
+
 /** The same, from inside the studio, where the door is what lets it in. */
 export async function listContent(slug: string, version: string) {
   return attempt(() => content.readContent(slug, version), []);
