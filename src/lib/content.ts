@@ -16,9 +16,10 @@ const id = z.string().regex(/^[\w-]{8,64}$/);
 
 /**
  * `sent` is when its writer submitted it; none while it is still a draft, and again once it is changed after. `approved` is when somebody looking after
- * the copy took it into the prototype's words (see `approve`); none until then, and again if its words are changed after.
+ * the copy took it into the prototype's words (see `approve`); none until then, and again if its words are changed after. `accepted` is when they decided to take it,
+ * which can be done anywhere; it waits to be written into the prototype's files from the machine that has them, and is then `approved`.
  */
-export const optionSchema = z.object({ id, text, by: z.string().min(1).max(80), at: z.string(), sent: z.string().optional(), approved: z.string().optional() }).loose();
+export const optionSchema = z.object({ id, text, by: z.string().min(1).max(80), at: z.string(), sent: z.string().optional(), approved: z.string().optional(), accepted: z.string().optional() }).loose();
 export const noteSchema = z.object({ id, text: text.min(1), by: z.string().min(1).max(80), at: z.string(), question: z.boolean().optional(), sent: z.string().optional() }).loose();
 export const lineSchema = z
   .object({
@@ -52,6 +53,8 @@ export const opSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("submit") }),
   /** Marks suggestions (by their ids) as taken into the prototype's words: they are then no longer waiting to be looked at. */
   z.object({ kind: z.literal("approve"), ids: z.array(id).max(1000) }),
+  /** Marks suggestions as decided on (taken once somebody writes them into the prototype's files), or takes that back. */
+  z.object({ kind: z.literal("accept"), ids: z.array(id).max(1000), undo: z.boolean().optional() }),
   /** Words for an option: the one named is changed; with none named (or one that is gone), a new option is made, which is then the one shown. `id` is the new option's. */
   whereSchema.extend({ kind: z.literal("suggest"), id, option: id.optional(), text }),
   /** Which option is placed in the design. */
@@ -95,6 +98,10 @@ export function applyContent(lines: ContentLine[], op: ContentOp, by: string, at
     const stamp = <T extends { by: string; sent?: string }>(item: T): T => (item.by === by && !item.sent ? { ...item, sent: at } : item);
     return lines.map((line) => ({ ...line, options: line.options.map(stamp), notes: line.notes.map(stamp) }));
   }
+  if (op.kind === "accept") {
+    const chosen = new Set(op.ids);
+    return lines.map((line) => ({ ...line, options: line.options.map((option) => (chosen.has(option.id) && !option.approved ? { ...option, accepted: op.undo ? undefined : (option.accepted ?? at) } : option)) }));
+  }
   if (op.kind === "approve") {
     const taken = new Set(op.ids);
     return lines.map((line) => ({ ...line, options: line.options.map((option) => (taken.has(option.id) && !option.approved ? { ...option, approved: at } : option)) }));
@@ -107,7 +114,7 @@ export function applyContent(lines: ContentLine[], op: ContentOp, by: string, at
     const old = line.options.find((option) => option.id === op.option);
     // An alternative still being written doesn't take the design from the one shown; once it has words, it does.
     next = old
-      ? { ...line, options: line.options.map((option) => (option === old ? { ...option, text: op.text, sent: option.text === op.text ? option.sent : undefined, approved: option.text === op.text ? option.approved : undefined } : option)), shown: !old.text.trim() && op.text.trim() ? old.id : line.shown }
+      ? { ...line, options: line.options.map((option) => (option === old ? { ...option, text: op.text, sent: option.text === op.text ? option.sent : undefined, approved: option.text === op.text ? option.approved : undefined, accepted: option.text === op.text ? option.accepted : undefined } : option)), shown: !old.text.trim() && op.text.trim() ? old.id : line.shown }
       : { ...line, options: [...line.options, { id: op.id, text: op.text, by, at }], shown: op.text.trim() || !shownOption(line)?.text.trim() ? op.id : line.shown };
   } else if (op.kind === "show") {
     if (line.options.some((option) => option.id === op.option)) next = { ...line, shown: op.option };

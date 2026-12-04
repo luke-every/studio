@@ -18,8 +18,8 @@ import { useUser } from "@/lib/use-user";
 
 import { AboutSheet } from "./about-sheet";
 import { FindYourself } from "./find-yourself";
-import { Toggle } from "@/components/ui/toggle";
 import { ContentPanel, type ContentView } from "./content-panel";
+import { ThanksDialog } from "./thanks";
 import { useSharedCopy } from "./copy-doc";
 import { ShareQr } from "./share-qr";
 import { HoldMenu, PhoneComposer } from "./phone-comment";
@@ -37,7 +37,7 @@ import { AvatarStack } from "@/components/shell/user-avatar";
 import { Button } from "@/components/ui/button";
 import type { ContentUi } from "@/components/prototype/content-layer";
 import { sharedContent, useContent } from "@/components/prototype/use-content";
-import { keyOf, newContentId, ownOption, type Where } from "@/lib/content";
+import { drafted, keyOf, newContentId, ownOption, ownText, type Where } from "@/lib/content";
 import { Stamp } from "@/components/ui/stamp";
 import { useLiveControls } from "@/components/prototype/use-live-controls";
 import { applyControls, controlParams, defaultValues, splitQuery, variantControl, type ControlValues } from "@/lib/controls";
@@ -296,6 +296,8 @@ function Shared({
   // The version's words are a document beside the prototype, and the line its cursor is in is the one the prototype shows.
   const [view, setView] = useState<ContentView>("lines");
   const [docFocus, setDocFocus] = useState<number | null>(null);
+  // The words being typed in a cell of the document, drawn in the prototype as they are typed.
+  const [docLive, setDocLive] = useState<{ where: Where; text: string } | null>(null);
   const author = reviewer?.name ?? user.name;
   const contentOn = wantContent && !!author && !request;
   // Whoever has said who they are sees their own version of the prototype, in Content mode or out of it.
@@ -330,6 +332,18 @@ function Shared({
     if (!typed || (!line && typed === at.was.trim())) return;
     content.change({ kind: "suggest", ...at, id: newContentId(), option: line ? ownOption(line, author ?? "")?.id : undefined, text });
   };
+  // What is drafted and not yet handed in is what Submit sends; once everything written is in, it says so.
+  const waiting = drafted(content.lines, author ?? "").length;
+  const submittedAll = !waiting && content.lines.some((one) => ownText(one, author ?? "") !== null || one.notes.some((note) => note.by === author));
+  // Handing in waits for the store to have it before it says so, and then says so with the same card as a review.
+  const [submitting, setSubmitting] = useState(false);
+  const [thanked, setThanked] = useState(false);
+  const submitCopy = async () => {
+    setSubmitting(true);
+    const problem = await content.submit();
+    setSubmitting(false);
+    if (!problem) setThanked(true);
+  };
   const copy = useSharedCopy(token, contentOn);
   const docOpen = contentOn && view === "doc" && copy.status !== "none";
   /** Words typed into a line of the document: a suggestion for it, the same as words typed over it in the design (a line nobody has touched has no place on the page yet, which the page finds by its tag). */
@@ -352,6 +366,7 @@ function Shared({
         lines: content.lines,
         selected: contentOn && where ? keyOf(where) : null,
         focus: docOpen ? docFocus : null,
+        live: docOpen ? docLive : null,
         // Choosing words in the design hands the document's mark to them.
         onSelect: (next) => (setWhere(next), setDocFocus(null), next && setShow(true)),
         onType: typeOver,
@@ -417,7 +432,7 @@ function Shared({
   );
 
   const info = contentOn ? (
-    <ContentPanel title={name} versionLabel={version.label} lines={content.lines} selected={where} by={author ?? ""} show={show} onShow={setShow} onChange={content.change} onSelect={(next) => setWhere(next)} error={content.error} view={view} onView={setView} copy={copy} onFocusLine={(line) => (setDocFocus(line), line !== null && setWhere(null))} onText={writeLine} />
+    <ContentPanel title={name} versionLabel={version.label} lines={content.lines} selected={where} by={author ?? ""} show={show} onShow={setShow} onChange={content.change} onSelect={(next) => setWhere(next)} error={content.error} view={view} onView={setView} copy={copy} onFocusLine={(line) => (setDocFocus(line), line !== null && setWhere(null))} onText={writeLine} onLive={(words) => setDocLive(words && { where: { line: words.line, selector: "", was: words.was }, text: words.text })} />
   ) : request && reviewer ? (
     <ReviewPanel slug={slug} title={name} versionLabel={version.label} request={request} reviewer={reviewer} current={chosenAddress.split("?")[1] ?? ""} onSetup={showSetup} />
   ) : (
@@ -524,7 +539,7 @@ function Shared({
           title={`${name} ${version.label}`}
           leading={null}
           center={({ scale, device: shown }) => (
-            <ViewMenu device={shown ?? device} zoom={zoom} fit={fit} fitted={scale} inApp={inApp} onInApp={chooseInApp} onDevice={chooseDevice} onZoom={chooseZoom} onFit={chooseFit} />
+            <ViewMenu device={shown ?? device} zoom={zoom} fit={fit} fitted={scale} inApp={inApp} onInApp={chooseInApp} onDevice={chooseDevice} onZoom={chooseZoom} onFit={chooseFit} compact={docOpen} />
           )}
           device={device}
           onDevice={chooseDevice}
@@ -597,17 +612,12 @@ function Shared({
           // A review's code says which screen they are on, so the phone opens the same review at the same place.
           // Not for a writer: they are at a computer, writing in the design.
           corner={full || dev || contentOn ? undefined : <ShareQr setup={request ? (chosenAddress.split("?")[1] ?? "") : undefined} />}
-          under={
+          writing={contentOn}
+          submit={
             contentOn ? (
-              <Toggle
-                label="Version shown"
-                value={show ? "updated" : "original"}
-                onChange={(next) => setShow(next === "updated")}
-                options={[
-                  { id: "original", label: "Original", showLabel: true },
-                  { id: "updated", label: "Updated", showLabel: true },
-                ]}
-              />
+              <Button variant="primary" disabled={!waiting && !submitting} loading={submitting} onClick={() => void submitCopy()}>
+                {submitting ? "Submitting" : waiting ? "Submit" : submittedAll ? "Submitted" : "Submit"}
+              </Button>
             ) : undefined
           }
         />
@@ -619,6 +629,8 @@ function Shared({
           <ReviewTip open={tipOpen} anchor={tile} onClose={() => setTipOpen(false)} />
         </>
       ) : null}
+
+      {thanked ? <ThanksDialog subtitle="Your copy has been submitted." onClose={() => setThanked(false)} /> : null}
 
       <FindYourself
         open={naming || (!!composing && !author) || (wantContent && !author)}

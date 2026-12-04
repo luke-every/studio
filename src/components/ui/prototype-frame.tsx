@@ -107,7 +107,8 @@ export function PrototypeFrame({
   share,
   review,
   corner,
-  under,
+  writing,
+  submit,
   bottom,
   side,
   center,
@@ -165,8 +166,10 @@ export function PrototypeFrame({
   leading: ReactNode;
   /** Something small in the bottom right corner of the prototype's tile (a share page's QR code). */
   corner?: ReactNode;
-  /** A control under the prototype, centred (a writer's choice between the original and their version). */
-  under?: ReactNode;
+  /** Somebody writing the copy in it: no full screen or opening it elsewhere, and no count on the comments button. */
+  writing?: boolean;
+  /** The writer's Submit, in the bar beside the comments button. */
+  submit?: ReactNode;
   /** Which version the Share menu in the corner links to. */
   share?: { slug: string };
   /** Asking somebody to review it: the control that sits beside Share, in the detail bar and the canvas's. */
@@ -421,7 +424,7 @@ export function PrototypeFrame({
   };
   const commenting = mode === "comment" && !!commentsOf;
   const [listOpen, setListOpen] = useState(false);
-  const openCount = everything.filter((comment) => !comment.resolvedAt).length;
+  const openCount = writing ? 0 : everything.filter((comment) => !comment.resolvedAt).length;
   // The panel keeps showing what it held while it closes.
   // The part picked: the element itself on a page the studio can read, or on one it can't (a live version, on another
   // address) the frame it is in and that page's own description of it, kept up to date by the page. Either way the
@@ -761,6 +764,19 @@ export function PrototypeFrame({
     if (redo) session.redo();
     else session.undo();
   };
+  // Writing: Escape lets go of the line being edited, in the panel's field too (letting go of the field first keeps what was typed).
+  const lineOpen = !!content?.selected;
+  const letGoOfLine = content?.onSelect;
+  useEffect(() => {
+    if (!lineOpen || !letGoOfLine) return undefined;
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      (document.activeElement as HTMLElement | null)?.blur?.();
+      letGoOfLine(null);
+    };
+    window.addEventListener("keydown", escape);
+    return () => window.removeEventListener("keydown", escape);
+  }, [lineOpen, letGoOfLine]);
   const hotkeyRef = useRef(hotkey);
   useEffect(() => {
     hotkeyRef.current = hotkey;
@@ -1005,7 +1021,12 @@ export function PrototypeFrame({
     <div
       // Clicking the tile around the phone lets go of what was picked, unless it was a button that was pressed. A click inside the prototype never reaches here.
       // On the canvas that is the canvas's own to decide: a click there may be the picking itself.
-      onClick={(event) => dev && !showingFlow && !(event.target as Element).closest("button, a") && deselect()}
+      onClick={(event) => {
+        if (showingFlow || (event.target as Element).closest("button, a")) return;
+        if (dev) deselect();
+        // Writing: the tile around the phone lets go of the line being edited.
+        else if (content?.selected) content.onSelect(null);
+      }}
       className={`relative flex min-w-0 flex-1 flex-col rounded-[var(--r-tile)] bg-tile transition-[border-radius] duration-[var(--dur-standard)] ease-[var(--curve-standard)] max-sm:rounded-none ${bare || showingFlow ? "" : "max-sm:px-6 max-sm:pb-14 max-sm:pt-8"} ${fullscreen || (minimal && showingFlow) ? (terminalShown ? "lg:rounded-l-none" : "lg:rounded-none") : ""}`}
     >
       {/* Before the bar, at the same level, so the bar's menus (version, share) open over it. */}
@@ -1176,7 +1197,8 @@ export function PrototypeFrame({
             {url ? (
               <div className={`flex items-center gap-2 [grid-column:3] justify-self-end max-sm:contents ${showingFlow ? "sm:hidden" : ""}`}>
                 {pinButtons && !showingFlow ? <div className="flex items-center gap-2 max-sm:hidden">{pinButtons}</div> : null}
-                {minimal && onOpenPrototype && !fullscreen ? (
+                {submit && !showingFlow ? <div className="max-sm:hidden">{submit}</div> : null}
+                {minimal && onOpenPrototype && !fullscreen && !writing ? (
                   <span className="hidden lg:block">
                     <IconButton label="Open the prototype" tooltipAlign="end" onClick={onOpenPrototype}>
                       <ExternalIcon />
@@ -1189,7 +1211,7 @@ export function PrototypeFrame({
                   </span>
                 ) : null}
                 {showingFlow ? null : terminalToggle()}
-                <span className={`hidden ${showingFlow ? "" : "lg:block"}`}>
+                <span className={`hidden ${showingFlow || writing ? "" : "lg:block"}`}>
                   <IconButton
                     label={fullscreen ? "Exit full screen (F)" : "Full screen (F)"}
                     tooltipAlign="end"
@@ -1286,8 +1308,6 @@ export function PrototypeFrame({
         </div>
       ) : null}
 
-      {under && mode === "view" && !showingFlow && !bare ? <div className="absolute inset-x-0 bottom-3 z-[var(--z-raised)] hidden justify-center sm:flex">{under}</div> : null}
-
       {/* On a phone, how it is looked at and the comments sit under the prototype, centred. */}
       {mode === "view" && url && !showingFlow && !bare ? (
         <div className="absolute inset-x-0 bottom-3 flex items-center justify-center gap-2 sm:hidden">
@@ -1366,7 +1386,7 @@ export function PrototypeFrame({
             focusId={focusId}
             topRight={
               <>
-                {minimal && onOpenPrototype && !fullscreen ? (
+                {minimal && onOpenPrototype && !fullscreen && !writing ? (
                   <IconButton variant="ghost" label="Open the prototype" tooltipSide="below" tooltipAlign="end" onClick={onOpenPrototype}>
                     <ExternalIcon />
                   </IconButton>

@@ -69,14 +69,14 @@ const CELL = "border-l border-border px-3 py-2";
 
 function Row({ node }: NodeViewProps) {
   return (
-    <NodeViewWrapper data-row={node.attrs.index} className={`${GRID} border-x border-b border-border transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] focus-within:bg-[var(--content-muted)] data-[lit]:bg-[var(--content-muted)]`}>
+    <NodeViewWrapper data-row={node.attrs.index} className={`group/row ${GRID} border-x border-b border-border transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] data-[lit]:bg-[var(--content-muted)]`}>
       <span contentEditable={false} className="select-none px-3 py-2 text-12 text-foreground-subtle">
         {node.attrs.what}
       </span>
       <span contentEditable={false} className={`select-none whitespace-pre-wrap ${CELL} text-14 text-foreground-muted`}>
         {node.attrs.was}
       </span>
-      <NodeViewContent className={`min-h-6 whitespace-pre-wrap ${CELL} text-14 text-foreground outline-none`} />
+      <NodeViewContent className={`min-h-6 whitespace-pre-wrap ${CELL} text-14 text-foreground outline-none transition-shadow duration-[var(--dur-fast)] ease-[var(--curve-standard)] group-data-[cursor]/row:shadow-[inset_0_0_0_2px_var(--content)]`} />
     </NodeViewWrapper>
   );
 }
@@ -116,6 +116,11 @@ const Line = Node.create({
   renderHTML: ({ HTMLAttributes }) => ["div", HTMLAttributes, 0],
   addKeyboardShortcuts() {
     return {
+      // Select all, inside a cell: the words of the line the cursor is in, not the whole document.
+      "Mod-a": ({ editor }) => {
+        const { $from } = editor.state.selection;
+        return $from.parent.type.name === "line" ? editor.commands.setTextSelection({ from: $from.start(), to: $from.end() }) : false;
+      },
       // Enter goes to the next line rather than splitting this one; Shift+Enter is a break inside it.
       Enter: ({ editor }) => {
         const here = editor.state.selection.$from.before();
@@ -146,6 +151,7 @@ export function CopyDoc({
   focus,
   onFocusLine,
   onText,
+  onLive,
 }: {
   sections: CopySection[];
   lines: ContentLine[];
@@ -156,6 +162,8 @@ export function CopyDoc({
   onFocusLine: (line: number | null) => void;
   /** Words typed into a line, with the words the version has for it. */
   onText: (line: number, was: string, text: string) => void;
+  /** The words in the cell being typed in, as they are typed (before they are kept), and null once the cursor is out of it. */
+  onLive: (words: { line: number; was: string; text: string } | null) => void;
 }) {
   const content = useMemo(
     () => ({
@@ -172,9 +180,9 @@ export function CopyDoc({
   const handed = useRef(new Map<number, string>());
   const timer = useRef<number | undefined>(undefined);
   const reported = useRef<number | null>(null);
-  const latest = useRef({ onText, onFocusLine });
+  const latest = useRef({ onText, onFocusLine, onLive });
   useEffect(() => {
-    latest.current = { onText, onFocusLine };
+    latest.current = { onText, onFocusLine, onLive };
   });
 
   const editorRef = useRef<Editor | null>(null);
@@ -195,18 +203,32 @@ export function CopyDoc({
     extensions: EXTENSIONS,
     content,
     editorProps: { attributes: { class: "flex flex-col outline-none", "aria-label": "Copy" } },
-    onUpdate: () => {
+    onUpdate: ({ editor: at }) => {
       window.clearTimeout(timer.current);
       timer.current = window.setTimeout(flush, PAUSE);
+      // The prototype shows the words as they are typed; the suggestion itself is kept when the typing pauses.
+      const { $from } = at.state.selection;
+      if (at.isFocused && $from.parent.type.name === "line") latest.current.onLive({ line: $from.parent.attrs.index as number, was: $from.parent.attrs.was as string, text: wordsOf($from.parent) });
     },
     onSelectionUpdate: ({ editor: at }) => {
       if (!at.isFocused) return;
       const line = lineAt(at.state.selection.$from);
+      // The cell being typed in is outlined in the colour Content mode outlines words with in the prototype.
+      at.view.dom.querySelectorAll("[data-cursor]").forEach((row) => row.removeAttribute("data-cursor"));
+      if (line !== null) at.view.dom.querySelector(`[data-row="${line}"]`)?.setAttribute("data-cursor", "");
       if (line === reported.current) return;
       reported.current = line;
+      // Words typed in the cell left behind are kept by now; the prototype stops drawing them as typed.
+      latest.current.onLive(null);
       latest.current.onFocusLine(line);
     },
-    onBlur: flush,
+    onBlur: () => {
+      flush();
+      // Tapping into the same cell again is a new arrival: its element is marked in the prototype once more.
+      reported.current = -1;
+      latest.current.onLive(null);
+      editorRef.current?.view.dom.querySelectorAll("[data-cursor]").forEach((row) => row.removeAttribute("data-cursor"));
+    },
   });
   useEffect(() => {
     editorRef.current = editor;

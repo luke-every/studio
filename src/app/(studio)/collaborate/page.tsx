@@ -5,14 +5,13 @@ import { useState } from "react";
 
 import { PageFrame } from "@/components/shell/page-frame";
 import { UserAvatar } from "@/components/shell/user-avatar";
-import { CopyImportDialog } from "@/components/prototype/copy-import-dialog";
-import { Button, IconButton } from "@/components/ui/button";
+import { CopyReviewModal } from "@/components/prototype/copy-review-modal";
+import { IconButton } from "@/components/ui/button";
 import { ConfirmPopover } from "@/components/ui/confirm-popover";
 import { Stamp } from "@/components/ui/stamp";
 import { CheckIcon, UndoIcon } from "@/components/shell/nav-icons";
 import { groupRows, type CollaborateRow } from "@/lib/collaborate";
 import { useStudio } from "@/lib/data/studio-store";
-import { useUser } from "@/lib/use-user";
 import { useCollaborate } from "@/lib/use-collaborate";
 
 const KIND = { review: "Review", copy: "Copy" } as const;
@@ -58,7 +57,6 @@ function CloseButton({ row, onClose }: { row: CollaborateRow; onClose: () => voi
 export default function CollaboratePage() {
   const { prototypes, teams, projects } = useStudio();
   const { rows: all, problem, close, reload } = useCollaborate();
-  const { name: me } = useUser();
   const [failed, setFailed] = useState<string | null>(null);
   // The copy handed in, looked at in the dialog that takes it into the prototype's words: only where the prototype's files are (the dev machine).
   const [reviewing, setReviewing] = useState<CollaborateRow | null>(null);
@@ -80,9 +78,18 @@ export default function CollaboratePage() {
             const project = projects.find((one) => one.teamSlug === prototype?.teamSlug && one.slug === prototype?.projectSlug);
             const state = status(row);
             const closed = !!row.closedAt;
+            // Copy handed in opens to be read, and taken into the prototype where its files are (the dev machine).
+            const reviewable = row.kind === "copy" && row.people.some((one) => one.stage === "submitted");
             return (
               <li key={`${row.kind}:${row.id}`} className="flex items-center gap-2">
-                <Link href={row.href} className={`${columns} flex min-w-0 flex-1 flex-col gap-1 rounded-[var(--r-control)] py-3 text-12 hover:bg-surface-hover lg:px-2`}>
+                <Link
+                  href={row.href}
+                  onClick={(event) => {
+                    if (!reviewable) return;
+                    event.preventDefault();
+                    setReviewing(row);
+                  }}
+                  className={`${columns} flex min-w-0 flex-1 flex-col gap-1 rounded-[var(--r-control)] py-3 text-12 hover:bg-surface-hover lg:px-2`}>
                   <span className="flex min-w-0 items-center gap-2.5">
                     <UserAvatar name={row.people[0].name} className="size-6" />
                     <span className="truncate text-foreground">
@@ -102,11 +109,6 @@ export default function CollaboratePage() {
                   <span className="truncate text-foreground">{prototype?.name ?? row.slug}</span>
                   <span className="truncate text-foreground-muted">{[team?.name, project?.name].filter(Boolean).join(" · ")}</span>
                 </Link>
-                {!closed && row.kind === "copy" && row.waiting && me && process.env.NODE_ENV === "development" ? (
-                  <Button onClick={() => setReviewing(row)} className="!h-8 !px-3">
-                    Review
-                  </Button>
-                ) : null}
                 {closed ? (
                   <IconButton variant="ghost" size="sm" label="Reopen" tooltipAlign="end" onClick={async () => setFailed(await close(row, false))}>
                     <UndoIcon className="size-3.5" />
@@ -139,12 +141,10 @@ export default function CollaboratePage() {
           {section("Closed", groups.closed)}
         </div>
       )}
-      {reviewing && me ? (
-        <CopyImportDialog
+      {reviewing ? (
+        <CopyReviewModal
           slug={reviewing.slug}
-          canPull={false}
-          start="suggestions"
-          suggestions={{ version: reviewing.version, waiting: reviewing.waiting ?? 0, by: me }}
+          version={reviewing.version}
           onClose={() => {
             setReviewing(null);
             void reload();

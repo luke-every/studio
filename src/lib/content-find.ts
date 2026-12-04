@@ -1,4 +1,4 @@
-import { copyIn, copyOf, selectorFor } from "@/lib/edit-dom";
+import { copyIn, copyOf, selectorFor, textOf } from "@/lib/edit-dom";
 
 /**
  * Finding a line of the copy file on the page. A pushed build tags the words of each line with its number (see `copyIn` in edit-dom.ts), so
@@ -28,7 +28,22 @@ export function tagsIn(doc: Document, wanted: ReadonlySet<number>): Map<number, 
   return found;
 }
 
-type At = { line: number | null; selector: string; node?: number };
+/** For a page built without tags: the first element whose words are exactly each line's original words. Less sure than a tag (the same words twice find the first). */
+function wordsIn(doc: Document, wanted: Map<number, string>): Map<number, Place> {
+  const found = new Map<number, Place>();
+  if (!doc.body || !wanted.size) return found;
+  const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const parent = node.parentElement;
+    if (!parent || /^(SCRIPT|STYLE|NOSCRIPT)$/.test(parent.tagName)) continue;
+    const words = textOf(parent)?.trim();
+    if (!words) continue;
+    for (const [line, was] of wanted) if (words === was && !found.has(line)) found.set(line, { selector: selectorFor(parent) });
+  }
+  return found;
+}
+
+type At = { line: number | null; selector: string; node?: number; was?: string };
 
 /**
  * Answers where a line is: where it was pointed at when it has been, else where its tag is now (and where it was last found, for a line whose
@@ -40,6 +55,12 @@ export function placer(doc: Document | null, lines: At[], cache: Map<number, Pla
   const want = (line: number | null) => line !== null && (rescan || !cache.has(line)) && open.add(line);
   for (const one of lines) if (!one.selector) want(one.line);
   for (const line of extra) want(line);
-  if (doc) tagsIn(doc, open).forEach((place, line) => cache.set(line, place));
+  if (doc) {
+    tagsIn(doc, open).forEach((place, line) => cache.set(line, place));
+    // No tag in this page (not built by /push with tags): fall back to the words themselves.
+    const untagged = new Map<number, string>();
+    for (const one of lines) if (!one.selector && one.line !== null && open.has(one.line) && !cache.has(one.line) && one.was?.trim()) untagged.set(one.line, one.was.trim());
+    wordsIn(doc, untagged).forEach((place, line) => cache.set(line, place));
+  }
   return (at: At): Place | null => (at.selector ? { selector: at.selector, node: at.node } : at.line !== null ? (cache.get(at.line) ?? null) : null);
 }

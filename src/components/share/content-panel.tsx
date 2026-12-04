@@ -38,6 +38,7 @@ export function ContentPanel({
   copy = NO_DOC,
   onFocusLine,
   onText,
+  onLive,
 }: {
   title: string;
   versionLabel: string;
@@ -66,6 +67,8 @@ export function ContentPanel({
   onFocusLine?: (line: number | null) => void;
   /** Words typed into a line of the document. */
   onText?: (line: number, was: string, text: string) => void;
+  /** The words in the cell being typed in, as typed. */
+  onLive?: (words: { line: number; was: string; text: string } | null) => void;
 }) {
   const line = selected ? lines.find((one) => keyOf(one) === keyOf(selected)) : undefined;
   const waiting = drafted(lines, by).length;
@@ -79,10 +82,20 @@ export function ContentPanel({
         <span className="shrink-0 text-14 text-foreground-subtle">{versionLabel}</span>
       </div>
 
-      {/* Writing is in the design, with this panel showing what a line was; the document is the same words all at once, in a wider panel. */}
-      {onView && copy.status !== "none" ? (
-        <div>
-          <Button onClick={() => onView(doc ? "lines" : "doc")}>{doc ? "Close doc" : "Open doc"}</Button>
+      {/* The choice between the words as they were and as this person has written them (their changed words are marked while After is shown), and the document: one row. */}
+      {onView && (doc || !selected) ? (
+        <div className="flex items-center justify-between gap-3">
+          <Toggle
+            label="Version shown"
+            value={show ? "after" : "before"}
+            onChange={(next) => onShow(next === "after")}
+            options={[
+              { id: "before", label: "Before", showLabel: true },
+              { id: "after", label: "After", showLabel: true },
+            ]}
+          />
+          {/* Writing is in the design, with this panel showing what a line was; the document is the same words all at once, in a wider panel. */}
+          {copy.status !== "none" ? <Button onClick={() => onView(doc ? "lines" : "doc")}>{doc ? "Close doc" : "Open doc"}</Button> : null}
         </div>
       ) : null}
 
@@ -98,7 +111,7 @@ export function ContentPanel({
         />
       ) : null}
 
-      {/* A writer's choice between the original and their version is under the prototype, which marks the changed words itself. */}
+      {/* The studio's own view of a version keeps its two controls. */}
       {onView ? null : (
         <>
       <Toggle
@@ -130,7 +143,7 @@ export function ContentPanel({
 
       {doc ? (
         copy.status === "ready" ? (
-          <CopyDoc sections={copy.sections} lines={lines} by={by} focus={selected?.line ?? null} onFocusLine={onFocusLine ?? (() => undefined)} onText={onText ?? (() => undefined)} />
+          <CopyDoc sections={copy.sections} lines={lines} by={by} focus={selected?.line ?? null} onFocusLine={onFocusLine ?? (() => undefined)} onText={onText ?? (() => undefined)} onLive={onLive ?? (() => undefined)} />
         ) : (
           <div aria-busy className="flex flex-col gap-2" role="status" aria-label="Loading the words">
             {[0, 1, 2, 3, 4].map((row) => (
@@ -140,11 +153,11 @@ export function ContentPanel({
         )
       ) : selected ? (
         <>
-          <div>
-            <Button onClick={() => onSelect(null)}>
-              All changes
-            </Button>
-          </div>
+          {onView ? null : (
+            <div>
+              <Button onClick={() => onSelect(null)}>All changes</Button>
+            </div>
+          )}
           {/* Keyed by the line, so each line's drafts start from what is kept. */}
           <LineEditor key={keyOf(selected)} where={selected} line={line} by={by} onChange={onChange} />
         </>
@@ -173,12 +186,17 @@ export function ContentPanel({
         </div>
       )}
 
+      {/* A writer submits from the bar above the prototype. */}
+      {onView ? null : (
+        <>
       {/* Stays in reach however far down the document is. */}
       <div className="flex flex-col gap-2 lg:sticky lg:bottom-0 lg:-mx-8 lg:bg-tile lg:px-8 lg:py-4">
         <Button variant="primary" className="w-full" disabled={!waiting} onClick={() => onChange({ kind: "submit" })}>
           {waiting ? `Submit ${waiting} ${waiting === 1 ? "change" : "changes"}` : changed.length ? "All submitted" : "Submit"}
         </Button>
       </div>
+        </>
+      )}
     </div>
   );
 }
@@ -201,7 +219,7 @@ function LineEditor({ where, line, by, onChange }: { where: Where; line: Content
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-1.5">
         <h2 className="text-12 font-medium text-foreground-muted">Current</h2>
-        <p className="whitespace-pre-wrap text-16 text-foreground">{line?.was ?? where.was}</p>
+        <Current text={line?.was ?? where.was} />
       </div>
 
       <div className="flex flex-col gap-3">
@@ -223,12 +241,8 @@ function LineEditor({ where, line, by, onChange }: { where: Where; line: Content
                   </button>
                 ) : null}
                 <div className="flex min-w-0 flex-1 flex-col gap-1">
-                  <Draft key={option.text} value={option.text} autoFocus={option.id === fresh} onCommit={(text) => option.text !== text && onChange({ kind: "suggest", ...where, id: option.id, option: option.id, text })} placeholder="Write an alternative" />
-                  <span className="text-12 text-foreground-subtle">{option.by === by ? "You" : option.by}</span>
+                  <Draft key={option.text} value={option.text} autoFocus={option.id === fresh} onCommit={(text) => option.text !== text && onChange({ kind: "suggest", ...where, id: option.id, option: option.id, text })} placeholder="Write an alternative" onRemove={() => onChange({ kind: "remove", ...where, option: option.id })} />
                 </div>
-                <button type="button" aria-label="Remove" onClick={() => onChange({ kind: "remove", ...where, option: option.id })} className="mt-1.5 grid size-6 shrink-0 place-items-center rounded-[var(--r-control)] text-foreground-subtle hover:bg-surface-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]">
-                  <span aria-hidden>×</span>
-                </button>
               </li>
             ))}
           </ul>
@@ -243,15 +257,15 @@ function LineEditor({ where, line, by, onChange }: { where: Where; line: Content
       </div>
 
       <div className="flex flex-col gap-3">
-        <h2 className="text-12 font-medium text-foreground-muted">Notes</h2>
         {line?.notes.length ? (
           <ul className="flex flex-col gap-3">
             {line.notes.map((note) => (
               <li key={note.id} className="flex items-start gap-2">
                 <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                   <p className="text-12 text-foreground-subtle">
-                    {note.by === by ? "You" : note.by}
-                    {note.question ? " · Question" : ""} · <Stamp iso={note.at} relative />
+                    {note.by === by ? "" : `${note.by} · `}
+                    {note.question ? "Question · " : ""}
+                    <Stamp iso={note.at} relative />
                   </p>
                   <p className="whitespace-pre-wrap text-14 text-foreground">{note.text}</p>
                 </div>
@@ -282,20 +296,32 @@ function LineEditor({ where, line, by, onChange }: { where: Where; line: Content
   );
 }
 
+/** The line's words as they were: plain text on a faint fill, so it can't be taken for a field; as tall as the words need, up to 10rem, and scrolls after that. */
+function Current({ text }: { text: string }) {
+  return <p className="max-h-40 overflow-y-auto whitespace-pre-wrap rounded-[var(--r-control)] bg-surface-hover px-3 py-2.5 text-14 text-foreground-muted">{text}</p>;
+}
+
 /** Words typed here are kept when the box is let go of, not on every key. */
-function Draft({ value, onCommit, placeholder, autoFocus }: { value: string; onCommit: (text: string) => void; placeholder: string; autoFocus: boolean }) {
+function Draft({ value, onCommit, placeholder, autoFocus, onRemove }: { value: string; onCommit: (text: string) => void; placeholder: string; autoFocus: boolean; onRemove?: () => void }) {
   const [text, setText] = useState(value);
   return (
-    <textarea
-      value={text}
-      rows={2}
-      maxLength={2000}
-      autoFocus={autoFocus}
-      placeholder={placeholder}
-      onChange={(event) => setText(event.target.value)}
-      onBlur={() => onCommit(text)}
-      className={`${fieldClass} resize-none`}
-    />
+    <div className="relative">
+      <textarea
+        value={text}
+        rows={2}
+        maxLength={2000}
+        autoFocus={autoFocus}
+        placeholder={placeholder}
+        onChange={(event) => setText(event.target.value)}
+        onBlur={() => onCommit(text)}
+        className={`${fieldClass} !rounded-[var(--r-control)] resize-none ${onRemove ? "pr-10" : ""}`}
+      />
+      {onRemove ? (
+        <button type="button" aria-label="Remove" onClick={onRemove} className="absolute right-1.5 top-1.5 grid size-6 place-items-center rounded-[var(--r-control)] text-foreground-subtle hover:bg-surface-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]">
+          <span aria-hidden>×</span>
+        </button>
+      ) : null}
+    </div>
   );
 }
 

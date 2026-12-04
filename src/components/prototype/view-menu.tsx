@@ -33,6 +33,7 @@ export function ViewMenu({
   onDevice,
   onZoom,
   onFit,
+  compact = false,
 }: {
   device: Device;
   zoom: number;
@@ -45,6 +46,8 @@ export function ViewMenu({
   onDevice: (device: Device) => void;
   onZoom: (zoom: number) => void;
   onFit: (fit: boolean) => void;
+  /** Just the word View on the button: where the room beside the prototype is narrow. */
+  compact?: boolean;
 }) {
   const [open, setOpen] = useState(false);
 
@@ -68,8 +71,14 @@ export function ViewMenu({
       trigger={
         <IconButton onClick={() => setOpen((value) => canHover() || !value)} aria-haspopup="menu" aria-expanded={open}>
           <span>
-            {device.name}
-            {device.kind === "phone" && inApp && inApp.id !== "none" ? ` · ${inApp.name}` : ""} · {percent(now)}
+            {compact ? (
+              "View"
+            ) : (
+              <>
+                {device.name}
+                {device.kind === "phone" && inApp && inApp.id !== "none" ? ` · ${inApp.name}` : ""} · {percent(now)}
+              </>
+            )}
           </span>
           <ChevronDownIcon className="size-3.5 text-foreground-subtle" />
         </IconButton>

@@ -192,3 +192,14 @@ export async function writerLink(slug: string, id: string, name: string) {
   const path = `/c/${slug}/${id}?k=${one.key}&content=1`;
   return liveUrl(path) ?? path;
 }
+
+/** Tells a writer on Slack that the person looking after the copy commented on one of their lines, with their own link back to it. Nothing is said when they weren't asked through a request. */
+export async function tellWriterOfComment(slug: string, version: string, writerName: string, was: string, comment: string, by: string) {
+  const request = (await readRequests(slug)).find((item) => item.version === version && item.writers.some((person) => same(person.name, writerName)));
+  const writer = request?.writers.find((person) => same(person.name, writerName));
+  if (!request || !writer?.key) return;
+  const prototype = await getPrototype(slug);
+  const link = linkLine(`/c/${slug}/${request.id}?k=${writer.key}&content=1`, "Open the copy");
+  const text = `*${named(by).name}* commented on your copy for *${prototype?.name ?? slug}* ${version}.\n>${was.replace(/\n/g, "\n>")}\n${comment}${link}`;
+  await (writer.slackId ? tellSlackId(writer.slackId, text) : tellOnSlack(writer.name, text));
+}

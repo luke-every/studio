@@ -53,15 +53,15 @@ export function useContent(api: ContentApi, by: string, on: boolean) {
     return () => window.clearInterval(timer);
   }, [on, load]);
 
-  /** Shows a change at once and has it kept, in order. */
+  /** Shows a change at once and has it kept, in order. Says what went wrong once it has been tried, or null when it was kept. */
   const send = useCallback(
-    (op: ContentOp) => {
+    (op: ContentOp): Promise<string | null> => {
       setError(null);
       shown.current = applyContent(shown.current, op, by, new Date().toISOString());
       setLines(shown.current);
       pending.current += 1;
       stamp.current += 1;
-      chain.current = chain.current.then(async () => {
+      const done = chain.current.then(async () => {
         const result = await api.change(op, by).catch(() => null);
         pending.current -= 1;
         stamp.current += 1;
@@ -72,9 +72,14 @@ export function useContent(api: ContentApi, by: string, on: boolean) {
           }
         } else {
           // What was typed stays on screen: reading again would put the old words back over it.
-          setError(result ? result.error : "That didn't save. Check your connection and try again.");
+          const problem = result ? result.error : "That didn't save. Check your connection and try again.";
+          setError(problem);
+          return problem;
         }
+        return null;
       });
+      chain.current = done;
+      return done;
     },
     [api, by],
   );
@@ -87,7 +92,7 @@ export function useContent(api: ContentApi, by: string, on: boolean) {
         // A new change ends the way forward, as in any editor.
         future.current = [];
       }
-      send(op);
+      return send(op);
     },
     [send, by],
   );
@@ -108,5 +113,8 @@ export function useContent(api: ContentApi, by: string, on: boolean) {
     return true;
   }, [send]);
 
-  return { lines, error, change, undo, redo };
+  /** Hands in what has been written, and says what went wrong once it has been tried, or null when it was kept. */
+  const submit = useCallback(() => change({ kind: "submit" }), [change]);
+
+  return { lines, error, change, undo, redo, submit };
 }

@@ -31,6 +31,8 @@ export type ContentUi = {
   focus?: number | null;
   onSelect: (where: Where | null) => void;
   onType: (where: Where, text: string) => void;
+  /** Words being typed somewhere else (a cell of the document), drawn in the page as they are typed, before they are kept. */
+  live?: { where: Where; text: string } | null;
 };
 
 type Known = WeakMap<Element, Set<string>>;
@@ -52,7 +54,8 @@ function here(doc: Document, line: ContentLine, known: Known) {
   if (known.get(element)?.has(key)) return element;
   // Words that carry a number are that line; others (written in a component) are the place that said the same words.
   const piece = line.node === undefined ? element : element.childNodes[line.node];
-  const found = line.line !== null ? (line.node === undefined ? copyOf(element) : copyIn(piece?.textContent ?? "")) === line.line : unmark(line.node === undefined ? (textOf(element) ?? "") : (piece?.textContent ?? "")).trim() === line.was.trim();
+  const tagged = line.line !== null ? (line.node === undefined ? copyOf(element) : copyIn(piece?.textContent ?? "")) : null;
+  const found = line.line !== null && tagged !== null ? tagged === line.line : unmark(line.node === undefined ? (textOf(element) ?? "") : (piece?.textContent ?? "")).trim() === line.was.trim();
   if (!found) return null;
   known.set(element, (known.get(element) ?? new Set()).add(key));
   return element;
@@ -63,7 +66,7 @@ function here(doc: Document, line: ContentLine, known: Known) {
  * files are never changed), the lines that have suggestions are outlined, and a click on words chooses their line and opens them to type
  * over, as edit mode does. Only a page the studio can read into (a pushed version) works: the words are found by the tag the build keeps.
  */
-export function ContentLayer({ frame, scale, picking, show, by, marks, lines, selected, focus = null, onSelect, onType }: ContentUi & { frame: RefObject<HTMLIFrameElement | null>; scale: number }) {
+export function ContentLayer({ frame, scale, picking, show, by, marks, lines, selected, focus = null, onSelect, onType, live: outside = null }: ContentUi & { frame: RefObject<HTMLIFrameElement | null>; scale: number }) {
   const { target, point, glass } = useGlass(frame, scale, picking);
   const known = useRef<Known>(new WeakMap());
   // Where lines written in the document (which were never pointed at on the page) were last found, by their number in the copy file.
@@ -73,12 +76,14 @@ export function ContentLayer({ frame, scale, picking, show, by, marks, lines, se
   const [typing, setTyping] = useState<{ part: Part; where: Where } | null>(null);
   const [boxes, setBoxes] = useState<Record<string, Part["box"]>>({});
   // The words being typed over a line's, before they are finished: kept here (and not as a suggestion, which is saved) so the page can be drawn with them as they are typed.
-  const [live, setLive] = useState<{ where: Where; text: string } | null>(null);
+  const [typedLive, setLive] = useState<{ where: Where; text: string } | null>(null);
+  const live = typedLive ?? outside;
 
   // What is drawn: each line's shown words, where the page is showing that line. Put back and drawn again whenever they change, and kept drawn as the page re-renders.
   // A page the studio can read (a pushed version) is drawn here, and checked line by line (see `here`). A page on another address (the working copy, on its
   // own dev server) can't be looked into: it is sent the list and draws it itself, and again whenever it loads again (see `paintFrames`).
-  const own = useMemo(() => lines.filter((line) => line.options.some((option) => option.by === by)), [lines, by]);
+  // Only words that differ from the page's: an option left empty, or typed back to what it says, is no change and is not marked.
+  const own = useMemo(() => lines.filter((line) => line.options.some((option) => option.by === by && option.text.trim() && option.text.trim() !== line.was.trim())), [lines, by]);
   const wanted = useMemo(() => (show ? own.flatMap((line) => (ownText(line, by) === null ? [] : [line])) : []), [own, show, by]);
   // As the words are typed they are in the page, which lays itself out around them as it will once they are kept.
   const drawn = useMemo(() => {

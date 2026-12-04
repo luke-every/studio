@@ -39,7 +39,7 @@ const GROUPS: { title: string; kinds: ReviewKind[] }[] = [
 const TAKEN: ReviewKind[] = ["ready", "conflict", "placeholders"];
 
 /** The words of `text` that aren't in `against`, marked: what changed, at a glance. */
-function Marked({ text, against }: { text: string; against: string }) {
+export function Marked({ text, against, tone = "bg-[var(--selection-muted)]" }: { text: string; against: string; tone?: string }) {
   const known = new Set(against.split(/\s+/));
   return (
     <>
@@ -49,7 +49,7 @@ function Marked({ text, against }: { text: string; against: string }) {
         ) : (
           <mark
             key={index}
-            className="rounded-[var(--r-xs)] bg-[var(--selection-muted)] text-foreground"
+            className={`rounded-[var(--r-xs)] text-foreground ${tone}`}
           >
             {part}
           </mark>

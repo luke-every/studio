@@ -10,6 +10,7 @@ import { IconButton } from "@/components/ui/button";
 import type { Prototype } from "@/lib/registry/types";
 import { dueLabel, pastDue } from "@/lib/reviews";
 
+import { CopyReviewModal } from "./copy-review-modal";
 import { RequestReviewDialog } from "./request-review-dialog";
 import { RequestsModal, type RequestKind } from "./requests-modal";
 import { useReviews } from "./review-list";
@@ -32,6 +33,8 @@ export function AskMenu({ prototype, version }: { prototype: Prototype; version:
   const [dialog, setDialog] = useState<RequestKind | null>(null);
   // The requests of this prototype, in full, and which kind they open on.
   const [requestsOpen, setRequestsOpen] = useState<RequestKind | null>(null);
+  // A copy request with words handed in opens on those words, to read.
+  const [reading, setReading] = useState<string | null>(null);
   const { reviews } = useReviews(prototype.slug, { active: open });
   const { requests: copies } = useCopyRequests(prototype.slug, open);
   // What the version offers to look at is read now, so the request dialog opens straight onto the right step instead of working it out in front of you.
@@ -97,7 +100,7 @@ export function AskMenu({ prototype, version }: { prototype: Prototype; version:
                 return (
                   <div key={`${item.kind}:${item.kind === "review" ? item.review.id : item.request.id}`} role="group" aria-label={`${item.kind === "review" ? "Review" : "Copy"} ${version}`}>
                     {index ? <div role="separator" className="my-1 h-px bg-border" /> : null}
-                    <button type="button" role="menuitem" aria-haspopup="dialog" onClick={() => see(item.kind)} className={`${rowClass} !flex-col !items-stretch !gap-1`}>
+                    <button type="button" role="menuitem" aria-haspopup="dialog" onClick={() => (item.kind === "copy" && done ? (setOpen(false), setReading(item.request.version)) : see(item.kind))} className={`${rowClass} !flex-col !items-stretch !gap-1`}>
                       {/* Who first, each with where they have got to; the kind, version and count are the quiet line over them. */}
                       <span className="flex items-center justify-between gap-3 text-12 text-foreground-muted">
                         <span>
@@ -131,6 +134,7 @@ export function AskMenu({ prototype, version }: { prototype: Prototype; version:
       {/* Drawn on the body: inside the bar they would sit in the frame's own stacking, under its resize handle. */}
       {dialog === "review" ? createPortal(<RequestReviewDialog prototype={prototype} version={version} onDone={() => setRequestsOpen("review")} onClose={() => setDialog(null)} />, document.body) : null}
       {dialog === "copy" ? createPortal(<SendCopyDialog slug={prototype.slug} name={prototype.name} onDone={() => setRequestsOpen("copy")} onClose={() => setDialog(null)} />, document.body) : null}
+      {reading ? createPortal(<CopyReviewModal slug={prototype.slug} version={reading} onClose={() => setReading(null)} />, document.body) : null}
       {requestsOpen ? createPortal(<RequestsModal slug={prototype.slug} start={requestsOpen} onAsk={(kind) => (setRequestsOpen(null), setDialog(kind))} onClose={() => setRequestsOpen(null)} />, document.body) : null}
     </>
   );

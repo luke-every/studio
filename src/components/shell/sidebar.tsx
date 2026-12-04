@@ -10,6 +10,9 @@ import { useUser } from "@/lib/use-user";
 
 import { Logo } from "./logo";
 import { ArchiveIcon, BellIcon, CheckCircleIcon, ComponentIcon, HomeIcon, PlusIcon, ReviewIcon, SearchIcon, SidebarIcon } from "./nav-icons";
+import { groupRows } from "@/lib/collaborate";
+import { useCollaborate } from "@/lib/use-collaborate";
+
 import { UnreadBadge } from "./notifications-menu";
 import type { ShellActions } from "./shell-dialogs";
 import { UserAvatar } from "./user-avatar";
@@ -168,6 +171,9 @@ export function Sidebar({
   const { name } = useUser();
   const starts = useStarts();
   const { collapsed, toggle } = useCollapsed();
+  // Requests with something handed in that is not put away: what is waiting on this person.
+  const { rows } = useCollaborate();
+  const needYou = rows ? groupRows(rows).ready.length : 0;
 
   const visible = teams?.filter((team) => !team.archived) ?? null;
 
@@ -211,7 +217,7 @@ export function Sidebar({
               active={pathname === "/notifications"}
               badge={<UnreadBadge count={unread} />}
             />
-            <SidebarItem icon={<ReviewIcon />} label="Collaborate" href="/collaborate" active={pathname === "/collaborate"} />
+            <SidebarItem icon={<ReviewIcon />} label="Collaborate" href="/collaborate" active={pathname === "/collaborate"} badge={<UnreadBadge count={needYou} />} />
           </div>
 
           <div className="-mx-2 flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-2 [scrollbar-width:none]">

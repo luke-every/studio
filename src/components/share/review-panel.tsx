@@ -7,6 +7,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 
 import { CheckMark } from "@/components/ui/check-mark";
+import { thanksStep } from "./thanks";
 import { UserAvatar } from "@/components/shell/user-avatar";
 import { Button } from "@/components/ui/button";
 import { ModalStep, MotionStepModal } from "@/components/motion";
@@ -244,19 +245,7 @@ function SubmitDialog({ id, name, onClose, onSend }: { id: string; name: string;
     </ModalStep>
   );
 
-  const thanks = (
-    <ModalStep
-      title="Thank you"
-      subtitle="Your review has been submitted."
-      footer={
-        <Button variant="primary" className="min-w-40" onClick={onClose}>
-          Done
-        </Button>
-      }
-    >
-      <CheckMark on solid className="size-10" />
-    </ModalStep>
-  );
+  const thanks = thanksStep("Your review has been submitted.", onClose);
 
   return (
     <MotionStepModal open onClose={onClose} label="Review and submit" step={step} formSteps={[0]}>

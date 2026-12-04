@@ -233,6 +233,30 @@ export async function suggestedCopy(slug: string, version: string) {
   return attempt(() => copyDocs.suggestedCopyRows(slug, version), []);
 }
 
+/** The lines writers handed in for a version, to review: only lines with words that differ from the page's, as the store keeps them. Readable anywhere; taking them into the prototype is a different step. */
+export async function copyToReview(slug: string, version: string) {
+  return attempt(async () => {
+    const lines = await content.readContent(slug, version, true);
+    return lines.filter((line) => line.line !== null && line.options.some((option) => option.sent && option.text.trim() && option.text.trim() !== line.was.trim()));
+  }, []);
+}
+
+/** A comment on a line of copy from the person looking after it: a note on the line, which the writer sees in their link, and a message on Slack to them. */
+export async function commentOnCopy(slug: string, version: string, where: { line: number | null; selector: string; node?: number; was: string }, text: string, by: string, writer?: string) {
+  return attempt(async () => {
+    await content.changeContent(slug, version, { kind: "note", ...where, id: crypto.randomUUID(), text }, by);
+    // The writer is told on Slack. Never the reason the comment is lost.
+    if (writer) await copyRequests.tellWriterOfComment(slug, version, writer, where.was, text.trim(), by).catch((error) => console.error("telling the writer failed", error));
+  }, []);
+}
+
+/** Decides on suggestions (or takes the decision back): saved anywhere, written into the prototype's files later from the machine that has them. */
+export async function acceptCopy(slug: string, version: string, ids: string[], by: string, undo = false) {
+  return attempt(async () => {
+    await content.changeContent(slug, version, { kind: "accept", ids, undo }, by);
+  }, []);
+}
+
 /** Marks suggestions as taken into the prototype's words, by the person looking after the copy, so they stop waiting to be looked at. */
 export async function approveSuggestions(slug: string, version: string, ids: string[], by: string) {
   return attempt(async () => {
