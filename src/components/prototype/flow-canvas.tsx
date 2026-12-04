@@ -117,8 +117,11 @@ const LAYER = "/canvas-layer.html";
  * code of this app, so it needs no frame to load, no copy of it to read, and no second React to run in. On any other canvas a component is the stage prototype's.
  */
 const directOf = (piece: Piece | undefined, slug?: string): StageEntry | undefined => (slug === STUDIO_CANVAS && piece && !piece.kind ? STAGE_ENTRIES.find((one) => one.id === piece.story) : undefined);
-/** A saved screen's address on the version the canvas is on: one saved on an earlier version (the canvas is carried forward at each push) follows this one. */
-const onVersion = (url: string, base: string) => (base.startsWith("/p/") && /^\/p\/[^/]+\/[^/]+/.test(url) ? url.replace(/^\/p\/[^/]+\/[^/]+/, base) : url);
+/**
+ * A saved screen's address on the version the canvas is on: one saved on an earlier version (the canvas is carried forward at each push) follows this one. Not on the working
+ * copy (`v0-0`), which is a dev server on another address: its pages can't be read as copies or have their presses played, so what was recorded stays on the pushed version it came from.
+ */
+const onVersion = (url: string, base: string) => (base.startsWith("/p/") && !base.endsWith("/v0-0") && /^\/p\/[^/]+\/[^/]+/.test(url) ? url.replace(/^\/p\/[^/]+\/[^/]+/, base) : url);
 const pieceScreen = (piece: Piece, forkBase?: string, stage = STAGE_URL, base = ""): FlowScreen => piece.kind === "state" && piece.state ? { id: piece.id, name: piece.label, url: onVersion(piece.state.url, base), params: { ...piece.state.params, "studio-state": piece.id } } : piece.kind ? { id: piece.id, name: piece.label, url: LAYER, params: { kind: piece.kind, ...Object.fromEntries(Object.entries(piece.props).filter(([key]) => !(piece.kind === "text" && key === "w")).map(([key, value]) => [key, String(value)])) } } : ({ id: piece.id, name: piece.label, url: piece.fork && forkBase ? `${forkBase}/studio-stage` : stage, params: { id: piece.story, ...(Object.keys(piece.props).length ? { props: JSON.stringify(piece.props) } : {}), ...(piece.texts && Object.keys(piece.texts).length ? { texts: JSON.stringify(piece.texts) } : {}) } });
 /** The bar's frame menu: a frame to start from, or a section to hold frames. */
 const FRAME_OPTIONS: ToolOption[] = [
@@ -455,7 +458,8 @@ export function FlowCanvas({
   const [revealed, setRevealed] = useState(false);
   // The screens that were there for that arrival: only they come in together.
   const [opening, setOpening] = useState<ReadonlySet<string>>(new Set());
-  if (!revealed && copies.every((copy) => readyIds.has(copy.id) || isDrawn(copy.id))) {
+  // A flow's screens don't hold it up: each has its breathing placeholder, and its page fades in over it when it has loaded. Waiting for them too made a canvas with flows wait for the slowest of all of them.
+  if (!revealed && copies.every((copy) => readyIds.has(copy.id) || isDrawn(copy.id) || pieceByKey(copy.id)?.kind === "state")) {
     setRevealed(true);
     setOpening(new Set(copies.map((copy) => copy.id)));
   }
