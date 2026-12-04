@@ -146,6 +146,8 @@ function Shared({
   // Lines of one section of the copy (a link from a copy doc): the canvas opens zoomed to them.
   const findParam = useUrlParam("find");
   const focusFind = useMemo(() => (findParam ? findParam.split("|").filter(Boolean) : undefined), [findParam]);
+  // A screen or flow of the canvas to open on (`?focus=<id>`, with `#canvas`).
+  const focusId = useUrlParam("focus") ?? undefined;
   // A canvas link (`#canvas`) opens straight onto it, except on a phone, which has no way to leave it.
   useEffect(() => {
     if (window.location.hash !== "#canvas" || !window.matchMedia("(min-width: 640px)").matches) return;
@@ -564,6 +566,7 @@ function Shared({
           introQuiet={firstVisit}
           onFlowOpen={setFlowOpen}
           focusFind={focusFind}
+          focusId={focusId}
           mode={mode}
           onMode={changeMode}
           listing={listing}

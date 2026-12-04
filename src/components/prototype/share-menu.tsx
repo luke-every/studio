@@ -18,10 +18,10 @@ const item = `${menuItem} text-foreground`;
  * Copies a link that opens without the password: the latest version, or the one `key` names, on its canvas when asked.
  * The link is made on the server, so the copy is handed a promise of it: Safari only lets a page write the clipboard straight from a tap.
  */
-export function copyShareLink(slug: string, notify: (message: string, error?: boolean) => void, done: string, { key, canvas, dev }: { key?: string; canvas?: boolean; dev?: boolean } = {}) {
+export function copyShareLink(slug: string, notify: (message: string, error?: boolean) => void, done: string, { key, canvas, dev, focus }: { key?: string; canvas?: boolean; dev?: boolean; /** A screen or flow of the canvas to open on (the canvas opens too). */ focus?: string } = {}) {
   const link = shareLink(slug, key, dev).then((result) => {
     if (!result.ok) throw new Error(result.error);
-    return `${window.location.origin}${result.value}${canvas ? "#canvas" : ""}`;
+    return `${window.location.origin}${result.value}${focus ? `?focus=${encodeURIComponent(focus)}` : ""}${canvas || focus ? "#canvas" : ""}`;
   });
   const copied =
     typeof ClipboardItem === "undefined"

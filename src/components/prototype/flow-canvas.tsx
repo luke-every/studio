@@ -13,6 +13,7 @@ import { donate, useCopiesChoice, useScreenCopy } from "@/lib/screen-copies";
 import { ScreenCopy } from "./screen-copy";
 import { FlowsButton } from "./flow-routes";
 import { FlowViewer } from "./flow-viewer";
+import { copyShareLink } from "./share-menu";
 import type { RecordedFlow } from "@/lib/recorded-flows";
 import type { Mark } from "@/lib/handoff";
 import type { SourceEl } from "@/lib/handoff-clip";
@@ -3127,11 +3128,13 @@ export function FlowCanvas({
   };
   // A link to one screen or flow: this page, on its canvas, with the layer to go to.
   const copyDeepLink = (id: string) => {
+    // A share link, so it opens without the password or a name: pinned to this version, on its canvas, at the layer. On a share page the address already is one.
+    if (!viewOnly && cloud) return copyShareLink(cloud.slug, notify, "Copied the link", { key: cloud.version, focus: id });
     const url = new URL(window.location.href);
     url.searchParams.set("canvas", "1");
     url.searchParams.set("focus", id);
     url.searchParams.delete("find");
-    url.hash = "";
+    url.hash = viewOnly ? "#canvas" : "";
     void copyWords(url.toString(), "Copied the link");
   };
   const copyWords = (text: string, done: string) => navigator.clipboard.writeText(text).then(() => notify(done), () => notify("Couldn't copy", true));
