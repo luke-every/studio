@@ -278,7 +278,7 @@ function near(frame: HTMLIFrameElement): FramePage {
 /** How long a question is waited for before the page is taken not to know (it may not have the helper). */
 const ASK_MS = 1500;
 
-type Ask = { id: number; what: "tree" | "partOf" | "capture" | "anchor" | "box" | "fonts" | "reveal" | "part" | "anchorOf" | "clip" | "mark" | "sourceAt" | "handoffPartBox" | "selectorBox" | "editTarget" | "raster"; ratio?: number; x?: number; y?: number; deep?: boolean; groups?: boolean; from?: From; owns?: string[]; anchor?: Anchor; selector?: string; components?: string[]; css?: Record<string, string>; find?: Find; finds?: Find[]; colour?: string | null; elements?: SourceEl[]; part?: Find; index?: number; hint?: EditHint };
+type Ask = { id: number; what: "snapshot" | "tree" | "partOf" | "capture" | "anchor" | "box" | "fonts" | "reveal" | "part" | "anchorOf" | "clip" | "mark" | "sourceAt" | "handoffPartBox" | "selectorBox" | "editTarget" | "raster"; ratio?: number; x?: number; y?: number; deep?: boolean; groups?: boolean; from?: From; owns?: string[]; anchor?: Anchor; selector?: string; components?: string[]; css?: Record<string, string>; find?: Find; finds?: Find[]; colour?: string | null; elements?: SourceEl[]; part?: Find; index?: number; hint?: EditHint };
 type Link = {
   /** The page's own address, once it has said hello; questions wait until then. */
   origin: string | null;
@@ -458,6 +458,25 @@ export function markChanged(frame: HTMLIFrameElement, finds: Find[], colour: str
   if (!win) return;
   if (frame.contentDocument) return setMarks(frame.contentDocument, finds, colour);
   void askOf<boolean>(win, { what: "mark", finds, colour }, 5000, false);
+}
+
+/** Whether a page on another address has the bridge (its helper answers when asked), within `wait`: a page without it isn't asked anything else. */
+export function bridgeOf(win: Window | null, wait: number) {
+  return new Promise<boolean>((resolve) => {
+    if (!win) return resolve(false);
+    const link = linkOf(win);
+    if (link.origin) return resolve(true);
+    const off = onBridgeReady((ready) => {
+      if (ready !== win) return;
+      window.clearTimeout(timer);
+      off();
+      resolve(true);
+    });
+    const timer = window.setTimeout(() => {
+      off();
+      resolve(false);
+    }, wait);
+  });
 }
 
 /** Puts a question to a page on another address; `missing` if it hasn't answered in `wait`. */

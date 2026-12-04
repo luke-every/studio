@@ -20,6 +20,9 @@
 /** How long after the view stops moving the world is drawn again, flat, at the size it is. Longer than a wheel's pauses, so a zoom in steps isn't redrawn between them. */
 const SETTLE_MS = 200;
 
+/** Zooming out, the picture the world is held as is made again once the zoom is this fraction of what it was made at: further than that, what comes into view as it shrinks was never in the picture, and is blank until it is. */
+const REDRAW_BELOW = 0.75;
+
 export type View = { x: number; y: number; scale: number };
 export type Limits = { min: number; max: number };
 
@@ -93,6 +96,8 @@ export class CanvasCamera {
   private frame = 0;
   private last = 0;
   private dirty = true;
+  /** The zoom the held picture of the world was made at. */
+  private held = 1;
   private extent = 1000;
   private readonly options: Options;
   private readonly onTarget = new Set<() => void>();
@@ -101,6 +106,7 @@ export class CanvasCamera {
   constructor(initial: View, options: Options) {
     this.goal = { ...initial };
     this.shown = { ...initial };
+    this.held = initial.scale;
     this.options = options;
   }
 
@@ -219,7 +225,9 @@ export class CanvasCamera {
     if (!world || this.frame !== 0 || this.easing || this.dirty) return;
     const dpr = this.options.dpr?.() ?? window.devicePixelRatio;
     const view = snapView(this.shown, dpr);
+    this.held = view.scale;
     world.style.backfaceVisibility = "";
+    world.style.willChange = "";
     world.style.transition = "";
     world.style.transform = `matrix(${view.scale},0,0,${view.scale},${view.x},${view.y})`;
   }
@@ -235,6 +243,12 @@ export class CanvasCamera {
       // Moving, the world is a layer of its own (a 3D matrix), which the browser moves and scales as a picture, and that is what keeps a pan and a zoom smooth.
       world.style.transform = `matrix3d(${view.scale},0,0,0,0,${view.scale},0,0,0,0,1,0,${view.x},${view.y},0,1)`;
       world.style.backfaceVisibility = "hidden";
+      // Held as the picture it is while it moves: without this the browser draws every screen again at each new size of a zoom, which is most of what a zoom costs. It is drawn again, once, when the view stops (below).
+      // Zoomed in, it is held as it is (soft until the view stops). Zoomed out past REDRAW_BELOW it is let go of for this frame, so the browser draws it at the size it is now, and held at that from the next.
+      if (view.scale < this.held * REDRAW_BELOW) {
+        this.held = view.scale;
+        world.style.willChange = "";
+      } else world.style.willChange = "transform";
       world.style.transition = glide && transition ? transition.world : "";
       // But a picture stretched is soft: Safari takes it at the size it was and doesn't draw it again. So a moment after the last move the world goes back to a plain
       // 2D transform, which is drawn afresh at the size it is now: text and shapes sharp however far in.

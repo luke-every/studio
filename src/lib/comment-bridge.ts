@@ -7,6 +7,7 @@ import { targetOf, type EditHint } from "@/lib/edit-target";
 import { findClip, isFind, partBox, setMarks, sourceAt } from "@/lib/handoff-clip";
 import { readPage } from "@/lib/export-images";
 import { rasterise } from "@/lib/raster";
+import { settlePage, snapshotOfDocument } from "@/lib/dom-snapshot";
 
 /**
  * Comments on, and edits to, a prototype the studio can't see into: a live version, running on its own dev server at
@@ -199,6 +200,13 @@ const ANYWAY_MS = 1000;
         if (data.what === "raster") {
           const root = document.documentElement;
           return void rasterise(root, { width: window.innerWidth, height: window.innerHeight, pixelRatio: Number(data.ratio) || 1 }).then((canvas) => answer(canvas.toDataURL("image/png")), () => answer(null));
+        }
+        // The page as a copy, for a canvas that draws screens it can't look into: read once the page has settled, with the address it is on so its fonts can be asked for through the studio.
+        if (data.what === "snapshot") {
+          const components = Array.isArray(data.components) ? data.components : null;
+          return void settlePage(document, window)
+            .then(() => snapshotOfDocument(document, window, document, { components, width: window.innerWidth }))
+            .then((snapshot) => answer({ snapshot, origin: window.location.origin }), () => answer(null));
         }
         if (data.what === "selectorBox") {
           const element = typeof data.selector === "string" && document.body ? partIn(document, data.selector) : null;

@@ -1,12 +1,24 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, type CSSProperties } from "react";
 
-import { copyPage } from "./copy-page";
+import { copyPage, measureCopy } from "./copy-page";
 import type { FramePage } from "./frame-page";
 
 import type { Snapshot } from "@/lib/dom-snapshot";
 import type { Device } from "@/lib/phone";
+
+/** One constructed sheet per distinct stylesheet text: every screen of a prototype shares the same one. */
+const sheets = new Map<string, CSSStyleSheet>();
+const sheetFor = (css: string) => {
+  let sheet = sheets.get(css);
+  if (!sheet) {
+    sheet = new CSSStyleSheet();
+    sheet.replaceSync(css);
+    sheets.set(css, sheet);
+  }
+  return sheet;
+};
 
 /**
  * A screen drawn as a static copy of its page (see lib/dom-snapshot.ts) instead of the page running in a frame: the same
@@ -45,9 +57,10 @@ export function ScreenCopy({
     (host: HTMLDivElement | null) => {
       if (!host || host.shadowRoot) return;
       shadow.current = host.attachShadow({ mode: "open" });
+      if (snapshot.css) shadow.current.adoptedStyleSheets = [sheetFor(snapshot.css)];
       shadow.current.appendChild(template.content.cloneNode(true));
     },
-    [template],
+    [template, snapshot.css],
   );
 
   // Told once per copy: how tall it is (if nobody knew) and that it is there, on the frame after it is drawn.
@@ -59,9 +72,9 @@ export function ScreenCopy({
     if (!shadow.current) return undefined;
     latest.current.register?.(copyPage(snapshot, shadow.current));
     return () => latest.current.register?.(null);
-  }, [snapshot]);
+  }, [snapshot, device.width, pageHeight]);
   useEffect(() => {
-    if (!latest.current.known) latest.current.onMeasured?.(Math.max(snapshot.height, device.height));
+    if (!latest.current.known) latest.current.onMeasured?.(Math.max(snapshot.css && shadow.current ? measureCopy(shadow.current).height : snapshot.height, device.height));
     const frame = requestAnimationFrame(() => latest.current.onReady());
     return () => cancelAnimationFrame(frame);
   }, [snapshot, device.height]);
@@ -69,9 +82,9 @@ export function ScreenCopy({
   return (
     <div
       ref={attach}
-      style={{ width: device.width, height: pageHeight, background: device.id === "stage" ? "transparent" : snapshot.background, transform: `scale(${scale})`, transformOrigin: "top left", overflow: "clip", contain: "content" }}
+      style={{ width: device.width, height: pageHeight, background: device.id === "stage" ? "transparent" : snapshot.background, transform: `scale(${scale})`, transformOrigin: "top left", overflow: "clip", contain: "content", containerType: snapshot.css ? "size" : undefined, ...(snapshot.css ? { "--dvh": `${pageHeight / 100}px` } : {}) } as CSSProperties}
       data-copy=""
-      className="pointer-events-none block"
+      className="stagger-in pointer-events-none block"
     />
   );
 }

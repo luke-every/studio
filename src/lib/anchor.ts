@@ -17,9 +17,9 @@ export type Reach = { deep?: boolean; groups?: boolean; /** An element already s
 /** Whether a key in the prototype's address is the studio's (a control, a variant, the review token) rather than the prototype's own. */
 export type StudioOwns = (key: string) => boolean;
 
-const clamp = (value: number) => Math.min(1, Math.max(0, value));
+export const clamp = (value: number) => Math.min(1, Math.max(0, value));
 
-const snippet = (element: Element) =>
+export const snippet = (element: Element) =>
   (element.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 60);
 
 /**
@@ -28,8 +28,8 @@ const snippet = (element: Element) =>
  * Steps of a flow share one address and often one layout, so this is what
  * tells them apart.
  */
-export function pageKey(doc: Document) {
-  return (doc.body?.innerText ?? "")
+export function pageKey(doc: Document, from?: HTMLElement) {
+  return ((from ?? doc.body)?.innerText ?? "")
     .toLowerCase()
     .replace(/[^a-z]+/g, " ")
     .trim()
@@ -116,8 +116,8 @@ const drawn = (element: Element) => {
 };
 
 /** The page's real root: below the wrappers (`#__next`, a layout div) that hold one child and nothing else. */
-export function rootOf(doc: Document) {
-  let root: Element = doc.body;
+export function rootOf(doc: Document, from?: Element) {
+  let root: Element = from ?? doc.body;
   for (;;) {
     const inside = [...root.children].filter(drawn);
     if (inside.length !== 1) return root;

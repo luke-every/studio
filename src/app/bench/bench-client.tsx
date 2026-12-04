@@ -533,7 +533,7 @@ export function BenchClient() {
     setCapturing(true);
     setProblem(null);
     try {
-      const made = await captureFrom(src, DEVICE, { check: true });
+      const made = await captureFrom(src, DEVICE, { check: true, baked: true });
       setCopy({ src, snapshot: made });
       return made;
     } catch (error) {

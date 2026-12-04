@@ -224,9 +224,12 @@ export function rgbaOf(color: string): [number, number, number, number] {
 
 export const toRgba = (r: number, g: number, b: number, a: number) => `rgba(${Math.round(r)}, ${Math.round(g)}, ${Math.round(b)}, ${a})`;
 
-/** `rgb(…)` as the `#rrggbb` a colour input wants. */
+/** A colour as the `#rrggbb` a colour input wants: `rgb(…)` read as numbers, and a hex colour (`#121211`, whose digits are not three numbers) as itself. */
 export function toHex(color: string) {
+  const hex = color.trim().match(/^#([0-9a-f]{3,8})$/i)?.[1];
+  if (hex && [3, 4, 6, 8].includes(hex.length)) return `#${(hex.length <= 4 ? hex.replace(/./g, "$&$&") : hex).slice(0, 6).toLowerCase()}`;
   const [r, g, b] = (color.match(/[\d.]+/g) ?? ["0", "0", "0"]).map(Number);
+  if (![r, g, b].every(Number.isFinite)) return "#000000";
   return `#${[r, g, b].map((v) => Math.round(v).toString(16).padStart(2, "0")).join("")}`;
 }
 

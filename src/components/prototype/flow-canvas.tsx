@@ -1,15 +1,17 @@
 "use client";
 
-import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useRef, useState, useMemo, useSyncExternalStore } from "react";
+import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState, useMemo, useSyncExternalStore } from "react";
+import { flushSync } from "react-dom";
 
 import { ArrowIcon, ChevronDownIcon, CodeIcon, ComponentIcon, EllipseIcon, ExpandIcon, PolygonIcon, StarIcon, FrameIcon, SectionIcon, LineIcon, RectangleIcon, ImageIcon, IsolateIcon, PlayIcon, PointerIcon, StopIcon, TextIcon } from "@/components/shell/nav-icons";
-import { CanvasCamera, zoomAbout } from "@/lib/canvas-camera";
+import { CanvasCamera, zoomAbout, type View as CameraView } from "@/lib/canvas-camera";
 import { dataUrlOf, encodeImage } from "@/lib/image";
 import { detectLayout, flow as flowLayout, paddingOf, type Layout } from "@/lib/canvas-layout";
 import { copiedFill } from "@/lib/canvas-clipboard";
 import { fillsOf, readCanvas, STICKY_COLORS, writeCanvas, type CanvasFrame, type CanvasPage, type CanvasShape, type ExportSetting, type FillLayer, type Offsets, type Piece } from "@/lib/canvas-saved";
 import { COMPONENT_DRAG_TYPE } from "./components-panel";
-import { donate, useCopiesChoice, useScreenCopy } from "@/lib/screen-copies";
+import { donate, expectCopy, giveUpCopy, hasStyledCopy, readThroughBridge, seedCopy, useCopiesChoice, useScreenCopy } from "@/lib/screen-copies";
+import type { Snapshot } from "@/lib/dom-snapshot";
 import { ScreenCopy } from "./screen-copy";
 import { FlowsButton } from "./flow-routes";
 import { FlowViewer } from "./flow-viewer";
@@ -198,6 +200,8 @@ const ISOLATE_WIDTHS = [390, 768, 1024];
  * pixels across, as the dimensions say. These two are the canvas's own scale, so 400% at most is 8 here.
  */
 const MIN_ZOOM = 0.08;
+/** Frames and screens are named, and their controls shown, only from this zoom in: further out they are a smudge that gets in the way. */
+const LABEL_MIN_ZOOM = 0.25;
 const MAX_ZOOM = 8;
 /** Room kept clear around what is fitted: the top is where the toolbar sits over the canvas. */
 const INSET = { top: 104, side: 56 };
@@ -233,11 +237,8 @@ const DOUBLE_TAP_MS = 320;
 /** A page counts as ready this long after it loads: measured, and its own entrance animations played out of sight. */
 const READY_AFTER_LOAD_MS = 700;
 /** What the loader says while the pages load; one is picked each time the canvas opens. */
-const LOADING_LINES = ["Making magic…", "Abracadabra…", "Conjuring your screens…", "A little bit of magic…"];
 /** A screen counts as ready after this long even if its page is still loading, so one slow page can't hold the canvas back. */
 const GIVE_UP_MS = 6000;
-/** Long enough for every screen of the first arrival to have come in (the last starts eight steps after the first). */
-const ARRIVAL_MS = 2000;
 /** The tallest a page is drawn, so one that grows with its window can't grow without end. */
 const MAX_PAGE = 12000;
 
@@ -454,25 +455,15 @@ export function FlowCanvas({
   // That is once. A device switched on later has its screens put in place at once, each a breathing placeholder that
   // its page fades in over when it has loaded, so the room made for it is never blank; the rest stay as they are.
   const [readyIds, setReadyIds] = useState<ReadonlySet<string>>(new Set());
-  const [saying] = useState(() => LOADING_LINES[Math.floor(Math.random() * LOADING_LINES.length)]);
   const [revealed, setRevealed] = useState(false);
-  // The screens that were there for that arrival: only they come in together.
-  const [opening, setOpening] = useState<ReadonlySet<string>>(new Set());
+  // The canvas is on show once it has measured its room and been fitted: each screen is there from then, as its placeholder, and gives way to its page as that arrives.
+  const [laidOut, setLaidOut] = useState(false);
   // A flow's screens don't hold it up: each has its breathing placeholder, and its page fades in over it when it has loaded. Waiting for them too made a canvas with flows wait for the slowest of all of them.
   if (!revealed && copies.every((copy) => readyIds.has(copy.id) || isDrawn(copy.id) || pieceByKey(copy.id)?.kind === "state")) {
     setRevealed(true);
-    setOpening(new Set(copies.map((copy) => copy.id)));
   }
-  // A text is there as soon as it is drawn. Everything else is a page: it is there once the canvas has been revealed and it has loaded.
-  const arrived = (id: string) => isDrawn(id) || (revealed && readyIds.has(id));
-  // The loader is for a prototype's screens, which are hidden until they have loaded. A canvas of frames, words and components has nothing hidden, so nothing to wait for.
-  const loadingScreens = !revealed && copies.some((copy) => !isPiece(copy.id));
-  // Once they have arrived it is forgotten, or a screen hidden with its device and shown again would arrive a second time.
-  useEffect(() => {
-    if (!revealed) return undefined;
-    const timer = window.setTimeout(() => setOpening(new Set()), ARRIVAL_MS);
-    return () => window.clearTimeout(timer);
-  }, [revealed]);
+  // A text is there as soon as it is drawn. Everything else is a page: it is there once it has loaded.
+  const arrived = (id: string) => isDrawn(id) || readyIds.has(id);
   const without = (ids: ReadonlySet<string>, id: string) => {
     if (!ids.has(id)) return ids;
     const next = new Set(ids);
@@ -605,7 +596,35 @@ export function FlowCanvas({
       ),
     [],
   );
-  const view = useSyncExternalStore(camera.subscribe, () => camera.target, () => camera.target);
+  // Read, never subscribed to: a step of a pan or zoom doesn't draw the canvas again. What has to follow the camera frame by frame is drawn by a `CameraLayer`;
+  // what is only right once the view has stopped (the width of an outline in the world) is drawn again when it has.
+  const view = useMemo(
+    () => ({
+      get x() {
+        return camera.target.x;
+      },
+      get y() {
+        return camera.target.y;
+      },
+      get scale() {
+        return camera.target.scale;
+      },
+    }),
+    [camera],
+  );
+  const labelled = (scale = view.scale) => scale >= LABEL_MIN_ZOOM;
+  const [, drawAgain] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => {
+    let wait = 0;
+    const off = camera.subscribeFrame(() => {
+      window.clearTimeout(wait);
+      wait = window.setTimeout(drawAgain, 120);
+    });
+    return () => {
+      window.clearTimeout(wait);
+      off();
+    };
+  }, [camera]);
   const worldEl = useRef<HTMLDivElement>(null);
   // Whether screens are drawn as static copies of their pages (lib/screen-copies.ts) instead of the pages running. Only while developing, for now.
   const [copiesChosen] = useCopiesChoice();
@@ -613,6 +632,68 @@ export function FlowCanvas({
     camera.attach({ world: worldEl.current, grid: box.current, gridStep: 24 }, Math.max(window.innerWidth, window.innerHeight));
     return () => camera.detach();
   }, [camera]);
+  // A copy that is well out of the window isn't drawn: the browser builds a layer for everything that is drawn, which for fifty copies is most of what a pan costs.
+  // Told by the camera each frame, and after anything else is drawn (a screen moved, a copy arrived). A margin of two windows on every side has it drawn before it is seen, even when a fast zoom out brings in a lot at once.
+  // The screens' boxes are read once per render (not per frame), so a camera frame is arithmetic and then, only for a copy that crossed the edge, a write.
+  const cullBoxes = useRef<{ copy: HTMLElement; left: number; top: number; right: number; bottom: number; out: boolean }[]>([]);
+  const readCullBoxes = useCallback(() => {
+    const world = worldEl.current;
+    const boxes: typeof cullBoxes.current = [];
+    if (world)
+      for (const screen of world.querySelectorAll<HTMLElement>(":scope > [data-screen]")) {
+        const copy = screen.firstElementChild;
+        if (!(copy instanceof HTMLElement) || !copy.hasAttribute("data-copy")) continue;
+        const { offsetLeft: left, offsetTop: top } = screen;
+        boxes.push({ copy, left, top, right: left + screen.offsetWidth, bottom: top + screen.offsetHeight, out: copy.style.visibility === "hidden" });
+      }
+    cullBoxes.current = boxes;
+  }, []);
+  const cullCopies = useCallback(() => {
+    const win = box.current;
+    if (!win) return;
+    const { x, y, scale } = camera.current;
+    // Half a window beyond each edge: what is further off is not drawn.
+    const left = (-x - win.clientWidth * 0.5) / scale;
+    const top = (-y - win.clientHeight * 0.5) / scale;
+    const right = (-x + win.clientWidth * 1.5) / scale;
+    const bottom = (-y + win.clientHeight * 1.5) / scale;
+    const changed: typeof cullBoxes.current = [];
+    for (const one of cullBoxes.current) {
+      const out = one.left > right || one.right < left || one.top > bottom || one.bottom < top;
+      if (out !== one.out) {
+        one.out = out;
+        changed.push(one);
+      }
+    }
+    for (const one of changed) one.copy.style.visibility = one.out ? "hidden" : "";
+  }, [camera]);
+  useEffect(() => camera.subscribeFrame(cullCopies), [camera, cullCopies]);
+  // Blurs (a backdrop blur, a blurred glow) cost the compositor a pass each frame: while the canvas moves the copies are drawn without them (the sheet in `dom-snapshot.ts` says how), and they come back when it has been still for a moment.
+  useEffect(() => {
+    let timer = 0;
+    let moving = false;
+    const set = (on: boolean) => {
+      moving = on;
+      for (const one of cullBoxes.current) {
+        if (on && !one.out) one.copy.setAttribute("data-moving", "");
+        else one.copy.removeAttribute("data-moving");
+      }
+    };
+    const off = camera.subscribeFrame(() => {
+      if (!moving) set(true);
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => set(false), 160);
+    });
+    return () => {
+      off();
+      window.clearTimeout(timer);
+      set(false);
+    };
+  }, [camera]);
+  useLayoutEffect(() => {
+    readCullBoxes();
+    cullCopies();
+  });
   const [selected, setSelected] = useState<string | null>(null);
   // The selected screen can be used where it stands: its page takes the pointer, so an accordion opens and a form works, and the
   // canvas keeps showing it as it was left. Only the selected one; selecting another, or pressing the canvas, ends it.
@@ -675,6 +756,7 @@ export function FlowCanvas({
     letGoInspect.current = () => {
       setInspected(null);
       setEchoes([]);
+      setInspectLive(null);
       select(null);
     };
   });
@@ -698,10 +780,24 @@ export function FlowCanvas({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wanted]);
+  // The handoff reads the code under a point through the running page, which a copy isn't: the screen pressed is the one that is woken, and the press is made again on it once it has loaded.
+  const [inspectLive, setInspectLive] = useState<string | null>(null);
+  const inspectWaiting = useRef<{ id: string; x: number; y: number } | null>(null);
   const inspectAt = async (clientX: number, clientY: number) => {
     const found = inspect && pointIn(clientX, clientY);
-    // The handoff reads the code under a point through the live page.
-    if (!inspect || !found || !found.frame) return;
+    if (!inspect || !found) return;
+    if (!found.frame) {
+      if (!isDrawn(found.copy.id) && !isComponentPiece(found.copy.id)) {
+        inspectWaiting.current = { id: found.copy.id, x: found.x, y: found.y };
+        setInspectLive(found.copy.id);
+      }
+      return;
+    }
+    await inspectOn(found.copy, found.frame, found.x, found.y);
+  };
+  const inspectOn = async (copy: (typeof copies)[number], frame: HTMLIFrameElement, x: number, y: number) => {
+    if (!inspect) return;
+    const found = { copy, frame, x, y };
     const hit = await handoffSourceAt(found.frame, found.x, found.y, inspect.elements);
     const key = hit ? `${hit.file}:${hit.line}` : "";
     setInspected(hit ? { id: key, copyId: found.copy.id, box: hit.box } : null);
@@ -777,6 +873,8 @@ export function FlowCanvas({
   // And kept fitted as the room or the row changes (a page turning out taller), until somebody moves it.
   useEffect(() => {
     if (size && !touched.current) camera.set(fitted(size), { glide: revealed });
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (size) setLaidOut(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [size, width, height]);
 
@@ -808,16 +906,20 @@ export function FlowCanvas({
     if (!list) return;
     const next: typeof found = [];
     for (const { id: copyId, screen } of copies) {
+      // A live screen's page, or the copy that is drawn instead.
       const frame = frames.current.get(copyId);
-      if (!frame) continue;
+      const page = frame ? pageOf(frame) : copyPages.current.get(copyId);
+      if (!page) continue;
       const anchors: Record<string, Anchor> = {};
       for (const comment of list) {
         if (setups && setupOf(comment.variant) !== setupOf(setups[screen.id])) continue;
         if (comment.device && comment.device !== copyOf.get(copyId)?.device.id) continue;
+        // Left on one screen of a flow: it is on that screen alone, as its notes are.
+        if (comment.anchor.flowScreen && comment.anchor.flowScreen !== screen.id) continue;
         anchors[comment.id] = comment.anchor;
       }
       if (draft?.copyId === copyId) anchors.draft = draft.anchor;
-      const spots = pageOf(frame).spots(anchors) ?? {};
+      const spots = page.spots(anchors) ?? {};
       for (const [id, spot] of Object.entries(spots)) next.push({ key: id === "draft" ? "draft" : `${id}@${copyId}`, id, copyId, spot });
     }
     const rect = box.current?.getBoundingClientRect();
@@ -829,7 +931,9 @@ export function FlowCanvas({
       setOrigin(moved);
     }
   };
-  usePinWatch(() => [...frames.current.values()], read, visible && !!list, [list, draft, flow, setups, copies.map((copy) => copy.id).join()]);
+  // Drawn as copies, a screen's page is there once its copy is made, which is told here (the layers panel reads them too).
+  const [pagesSeen, setPagesSeen] = useState(0);
+  usePinWatch(() => [...frames.current.values()], read, visible && !!list, [list, draft, flow, setups, copies.map((copy) => copy.id).join(), pagesSeen]);
 
   // Asked for a comment from somewhere else (the list, a link): zoom to the screen it is on (the first device's copy
   // that has it), filling the clear part of the canvas. A pin tapped here is already in view, so it opens where it is and the canvas stays as it was left.
@@ -945,6 +1049,7 @@ export function FlowCanvas({
         zoomAt(event.clientX - rect.left, event.clientY - rect.top, Math.exp(-event.deltaY * 0.01));
       } else {
         touch(true);
+        wheeledAt.current = performance.now();
         camera.panBy(-event.deltaX, -event.deltaY);
       }
     };
@@ -2731,6 +2836,8 @@ export function FlowCanvas({
   };
   // What a screen, a piece or a text does with the pointer (the same for each, so a text drawn by `TextBox` is handled as any other layer is).
   const screenMove = (event: React.PointerEvent, id: string) => {
+    // Screens sliding under a pointer that hasn't moved say it moved: while the canvas is being scrolled that isn't looked at.
+    if (performance.now() - wheeledAt.current < 150) return;
     const deep = event.metaKey || event.ctrlKey;
     // What is in a frame is pointed at directly, as in Figma; the frame is what its bare background is.
     setHoverShape(null);
@@ -2803,7 +2910,7 @@ export function FlowCanvas({
       return follows ? [{ from: copyKey("stage", follows.id), to: copyKey("stage", piece.id), end: copyKey("stage", follows.id), label: follows.label, ids: [] as string[] }] : [];
     }),
   ];
-  const arrows = links.flatMap((edge, i) => {
+  const arrowsNow = () => links.flatMap((edge, i) => {
     const [fromId, toId] = [edge.from, edge.to];
     if (!placed.has(fromId) || !placed.has(toId)) return [];
     const node = { width: first.width * SCREEN_SCALE };
@@ -3192,7 +3299,6 @@ export function FlowCanvas({
   // Each pinned layer's distances to its frame's edges, and the frame as it was when they were read; what it was last sent to, until it gets there.
   const pinMemo = useRef(new Map<string, { parent: { x: number; y: number; width: number; height: number }; left: number; right: number; top: number; bottom: number; cx: number; cy: number; sent?: { x: number; y: number; width: number; height: number; at: number } }>());
   const [, setSettle] = useState(0);
-  const [pagesSeen, setPagesSeen] = useState(0);
   // How a frame is sized along each side: its own number, or hugging what is in it. A frame with a layout hugs unless it was given a size.
   const frameMode = (frame: CanvasFrame, side: "width" | "height") => frame.sizing?.[side] ?? (frame.layout ? "hug" : "fixed");
   useEffect(() => {
@@ -4244,6 +4350,8 @@ export function FlowCanvas({
   const target = aimed && copyOf.has(aimed.copyId) ? aimed : null;
   const pointer = useRef<{ x: number; y: number } | null>(null);
   const asking = useRef(0);
+  /** When the canvas was last scrolled: a pointer that hasn't moved but has screens sliding under it isn't asked what is beneath it. */
+  const wheeledAt = useRef(0);
   // ⌘ held: reach the element at the very bottom, not the top-level group (as in Figma).
   const reaching = useRef(false);
   // A text or an image put on the canvas is one thing: pointing at or tapping it is the layer, never the element it happens to be drawn with.
@@ -4302,6 +4410,7 @@ export function FlowCanvas({
     if (asking.current) return;
     asking.current = requestAnimationFrame(() => {
       asking.current = 0;
+      if (performance.now() - wheeledAt.current < 150) return;
       const now = pointer.current;
       const found = now && pointIn(now.x, now.y);
       if (!found || isLayer(found.copy.id, reaching.current)) return setTarget(null);
@@ -4351,14 +4460,11 @@ export function FlowCanvas({
   const openComment = comments?.list.find((item) => item.id === comments.focus?.id);
   const openAt = found.find((item) => item.id === openComment?.id && pinOn?.id === item.id && pinOn.copyId === item.copyId) ?? found.find((item) => item.id === openComment?.id);
   const draftAt = found.find((item) => item.key === "draft");
-  // Copies are for looking. What works by reaching into the pages needs them live until those read copies too: a comment being
-  // placed, an element selected for editing (picking is on whenever a version can be edited, so being able to pick doesn't count),
-  // the handoff's inspector, and comments' pins, which are found on the live pages. The screen that is selected is live too, so a
-  // tap on it picks as it always has.
+  // A comment is placed on a copy, from where its elements are (`anchorAt` on a copy page). Only the handoff's inspector reads the running page, and wakes the one screen it is used on.
   // What Alt shows: from what is selected (an element picked inside a screen, else a screen, else a frame) to what the pointer is over (an element in a
   // screen, else a screen or a frame). Over nothing, or over the selection itself, it is the room round the selection inside its parent: the frame it is
   // in, or for an element its screen. All in the canvas's own units; the labels are in pixels of the design.
-  const measured = (() => {
+  const measuredNow = () => {
     if (!alt || !cursor) return null;
     const frameRect = (one: CanvasFrame): Rect => ({ id: `frame:${one.id}`, x: one.x, y: one.y, width: one.width, height: one.height });
     const screenRect = (id: string): Rect => ({ id, ...at(id), width: widthOf(id), height: heightOf(id) });
@@ -4388,7 +4494,7 @@ export function FlowCanvas({
     const pointed = to && !itself ? to : null;
     const against = pointed ?? parent;
     return against ? { pointed, spans: measure(from, against) } : null;
-  })();
+  };
   // The screen the play button opens: the one selected, or the one an element selected is in (nothing else going on).
   const interactTarget = picked?.copyId ?? selected;
   const interactWith = interactTarget && placed.has(interactTarget) && !placing && !interact && !framing ? interactTarget : null;
@@ -4399,10 +4505,170 @@ export function FlowCanvas({
   });
   const canPlay = !!interactWith;
   useEffect(() => {
-    publishZoom({ scale: view.scale * SCREEN_SCALE, zoomIn: () => zoomControls.current.zoomIn(), zoomOut: () => zoomControls.current.zoomOut(), reset: () => zoomControls.current.reset(), fit: () => zoomControls.current.fit(), play: canPlay ? () => playNow.current() : null });
-  }, [view.scale, canPlay]);
-  const needsLive = placing || !!inspect || (visible && !!list?.length);
-  const asCopies = copiesChosen && !needsLive;
+    // Told again only when the zoom changed: a pan leaves it as it was, and the menu that reads it isn't drawn again for nothing.
+    let told = 0;
+    const publish = () => {
+      if (camera.target.scale === told) return;
+      told = camera.target.scale;
+      publishZoom({ scale: camera.target.scale * SCREEN_SCALE, zoomIn: () => zoomControls.current.zoomIn(), zoomOut: () => zoomControls.current.zoomOut(), reset: () => zoomControls.current.reset(), fit: () => zoomControls.current.fit(), play: canPlay ? () => playNow.current() : null });
+    };
+    publish();
+    return camera.subscribeFrame(publish);
+  }, [camera, canPlay]);
+  // Pins and notes already there are placed on copies as well, from where the element they name is in the copy.
+  const asCopies = copiesChosen;
+  // A working copy's screens are made by ONE running app (the prototype's own /screens page, out of sight) instead of an app each: it reads each screen into a
+  // copy, and is let go of when they are all in. The screens are drawn from the copies, as everywhere else on the canvas.
+  // On for the quiz-screens-spike copy, and for any working copy with `localStorage["proto:canvas-one-app"] = "1"`.
+  const [oneApp, setOneApp] = useState(false);
+  // Known once it has been looked at which kind of working copy this is (see below).
+  const [probed, setProbed] = useState(false);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setOneApp(base.endsWith("/v0-0") && (base.includes("/quiz-screens-spike/") || window.localStorage.getItem("proto:canvas-one-app") === "1"));
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setProbed(true);
+  }, [base]);
+  // Any other working copy runs on a dev server the studio can't look into: a few hidden frames read its screens through the prototype's bridge, in turn, instead of every screen being a live app at once.
+  const bridgeOn = probed && !oneApp && base.endsWith("/v0-0");
+  const oneAppLayer = useRef<HTMLIFrameElement>(null);
+  const [oneAppDone, setOneAppDone] = useState(false);
+  const srcOfScreen = (screen: FlowScreen) => `${withParams(screen.url ?? base, screen.params)}${Object.keys(screen.params).length ? "&" : "?"}${PREVIEW_QUERY}`;
+  const onOneApp = (id: string, screen: FlowScreen) => oneApp && !screen.url && !isPiece(id) && copyOf.has(id) && inIsolation(id);
+  const onBridge = (id: string, screen: FlowScreen) => bridgeOn && asCopies && !screen.url && !isPiece(id) && copyOf.has(id) && inIsolation(id);
+  const bridgeScreens = kept.filter(({ id, screen }) => onBridge(id, screen)).map(({ id, screen, device: on }) => ({ id, src: srcOfScreen(screen), width: on.width, viewport: on.height }));
+  const bridgeSet = JSON.stringify(bridgeScreens.map((one) => [one.id, one.src, one.width]));
+  const bridgeLatest = useRef(bridgeScreens);
+  useEffect(() => {
+    bridgeLatest.current = bridgeScreens;
+  });
+  useEffect(() => {
+    for (const one of bridgeLatest.current) readThroughBridge({ src: one.src, width: one.width, viewport: one.viewport, to: base.replace(/\/$/, ""), rank: nearView.current(one.id) });
+  }, [bridgeSet, base]);
+  // Laid out in rows at their own size, out of sight: where they are on the canvas makes no difference to what they look like.
+  const oneAppScreens = oneApp
+    ? (() => {
+        const mine = kept.filter(({ id, screen }) => onOneApp(id, screen));
+        const tallest = Math.max(1, ...mine.map(({ id }) => pageHeight(id)));
+        return mine.map(({ id, screen, device: on }, index) => {
+          const query = new URLSearchParams(Object.fromEntries(Object.entries(screen.params).filter((entry): entry is [string, string] => typeof entry[1] === "string"))).toString();
+          return { id, src: srcOfScreen(screen), x: (index % 6) * (on.width + 40), y: Math.floor(index / 6) * (tallest + 40), width: on.width, height: pageHeight(id), search: query ? `?${query}` : "" };
+        });
+      })()
+    : [];
+  // The screens as last worked out, read when the page is ready; and what makes a round different from the last (which screens, not where they happen to be as heights are measured).
+  const oneAppLatest = useRef(oneAppScreens);
+  // How far a screen is from the middle of what is in view: what is nearest is read first, so the screens in front of you come before the ones off to the side.
+  const nearView = useRef<(id: string) => number>(() => 0);
+  useEffect(() => {
+    oneAppLatest.current = oneAppScreens;
+    nearView.current = (id) => {
+      if (!size) return 0;
+      const view = camera.target;
+      const spot = at(id);
+      return Math.hypot(spot.x + widthOf(id) / 2 - (size.width / 2 - view.x) / view.scale, spot.y + heightOf(id) / 2 - (size.height / 2 - view.y) / view.scale);
+    };
+  });
+  const oneAppSet = JSON.stringify(oneAppScreens.map((one) => [one.id, one.src, one.width]));
+  const oneAppSize = { width: Math.max(1, ...oneAppScreens.map((one) => one.x + one.width)), height: Math.max(1, ...oneAppScreens.map((one) => one.y + one.height)) };
+  // What the one app has been asked for (or has failed at): a screen added later (another device switched on) is read in a second round, and not waited for forever.
+  const oneAppAsked = useRef(new Set<string>());
+  const askedKey = (one: { src: string; width: number }) => `${one.width}|${one.src}`;
+  // The page that is up, once it has said it is ready.
+  const oneAppUp = useRef<{ win: Window; origin: string } | null>(null);
+  useEffect(() => {
+    if (!oneApp || !oneAppDone) return;
+    const all = JSON.parse(oneAppSet) as [string, string, number][];
+    if (all.some(([, src, width]) => !oneAppAsked.current.has(askedKey({ src, width })) && !hasStyledCopy(src))) setOneAppDone(false);
+  }, [oneApp, oneAppSet, oneAppDone]);
+  useEffect(() => {
+    if (!oneApp || oneAppDone) {
+      oneAppUp.current = null;
+      return undefined;
+    }
+    // A screen's copy lays itself out at any width, so one width of it is read, and the others come from that copy.
+    const wanted = () => {
+      const seen = new Set<string>();
+      return oneAppLatest.current.filter((one) => {
+        if (oneAppAsked.current.has(askedKey(one))) return false;
+        if (hasStyledCopy(one.src)) {
+          oneAppAsked.current.add(askedKey(one));
+          return false;
+        }
+        if (seen.has(one.src)) return false;
+        seen.add(one.src);
+        return true;
+      }).sort((a, b) => nearView.current(a.id) - nearView.current(b.id));
+    };
+    if (!wanted().length) return undefined;
+    wanted().forEach((one) => expectCopy(one.src, one.width));
+    let live = true;
+    const asked = new Map<string, (data: { snapshot?: Snapshot; error?: string }) => void>();
+    // Screens given up on, which may still arrive: a page busy with many screens can take a while over its heaviest one, and its copy is used when it comes.
+    const late = new Map<string, { src: string; width: number }>();
+    const read = async (win: Window, origin: string) => {
+      const screens = wanted();
+      win.postMessage({ type: "studio:screens", screens }, "*");
+      // Each screen says when it has settled, before it is read; one that never does is drawn from its own page instead.
+      for (const one of screens) {
+        if (!live) return;
+        const data = await new Promise<{ snapshot?: Snapshot; error?: string }>((done) => {
+          const timer = window.setTimeout(() => {
+            asked.delete(one.id);
+            late.set(one.id, one);
+            done({ error: "The screen took too long to read." });
+          }, 60000);
+          asked.set(one.id, (found) => {
+            window.clearTimeout(timer);
+            asked.delete(one.id);
+            done(found);
+          });
+          win.postMessage({ type: "studio:snapshot:ask", id: one.id }, "*");
+        });
+        oneAppAsked.current.add(askedKey(one));
+        if (data.snapshot) seedCopy(one.src, one.width, data.snapshot, { from: origin, to: base.replace(/\/$/, "") });
+        else giveUpCopy(one.src, one.width, data.error ?? "Couldn't read the screen.");
+        // The studio is left to breathe between screens.
+        await new Promise((done) => setTimeout(done, 0));
+      }
+      if (live) setOneAppDone(true);
+    };
+    const onMessage = (event: MessageEvent) => {
+      const win = oneAppLayer.current?.contentWindow;
+      if (!win || event.source !== win) return;
+      if (event.data?.type === "studio:snapshot:done") {
+        const id = String(event.data.id);
+        const waiting = asked.get(id);
+        if (waiting) waiting(event.data);
+        else if (event.data.snapshot && late.has(id)) {
+          const one = late.get(id)!;
+          late.delete(id);
+          seedCopy(one.src, one.width, event.data.snapshot, { from: event.origin, to: base.replace(/\/$/, "") });
+        }
+      }
+      if (event.data?.type !== "studio:screens:ready") return;
+      oneAppUp.current = { win, origin: event.origin };
+      void read(win, event.origin);
+    };
+    window.addEventListener("message", onMessage);
+    // A round that begins while the page is already up (the screens changed under it) reads from where it is: it won't say it is ready again.
+    const up = oneAppUp.current;
+    if (up && oneAppLayer.current?.contentWindow === up.win) void read(up.win, up.origin);
+    // A page that never says it is ready is let go of, and its screens are drawn from their own pages.
+    const never = window.setTimeout(() => {
+      if (oneAppUp.current) return;
+      for (const one of wanted()) {
+        oneAppAsked.current.add(askedKey(one));
+        giveUpCopy(one.src, one.width, "The screens page didn't load.");
+      }
+      setOneAppDone(true);
+    }, 30000);
+    return () => {
+      live = false;
+      window.clearTimeout(never);
+      window.removeEventListener("message", onMessage);
+    };
+  }, [oneApp, oneAppSet, oneAppDone, base]);
   // What the card at the top right has properties for: a text, image or component that is selected (and nothing of it picked), a group, or a frame.
   // Worked out here rather than left to `:has(:empty)` in CSS, which Safari and Chrome don't always look at again when a panel arrives a level down.
   const selectedPiece = selected && isPiece(selected) && !viewOnly && !isFlowScreen(selected) && tapping !== selected && !picking?.target && !framing && !interact ? pieces.find((one) => copyKey("stage", one.id) === selected) : undefined;
@@ -4870,6 +5136,18 @@ export function FlowCanvas({
             </svg>
           </div>
         ) : null}
+        {oneApp && !oneAppDone ? (
+          <iframe
+            ref={oneAppLayer}
+            title="Screens"
+            aria-hidden
+            tabIndex={-1}
+            src={`${base}?go=${encodeURIComponent(`/screens?studio&snapshot=${window.location.origin}/studio-snapshot.js`)}`}
+            // Inside the window, behind everything, and clear: a page out of the window is held still by the browser (its animations never play, so what comes in with one never does), and one that is hidden is too.
+            style={{ left: 0, top: 0, width: oneAppSize.width, height: oneAppSize.height, opacity: 0, zIndex: -1 }}
+            className="pointer-events-none fixed border-0"
+          />
+        ) : null}
         {size ? kept.map(({ id, screen, device: on, index }) => {
           // Its device is on; otherwise it is only being kept.
           const shown = copyOf.has(id) && inIsolation(id);
@@ -4958,8 +5236,8 @@ export function FlowCanvas({
                 outline: (selected === id || bunch.copies.includes(id)) && picked?.copyId !== id && tapping !== id ? `${2 / view.scale}px solid ${pieceTone(id)}` : hoverLayer === id && pieceByKey(id)?.kind !== "text" ? `${1 / view.scale}px solid ${pieceTone(id)}` : undefined,
                 outlineOffset: isPiece(id) ? 0 : 3 / view.scale,
                 "--i": Math.min(index, 8),
-                // A prototype's screen is out of sight until the whole canvas arrives (a device switched on later shows its placeholder straight away); a component placed on the canvas is there at once, its page fading in over it.
-                opacity: revealed || isPiece(id) ? pieceByKey(id)?.opacity : 0,
+                // A screen is there from the moment the canvas is laid out, as its placeholder; a component placed on the canvas is there at once, its page fading in over it.
+                opacity: laidOut || isPiece(id) ? pieceByKey(id)?.opacity : 0,
                 // How the layer looks: a colour behind it, corners (which cut it off, so what is in it follows them), drawn on its own box.
                 ...(pieceByKey(id) ? { background: pieceByKey(id)!.fill, borderRadius: pieceByKey(id)!.radius || undefined, overflow: pieceByKey(id)!.radius ? "hidden" : undefined } : {}),
                 // The text being typed is the field over it: the drawn one is out of sight meanwhile, or both would show.
@@ -4967,14 +5245,16 @@ export function FlowCanvas({
                 pointerEvents: stateOfKey(id, "hidden") || stateOfKey(id, "locked") ? "none" : undefined,
                 clipPath: clipOf(id, spot),
               } as React.CSSProperties}
-              className={`absolute block text-left outline-none ${isPiece(id) ? "[&>span[aria-hidden]]:border-0 [&>span[aria-hidden]]:bg-transparent" : "overflow-hidden rounded-[calc(var(--r-device)*0.5)] bg-surface"} ${opening.has(id) && !isPiece(id) ? "stagger-in" : ""} ${arrived(id) ? "" : "pointer-events-none"}`}
+              className={`absolute block text-left outline-none ${isPiece(id) ? "[&>span[aria-hidden]]:border-0 [&>span[aria-hidden]]:bg-transparent" : "overflow-hidden rounded-[calc(var(--r-device)*0.5)] bg-surface"} ${arrived(id) ? "" : "pointer-events-none"}`}
             >
               <ScreenSurface
+                held={onOneApp(id, screen) || onBridge(id, screen)}
+                rank={() => nearView.current(id)}
                 components={pieceComponent(id)}
                 asCopies={asCopies}
                 // A flow's screen is copied at the height it has: pulled taller, it is read again at that height.
                 copyHeight={pieceByKey(id)?.kind === "state" ? pageHeight(id) : 0}
-                live={usingId === id}
+                live={usingId === id || (!!inspect && inspectLive === id)}
                 interactive={usingId === id}
                 onLeave={() => setUsing(null)}
                 registerCopy={(page) => {
@@ -4989,6 +5269,14 @@ export function FlowCanvas({
                 known={pageHeights[id] !== undefined}
                 onReady={() => {
                   setReadyIds((now) => (now.has(id) ? now : new Set(now).add(id)));
+                  // The press that woke this screen for the handoff is made now that it is there.
+                  const waiting = inspectWaiting.current;
+                  const frame = frames.current.get(id);
+                  const copy = copies.find((item) => item.id === id);
+                  if (waiting?.id === id && frame && copy) {
+                    inspectWaiting.current = null;
+                    void inspectOn(copy, frame, waiting.x, waiting.y);
+                  }
                   if (isPiece(id)) {
                     applyFixed(id);
                     measurePiece(id);
@@ -5005,7 +5293,6 @@ export function FlowCanvas({
                   frames.current.delete(id);
                   // Gone with its device: switched on again, it loads again, as a placeholder until it has.
                   setReadyIds((now) => without(now, id));
-                  setOpening((now) => without(now, id));
                 }}
                 src={`${withParams(screen.url ?? base, screen.params)}${Object.keys(screen.params).length ? "&" : "?"}${PREVIEW_QUERY}`}
                 device={on}
@@ -5024,7 +5311,7 @@ export function FlowCanvas({
               ) : null}
               {/* A layer of the canvas's own over the page, so a swipe lands on the canvas and never on something that scrolls inside the screen, whatever address the page is on. */}
               {/* Not over the screen that is being used: that one takes the pointer itself. */}
-              {usingId === id ? null : <span aria-hidden className="absolute inset-0 [will-change:transform]" />}
+              {usingId === id ? null : <span aria-hidden className="absolute inset-0" />}
             </Screen>
           );
         }) : null}
@@ -5095,7 +5382,7 @@ export function FlowCanvas({
         Sticky notes are drawn here, at the size they are on screen, and not inside the world that is scaled: a note in the world is a picture stretched, and soft in
         Safari however far in. Here its box, its words and its shadow are each set to the pixels they take, so they are as sharp as any text at every zoom.
       */}
-      {size ? (
+      <CameraLayer idle={!size || !shapes.some((one) => one.shape === "sticky")} camera={camera} render={() => size ? (
         <div className="pointer-events-none absolute inset-0">
           {shapes
             .filter((one) => one.shape === "sticky" && !frameState(one.id, "hidden"))
@@ -5129,7 +5416,7 @@ export function FlowCanvas({
               />
             ))}
         </div>
-      ) : null}
+      ) : null} />
 
       {/* Isolated: says so, and is the way out. */}
       {isolated ? (
@@ -5153,21 +5440,6 @@ export function FlowCanvas({
           />
         </span>
       ) : null}
-      {/* While the pages load: a quiet loader in the middle, which gives way as they arrive. */}
-      <div
-        aria-live="polite"
-        className={`pointer-events-none absolute inset-0 grid place-items-center transition-opacity duration-[var(--dur-standard)] ease-[var(--curve-standard)] ${loadingScreens ? "" : "opacity-0"}`}
-      >
-        <div className="flex flex-col items-center gap-3">
-          {/* Turns; with reduced motion it breathes instead, so it still says something is happening. */}
-          <svg aria-hidden viewBox="0 0 24 24" className="spin size-7 text-foreground-muted">
-            <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" strokeOpacity="0.2" strokeWidth="2.5" />
-            <path d="M12 3a9 9 0 0 1 9 9" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
-          </svg>
-          <span className="text-14 text-foreground-muted">{saying}</span>
-        </div>
-      </div>
-
       {placing ? (
         <div
           onClick={(event) => void place(event)}
@@ -5179,6 +5451,7 @@ export function FlowCanvas({
 
       {/* Everything drawn over the screens fades in with them, and the pins with it. */}
       <div data-ready={revealed ? "" : undefined} className="fade-in pointer-events-none absolute inset-0">
+      <CameraLayer follow level={(scale) => (labelled(scale) ? "1" : "0")} camera={camera} render={() => { const arrows = arrowsNow(); const measured = measuredNow(); return (<>
       {size ? (
         <>
           <svg aria-hidden width={size.width} height={size.height} className="pointer-events-none absolute inset-0 text-foreground-subtle">
@@ -5201,11 +5474,11 @@ export function FlowCanvas({
           </svg>
 
           {(isolated ? [] : arrows).map((arrow) =>
-            arrow.label ? (
+            arrow.label && labelled() ? (
               <span
                 key={`${arrow.key}-label`}
                 style={{ left: arrow.mid.x, top: arrow.mid.y }}
-                className="pointer-events-none absolute max-w-48 -translate-x-1/2 -translate-y-1/2 truncate rounded-[var(--r-full)] bg-surface px-2.5 py-1 text-11 text-foreground-muted"
+                className="[transform:scale(calc(1/var(--k,1)))] pointer-events-none absolute max-w-48 -translate-x-1/2 -translate-y-1/2 truncate rounded-[var(--r-full)] bg-surface px-2.5 py-1 text-11 text-foreground-muted"
               >
                 {arrow.label}
               </span>
@@ -5254,6 +5527,7 @@ export function FlowCanvas({
             // Only a top-level frame is named on the canvas; what is in one is named in the layers. A section is not a frame to name things by: what is in one stays top level.
             // A sticky note isn't named: it says what it says, and who by.
             if ((one.parent && !byId.get(one.parent)?.section) || one.shape === "sticky" || frameState(one.id, "hidden")) return null;
+            if (!labelled() && renaming !== one.id) return null;
             const spot = toScreen(one.x, one.y);
             // Double-clicked, the name is a field, right where it is.
             if (renaming === one.id)
@@ -5285,7 +5559,7 @@ export function FlowCanvas({
             // A recorded flow's section is locked, and its name is not a handle: it is named, and Play and Focus are beside it, small, outside the section's top left.
             if (one.section && pieces.some((piece) => piece.parent === one.id && piece.kind === "state"))
               return (
-                <div key={`${one.id}-name`} style={{ left: spot.x, top: spot.y - 32, maxWidth: Math.max(120, one.width * view.scale) }} className="pointer-events-none absolute flex items-center gap-1">
+                <div key={`${one.id}-name`} style={{ left: spot.x, top: spot.y - 32, maxWidth: Math.max(120, one.width * view.scale) }} className="[transform:scale(calc(1/var(--k,1)))] [transform-origin:0_100%] pointer-events-none absolute flex items-center gap-1">
                   <span
                     onPointerDown={(event) => frameDown(event, one)}
                     onPointerUp={frameUp}
@@ -5318,7 +5592,7 @@ export function FlowCanvas({
                 onPointerLeave={() => setHoverShape((now) => (now === one.id ? null : now))}
                 onDoubleClick={() => !viewOnly && !one.locked && setRenaming(one.id)}
                 style={{ left: spot.x, top: spot.y - (one.section ? 30 : 22), maxWidth: Math.max(60, one.width * view.scale) }}
-                className={`absolute select-none truncate text-11 font-medium ${one.section ? "rounded-[var(--r-lg)] bg-surface-inset px-2.5 py-1 leading-4" : ""} ${placing || framing || one.locked ? "pointer-events-none" : "pointer-events-auto cursor-default"} ${shape === one.id || bunch.frames.includes(one.id) ? "text-foreground" : "text-foreground-muted"}`}
+                className={`[transform:scale(calc(1/var(--k,1)))] [transform-origin:0_100%] absolute select-none truncate text-11 font-medium ${one.section ? "rounded-[var(--r-lg)] bg-surface-inset px-2.5 py-1 leading-4" : ""} ${placing || framing || one.locked ? "pointer-events-none" : "pointer-events-auto cursor-default"} ${shape === one.id || bunch.frames.includes(one.id) ? "text-foreground" : "text-foreground-muted"}`}
               >
                 {one.name}
               </span>
@@ -5430,6 +5704,7 @@ export function FlowCanvas({
             // A placeholder has its name too.
             const stateScreen = pieceByKey(id)?.kind === "state";
             if (!revealed || (isPiece(id) && !stateScreen) || isolated) return null;
+            if (!labelled() && renaming !== id) return null;
             const spot = toScreen(at(id).x, at(id).y);
             // A kept state's name is a field, right where it is, when it has just been kept or is double-clicked.
             if (stateScreen && renaming === id)
@@ -5470,10 +5745,16 @@ export function FlowCanvas({
                 onPointerEnter={(event) => !event.buttons && setHoverLayer(id)}
                 onPointerLeave={() => setHoverLayer((now) => (now === id ? null : now))}
                 style={{ left: spot.x, top: spot.y - 22, maxWidth: Math.max(60, widthOf(id) * view.scale) }}
-                className={`absolute flex select-none items-center gap-1.5 text-11 font-medium ${placing ? "pointer-events-none" : "pointer-events-auto cursor-grab"} ${selected === id ? "text-foreground" : "text-foreground-muted"}`}
+                className={`[transform:scale(calc(1/var(--k,1)))] [transform-origin:0_100%] absolute flex select-none items-center gap-1.5 text-11 font-medium ${placing ? "pointer-events-none" : "pointer-events-auto cursor-grab"} ${selected === id ? "text-foreground" : "text-foreground-muted"}`}
               >
                 {/* With several devices on, each copy says which it is. */}
                 <span className="truncate">{devices.length > 1 && !stateScreen ? `${screen.name} · ${on.name}` : screen.name}</span>
+                {/* Which a screen is while copies are being worked on: green is a copy (nothing running), red a page that is running. */}
+                {!isComponentPiece(id) && pieceByKey(id)?.kind !== "text" ? (
+                  <span className={`shrink-0 rounded-[var(--r-xs)] px-1 text-11 font-medium leading-4 ${copyPages.current.has(id) ? "bg-success text-success-foreground" : "bg-destructive text-destructive-foreground"}`}>
+                    {copyPages.current.has(id) ? "Copy" : "Live"}
+                  </span>
+                ) : null}
                 {/* As a fork's: the screen runs, to be used in place, and is let go of to pick from it again. */}
                 <button
                   type="button"
@@ -5634,8 +5915,10 @@ export function FlowCanvas({
             : null}
         </div>
       ) : null}
+      </>); }} />
       </div>
 
+      <CameraLayer idle={!(openComment && openAt && visible) && !(draft && draftAt && comments)} camera={camera} render={() => (<>
       {openComment && openAt && visible ? (
         <CommentCard
           comment={openComment}
@@ -5679,6 +5962,8 @@ export function FlowCanvas({
           />
         </Card>
       ) : null}
+
+      </>)} />
 
       {/* One card at the top right: the zoom, play and share, and under them the properties of whatever is selected. */}
       <div data-ui="" className={`pointer-events-none absolute z-[var(--z-raised)] hidden cursor-default flex-col items-end transition-[top,right,bottom] duration-[var(--dur-standard)] ease-[var(--curve-standard)] sm:flex ${docked ? "inset-y-0 right-0" : "bottom-16 right-4 top-4"}`}>
@@ -6702,7 +6987,63 @@ const ComponentBox = memo(function ComponentBox({ id, piece, entry, label, index
   );
 });
 
-function ScreenSurface({ asCopies, copyHeight = 0, live, interactive, onLeave, known, registerCopy, components, ...frame }: { /** Names to take as components in this screen's copy (a component put on the canvas). */ components?: string[]; asCopies: boolean; /** See `keyOf` in screen-copies.ts. */ copyHeight?: number; live: boolean; interactive: boolean; onLeave: () => void; known: boolean; registerCopy: (page: FramePage | null) => void } & Omit<React.ComponentProps<typeof ScreenFrame>, "interactive" | "onLeave" | "donate">) {
+/**
+ * What has to follow the view as it moves (names, arrows, pins, handles, the cards at a pin), without the whole canvas, and every screen on it, being drawn again
+ * for each step of a pan or zoom.
+ *
+ * Plain, it is drawn again each camera frame, before the browser paints, so it is never a frame behind the world. With `follow` it is drawn once and then carried
+ * by the camera like the world is: one transform on the layer, from where the view was when it was drawn to where it is, which is exact for a pan and moves
+ * everything together for a zoom. No React in the frame at all. It is drawn again (and the transform put back) when the view has stopped, or when a zoom has
+ * carried it so far that what is meant to stay one size (a name, a handle) would show as stretched. Not for what is placed against the window (`position: fixed`),
+ * which a transform would take its place from.
+ */
+function CameraLayer({ camera, render, follow = false, idle = false, level }: { camera: CanvasCamera; render: () => React.ReactNode; follow?: boolean; /** Has nothing to draw: it isn't drawn again as the camera moves. */ idle?: boolean; /** What the layer shows at a zoom, as a string: drawn again the moment that changes (a name that appears at a size). */ level?: (scale: number) => string }) {
+  const [, again] = useReducer((n: number) => n + 1, 0);
+  const layer = useRef<HTMLDivElement>(null);
+  // The view it was drawn from: the target, which is what `render` reads.
+  const drawn = useRef<CameraView>(camera.target);
+  // The `--k` last written: a pan leaves it at 1 and so writes nothing, which would otherwise make the browser look at every style under the layer each frame.
+  const sent = useRef(1);
+  useLayoutEffect(() => {
+    sent.current = 1;
+    drawn.current = { ...camera.target };
+    layer.current?.style.removeProperty("transform");
+    layer.current?.style.removeProperty("--k");
+  });
+  // Read when a frame comes, so a new function each render doesn't make the layer subscribe again.
+  const levelOf = useRef(level);
+  useEffect(() => {
+    levelOf.current = level;
+  });
+  useEffect(
+    () =>
+      idle ? undefined : camera.subscribeFrame((now) => {
+        if (!follow) return void flushSync(again);
+        const from = drawn.current;
+        const k = now.scale / from.scale;
+        const level = levelOf.current;
+        if (Math.abs(k - 1) > 0.2 || (level && level(now.scale) !== level(from.scale))) return void flushSync(again);
+        // On whole device pixels, as the world is, so words in it stay as sharp as they are at rest.
+        const dpr = window.devicePixelRatio || 1;
+        const snap = (value: number) => Math.round(value * dpr) / dpr;
+        // What is to stay one size (a name) is told how far the layer is carried, and is scaled back by it.
+        if (k !== sent.current) {
+          sent.current = k;
+          layer.current?.style.setProperty("--k", String(k));
+        }
+        layer.current?.style.setProperty("transform", `translate(${snap(now.x - from.x * k)}px, ${snap(now.y - from.y * k)}px) scale(${k})`);
+      }),
+    [camera, follow, idle],
+  );
+  if (!follow) return <>{render()}</>;
+  return (
+    <div ref={layer} style={{ transformOrigin: "0 0" }} className="pointer-events-none absolute inset-0">
+      {render()}
+    </div>
+  );
+}
+
+function ScreenSurface({ asCopies, copyHeight = 0, live, interactive, onLeave, known, rank, registerCopy, components, held = false, ...frame }: { /** Made by the one-app page: nothing to load here, only to wait for the copy. */ held?: boolean; /** Names to take as components in this screen's copy (a component put on the canvas). */ components?: string[]; asCopies: boolean; /** See `keyOf` in screen-copies.ts. */ copyHeight?: number; live: boolean; interactive: boolean; onLeave: () => void; known: boolean; /** How far this screen is from the middle of the view: read nearest first. */ rank?: () => number; registerCopy: (page: FramePage | null) => void } & Omit<React.ComponentProps<typeof ScreenFrame>, "interactive" | "onLeave" | "donate">) {
   // The selected screen is the one being worked on, so it is the page itself.
   const wantsCopy = asCopies && !live;
   const copy = useScreenCopy(frame.src, frame.device.width, wantsCopy, copyHeight);
@@ -6710,10 +7051,12 @@ function ScreenSurface({ asCopies, copyHeight = 0, live, interactive, onLeave, k
   // While copies are wanted the page that is already there offers itself to be read, once it has loaded and settled.
   const names = components?.join("\u0000");
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const offer = useCallback((element: HTMLIFrameElement) => donate(src, device.width, element, components, copyHeight), [src, device.width, names, copyHeight]);
+  const offer = useCallback((element: HTMLIFrameElement) => donate(src, device.width, element, components, copyHeight, rank?.() ?? 0), [src, device.width, names, copyHeight]);
   if (wantsCopy && copy?.state === "ready" && copy.snapshot) {
     return <ScreenCopy snapshot={copy.snapshot} device={device} pageHeight={frame.pageHeight} scale={SCREEN_SCALE} known={known} onReady={frame.onReady} onMeasured={frame.onMeasured} register={registerCopy} />;
   }
+  // Its copy is on its way from the one app: no page of its own is loaded meanwhile, and the screen breathes as a frame's placeholder does.
+  if (held && wantsCopy && copy?.state !== "unavailable") return <span aria-hidden className="pointer-events-none absolute inset-0 rounded-[inherit] border border-border bg-surface-hover pulse-soft" />;
   return <ScreenFrame {...frame} interactive={interactive} onLeave={onLeave} donate={wantsCopy && copy?.state !== "unavailable" ? offer : undefined} />;
 }
 

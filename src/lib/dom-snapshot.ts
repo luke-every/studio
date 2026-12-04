@@ -1,4 +1,4 @@
-import { rootOf } from "@/lib/anchor";
+import { pageKey, rootOf } from "@/lib/anchor";
 import { selectorFor } from "@/lib/edit-dom";
 import { componentOf, tokensOf, type Tokens } from "@/lib/edit-part";
 
@@ -65,8 +65,21 @@ export type Snapshot = {
   truncated: boolean;
   ms: number;
   geometry: Geometry;
+  /**
+   * Set when the copy is styled by the page's own stylesheet instead of by styles baked on every element: the sheet, made to
+   * work inside a shadow root (see `sheetOf`). The copy keeps its classes and lays itself out at whatever width it is shown at,
+   * so one copy serves every breakpoint, and the sheet is the same for every screen of a prototype, so it is held once.
+   */
+  css?: string;
+  /** `@property` rules, which only work in the document itself and not in a shadow root. */
+  hoisted?: string;
   /** The page's design tokens, read where it ran: a copy has no stylesheets to read them from. */
   tokens: Tokens;
+  /** What the page was saying when it was read (see `pageKey`), as the live page would say it: what a comment left on the copy is told apart by. */
+  page?: string;
+  /** The address the page was at when it was read, as an anchor names its page: not for a screen read out of a page that holds several (its own address is that of the page it is on). */
+  path?: string;
+  hash?: string;
   check?: Check;
 };
 
@@ -194,6 +207,147 @@ function serialize(element: Element, context: Context): string {
   return `${open}${inner}</${out}>`;
 }
 
+/**
+ * The same elements as `serialize`, but as the page wrote them: its classes, its own inline styles and every attribute a rule
+ * might select on. Nothing is baked, so the page's stylesheet (see `sheetOf`) does the styling, at any width. Elements that are
+ * hidden at this width keep what is inside them, since another width may show it.
+ */
+/** A class that turns on at some width or container size (`md:flex`, `max-lg:block`, `@md:grid`): what is hidden under one may be shown at another. */
+const RESPONSIVE = /(?:^|\s)(?:sm|md|lg|xl|2xl|min-[^\s:]+|max-[^\s:]+|@[^\s:]+):|@media/;
+
+function serializeStyled(element: Element, context: Context): string {
+  if (context.nodes >= MAX_NODES) {
+    context.truncated = true;
+    return "";
+  }
+  const tag = element.localName;
+  if (SKIP.has(tag)) return "";
+  if (tag.includes("-") && element.shadowRoot) return "";
+  const style = context.view.getComputedStyle(element);
+  context.nodes++;
+  const out = RENAMED[tag] ?? tag;
+  let attributes = "";
+  if (context.index.length === 0) attributes += " data-studio-root";
+  attributes += ` data-ix="${context.index.length}"`;
+  context.flags.push({ contents: style.display === "contents", hittable: style.pointerEvents !== "none" });
+  const top = context.index.length === 0;
+  context.index.push(element);
+  // The page's own `html` and `body` stand for the copy's top element, so what they carry (a font's variable class, a theme) goes with it.
+  const doc = element.ownerDocument;
+  const carried = top ? [doc.documentElement.className, element !== doc.body ? doc.body.className : ""].filter(Boolean).join(" ") : "";
+  let classed = false;
+  for (const attribute of Array.from(element.attributes)) {
+    const name = attribute.name;
+    if (name.startsWith("on") || name === "srcset" || name === "sizes" || name === "data-ix" || name === "data-studio-root" || (tag === "img" && name === "src")) continue;
+    // The top element's own size is the width the page was read at (or the box a page of several screens put it in): it takes the copy's instead.
+    if (name === "class" && carried) {
+      classed = true;
+      attributes += ` class="${escapeAttribute(`${attribute.value} ${carried}`)}"`;
+      continue;
+    }
+    const value = top && name === "style" ? attribute.value.replace(/(^|;)\s*(min-|max-)?(width|height)\s*:[^;]*/g, "$1") : attribute.value;
+    attributes += ` ${name}="${escapeAttribute(value)}"`;
+  }
+  if (carried && !classed) attributes += ` class="${escapeAttribute(carried)}"`;
+  if (tag === "img") {
+    const image = element as HTMLImageElement;
+    attributes += ` src="${escapeAttribute(image.currentSrc || image.src)}"`;
+  }
+  if (tag === "input") {
+    const input = element as HTMLInputElement;
+    attributes += ` value="${escapeAttribute(input.value)}"${input.checked ? " checked" : ""}`;
+  }
+  const open = `<${out}${attributes}>`;
+  if (VOID.has(tag)) return open;
+  // Hidden, and nothing about it says another width shows it: an empty shell, so the siblings keep their places.
+  if (style.display === "none" && !RESPONSIVE.test(element.getAttribute("class") ?? "")) return `${open}</${out}>`;
+  if (tag === "video" || tag === "canvas" || tag === "audio") return `${open}</${out}>`;
+  if (tag === "textarea") return `${open}${escapeText((element as HTMLTextAreaElement).value)}</${out}>`;
+  let inner = "";
+  for (const child of Array.from(element.childNodes)) {
+    if (child.nodeType === 3) inner += escapeText((child as Text).data);
+    else if (child.nodeType === 1) inner += serializeStyled(child as Element, context);
+  }
+  return `${open}${inner}</${out}>`;
+}
+
+const absolute = (css: string, base: string) =>
+  css.replace(/url\((['"]?)(.*?)\1\)/g, (match, quote: string, address: string) => {
+    if (/^(data:|https?:|blob:|#)/.test(address)) return match;
+    try {
+      return `url(${quote}${new URL(address, base).href}${quote})`;
+    } catch {
+      return match;
+    }
+  });
+/** Viewport units become the copy's own box (its host is a size container), so a screen is as tall and wide as it is drawn, not as the window is. */
+const units = (css: string) => css.replace(/([\d.])(?:d|s|l)?(vw|vh|vmin|vmax)(?![\w-])/g, (_, digit: string, unit: string) => `${digit}${unit === "vw" ? "cqw" : unit === "vh" ? "cqh" : unit === "vmin" ? "cqmin" : "cqmax"}`);
+const selectors = (text: string) =>
+  text
+    .replace(/:root(?![\w-])/g, ":host")
+    .replace(/(^|[\s,>+~(])html(?![\w-])/g, "$1:host")
+    .replace(/(^|[\s,>+~(])body(?![\w-])/g, "$1[data-studio-root]");
+/** A media condition that only asks about the width or height of the window is about the box the screen is drawn in. */
+const sizeOnly = (condition: string) => {
+  const groups = condition.match(/\([^()]*\)/g);
+  if (groups?.some((group) => !/width|height/.test(group) || /device|orientation|aspect|resolution|prefers|hover|pointer/.test(group))) return false;
+  return condition.replace(/\([^()]*\)/g, "").replace(/\b(and|screen|all)\b|\s/g, "") === "";
+};
+
+type Sheet = { css: string; hoisted: string[] };
+
+function emit(rule: CSSRule, base: string, into: Sheet): string {
+  const text = rule.cssText;
+  if (rule.type === 1) {
+    const style = rule as CSSStyleRule;
+    const nested = Array.from((style as unknown as { cssRules?: CSSRuleList }).cssRules ?? []).map((one) => emit(one, base, into)).join("");
+    return `${selectors(style.selectorText)}{${units(absolute(style.style.cssText, base))}${nested}}`;
+  }
+  if (rule.type === 5 || rule.type === 3 || rule.type === 6 || rule.type === 10) return "";
+  if (text.startsWith("@property")) {
+    into.hoisted.push(text);
+    return "";
+  }
+  if (rule.type === 7 || rule.type === 8) return absolute(text, base);
+  const inside = (rule as unknown as { cssRules?: CSSRuleList }).cssRules;
+  if (!inside) return text;
+  const body = Array.from(inside).map((one) => emit(one, base, into)).join("");
+  const header = text.slice(0, text.indexOf("{")).trim();
+  if (rule.type === 4) {
+    const condition = (rule as CSSMediaRule).media.mediaText;
+    if (sizeOnly(condition)) {
+      const wanted = condition.replace(/\b(screen|all)\b( and)?/g, "").replace(/^\s*and\s+/, "").trim();
+      return wanted ? `@container ${wanted}{${body}}` : body;
+    }
+  }
+  return `${header}{${body}}`;
+}
+
+/**
+ * The page's stylesheets as one sheet that works inside a shadow root: `:root`, `html` and `body` name the copy's own root,
+ * size media queries become container queries on the box the copy sits in, viewport units are that box's, and the page's
+ * motion is switched off. `@property` rules are returned apart, to be put in the document. Addresses are made absolute.
+ */
+function sheetOf(doc: Document): { css: string; hoisted: string } {
+  const into: Sheet = { css: "", hoisted: [] };
+  const sheets = [...Array.from(doc.styleSheets), ...Array.from(doc.adoptedStyleSheets ?? [])];
+  for (const sheet of sheets) {
+    if (sheet.disabled || /print/.test(sheet.media?.mediaText ?? "")) continue;
+    let list: CSSRuleList;
+    try {
+      list = sheet.cssRules;
+    } catch {
+      continue;
+    }
+    const base = sheet.href ?? doc.baseURI;
+    for (const rule of Array.from(list)) into.css += emit(rule, base, into);
+  }
+  if (!into.css.trim()) return { css: "", hoisted: "" };
+  // Lowest of every layer: the copy starts from nothing, so the studio's own text colour and font don't run through the host into the page's elements.
+  const css = `@layer studio-reset{:host{all:initial;display:block;visibility:inherit}[data-studio-root]{width:100%;height:100%}}${into.css}*,*::before,*::after{animation:none!important;transition:none!important}:host([data-moving]) *,:host([data-moving]) *::before,:host([data-moving]) *::after{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;filter:none!important}`;
+  return { css, hoisted: [...new Set(into.hoisted)].join("\n") };
+}
+
 /** The page's `@font-face` rules, with every address made absolute. */
 function fontRules(doc: Document) {
   const rules: string[] = [];
@@ -286,11 +440,12 @@ async function verify(doc: Document, html: string, fonts: string, index: Element
 }
 
 /** Every copied element's box and place in the tree, read from the live page. */
-function geometryOf(doc: Document, context: Context, names: string[] | null): Geometry {
+function geometryOf(doc: Document, context: Context, names: string[] | null, from?: Element, measured = true): Geometry {
   const { index, flags } = context;
   const at = new Map<Element, number>();
   index.forEach((element, ix) => at.set(element, ix));
-  const origin = doc.body.getBoundingClientRect();
+  // A styled copy lays itself out and is measured where it is shown (see copy-page.ts), so its boxes aren't read here: reading every one forces the page to lay out for nothing.
+  const origin = measured ? (from ?? doc.body).getBoundingClientRect() : new DOMRect();
   const boxes = new Float32Array(index.length * 4);
   const parent = new Int32Array(index.length).fill(-1);
   const drawn = new Uint8Array(index.length);
@@ -300,8 +455,8 @@ function geometryOf(doc: Document, context: Context, names: string[] | null): Ge
   const known = names?.length ? new Set(names) : null;
   const instances = new Map<Element, number>();
   index.forEach((element, ix) => {
-    const rect = element.getBoundingClientRect();
-    boxes.set([rect.left - origin.left, rect.top - origin.top, rect.width, rect.height], ix * 4);
+    const rect = measured ? element.getBoundingClientRect() : null;
+    if (rect) boxes.set([rect.left - origin.left, rect.top - origin.top, rect.width, rect.height], ix * 4);
     for (let up = element.parentElement; up; up = up.parentElement) {
       const found = at.get(up);
       if (found !== undefined) {
@@ -309,7 +464,7 @@ function geometryOf(doc: Document, context: Context, names: string[] | null): Ge
         break;
       }
     }
-    drawn[ix] = rect.width >= 8 && rect.height >= 8 && !flags[ix].contents ? 1 : 0;
+    drawn[ix] = (!rect || (rect.width >= 8 && rect.height >= 8)) && !flags[ix].contents ? 1 : 0;
     hittable[ix] = flags[ix].hittable ? 1 : 0;
     const found = componentOf(element, known ?? new Set<string>());
     const root = found ? at.get(found.root) : undefined;
@@ -323,32 +478,79 @@ function geometryOf(doc: Document, context: Context, names: string[] | null): Ge
       inComponent[ix] = which;
     }
   });
-  return { count: index.length, boxes, parent, drawn, hittable, root: at.get(rootOf(doc)) ?? 0, components, inComponent };
+  return { count: index.length, boxes, parent, drawn, hittable, root: at.get(rootOf(doc, from)) ?? 0, components, inComponent };
 }
 
 /** Reads the page that has loaded in `frame`, at the width it is drawn at. With `check`, also measures how faithful the copy is. */
-export async function snapshotOf(frame: HTMLIFrameElement, options: { check?: boolean; components?: string[] | null } = {}): Promise<Snapshot> {
+export async function snapshotOf(frame: HTMLIFrameElement, options: { check?: boolean; baked?: boolean; components?: string[] | null } = {}): Promise<Snapshot> {
   const doc = frame.contentDocument;
   const view = frame.contentWindow as (Window & typeof globalThis) | null;
   if (!doc || !view) throw new Error("This page is on another address, so the studio can't read it. Use a page on the studio's own address, like /p/<name>/<version>.");
   return snapshotOfDocument(doc, view, document, { ...options, width: frame.clientWidth || 390 });
 }
 
+const styled = new WeakMap<Document, { key: string; value: { css: string; hoisted: string; fonts: string; tokens: Tokens } }>();
+
+/**
+ * What every screen of one page load has in common, worked out once: the rewritten stylesheet, its fonts and its tokens. A page that reads many screens
+ * (or is read again) would otherwise rewrite the same ~100KB of CSS each time. It is worked out again when the page's stylesheets change.
+ */
+function pageStyles(doc: Document) {
+  let key = String(doc.styleSheets.length) + ":" + String(doc.adoptedStyleSheets?.length ?? 0);
+  for (const sheet of Array.from(doc.styleSheets)) {
+    try {
+      key += `,${sheet.cssRules.length}`;
+    } catch {
+      key += ",x";
+    }
+  }
+  const known = styled.get(doc);
+  if (known?.key === key) return known.value.css ? known.value : null;
+  const sheet = sheetOf(doc);
+  const value = { ...sheet, fonts: fontRules(doc), tokens: tokensOf(doc) };
+  styled.set(doc, { key, value });
+  return value.css ? value : null;
+}
+
+/**
+ * Waits for a page to be worth reading: its fonts are in, and nothing in it has changed for a moment. What is only an entrance (an animation that ends)
+ * is finished rather than waited for. Gives up after `max` and reads it as it is.
+ */
+export async function settlePage(doc: Document, view: Window & typeof globalThis, { quiet = 250, max = 8000 } = {}) {
+  const started = performance.now();
+  await doc.fonts?.ready;
+  let last = performance.now();
+  const watch = new view.MutationObserver(() => (last = performance.now()));
+  watch.observe(doc.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
+  try {
+    while (performance.now() - started < max) {
+      for (const one of doc.getAnimations()) if (one.effect?.getComputedTiming().iterations !== Infinity) one.finish();
+      if (doc.body?.querySelectorAll("*").length > 10 && performance.now() - last > quiet) return;
+      await new Promise((done) => setTimeout(done, 50));
+    }
+  } finally {
+    watch.disconnect();
+  }
+}
+
 /** Reads a page in its own window: from the studio for a page it can see into, or from inside a page on another address (see `record-page.ts`). `host` is where the empty page that styles are compared with is made. */
-export async function snapshotOfDocument(doc: Document, view: Window & typeof globalThis, host: Document, options: { check?: boolean; components?: string[] | null; width?: number } = {}): Promise<Snapshot> {
+export async function snapshotOfDocument(doc: Document, view: Window & typeof globalThis, host: Document, options: { check?: boolean; /** Bake every element's styles instead of using the page's stylesheet. */ baked?: boolean; components?: string[] | null; width?: number; /** One box of the page to read as the whole (a screen among several on one page), instead of the page. */ from?: Element } = {}): Promise<Snapshot> {
   const started = performance.now();
 
-  // An empty page to learn what each kind of element looks like with no styling at all.
-  const empty = host.createElement("iframe");
-  empty.style.cssText = "position:fixed;left:-99999px;top:0;width:390px;height:844px;border:0";
-  host.body.appendChild(empty);
+  // An empty page to learn what each kind of element looks like with no styling at all: made only when styles are baked (a styled copy never asks).
+  let empty: HTMLIFrameElement | null = null;
   try {
-    const bare = empty.contentDocument!;
     const cache = new Map<string, CSSStyleDeclaration>();
     const baseline = (tag: string, svg: boolean) => {
       const key = `${svg ? "svg:" : ""}${tag}`;
       let style = cache.get(key);
       if (!style) {
+        if (!empty) {
+          empty = host.createElement("iframe");
+          empty.style.cssText = "position:fixed;left:-99999px;top:0;width:390px;height:844px;border:0";
+          host.body.appendChild(empty);
+        }
+        const bare = empty.contentDocument!;
         const element = svg ? bare.createElementNS(SVG, tag) : bare.createElement(tag);
         bare.body.appendChild(element);
         style = empty.contentWindow!.getComputedStyle(element);
@@ -357,23 +559,33 @@ export async function snapshotOfDocument(doc: Document, view: Window & typeof gl
       return style;
     };
     const context: Context = { view, baseline, nodes: 0, truncated: false, index: [], flags: [] };
-    const body = doc.body;
-    const html = serialize(body, context);
-    const width = Math.ceil(doc.documentElement.scrollWidth);
-    const height = Math.ceil(doc.documentElement.scrollHeight);
+    const body = options.from ?? doc.body;
+    // A page that holds several screens may keep them from being pressed (`pointer-events: none` up the page), which every element inside would inherit: it is read as the screen's own page would be.
+    const held = options.from instanceof HTMLElement ? options.from.style.getPropertyValue("pointer-events") : null;
+    if (options.from instanceof HTMLElement) options.from.style.setProperty("pointer-events", "auto");
+    const page = options.baked ? null : pageStyles(doc);
+    const sheet = page ?? { css: "", hoisted: "" };
+    const html = sheet.css ? serializeStyled(body, context) : serialize(body, context);
+    if (options.from instanceof HTMLElement) {
+      if (held) options.from.style.setProperty("pointer-events", held);
+      else options.from.style.removeProperty("pointer-events");
+    }
+    const box = options.from?.getBoundingClientRect();
+    const width = box ? Math.ceil(box.width) : Math.ceil(doc.documentElement.scrollWidth);
+    const height = box ? Math.ceil(box.height) : Math.ceil(doc.documentElement.scrollHeight);
     const background = view.getComputedStyle(doc.documentElement).backgroundColor;
-    const fonts = fontRules(doc);
-    const geometry = geometryOf(doc, context, options.components ?? null);
-    const made: Snapshot = { html, fonts, geometry, tokens: tokensOf(doc), width, height, background: background === "rgba(0, 0, 0, 0)" ? view.getComputedStyle(body).backgroundColor : background, nodes: context.nodes, truncated: context.truncated, ms: performance.now() - started };
-    if (options.check) made.check = await verify(doc, html, fonts, context.index, options.width || 390);
+    const fonts = page?.fonts ?? fontRules(doc);
+    const geometry = geometryOf(doc, context, options.components ?? null, options.from, !sheet.css);
+    const made: Snapshot = { html, fonts, css: sheet.css || undefined, hoisted: sheet.hoisted || undefined, geometry, tokens: page?.tokens ?? tokensOf(doc), page: pageKey(doc, options.from instanceof HTMLElement ? options.from : undefined), path: options.from ? undefined : doc.location.pathname, hash: options.from ? undefined : doc.location.hash, width, height, background: background === "rgba(0, 0, 0, 0)" ? view.getComputedStyle(body).backgroundColor : background, nodes: context.nodes, truncated: context.truncated, ms: performance.now() - started };
+    if (options.check && !sheet.css) made.check = await verify(doc, html, fonts, context.index, options.width || 390);
     return made;
   } finally {
-    empty.remove();
+    (empty as HTMLIFrameElement | null)?.remove();
   }
 }
 
 /** Loads `src` in a hidden frame of a screen's size, lets it settle, and reads it. */
-export async function captureFrom(src: string, size: { width: number; height: number }, options: { check?: boolean } = {}): Promise<Snapshot> {
+export async function captureFrom(src: string, size: { width: number; height: number }, options: { check?: boolean; baked?: boolean } = {}): Promise<Snapshot> {
   const frame = document.createElement("iframe");
   frame.style.cssText = `position:fixed;left:-99999px;top:0;width:${size.width}px;height:${size.height}px;border:0`;
   document.body.appendChild(frame);

@@ -1291,7 +1291,7 @@ export function PrototypeFrame({
       ) : null}
 
       {(showingFlow || (canvasKey && warmKey === canvasKey)) && canvas && addressed ? (
-        <div ref={canvasBox} inert={!showingFlow} className={`absolute inset-0 transition-[border-radius] duration-[var(--dur-standard)] ease-[var(--curve-standard)] ${showingFlow ? "" : "pointer-events-none invisible"} ${terminalShown ? "overflow-hidden rounded-r-[var(--r-tile)]" : ""}`}>
+        <div ref={canvasBox} inert={!showingFlow} className={`absolute inset-0 transition-[border-radius] duration-[var(--dur-standard)] ease-[var(--curve-standard)] ${showingFlow ? "" : "pointer-events-none invisible opacity-0"} ${terminalShown ? "overflow-hidden rounded-r-[var(--r-tile)]" : ""}`}>
           <FlowCanvas
             viewOnly={minimal || devView}
             dev={devView}

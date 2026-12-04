@@ -1,5 +1,7 @@
 import { jsxOf } from "@/lib/jsx-snapshot";
-import type { Box, Reach } from "@/lib/anchor";
+import { clamp, stateOf, type Box, type Reach, type Spot } from "@/lib/anchor";
+import type { Anchor } from "@/lib/comments";
+import { selectorFor } from "@/lib/edit-dom";
 import type { Snapshot } from "@/lib/dom-snapshot";
 import { nameOfElement, treeOfRoot } from "@/lib/page-tree";
 import { describePart } from "@/lib/edit-part";
@@ -37,8 +39,65 @@ export function copyDocument(shadow: ShadowRoot): Document {
   } as unknown as Document;
 }
 
+/** An element's words as the live page would give them for an anchor's `text`: the copy's `x-pseudo` marks (generated content) aren't the page's own words. */
+const wordsOf = (element: Element) => {
+  const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+  let text = "";
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) if (!node.parentElement?.closest("x-pseudo")) text += node.textContent ?? "";
+  return text.replace(/\s+/g, " ").trim().slice(0, 60);
+};
+
+/**
+ * Where every element of a styled copy (see `Snapshot.css`) is at the width it is drawn at, in its own pixels: a copy that lays itself out has
+ * no recorded boxes to go by, so they are read from it, once, and divided by however far the canvas has scaled it. A copy that is culled
+ * (`visibility: hidden`, see the canvas) is shown for the moment it takes.
+ */
+export function measureCopy(shadow: ShadowRoot): { width: number; height: number; boxes: Map<number, number[]>; visible: Set<number> } {
+  const host = shadow.host as HTMLElement;
+  const held = host.style.visibility;
+  host.style.visibility = "visible";
+  try {
+    const k = host.getBoundingClientRect().width / (host.offsetWidth || 1) || 1;
+    const root = shadow.querySelector("[data-studio-root]");
+    const origin = root?.getBoundingClientRect() ?? host.getBoundingClientRect();
+    const boxes = new Map<number, number[]>();
+    const visible = new Set<number>();
+    for (const element of Array.from(shadow.querySelectorAll("[data-ix]"))) {
+      const ix = Number(element.getAttribute("data-ix"));
+      const rect = element.getBoundingClientRect();
+      boxes.set(ix, [(rect.left - origin.left) / k, (rect.top - origin.top) / k, rect.width / k, rect.height / k]);
+      if (getComputedStyle(element).visibility !== "hidden") visible.add(ix);
+    }
+    // The content's height, not the root's own: the root is as tall as the box it is drawn in, and the box grows to what the content needs.
+    return { width: origin.width / k, height: Math.max(root?.scrollHeight ?? 0, origin.height / k), boxes, visible };
+  } finally {
+    host.style.visibility = held;
+  }
+}
+
+/** Its address and what it was saying were recorded when it was read. What a flow screen is told apart by is its screen, which the canvas adds (`flowScreen`). */
 export function copyPage(snapshot: Snapshot, shadow: ShadowRoot): FramePage {
-  const g = snapshot.geometry;
+  // A styled copy's boxes are its own (see `measureCopy`), read when first needed; the recorded ones were for the width it was read at.
+  const g: typeof snapshot.geometry = snapshot.css ? { ...snapshot.geometry, boxes: new Float32Array(snapshot.geometry.boxes), drawn: new Uint8Array(snapshot.geometry.drawn), hittable: new Uint8Array(snapshot.geometry.hittable) } : snapshot.geometry;
+  let fresh = !snapshot.css;
+  let pageWidth = snapshot.width;
+  let pageHeight = snapshot.height;
+  const ensure = () => {
+    if (fresh) return;
+    fresh = true;
+    const now = measureCopy(shadow);
+    pageWidth = now.width;
+    pageHeight = now.height;
+    for (const [ix, b] of now.boxes) {
+      if (ix >= g.count) continue;
+      g.boxes.set(b, ix * 4);
+      g.drawn[ix] = b[2] >= 8 && b[3] >= 8 ? 1 : 0;
+      // Hidden at the width it was read, shown at this one (or the other way round).
+      if (!now.visible.has(ix)) g.hittable[ix] = 0;
+    }
+  };
+  // Measured when the page is idle, so hovering a copy for the first time during a pan doesn't make the browser lay out and read every element of it.
+  if (snapshot.css) (window.requestIdleCallback ?? ((run: () => void) => setTimeout(run, 200)))(() => ensure());
   const box = (ix: number): Box => ({ left: g.boxes[ix * 4], top: g.boxes[ix * 4 + 1], width: g.boxes[ix * 4 + 2], height: g.boxes[ix * 4 + 3] });
 
   const children: number[][] = Array.from({ length: g.count }, () => []);
@@ -153,10 +212,29 @@ export function copyPage(snapshot: Snapshot, shadow: ShadowRoot): FramePage {
     return part;
   };
 
+  /** The anchor a click at (x, y) in the page's own pixels would make on the live page, for the element `ix` (-1: the bare page). */
+  const anchorOn = (ix: number, x: number, y: number): Anchor => {
+    const element = ix >= 0 ? shadow.querySelector(`[data-ix="${ix}"]`) : null;
+    const one = element ? box(ix) : null;
+    return {
+      screen: snapshot.path ?? "/",
+      // Every key in the address the screen was loaded at is the studio's, so what is left is the hash.
+      state: stateOf({ search: "", hash: snapshot.hash ?? "" }, () => true),
+      page: snapshot.page ?? "",
+      selector: element ? selectorFor(element) : null,
+      text: element ? wordsOf(element) || undefined : undefined,
+      x: one && one.width ? clamp((x - one.left) / one.width) : 0,
+      y: one && one.height ? clamp((y - one.top) / one.height) : 0,
+      fx: clamp(x / Math.max(1, pageWidth)),
+      fy: clamp(y / Math.max(1, pageHeight)),
+    };
+  };
+
   return {
     scope: copyDocument(shadow),
     // The words are looked for in the copy; each one's box is that of the element that holds it, from the geometry recorded when the copy was read.
     findBox: (finds) => {
+      ensure();
       const indexOf = (element: Element | null | undefined) => {
         const ix = Number(element?.closest("[data-ix]")?.getAttribute("data-ix"));
         return Number.isInteger(ix) && ix > 0 && g.boxes[ix * 4 + 2] ? ix : -1;
@@ -170,14 +248,15 @@ export function copyPage(snapshot: Snapshot, shadow: ShadowRoot): FramePage {
     },
     // The box a click at (x, y) would outline: what it would pick, with its groups when asked (see `hoverBox`).
     boxAt: async (x, y, reach: Reach = {}) => {
+      ensure();
       const found = elementAt(x, y);
       const beside = reachFrom(found, reach.from ? { selector: reach.from.selector, into: !!reach.from.into } : undefined);
       const element = beside >= 0 ? beside : reach.deep !== false ? found : elementAt(x, y, false);
       return element >= 0 ? boxOf(element, reach.groups) : null;
     },
-    anchorAt: async () => null,
     // The part a tap at (x, y) picks: what boxAt outlines there, described for the panel. `deep` reaches the bottom; otherwise the page's section.
     partAt: async (x, y, deep = true, from) => {
+      ensure();
       const found = elementAt(x, y);
       const beside = reachFrom(found, from ? { selector: from.selector, into: !!from.into } : undefined);
       const ix = beside >= 0 ? beside : from?.into ? -1 : deep ? found : elementAt(x, y, false);
@@ -197,6 +276,7 @@ export function copyPage(snapshot: Snapshot, shadow: ShadowRoot): FramePage {
     },
     editTarget: async () => null,
     boxOf: async (selector) => {
+      ensure();
       const ix = indexOfSelector(selector);
       return ix >= 0 ? box(ix) : null;
     },
@@ -212,9 +292,43 @@ export function copyPage(snapshot: Snapshot, shadow: ShadowRoot): FramePage {
       return ix >= 0 ? partFor(ix) : null;
     },
     fonts: async () => [],
-    anchorOf: async () => null,
+    anchorAt: async (x, y) => {
+      ensure();
+      return anchorOn(elementAt(x, y), x, y);
+    },
+    anchorOf: async (selector) => {
+      ensure();
+      const ix = indexOfSelector(selector);
+      if (ix < 0) return null;
+      const one = box(ix);
+      return anchorOn(ix, one.left + one.width / 2, one.top + one.height / 2);
+    },
     scrollAt: () => {},
-    spots: () => ({}),
+    // Where comments and notes are: the element an anchor names, found in the copy, at the same place in it as when it was left, as long as nothing is drawn over it there.
+    // Nothing is measured on the copy, so it makes no difference how far it is scaled (see the note at the top).
+    spots: (anchors) => {
+      ensure();
+      const found: Record<string, Spot> = {};
+      for (const [key, anchor] of Object.entries(anchors)) {
+        // A comment left on another page of the prototype isn't on this one (the live page says the same by its path).
+        if (snapshot.path !== undefined && anchor.screen !== snapshot.path) continue;
+        if (!anchor.selector) {
+          found[key] = { x: anchor.fx * pageWidth, y: anchor.fy * pageHeight };
+          continue;
+        }
+        const ix = indexOfSelector(anchor.selector);
+        if (ix < 0) continue;
+        // Still saying what it said (as a live page asks, see `elementOf`): screens of a flow share their markup, and it is the words that tell one's element from another's.
+        const element = shadow.querySelector(`[data-ix="${ix}"]`);
+        if (anchor.text && element && wordsOf(element) !== anchor.text) continue;
+        const one = box(ix);
+        if (!one.width && !one.height) continue;
+        const spot = { x: one.left + anchor.x * one.width, y: one.top + anchor.y * one.height };
+        const top = hit(spot.x, spot.y);
+        if (top >= 0 && (holds(ix, top) || holds(top, ix))) found[key] = spot;
+      }
+      return found;
+    },
     reveal: (_anchor, done) => {
       done(false);
       return () => {};

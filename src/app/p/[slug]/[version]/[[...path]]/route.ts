@@ -61,7 +61,9 @@ export async function GET(
     // Opened from a phone, "localhost" is the phone: send it to the host it used to reach the studio. That is the Host header: Next reports request.url as localhost.
     const host = request.headers.get("host")?.replace(/:\d+$/, "") || "localhost";
     // A design QA can open on a page of the website: `go` is its path and query. Only a path on that server is taken, never another address.
-    const go = slug.startsWith(QA_PREFIX) ? new URL(request.url).searchParams.get("go") : null;
+    // The canvas's one-app page is the prototype's own /screens page, which any working copy may be asked for.
+    const asked = new URL(request.url).searchParams.get("go");
+    const go = slug.startsWith(QA_PREFIX) || (asked && /^\/screens(\?studio(&snapshot=https?:\/\/[^&\s]+)?)?$/.test(asked)) ? asked : null;
     if (!path.length) return NextResponse.redirect(`${live.replace("localhost", host)}${go && /^\/(?!\/)/.test(go) ? go : `/${search}`}`);
     // A working copy keeps the flow it was given as `flow.json` in its folder, which /push merges into studio.json: its dev server doesn't serve that file, so the studio reads it from the folder.
     if (!slug.startsWith(QA_PREFIX) && path.length === 1 && path[0] === "flow.json") {

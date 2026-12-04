@@ -36,4 +36,10 @@ Promise.all([
     outfile: "public/studio-comments.js",
     banner: { js: "/* Built from src/lib/comment-bridge.ts by scripts/build-anchor.ts. Don't edit; it is not checked in. */" },
   }),
+  build({
+    ...common,
+    entryPoints: ["src/lib/snapshot-bridge.ts"],
+    outfile: "public/studio-snapshot.js",
+    banner: { js: "/* Built from src/lib/snapshot-bridge.ts by scripts/build-anchor.ts. Don't edit; it is not checked in. */" },
+  }),
 ]).catch(() => process.exit(1));

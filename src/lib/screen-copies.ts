@@ -2,7 +2,7 @@
 
 import { useCallback, useSyncExternalStore } from "react";
 
-import { designSystemNames } from "@/components/prototype/frame-page";
+import { askOf, bridgeOf, designSystemNames } from "@/components/prototype/frame-page";
 import { snapshotOf, type Snapshot } from "@/lib/dom-snapshot";
 
 /**
@@ -18,7 +18,9 @@ export type Copy = { state: "reading" | "ready" | "unavailable"; snapshot?: Snap
 
 const copies = new Map<string, Copy>();
 const listeners = new Map<string, Set<() => void>>();
-const jobs: { key: string; frame: HTMLIFrameElement; generation: number; components?: string[] }[] = [];
+const jobs: { key: string; frame: HTMLIFrameElement; generation: number; components?: string[]; /** Lower is read first. */ rank: number }[] = [];
+/** A copy styled by its page's own stylesheet (see `Snapshot.css`) serves every width of its screen: kept by address alone. */
+const styled = new Map<string, Copy>();
 const fontsAdded = new Set<string>();
 let draining = false;
 /** Counts how often everything was forgotten, so a read that was under way then isn't kept. */
@@ -27,10 +29,18 @@ let generation = 0;
 // `height`: for a screen whose height is its own to be given (a flow's, pulled taller by hand), the copy is of the page at that height; 0 for the rest.
 const keyOf = (src: string, width: number, height = 0) => `${width}x${height}|${src}`;
 const tell = (key: string) => listeners.get(key)?.forEach((listener) => listener());
+const addressOf = (key: string) => key.slice(key.indexOf("|") + 1);
 const put = (key: string, copy: Copy) => {
   copies.set(key, copy);
-  tell(key);
+  if (copy.state === "ready" && copy.snapshot?.css) {
+    const address = addressOf(key);
+    styled.set(address, copy);
+    // Every width of the screen is now drawn from it.
+    for (const other of listeners.keys()) if (addressOf(other) === address) tell(other);
+  } else tell(key);
 };
+/** Whether a copy of `src` that lays itself out at any width already exists, so no other width needs reading. */
+export const hasStyledCopy = (src: string) => styled.has(src);
 
 /** A page's fonts belong to the document that shows its copies, once however many screens use them. */
 export function addFonts(css: string) {
@@ -46,6 +56,8 @@ async function drain() {
   if (draining) return;
   draining = true;
   while (jobs.length) {
+    // What is nearest the middle of the view goes first.
+    jobs.sort((a, b) => a.rank - b.rank);
     const job = jobs.shift()!;
     // Gone before its turn (its screen was drawn another way): forgotten, so whichever frame is there next can be read.
     if (!job.frame.isConnected) {
@@ -59,6 +71,7 @@ async function drain() {
       const snapshot = await snapshotOf(job.frame, { components: names.length ? names : null });
       if (job.generation === generation) {
         addFonts(snapshot.fonts);
+        addFonts(snapshot.hoisted ?? "");
         put(job.key, { state: "ready", snapshot, named: names.length > 0 });
       }
     } catch (error) {
@@ -72,12 +85,106 @@ async function drain() {
 
 /** Reads a live, loaded frame into the copy of `src` at `width`, unless that is already being or has been done. */
 /** `components`: names to take as components in the copy besides the design system's (a component put on the canvas is one, whatever the page calls it). */
-export function donate(src: string, width: number, frame: HTMLIFrameElement, components?: string[], height = 0) {
+export function donate(src: string, width: number, frame: HTMLIFrameElement, components?: string[], height = 0, rank = 0) {
   const key = keyOf(src, width, height);
-  if (copies.has(key)) return;
+  if (copies.has(key) || styled.has(src)) return;
   put(key, { state: "reading" });
-  jobs.push({ key, frame, generation, components });
+  jobs.push({ key, frame, generation, components, rank });
   void drain();
+}
+
+/** A screen's copy is on its way from a page that makes them (the one-app page): shown as being read until it arrives. */
+export function expectCopy(src: string, width: number, height = 0) {
+  const key = keyOf(src, width, height);
+  if (!copies.has(key) && !styled.has(src)) put(key, { state: "reading" });
+}
+
+/** A copy that couldn't be made by the one-app page: its screen is drawn from the page itself instead of being waited for. */
+export function giveUpCopy(src: string, width: number, error: string, height = 0) {
+  put(keyOf(src, width, height), { state: "unavailable", error });
+}
+
+/**
+ * A copy read somewhere else (inside the one-app page) and handed over. `from` is the address that page was on and `to` where the studio reaches it: its
+ * fonts are asked for through the studio, which says they may be used (a font from another address is refused, and the copy would be drawn in another one).
+ */
+export function seedCopy(src: string, width: number, snapshot: Snapshot, route: { from: string; to: string }, height = 0) {
+  const fonts = snapshot.fonts.split(`${route.from}/`).join(`${route.to}/`);
+  addFonts(fonts);
+  addFonts(snapshot.hoisted ?? "");
+  put(keyOf(src, width, height), { state: "ready", snapshot: { ...snapshot, fonts }, named: true });
+}
+
+/**
+ * Screens of a working copy, which runs on a dev server the studio can't look into: a few hidden frames (not one for every screen) load them in turn, nearest first, and each is read from inside by
+ * the prototype's own bridge (see `comment-bridge.ts`). A page without the bridge, or one that doesn't answer, is given up on and its screen is drawn from the page itself, live.
+ */
+const BRIDGE_POOL = 3;
+type Bridged = { key: string; src: string; width: number; viewport: number; to: string; rank: number; generation: number };
+const bridgeQueue: Bridged[] = [];
+/** An address being read or waiting: its other widths wait for it, since one styled copy serves them all. */
+const bridgePending = new Map<string, Bridged[]>();
+let bridging = 0;
+
+async function bridgeRead(job: Bridged) {
+  const frame = document.createElement("iframe");
+  frame.setAttribute("aria-hidden", "true");
+  frame.tabIndex = -1;
+  // Inside the window, behind everything, and clear: a page out of the window is held still by the browser.
+  frame.style.cssText = `position:fixed;left:0;top:0;width:${job.width}px;height:${job.viewport}px;border:0;opacity:0;z-index:-1;pointer-events:none`;
+  document.body.appendChild(frame);
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const timer = window.setTimeout(() => reject(new Error("The page didn't load.")), 30000);
+      frame.onload = () => {
+        window.clearTimeout(timer);
+        resolve();
+      };
+      frame.src = job.src;
+    });
+    if (!(await bridgeOf(frame.contentWindow, 4000))) throw new Error("The page can't be read from the studio.");
+    const names = designSystemNames() ?? [];
+    const answer = await askOf<{ snapshot: Snapshot; origin: string } | null>(frame.contentWindow, { what: "snapshot", components: names.length ? names : undefined }, 40000, null);
+    if (job.generation !== generation) return;
+    if (!answer?.snapshot) throw new Error("The page didn't answer.");
+    seedCopy(job.src, job.width, answer.snapshot, { from: answer.origin, to: job.to });
+  } catch (error) {
+    if (job.generation === generation) giveUpCopy(job.src, job.width, error instanceof Error ? error.message : "Couldn't read the page.");
+  } finally {
+    frame.remove();
+  }
+}
+
+function bridgePump() {
+  while (bridging < BRIDGE_POOL && bridgeQueue.length) {
+    bridgeQueue.sort((a, b) => a.rank - b.rank);
+    const job = bridgeQueue.shift()!;
+    bridging++;
+    void bridgeRead(job).finally(() => {
+      bridging--;
+      const others = bridgePending.get(job.src) ?? [];
+      bridgePending.delete(job.src);
+      // One styled copy serves every width. If this one was a baked copy (for its own width only) the others are read themselves; if it couldn't be read at all, they can't be either.
+      if (!styled.has(job.src) && job.generation === generation) {
+        if (copies.get(job.key)?.state === "ready") bridgeQueue.push(...others);
+        else for (const other of others) giveUpCopy(other.src, other.width, copies.get(job.key)?.error ?? "Couldn't read the page.");
+      }
+      bridgePump();
+    });
+  }
+}
+
+/** Reads a screen of a working copy through a hidden frame and its bridge: nothing is loaded here for a screen that already has, or is getting, its copy. */
+export function readThroughBridge(screen: { src: string; width: number; viewport: number; to: string; rank: number }) {
+  const key = keyOf(screen.src, screen.width);
+  if (copies.has(key) || styled.has(screen.src)) return;
+  put(key, { state: "reading" });
+  const job: Bridged = { key, ...screen, generation };
+  const waiting = bridgePending.get(screen.src);
+  if (waiting) return void waiting.push(job);
+  bridgePending.set(screen.src, []);
+  bridgeQueue.push(job);
+  bridgePump();
 }
 
 /**
@@ -88,6 +195,7 @@ export function refreshCopies() {
   for (const [key, copy] of [...copies]) {
     if (copy.state !== "ready" || copy.named) continue;
     copies.delete(key);
+    styled.delete(addressOf(key));
     tell(key);
   }
 }
@@ -96,7 +204,10 @@ export function refreshCopies() {
 export function forgetCopies() {
   generation++;
   copies.clear();
+  styled.clear();
   jobs.length = 0;
+  bridgeQueue.length = 0;
+  bridgePending.clear();
   for (const key of listeners.keys()) tell(key);
 }
 
@@ -116,7 +227,10 @@ export function useScreenCopy(src: string, width: number, wanted: boolean, heigh
   );
   const copy = useSyncExternalStore(
     subscribe,
-    () => copies.get(key) ?? null,
+    () => {
+      const own = copies.get(key) ?? null;
+      return own?.state === "ready" ? own : (styled.get(addressOf(key)) ?? own);
+    },
     () => null,
   );
   return wanted ? copy : null;
