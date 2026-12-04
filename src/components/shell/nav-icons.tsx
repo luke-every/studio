@@ -232,6 +232,15 @@ export function StopIcon(props: IconProps) {
   );
 }
 
+export function RecordIcon(props: IconProps) {
+  return (
+    <Frame {...props}>
+      <circle cx="8" cy="8" r="5.75" />
+      <circle cx="8" cy="8" r="2.5" fill="currentColor" />
+    </Frame>
+  );
+}
+
 export function PlayIcon(props: IconProps) {
   return (
     <Frame {...props}>

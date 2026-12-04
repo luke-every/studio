@@ -1,0 +1,347 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+
+import { MotionModal } from "@/components/motion";
+import { ChevronDownIcon, CloseIcon } from "@/components/shell/nav-icons";
+import { IconButton } from "@/components/ui/button";
+import { freezeMotion } from "@/lib/embed";
+import { withParams } from "@/lib/flow";
+import type { Device } from "@/lib/phone";
+import { PREVIEW_QUERY } from "@/lib/preview-query";
+import type { RecordedFlow, RecordedScreen } from "@/lib/recorded-flows";
+import { MOST_SCREENS, recordFrame, type Captured } from "@/lib/record-page";
+import { findStep, replaySteps } from "@/lib/state-replay";
+
+/**
+ * A flow, looked at and made (docs/screens-and-flows.md): its screens side by side, or the prototype itself, to be recorded. Recording is automatic: a screen for each
+ * address the prototype reaches and each dialog that opens (see `record-page.ts`). Stopping goes to the screens, where they are reviewed (taken out, moved, given a word)
+ * before the flow is kept. Every screen here is the live prototype held to a phone, which scrolls; the canvas shows each at the height it needs.
+ */
+type Mode = "screens" | "prototype";
+
+const newId = () => `flow-${Math.random().toString(36).slice(2, 8)}`;
+const withPreview = (address: string) => `${address}${address.includes("?") ? "&" : "?"}${PREVIEW_QUERY}`;
+const sameScreen = (one: Pick<RecordedScreen, "url" | "params" | "steps">, other: Pick<Captured, "url" | "params" | "steps">) =>
+  JSON.stringify([one.url, one.params, one.steps.map((step) => step.click)]) === JSON.stringify([other.url, other.params, other.steps.map((step) => step.click)]);
+
+/** One screen of the flow: the prototype at its address, with the presses that open its dialog played, and the control that leaves it outlined where it is. */
+function LiveScreen({ screen, next, device, scale }: { screen: RecordedScreen; next: RecordedScreen | null; device: Device; scale: number }) {
+  const frame = useRef<HTMLIFrameElement>(null);
+  const [loaded, setLoaded] = useState(0);
+  const [box, setBox] = useState<{ left: number; top: number; width: number; height: number } | null>(null);
+  // Only the tap that was made on this screen, whatever the order the screens are in now.
+  const leaving = next?.via && next.via.from === screen.id ? next.via : null;
+  const selector = leaving?.selector;
+  const words = leaving?.words;
+
+  // Held still: a screen is looked at as it settles, not as it comes in.
+  useEffect(() => {
+    const doc = loaded ? frame.current?.contentDocument : null;
+    return doc ? freezeMotion(doc) : undefined;
+  }, [loaded]);
+
+  // Looked at and scrolled, not used: a layer over the frame takes every press and hover, so nothing a person does changes the page being looked at (the steps played to open a
+  // dialog are the viewer's own, made inside the frame). Up and down is carried into the frame by hand, to whatever is scrolling under the pointer; sideways stays with the strip.
+  const shield = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const layer = shield.current;
+    if (!layer) return undefined;
+    const wheel = (event: WheelEvent) => {
+      if (Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;
+      const doc = frame.current?.contentDocument;
+      const win = doc?.defaultView;
+      if (!doc || !win) return;
+      const rect = layer.getBoundingClientRect();
+      let target: Element | null = doc.elementFromPoint((event.clientX - rect.left) / scale, (event.clientY - rect.top) / scale);
+      while (target && target !== doc.documentElement && target !== doc.body) {
+        if (/auto|scroll/.test(win.getComputedStyle(target).overflowY) && target.scrollHeight > target.clientHeight) break;
+        target = target.parentElement;
+      }
+      const scrolling = target && target !== doc.documentElement && target !== doc.body ? target : doc.scrollingElement;
+      scrolling?.scrollBy({ top: event.deltaY });
+      event.preventDefault();
+    };
+    layer.addEventListener("wheel", wheel, { passive: false });
+    return () => layer.removeEventListener("wheel", wheel);
+  }, [scale]);
+
+  useEffect(() => {
+    const element = frame.current;
+    if (!loaded || !element) return undefined;
+    let stale = false;
+    let doc: Document | null = null;
+    let watch: ResizeObserver | null = null;
+    let timers: number[] = [];
+    const place = () => {
+      const found = element.contentDocument;
+      const control = found && selector ? findStep(found, { click: selector, words }) : null;
+      const rect = control?.getBoundingClientRect();
+      setBox(rect && rect.width && rect.height ? { left: rect.left, top: rect.top, width: rect.width, height: rect.height } : null);
+    };
+    void (async () => {
+      await Promise.resolve();
+      if (screen.steps.length) await replaySteps(element, screen.steps);
+      if (stale) return;
+      place();
+      // A page is still arriving (a dialog sliding up, fonts, images): it is looked for again as things move and settle, and where it is when scrolled.
+      doc = element.contentDocument;
+      for (const event of ["scroll", "transitionend", "animationend", "load"]) doc?.addEventListener(event, place, { capture: true, passive: true });
+      watch = doc?.body ? new ResizeObserver(place) : null;
+      if (doc?.body) watch?.observe(doc.body);
+      timers = [250, 600, 1200, 2500].map((ms) => window.setTimeout(place, ms));
+    })();
+    return () => {
+      stale = true;
+      for (const event of ["scroll", "transitionend", "animationend", "load"]) doc?.removeEventListener(event, place, true);
+      watch?.disconnect();
+      timers.forEach(window.clearTimeout);
+    };
+  }, [loaded, screen.steps, selector, words]);
+
+  return (
+    <div className="absolute inset-0 overflow-hidden rounded-[calc(var(--r-device)*0.5)] border border-border bg-surface">
+      <iframe
+        ref={frame}
+        title={screen.label}
+        loading="lazy"
+        src={withPreview(withParams(screen.url, screen.params))}
+        sandbox="allow-scripts allow-forms allow-popups allow-modals allow-same-origin"
+        onLoad={() => setLoaded((now) => now + 1)}
+        style={{ width: device.width, height: device.height, transform: `scale(${scale})`, transformOrigin: "top left", border: 0 }}
+      />
+      <div ref={shield} aria-hidden className="absolute inset-0 cursor-default" />
+      {box ? (
+        <span
+          aria-hidden
+          className="pointer-events-none absolute rounded-[var(--r-control)] ring-2 ring-[var(--selection)]"
+          style={{ left: box.left * scale - 4, top: box.top * scale - 4, width: box.width * scale + 8, height: box.height * scale + 8 }}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+export function FlowViewer({ open, flow, prototype, device, onSave, onDelete, onClose }: { open: boolean; flow: RecordedFlow | null; prototype: string; device: Device; onSave: (flow: RecordedFlow) => void; /** Only for a flow already on the canvas. */ onDelete?: () => void; onClose: () => void }) {
+  const [id] = useState(() => flow?.id ?? newId());
+  const [name, setName] = useState(flow?.name ?? "");
+  const [screens, setScreens] = useState<RecordedScreen[]>(flow?.screens ?? []);
+  const [mode, setMode] = useState<Mode>(flow?.screens.length ? "screens" : "prototype");
+  const [recording, setRecording] = useState(false);
+  const [silent, setSilent] = useState(false);
+  // Taking a flow off the canvas is asked twice.
+  const [sure, setSure] = useState(false);
+  const frame = useRef<HTMLIFrameElement>(null);
+  const stop = useRef<ReturnType<typeof recordFrame> | null>(null);
+  const [room, setRoom] = useState(0);
+  const body = useRef<HTMLDivElement | null>(null);
+  const measure = (element: HTMLDivElement | null) => {
+    body.current = element;
+  };
+  useEffect(() => {
+    const element = body.current;
+    if (!element) return undefined;
+    const watch = new ResizeObserver(() => setRoom(element.clientHeight));
+    watch.observe(element);
+    return () => watch.disconnect();
+  }, [open, mode]);
+
+  // The screens come in as the prototype makes them. What was pressed to come to one is kept with it, with the screen it was pressed on.
+  const arrived = (state: Captured) => {
+    setSilent(false);
+    setScreens((now) => {
+      const before = now[now.length - 1];
+      // Recording more starts on the screen the last one ended on.
+      if (now.length >= MOST_SCREENS || (before && sameScreen(before, state))) return now;
+      const label = state.via?.words || (before ? `Screen ${now.length + 1}` : "Start");
+      return [
+        ...now,
+        {
+          id: `${state.id}-${Date.now().toString(36)}`,
+          label,
+          note: "",
+          url: state.url,
+          params: state.params,
+          height: state.height,
+          steps: state.steps,
+          via: state.via ? { ...state.via, from: before?.id ?? null } : null,
+        },
+      ];
+    });
+  };
+  const record = () => {
+    if (!frame.current) return;
+    setRecording(true);
+    setSilent(false);
+    stop.current = recordFrame(frame.current, arrived);
+  };
+  const finish = () => {
+    stop.current?.stop();
+    stop.current = null;
+    setRecording(false);
+    if (screens.length) setMode("screens");
+  };
+  useEffect(
+    () => () => {
+      stop.current?.stop();
+    },
+    [],
+  );
+  // A prototype that says nothing after a while isn't going to: it isn't giving the studio its first screen.
+  useEffect(() => {
+    if (!recording || screens.length) return undefined;
+    const timer = window.setTimeout(() => setSilent(true), 8000);
+    return () => window.clearTimeout(timer);
+  }, [recording, screens.length]);
+
+  const move = (at: number, by: -1 | 1) =>
+    setScreens((now) => {
+      const to = at + by;
+      if (to < 0 || to >= now.length) return now;
+      const next = [...now];
+      [next[at], next[to]] = [next[to], next[at]];
+      return next;
+    });
+  const change = (at: number, patch: Partial<RecordedScreen>) => setScreens((now) => now.map((one, index) => (index === at ? { ...one, ...patch } : one)));
+  const save = () => {
+    if (!screens.length) return;
+    stop.current?.stop();
+    onSave({ id, name: name.trim() || "Untitled flow", screens });
+  };
+
+  // How big a screen is drawn: as tall as the room leaves, never bigger than it really is.
+  const scale = room ? Math.min(1, Math.max(0.2, (room - 144) / device.height)) : 0.5;
+
+  // Drawn on the page itself, not inside the canvas: the canvas sits under a layer that passes clicks through and takes the wheel for its own camera. What happens here
+  // is not told to the canvas through React either.
+  const keep = (event: { stopPropagation: () => void }) => event.stopPropagation();
+  return createPortal(
+    <div style={{ display: "contents" }} onPointerDown={keep} onPointerUp={keep} onWheel={keep} onClick={keep} onDoubleClick={keep} onContextMenu={keep} onKeyDown={keep}>
+      <MotionModal open={open} onClose={onClose} label="Flow" fill>
+        <header className="flex h-16 shrink-0 items-center gap-4 border-b border-border px-6">
+          <input
+            aria-label="Flow name"
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            placeholder="Untitled flow"
+            className="h-8 min-w-0 flex-1 rounded-[var(--r-control)] bg-transparent px-2 text-14 font-medium text-foreground outline-none placeholder:text-foreground-subtle hover:bg-surface-inset focus:bg-surface-inset"
+          />
+          <div role="radiogroup" aria-label="View" className="flex shrink-0 items-center gap-px rounded-[var(--r-full)] bg-surface-inset p-0.5">
+            {(["screens", "prototype"] as const).map((one) => (
+              <button
+                key={one}
+                type="button"
+                role="radio"
+                aria-checked={mode === one}
+                onClick={() => setMode(one)}
+                className={`h-7 cursor-default rounded-[var(--r-full)] px-3 text-12 font-medium transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] ${mode === one ? "bg-surface-elevated text-foreground shadow-floating" : "text-foreground-muted hover:text-foreground"}`}
+              >
+                {one === "screens" ? "Screens" : "Prototype"}
+              </button>
+            ))}
+          </div>
+          <div className="flex min-w-0 flex-1 items-center justify-end gap-2">
+            {onDelete ? (
+              <IconButton tooltip={false} label={sure ? "Delete the flow and its screens" : "Delete flow"} variant="ghost" className="px-3" onClick={sure ? onDelete : () => setSure(true)} onBlur={() => setSure(false)}>
+                <span>{sure ? "Delete?" : "Delete"}</span>
+              </IconButton>
+            ) : null}
+            <IconButton tooltip={false} label="Save" variant="primary" className="px-4" disabled={!screens.length || recording} onClick={save}>
+              <span>Save</span>
+            </IconButton>
+            <IconButton label="Close" variant="ghost" tooltipSide="below" onClick={onClose}>
+              <CloseIcon className="size-4" />
+            </IconButton>
+          </div>
+        </header>
+
+        <div ref={measure} className="relative min-h-0 flex-1 overflow-hidden">
+          {/* Both are kept drawn: the prototype keeps what a person did in it while the screens are looked at. */}
+          <div hidden={mode !== "screens"} className="absolute inset-0 overflow-x-auto overflow-y-hidden">
+            {screens.length ? (
+              <ol className="flex h-full min-w-max items-center gap-10 px-10">
+                {screens.map((screen, at) => (
+                  <li key={screen.id} className="group flex shrink-0 flex-col gap-3" style={{ width: device.width * scale }}>
+                    <div className="relative" style={{ width: device.width * scale, height: device.height * scale }}>
+                      <LiveScreen screen={screen} next={screens[at + 1] ?? null} device={device} scale={scale} />
+                      <div className="absolute right-2 top-2 flex items-center gap-1 opacity-0 transition-opacity duration-[var(--dur-fast)] ease-[var(--curve-standard)] focus-within:opacity-100 group-hover:opacity-100">
+                        <IconButton tooltip={false} label="Move earlier" variant="secondary" size="sm" disabled={at === 0} onClick={() => move(at, -1)}>
+                          <ChevronDownIcon className="size-3.5 rotate-90" />
+                        </IconButton>
+                        <IconButton tooltip={false} label="Move later" variant="secondary" size="sm" disabled={at === screens.length - 1} onClick={() => move(at, 1)}>
+                          <ChevronDownIcon className="size-3.5 -rotate-90" />
+                        </IconButton>
+                        <IconButton tooltip={false} label="Remove screen" variant="secondary" size="sm" onClick={() => setScreens((now) => now.filter((_, index) => index !== at))}>
+                          <CloseIcon className="size-3.5" />
+                        </IconButton>
+                      </div>
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      <input
+                        aria-label="Screen name"
+                        value={screen.label}
+                        onChange={(event) => change(at, { label: event.target.value })}
+                        className="h-6 w-full rounded-[var(--r-xs)] bg-transparent px-1 text-12 font-medium text-foreground outline-none hover:bg-surface-inset focus:bg-surface-inset"
+                      />
+                      <input
+                        aria-label="Note"
+                        value={screen.note}
+                        onChange={(event) => change(at, { note: event.target.value })}
+                        placeholder="Add a note"
+                        className="h-6 w-full rounded-[var(--r-xs)] bg-transparent px-1 text-11 text-foreground-muted outline-none placeholder:text-foreground-subtle hover:bg-surface-inset focus:bg-surface-inset"
+                      />
+                      <span className="h-4 truncate px-1 text-11 text-foreground-subtle">{screen.via?.words ? `Tap ${screen.via.words}` : ""}</span>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <div className="grid h-full place-items-center">
+                <div className="flex flex-col items-center gap-3">
+                  <p className="text-12 text-foreground-muted">Record the prototype to capture its screens.</p>
+                  <IconButton tooltip={false} label="Open the prototype" variant="secondary" className="px-4" onClick={() => setMode("prototype")}>
+                    <span>Open the prototype</span>
+                  </IconButton>
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div hidden={mode !== "prototype"} className="absolute inset-0 flex flex-col items-center justify-center gap-4">
+            <div className="overflow-hidden rounded-[calc(var(--r-device)*0.5)] border border-border bg-surface" style={{ width: device.width * scale, height: device.height * scale }}>
+              <iframe
+                ref={frame}
+                title="Prototype"
+                src={withPreview(prototype)}
+                sandbox="allow-scripts allow-forms allow-popups allow-modals allow-same-origin"
+                style={{ width: device.width, height: device.height, transform: `scale(${scale})`, transformOrigin: "top left", border: 0 }}
+              />
+            </div>
+            <div className="flex h-8 items-center gap-3">
+              {recording ? (
+                <>
+                  <span aria-live="polite" className="flex items-center gap-2 text-12 text-foreground-muted">
+                    <span aria-hidden className="size-2 rounded-full bg-destructive" />
+                    {silent ? "The first screen hasn't come through. Stop, and try recording again." : screens.length ? `${screens.length} ${screens.length === 1 ? "screen" : "screens"}` : "Recording"}
+                  </span>
+                  <IconButton tooltip={false} label="Capture this screen" variant="secondary" className="px-4" onClick={() => void stop.current?.capture()}>
+                    <span>Capture</span>
+                  </IconButton>
+                  <IconButton tooltip={false} label="Stop" variant="secondary" className="px-4" onClick={finish}>
+                    <span>Stop</span>
+                  </IconButton>
+                </>
+              ) : (
+                <IconButton tooltip={false} label="Record" variant="primary" className="px-4" onClick={record}>
+                  <span>{screens.length ? "Record more" : "Record"}</span>
+                </IconButton>
+              )}
+            </div>
+          </div>
+        </div>
+      </MotionModal>
+    </div>,
+    document.body,
+  );
+}

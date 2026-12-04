@@ -328,15 +328,20 @@ function geometryOf(doc: Document, context: Context, names: string[] | null): Ge
 
 /** Reads the page that has loaded in `frame`, at the width it is drawn at. With `check`, also measures how faithful the copy is. */
 export async function snapshotOf(frame: HTMLIFrameElement, options: { check?: boolean; components?: string[] | null } = {}): Promise<Snapshot> {
-  const started = performance.now();
   const doc = frame.contentDocument;
   const view = frame.contentWindow as (Window & typeof globalThis) | null;
   if (!doc || !view) throw new Error("This page is on another address, so the studio can't read it. Use a page on the studio's own address, like /p/<name>/<version>.");
+  return snapshotOfDocument(doc, view, document, { ...options, width: frame.clientWidth || 390 });
+}
+
+/** Reads a page in its own window: from the studio for a page it can see into, or from inside a page on another address (see `record-page.ts`). `host` is where the empty page that styles are compared with is made. */
+export async function snapshotOfDocument(doc: Document, view: Window & typeof globalThis, host: Document, options: { check?: boolean; components?: string[] | null; width?: number } = {}): Promise<Snapshot> {
+  const started = performance.now();
 
   // An empty page to learn what each kind of element looks like with no styling at all.
-  const empty = document.createElement("iframe");
+  const empty = host.createElement("iframe");
   empty.style.cssText = "position:fixed;left:-99999px;top:0;width:390px;height:844px;border:0";
-  document.body.appendChild(empty);
+  host.body.appendChild(empty);
   try {
     const bare = empty.contentDocument!;
     const cache = new Map<string, CSSStyleDeclaration>();
@@ -360,7 +365,7 @@ export async function snapshotOf(frame: HTMLIFrameElement, options: { check?: bo
     const fonts = fontRules(doc);
     const geometry = geometryOf(doc, context, options.components ?? null);
     const made: Snapshot = { html, fonts, geometry, tokens: tokensOf(doc), width, height, background: background === "rgba(0, 0, 0, 0)" ? view.getComputedStyle(body).backgroundColor : background, nodes: context.nodes, truncated: context.truncated, ms: performance.now() - started };
-    if (options.check) made.check = await verify(doc, html, fonts, context.index, frame.clientWidth || 390);
+    if (options.check) made.check = await verify(doc, html, fonts, context.index, options.width || 390);
     return made;
   } finally {
     empty.remove();

@@ -6,6 +6,7 @@ import { STICKY_COLORS } from "@/lib/canvas-saved";
 import { applyPatch, canvasDocSchema, canvasPatchSchema, IMAGE_DATA, IMAGE_NAME, MAX_IMAGE_CHARS, type CanvasDoc, type CanvasPatch } from "@/lib/canvas-doc";
 
 import { readStudioFile, updateStudioFile, workingCopiesOn, WORKING_VERSION } from "./local-prototypes";
+import { getPrototype } from "./index";
 import { isStoreConfigured, readStoreFile, updateStoreFile } from "./store";
 import { VERSION_PATTERN, versionSegment } from "./version";
 
@@ -40,6 +41,34 @@ export async function readCanvas(slug: string, version: string): Promise<CanvasD
   if (!text) return null;
   const parsed = canvasDocSchema.safeParse(JSON.parse(text));
   return parsed.success ? parsed.data : null;
+}
+
+/**
+ * The canvas a version /push has just made starts from the one before it (the flows and notes made on that version go on to the next), with what was made on the
+ * working copy since laid over it: a layer in both is the working copy's. Only into a version that has no canvas yet (one somebody has been working on is never replaced);
+ * what comes is checked as any canvas is. Pictures are their own files and aren't carried. Returns whether one was written.
+ */
+export async function carryCanvas(slug: string, version: string, working: unknown) {
+  const path = pathFor(slug, version);
+  if (!isStoreConfigured()) throw new Error("No content repository is connected, so nothing can be saved.");
+  if (await readStoreFile(path)) return false;
+  const mine = working ? canvasDocSchema.parse(working).canvas : null;
+  // The newest pushed version before this one (newest first; the working copy is not a version to carry from).
+  const before = (await getPrototype(slug))?.versions.find((item) => item.key !== version && item.version !== version && !item.live);
+  const text = before ? await readStoreFile(pathFor(slug, before.key)) : null;
+  const parsed = text ? canvasDocSchema.safeParse(JSON.parse(text)) : null;
+  const earlier = parsed?.success ? parsed.data.canvas : null;
+  if (!mine && !earlier) return false;
+  const byId = (first: Record<string, unknown>[] = [], second: Record<string, unknown>[] = []) => [...first.filter((one) => !second.some((other) => other.id === one.id)), ...second];
+  const canvas = canvasDocSchema.shape.canvas.parse({
+    ...earlier,
+    ...mine,
+    offsets: { ...earlier?.offsets, ...mine?.offsets },
+    pieces: byId(earlier?.pieces, mine?.pieces),
+    frames: byId(earlier?.frames, mine?.frames),
+  });
+  await updateStoreFile(path, () => ({ content: JSON.stringify(canvasDocSchema.parse({ savedAt: new Date().toISOString(), canvas })), message: `Canvas for ${slug} ${version}, carried on` }));
+  return true;
 }
 
 /**

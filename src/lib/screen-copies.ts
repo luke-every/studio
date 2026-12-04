@@ -24,7 +24,8 @@ let draining = false;
 /** Counts how often everything was forgotten, so a read that was under way then isn't kept. */
 let generation = 0;
 
-const keyOf = (src: string, width: number) => `${width}|${src}`;
+// `height`: for a screen whose height is its own to be given (a flow's, pulled taller by hand), the copy is of the page at that height; 0 for the rest.
+const keyOf = (src: string, width: number, height = 0) => `${width}x${height}|${src}`;
 const tell = (key: string) => listeners.get(key)?.forEach((listener) => listener());
 const put = (key: string, copy: Copy) => {
   copies.set(key, copy);
@@ -32,7 +33,7 @@ const put = (key: string, copy: Copy) => {
 };
 
 /** A page's fonts belong to the document that shows its copies, once however many screens use them. */
-function addFonts(css: string) {
+export function addFonts(css: string) {
   if (!css || fontsAdded.has(css)) return;
   fontsAdded.add(css);
   const style = document.createElement("style");
@@ -71,8 +72,8 @@ async function drain() {
 
 /** Reads a live, loaded frame into the copy of `src` at `width`, unless that is already being or has been done. */
 /** `components`: names to take as components in the copy besides the design system's (a component put on the canvas is one, whatever the page calls it). */
-export function donate(src: string, width: number, frame: HTMLIFrameElement, components?: string[]) {
-  const key = keyOf(src, width);
+export function donate(src: string, width: number, frame: HTMLIFrameElement, components?: string[], height = 0) {
+  const key = keyOf(src, width, height);
   if (copies.has(key)) return;
   put(key, { state: "reading" });
   jobs.push({ key, frame, generation, components });
@@ -100,8 +101,8 @@ export function forgetCopies() {
 }
 
 /** The copy of `src` at `width`, once it has been read: null until it is. Nothing is looked at unless `wanted`. */
-export function useScreenCopy(src: string, width: number, wanted: boolean): Copy | null {
-  const key = keyOf(src, width);
+export function useScreenCopy(src: string, width: number, wanted: boolean, height = 0): Copy | null {
+  const key = keyOf(src, width, height);
   const subscribe = useCallback(
     (listener: () => void) => {
       let set = listeners.get(key);

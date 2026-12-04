@@ -15,13 +15,16 @@ export function usePrototypeFlow(base: string | undefined) {
     if (!base) return;
     let current = true;
 
-    fetch(`${base}/studio.json`)
-      .then((response) => (response.ok ? response.json() : null))
-      .then((json) => {
+    const get = (file: string) => fetch(`${base}/${file}`).then((response) => (response.ok ? response.json() : null)).catch(() => null);
+    // A pushed version has its flow in studio.json. A working copy hasn't been pushed, so it falls back to the `flow.json` in its own folder, where the flow is written.
+    get("studio.json")
+      .then(async (json) => {
         const parsed = flowSchema.safeParse(json);
-        if (current) setLoaded({ base, flow: parsed.success ? parsed.data.flow : null });
+        if (parsed.success) return parsed.data.flow;
+        const seed = flowSchema.shape.flow.safeParse(await get("flow.json"));
+        return seed.success ? seed.data : null;
       })
-      .catch(() => current && setLoaded({ base, flow: null }));
+      .then((flow) => current && setLoaded({ base, flow }));
 
     return () => {
       current = false;

@@ -135,6 +135,7 @@ export function PrototypeFrame({
   addTemplate,
   editComponent,
   focusFind,
+  focusId,
   mode,
   onMode,
   listing,
@@ -233,6 +234,8 @@ export function PrototypeFrame({
   editComponent?: EditComponent | null;
   /** Lines of one section of the copy: the canvas opens zoomed to where they are (a link from a copy doc). */
   focusFind?: string[];
+  /** A screen or flow of the canvas to select and bring into view when it opens. */
+  focusId?: string;
   /** Looking, editing or in dev mode. The last two replace the bar and bring a panel of their own. */
   mode: "view" | "dev" | "edit" | "comment";
   onMode: (mode: "view" | "dev" | "edit" | "comment") => void;
@@ -1339,6 +1342,7 @@ export function PrototypeFrame({
             sideFull={commenting}
             sidePanel={panelOpen ? <div className="w-full">{panelBody}</div> : undefined}
             focusFind={focusFind}
+            focusId={focusId}
             editHistory={editing && edit ? <EditHistory session={session} written={written} /> : undefined}
             topRight={
               <>
@@ -1401,6 +1405,7 @@ export function PrototypeFrame({
             flow={canvas.flow}
             setups={canvas.setups}
             base={addressed.split("?")[0]}
+            recordable={!!edit && !edit.live}
             cloud={commentsOf ? { slug: commentsOf.slug, version: commentsOf.version } : undefined}
             device={device}
             devices={canvasDevices}

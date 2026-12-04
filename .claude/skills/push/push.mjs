@@ -748,6 +748,16 @@ try {
   handoffLine = "Handoff: not carried";
 }
 
+// The version's canvas: the one before it, with the canvas made on this machine (its screens, flows and notes) laid over it, so it opens with them. Never stops the push.
+let canvasLine = "";
+try {
+  const made = join(root, ".studio", "canvas.json");
+  const carried = await studio("/api/push/canvas", { slug: result.slug, version: result.version, canvas: existsSync(made) ? JSON.parse(readFileSync(made, "utf8")) : null }, { soft: true });
+  canvasLine = carried.error ? `Canvas: not carried (${carried.error})` : carried.carried ? "Canvas: carried" : "";
+} catch {
+  canvasLine = "Canvas: not carried";
+}
+
 console.log(`${saved.summary}, ${(totalBytes / 1024 / 1024).toFixed(1)} MB total`);
 console.log(`Pushed ${result.slug} ${result.version}`);
 console.log(result.studio);
@@ -759,3 +769,4 @@ console.log(
     : "Flow: none. Fine for a single screen; if this has several, add one (step 2 of the skill) and push again.",
 );
 if (handoffLine) console.log(handoffLine);
+if (canvasLine) console.log(canvasLine);

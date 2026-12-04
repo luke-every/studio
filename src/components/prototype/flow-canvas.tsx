@@ -2,7 +2,7 @@
 
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useRef, useState, useMemo, useSyncExternalStore } from "react";
 
-import { ArrowIcon, ChevronDownIcon, CodeIcon, ComponentIcon, EllipseIcon, PolygonIcon, StarIcon, FrameIcon, SectionIcon, LineIcon, RectangleIcon, ImageIcon, IsolateIcon, PlayIcon, PointerIcon, StopIcon, TextIcon } from "@/components/shell/nav-icons";
+import { ArrowIcon, ChevronDownIcon, CodeIcon, ComponentIcon, EllipseIcon, ExpandIcon, PolygonIcon, StarIcon, FrameIcon, SectionIcon, LineIcon, RectangleIcon, ImageIcon, IsolateIcon, PlayIcon, PointerIcon, StopIcon, TextIcon } from "@/components/shell/nav-icons";
 import { CanvasCamera, zoomAbout } from "@/lib/canvas-camera";
 import { dataUrlOf, encodeImage } from "@/lib/image";
 import { detectLayout, flow as flowLayout, paddingOf, type Layout } from "@/lib/canvas-layout";
@@ -11,6 +11,9 @@ import { fillsOf, readCanvas, STICKY_COLORS, writeCanvas, type CanvasFrame, type
 import { COMPONENT_DRAG_TYPE } from "./components-panel";
 import { donate, useCopiesChoice, useScreenCopy } from "@/lib/screen-copies";
 import { ScreenCopy } from "./screen-copy";
+import { FlowsButton } from "./flow-routes";
+import { FlowViewer } from "./flow-viewer";
+import type { RecordedFlow } from "@/lib/recorded-flows";
 import type { Mark } from "@/lib/handoff";
 import type { SourceEl } from "@/lib/handoff-clip";
 import { targetOf, type Selection } from "@/lib/handoff-selection";
@@ -24,7 +27,7 @@ import { barsOf, DEVICES, type Device, type InApp } from "@/lib/phone";
 
 import { watchScrolled } from "./frame-page";
 import { InAppChrome } from "./in-app-chrome";
-import { applyEmbed } from "@/lib/embed";
+import { applyEmbed, freezeMotion } from "@/lib/embed";
 import { controlParams, embedded, PREVIEW_QUERY, variantControl, type ControlValues, type Controls } from "@/lib/controls";
 
 import { ComponentsFrame } from "./components-frame";
@@ -38,7 +41,7 @@ import { exportLayer } from "@/lib/export-layer";
 import { BunchPanel, FramePanel, MultiPanel, PiecePanel, type AlignMode, type MultiPatch, type MultiTarget, type TextStyle } from "./frame-panel";
 import { LayersPanel, type LayerRow } from "./layers-panel";
 import { selectorFor } from "@/lib/edit-dom";
-import { pressedOf, replaySteps, type Step } from "@/lib/state-replay";
+import { pressedOf, replaySteps, wordsOf, type Step } from "@/lib/state-replay";
 import { StickyNote } from "./sticky-note";
 import { PagePanel } from "./page-panel";
 import { STAGE as STAGE_ENTRIES, type StageEntry } from "@/components/design-system/stage-components";
@@ -176,6 +179,12 @@ const LABEL_HEIGHT = 26;
 const MIN_SIZE = 8;
 /** The clear space between one device's copy of a screen and the next device's, beside it: less than between screens, so a screen's copies read as a group. */
 const DEVICE_GAP = 48;
+/** A flow screen's note, under it: the space before it, the room kept for it, and its text's size (as it would be on the phone) in the canvas's own units. */
+const FLOW_NOTE_GAP = 16;
+const NOTE_ROOM = 96;
+const NOTE_TEXT = 16;
+/** A flow's section is as tall as its tallest screen with its note (`tall`, in the canvas's own units), with the label above and padding round. */
+const flowSectionHeight = (screens: { tall: number; noted: boolean }[]) => LABEL_HEIGHT + Math.max(...screens.map((one) => one.tall + (one.noted ? FLOW_NOTE_GAP + NOTE_ROOM : 0))) + DEVICE_GAP * 2;
 /** The widths a component is shown at when it is isolated: the three the developers build for (team-conventions): mobile (the base), `md:` and `lg:`. */
 const ISOLATE_WIDTHS = [390, 768, 1024];
 /**
@@ -267,6 +276,7 @@ type View = { x: number; y: number; scale: number };
 export function FlowCanvas({
   flow,
   base,
+  recordable = false,
   cloud,
   device,
   devices = [device],
@@ -293,6 +303,7 @@ export function FlowCanvas({
   topRight,
   editHistory,
   focusFind,
+  focusId,
   sidePanel,
   sideFull = false,
   deviceChoice,
@@ -336,6 +347,8 @@ export function FlowCanvas({
   editHistory?: React.ReactNode;
   /** Lines of one section of the copy: once the screens are in, the view goes to where they are. */
   focusFind?: string[];
+  /** A screen or a flow's section to select and bring into view once the screens are in. */
+  focusId?: string;
   /** Under the controls at the top right, in the same card, in place of nothing: the comments while commenting. */
   sidePanel?: React.ReactNode;
   /** The side panel fills the card's height (the comments and the notes, which ask questions that open over it) instead of being as tall as it is. */
@@ -358,6 +371,8 @@ export function FlowCanvas({
   onNotesNear?: (ids: string[]) => void;
   /** The prototype's address, without any screen's parameters. */
   base: string;
+  /** A working copy on its dev server: the only version a flow can be recorded from, through the comments helper. */
+  recordable?: boolean;
   /** Which version's canvas this is in the cloud: it is saved there, and read from there when opened. */
   cloud?: { slug: string; version: string };
   device: Device;
@@ -399,6 +414,8 @@ export function FlowCanvas({
     onPage: () => void;
   };
 }) {
+  // A flow is a section with recorded states in it (see docs/screens-and-flows.md): the menu lists those, so it can't disagree with the canvas. `viewing` is the recorder, open.
+  const [viewing, setViewing] = useState<{ at: number; section: CanvasFrame | null } | null>(null);
   // A screen on a device is a copy. Everything below that is kept for a screen (its page's height, where it was dragged to,
   // whether it is selected, the pins on it) is kept under its copy's key, so each copy has its own.
   // The components placed on the canvas are screens too (one copy each, on a device the size of the component), kept as they were left (see lib/canvas-saved.ts).
@@ -730,7 +747,6 @@ export function FlowCanvas({
 
   // The part of the canvas that isn't under the toolbar.
   const clear = (room: { width: number; height: number }) => ({ width: room.width - dock.left - dock.right - INSET.side * 2, height: room.height - INSET.top - INSET.side });
-
   // As tall as the room, and as wide as the row is: the start of it at the left, unless all of it fits.
   const fitted = (room: { width: number; height: number }): View => {
     const view = fitView({ width, height }, { width: room.width - dock.left - dock.right, height: room.height }, INSET, MIN_ZOOM);
@@ -884,6 +900,26 @@ export function FlowCanvas({
     // Once for each link, when the screens are in: not each time the layout or the size moves.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sectionKey, revealed, !!size]);
+
+  // Asked for one screen or flow (`focus=<id>` in the address): once the screens are in, it is selected and the view goes to it.
+  useEffect(() => {
+    if (!focusId || !size || !revealed || !copies.length) return;
+    const timer = window.setTimeout(() => {
+      const section = shapes.find((one) => one.id === focusId);
+      const key = copyKey("stage", focusId);
+      const world = section ? { x: section.x, y: section.y, width: section.width, height: section.height } : copyOf.has(key) ? { ...at(key), width: widthOf(key), height: heightOf(key) } : null;
+      if (!world) return;
+      if (section) setShape(section.id);
+      else setSelected(key);
+      const space = clear(size);
+      const scale = Math.min(1 / SCREEN_SCALE, MAX_ZOOM, space.width / (world.width * 1.2), space.height / (world.height * 1.2));
+      touch(true);
+      camera.set({ scale, x: centreX(size) - (world.x + world.width / 2) * scale, y: INSET.top + space.height / 2 - (world.y + world.height / 2) * scale }, { glide: true });
+    }, 300);
+    return () => window.clearTimeout(timer);
+    // Once for each link, when the screens are in.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusId, revealed, !!size]);
 
   const zoomAt = (px: number, py: number, factor: number, animate = false) => {
     touch(true);
@@ -1603,6 +1639,8 @@ export function FlowCanvas({
   });
 
   // Pressing a frame, on its body or its name, selects it and (dragged) moves it, with the others if it is one of several selected.
+  // A recorded flow's section: it can be selected (and what is in it, for its link), but its shape and place are not worked on here; the viewer is where a flow is changed.
+  const isFlow = (one: CanvasFrame | undefined) => !!one?.section && pieces.some((piece) => piece.parent === one.id && piece.kind === "state");
   const frameDown = (event: React.PointerEvent<HTMLElement>, one: CanvasFrame) => {
     // With Space held a press pans, wherever it is: the canvas hears it.
     if (space.current || event.button === 1) return;
@@ -1618,6 +1656,8 @@ export function FlowCanvas({
       if (pickingNow.current?.target) pickingNow.current.onPick(null, null);
       letGoInspect.current();
     }
+    // Selected, not moved.
+    if (isFlow(one)) return;
     // What a copy would be of is kept even without Alt: pressed during the drag, it is made then, as if it had been held from the start.
     const canDup = !viewOnly ? (together ? selectedPieces() : { keys: childrenOf(one.id), frames: [one.id, ...framesIn(one.id)] }) : undefined;
     movingShape.current = { id: one.id, x: event.clientX, y: event.clientY, from: { x: one.x, y: one.y }, scale: camera.target.scale, group: together ? groupBase() : undefined, dup: event.altKey ? canDup : undefined, canDup };
@@ -1902,6 +1942,24 @@ export function FlowCanvas({
     setOffsets((all) => ({ ...all, [now.id]: { x: area.x - spot.x, y: area.y - LABEL_HEIGHT - spot.y } }));
     // A text takes only its width (it wraps there, and is as tall as its words); an image its whole box.
     setPieces((all) => all.map((piece) => (copyKey("stage", piece.id) !== now.id ? piece : piece.kind === "text" ? { ...piece, width, props: { ...piece.props, w: width } } : { ...piece, width, height, props: { ...piece.props, w: width, h: height } })));
+    // A flow's screen pulled taller (or shorter) by its bottom edge: its section is as tall as its tallest screen.
+    const owner = pieceByKey(now.id);
+    if (owner?.kind === "state" && owner.parent) {
+      const mine = pieces.filter((piece) => piece.parent === owner.parent && piece.kind === "state").map((piece) => ({ tall: piece.id === owner.id ? height * SCREEN_SCALE : heightOf(copyKey("stage", piece.id)), noted: !!piece.story }));
+      setShapes((all) => all.map((one) => (one.id === owner.parent ? { ...one, height: flowSectionHeight(mine) } : one)));
+    }
+  };
+  // A note written (or taken away): kept on the screen, and its section has the room for it, or has it back.
+  const keepNote = (id: string, text: string) => {
+    const note = text.trim();
+    const owner = pieceByKey(id);
+    setNoting(null);
+    if (!owner || note === owner.story) return;
+    setPieces((all) => all.map((piece) => (piece.id === owner.id ? { ...piece, story: note } : piece)));
+    if (owner.parent) {
+      const mine = pieces.filter((piece) => piece.parent === owner.parent && piece.kind === "state").map((piece) => ({ tall: heightOf(copyKey("stage", piece.id)), noted: piece.id === owner.id ? !!note : !!piece.story }));
+      setShapes((all) => all.map((one) => (one.id === owner.parent ? { ...one, height: flowSectionHeight(mine) } : one)));
+    }
   };
   // `only`: just that side was given a size (typed in its field), so just that side becomes fixed, from hug or fill; the other keeps how it is sized.
   /** A box of the world (in the canvas's own units), made once for each of the layer's export settings and saved as files (see `exportLayer`). */
@@ -2000,7 +2058,7 @@ export function FlowCanvas({
             {label}
           </span>
         ) : null}
-        {[...HANDLES].sort((one, other) => Number(one[0] !== 0.5 && one[1] !== 0.5) - Number(other[0] !== 0.5 && other[1] !== 0.5)).filter(([hx, hy]) => (!sides || hy === 0.5) && (!sticky || (hx === 1 && hy === 0.5) || (hx !== 0.5 && hy !== 0.5))).map(([hx, hy]) => (
+        {[...HANDLES].sort((one, other) => Number(one[0] !== 0.5 && one[1] !== 0.5) - Number(other[0] !== 0.5 && other[1] !== 0.5)).filter(([hx, hy]) => (pieceByKey(id)?.kind !== "state" || (hx === 0.5 && hy === 1)) && (!sides || hy === 0.5) && (!sticky || (hx === 1 && hy === 0.5) || (hx !== 0.5 && hy !== 0.5))).map(([hx, hy]) => (
           <span
             key={`${hx}-${hy}`}
             onPointerDown={(event) => startResize(event, id, image, [hx, hy], { x: area.x, y: area.y, width: area.width, height: area.height })}
@@ -2148,6 +2206,8 @@ export function FlowCanvas({
     return !!piece && (!!piece[what] || frameState(piece.parent, what));
   };
   const [renaming, setRenaming] = useState<string | null>(null);
+  // The flow screen whose note is being written, under it.
+  const [noting, setNoting] = useState<string | null>(null);
   const renameLayer = (id: string, name: string) => {
     if (shapes.some((one) => one.id === id)) setShapes((now) => now.map((one) => (one.id === id ? { ...one, name } : one)));
     else setPieces((now) => now.map((piece) => (copyKey("stage", piece.id) === id ? { ...piece, label: name } : piece)));
@@ -2722,15 +2782,23 @@ export function FlowCanvas({
   // One arrow for each tap, from a screen's copies to the next screen's: out of the last copy and into the first when it
   // leads on to a later column, and between the first copies otherwise.
   const [first, final] = [devices[0], devices[devices.length - 1]];
-  const arrows = flow.edges.flatMap((edge, i) => {
-    const [fromId, toId] = [copyKey(first.id, edge.from), copyKey(first.id, edge.to)];
+  // The prototype's own taps, and the states of a recorded flow, each after the one before it.
+  const links = [
+    ...flow.edges.map((edge) => ({ from: copyKey(first.id, edge.from), to: copyKey(first.id, edge.to), end: copyKey(final.id, edge.from), label: edge.label, ids: [edge.from, edge.to] })),
+    ...pieces.flatMap((piece) => {
+      const follows = piece.state?.follows;
+      return follows ? [{ from: copyKey("stage", follows.id), to: copyKey("stage", piece.id), end: copyKey("stage", follows.id), label: follows.label, ids: [] as string[] }] : [];
+    }),
+  ];
+  const arrows = links.flatMap((edge, i) => {
+    const [fromId, toId] = [edge.from, edge.to];
     if (!placed.has(fromId) || !placed.has(toId)) return [];
     const node = { width: first.width * SCREEN_SCALE };
     const from = at(fromId);
     const to = at(toId);
     const tallFrom = heightOf(fromId);
     const tallTo = heightOf(toId);
-    const end = copyKey(final.id, edge.from);
+    const end = edge.end;
     let path: string;
     let mid: { x: number; y: number };
     let room: number;
@@ -2759,9 +2827,9 @@ export function FlowCanvas({
       mid = { x: (a.x + b.x) / 2, y: Math.max(a.y, b.y) + reach * 0.75 };
       room = Infinity;
     }
-    const active = !!selected && [edge.from, edge.to].includes(screenOfCopy(selected));
+    const active = !!selected && (edge.ids.includes(screenOfCopy(selected)) || selected === fromId || selected === toId);
     // A label needs room to sit in: it shows when the gap is wide enough, or when the arrow is selected.
-    return [{ key: `${edge.from}-${edge.to}-${i}`, path, mid, label: active || room >= 80 ? edge.label : undefined, active }];
+    return [{ key: `${fromId}-${toId}-${i}`, path, mid, label: active || room >= 80 ? edge.label : undefined, active }];
   });
 
   // A placed component is the size it turns out to be: set from what was measured (here, by looking into its page, or told by the stage's own message).
@@ -2968,7 +3036,9 @@ export function FlowCanvas({
     setSettle((value) => value + 1);
   };
   const deleteSelected = () => {
-    const { keys, frames: held } = layersSelected();
+    const { keys, frames: every } = layersSelected();
+    // A flow's section is taken off in the viewer, with its screens.
+    const held = every.filter((id) => !isFlow(shapes.find((one) => one.id === id)));
     if (viewOnly || (!keys.length && !held.length)) return;
     deleteGroupNow.current({ copies: keys, frames: held });
     setSelected(null);
@@ -3054,6 +3124,15 @@ export function FlowCanvas({
       () => notify("Copied the link for an agent"),
       () => notify("Couldn't copy the link", true),
     );
+  };
+  // A link to one screen or flow: this page, on its canvas, with the layer to go to.
+  const copyDeepLink = (id: string) => {
+    const url = new URL(window.location.href);
+    url.searchParams.set("canvas", "1");
+    url.searchParams.set("focus", id);
+    url.searchParams.delete("find");
+    url.hash = "";
+    void copyWords(url.toString(), "Copied the link");
   };
   const copyWords = (text: string, done: string) => navigator.clipboard.writeText(text).then(() => notify(done), () => notify("Couldn't copy", true));
   const openMenu = (event: React.MouseEvent, on: { copy?: string; frame?: string }) => {
@@ -3594,6 +3673,8 @@ export function FlowCanvas({
   const optionsOpen = !!usingId && optionsFor === usingId;
   const setOptionsOpen = (on: boolean | ((was: boolean) => boolean)) => setOptionsFor((on instanceof Function ? on(optionsOpen) : on) ? usingId : null);
   const recorded = useRef<Step[]>([]);
+  // What each press was on, in words (a button's label), so a kept state can be named after what led to it.
+  const recordedWords = useRef<string[]>([]);
   const [recordedCount, setRecordedCount] = useState(0);
   // Each screen used starts a record of its own.
   const [recordedFor, setRecordedFor] = useState<string | null>(null);
@@ -3603,12 +3684,17 @@ export function FlowCanvas({
   }
   useEffect(() => {
     recorded.current = [];
+    recordedWords.current = [];
     const frame = usingId ? frames.current.get(usingId) : undefined;
     if (!frame) return undefined;
     let watched: Document | null = null;
     const pressed = (event: MouseEvent) => {
-      if (!event.isTrusted || !(event.target instanceof Element)) return;
-      recorded.current.push({ click: selectorFor(pressedOf(event.target)) });
+      // Not `instanceof Element`: the target belongs to the frame's window, whose `Element` is not the studio's.
+      const target = event.target as Element | null;
+      if (!event.isTrusted || target?.nodeType !== 1) return;
+      const control = pressedOf(target);
+      recorded.current.push({ click: selectorFor(control), words: wordsOf(control) });
+      recordedWords.current.push((control.getAttribute("aria-label") || control.textContent || "").replace(/\s+/g, " ").trim().slice(0, 32));
       setRecordedCount(recorded.current.length);
     };
     const attach = () => {
@@ -3637,18 +3723,131 @@ export function FlowCanvas({
     const began = mine?.kind === "state" && mine.state ? mine.state : null;
     const origin = began?.origin ?? id;
     const beside = pieces.filter((piece) => piece.kind === "state" && piece.state?.origin === origin).length;
+    // Named after the last thing pressed that has words ("Payment · Add card"), and numbered only when it has none or the name is taken.
+    const after = [...recordedWords.current].reverse().find(Boolean);
+    const taken = new Set(pieces.map((piece) => piece.label));
+    const named = after ? `${copy.screen.name} · ${after}` : `${copy.screen.name} · state ${beside + 1}`;
+    let label = named;
+    for (let n = 2; taken.has(label); n++) label = `${named} ${n}`;
     const state: Piece = {
       id: newId(),
       kind: "state",
       story: "",
-      label: `${copy.screen.name} · state ${beside + 1}`,
+      label,
       props: {},
       width: copy.device.width,
       height: Math.round(pageHeight(origin)),
       state: { url: began?.url ?? copy.screen.url ?? base, params: began?.params ?? copy.screen.params, steps: [...(began?.steps ?? []), ...recorded.current], origin },
     };
     setUsing(null);
-    putDown(state, { x: at(origin).x + (beside + 1) * (widthOf(origin) + DEVICE_GAP), y: at(origin).y }, false);
+    const world = { x: at(origin).x + (beside + 1) * (widthOf(origin) + DEVICE_GAP), y: at(origin).y };
+    const kept = putDown(state, world, false);
+    // The result is shown and its name is ready to be typed over: Return keeps the name it was given.
+    bringIntoView({ ...world, width: widthOf(origin), height: state.height * SCREEN_SCALE });
+    setRenaming(kept);
+  };
+  // A recorded flow put on the canvas: a section named for it, and in it each screen live (the prototype at its address, a dialog's presses played), one after another, each at
+  // the height it needs and joined to the one before by an arrow that says what was pressed. Below everything already there.
+  const placeFlow = (made: RecordedFlow, existing?: CanvasFrame) => {
+    const origin = copyKey(devices[0].id, flow.screens[0]?.id ?? "");
+    if (!made.screens.length || !copyOf.has(origin)) return;
+    const wide = widthOf(origin);
+    const phone = copyOf.get(origin)!.device.height;
+    const heights = made.screens.map((screen) => Math.max(phone, screen.height));
+    const pad = DEVICE_GAP;
+    // A flow changed in the viewer goes where it was; a new one goes below everything there.
+    const left = existing ? existing.x + pad : at(origin).x;
+    const top = existing ? existing.y + pad + LABEL_HEIGHT : Math.max(...copies.map((one) => at(one.id).y + heightOf(one.id)), 0) + DEVICE_GAP * 3 + LABEL_HEIGHT;
+    const section: CanvasFrame = {
+      ...existing,
+      id: existing?.id ?? `frame-${Math.random().toString(36).slice(2, 8)}`,
+      section: true,
+      name: made.name,
+      x: left - pad,
+      y: top - LABEL_HEIGHT - pad,
+      width: made.screens.length * wide + (made.screens.length - 1) * DEVICE_GAP + pad * 2,
+      height: flowSectionHeight(made.screens.map((screen, index) => ({ tall: heights[index] * SCREEN_SCALE, noted: !!screen.note }))),
+    };
+    const made_: Piece[] = made.screens.map((screen, index) => ({
+      id: newId(),
+      kind: "state",
+      story: screen.note,
+      label: screen.label,
+      props: {},
+      width: copyOf.get(origin)!.device.width,
+      height: heights[index],
+      parent: section.id,
+      state: { url: screen.url, params: screen.params, steps: screen.steps, origin, ...(screen.via ? { via: { words: screen.via.words, selector: screen.via.selector } } : {}) },
+    }));
+    made_.forEach((piece, index) => {
+      const words = made.screens[index].via?.words;
+      if (index && piece.state) piece.state.follows = { id: made_[index - 1].id, label: words ? `Tap ${words}` : "" };
+    });
+    // The screens it had before are replaced by these.
+    const gone = new Set(existing ? pieces.filter((piece) => piece.parent === existing.id && piece.kind === "state").map((piece) => piece.id) : []);
+    setShapes((was) => (existing ? was.map((one) => (one.id === existing.id ? section : one)) : [...was, section]));
+    setOffsets((was) => ({ ...Object.fromEntries(Object.entries(was).filter(([key]) => ![...gone].some((old) => key === copyKey("stage", old)))), ...Object.fromEntries(made_.map((piece, index) => [copyKey("stage", piece.id), { x: left + index * (wide + DEVICE_GAP), y: top - LABEL_HEIGHT }])) }));
+    setPieces((was) => [...was.filter((piece) => !gone.has(piece.id)), ...made_]);
+    bringIntoView({ x: section.x, y: section.y, width: section.width, height: section.height });
+  };
+  // A recorded flow's section has the same padding above its screens as the others: one made with room for a heading that is no longer there is trimmed to that. And one
+  // that was locked (it was, for a while) is let go of, so it and its screens can be selected.
+  useEffect(() => {
+    if (viewOnly) return;
+    const fixes = new Map<string, number>();
+    for (const one of shapes) {
+      if (!one.section) continue;
+      const states = pieces.filter((piece) => piece.parent === one.id && piece.kind === "state");
+      if (!states.length) continue;
+      const tops = states.map((piece) => offsets[copyKey("stage", piece.id)]?.y).filter((y): y is number => typeof y === "number");
+      const extra = tops.length ? Math.round(Math.min(...tops) - one.y - DEVICE_GAP) : 0;
+      if (one.locked || extra > 1) fixes.set(one.id, extra > 1 ? extra : 0);
+    }
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (fixes.size) setShapes((was) => was.map((one) => (fixes.has(one.id) ? { ...one, locked: false, y: one.y + fixes.get(one.id)!, height: one.height - fixes.get(one.id)! } : one)));
+  }, [shapes, pieces, offsets, viewOnly]);
+  // Playing a flow is using its first screen, as the Interact button does: the prototype opens, centred and large, from the start.
+  const playFlow = (section: CanvasFrame) => {
+    const first = pieces.filter((piece) => piece.parent === section.id && piece.kind === "state").sort((a, b) => at(copyKey("stage", a.id)).x - at(copyKey("stage", b.id)).x)[0];
+    if (first) openInteract(copyKey("stage", first.id));
+  };
+  // A flow taken off the canvas: its section and the screens in it.
+  const deleteFlow = (section: CanvasFrame) => {
+    const gone = new Set(pieces.filter((piece) => piece.parent === section.id).map((piece) => piece.id));
+    setShapes((was) => was.filter((one) => one.id !== section.id));
+    setPieces((was) => was.filter((piece) => !gone.has(piece.id)));
+    setOffsets((was) => Object.fromEntries(Object.entries(was).filter(([key]) => ![...gone].some((id) => key === copyKey("stage", id)))));
+    setSelected((now) => (now && [...gone].some((id) => now === copyKey("stage", id)) ? null : now));
+  };
+  // A flow on the canvas as the viewer opens it: its states left to right, each with what was pressed to come to it.
+  const flowOf = (section: CanvasFrame): RecordedFlow => {
+    const states = pieces.filter((piece) => piece.parent === section.id && piece.kind === "state" && piece.state).sort((a, b) => at(copyKey("stage", a.id)).x - at(copyKey("stage", b.id)).x);
+    return {
+      id: section.id,
+      name: section.name,
+      screens: states.map((piece) => ({
+        id: piece.id,
+        label: piece.label,
+        note: piece.story,
+        url: piece.state!.url,
+        params: piece.state!.params,
+        height: piece.height,
+        steps: piece.state!.steps,
+        via: piece.state!.via ? { ...piece.state!.via, from: piece.state!.follows?.id ?? null } : null,
+      })),
+    };
+  };
+  // Pans, as little as it takes, so a rectangle of the canvas is in the room the panels leave; one wider or taller than the room has its top left in view.
+  const bringIntoView = (world: { x: number; y: number; width: number; height: number }) => {
+    const rect = box.current?.getBoundingClientRect();
+    if (!rect) return;
+    const now = camera.target;
+    const room = { left: dock.left + INSET.side, right: rect.width - dock.right - INSET.side, top: INSET.top, bottom: rect.height - INSET.side };
+    const shown = { left: world.x * now.scale + now.x, top: world.y * now.scale + now.y };
+    const size = { width: world.width * now.scale, height: world.height * now.scale };
+    const across = shown.left < room.left || size.width > room.right - room.left ? room.left - shown.left : shown.left + size.width > room.right ? room.right - (shown.left + size.width) : 0;
+    const down = shown.top < room.top || size.height > room.bottom - room.top ? room.top - shown.top : shown.top + size.height > room.bottom ? room.bottom - (shown.top + size.height) : 0;
+    if (across || down) camera.set({ ...now, x: now.x + across, y: now.y + down }, { glide: true });
   };
   const addText = (clientX: number, clientY: number) => {
     const id = putDown({ id: newId(), kind: "text", story: "", label: "Text", props: { text: "Text" }, width: 120, height: 32 }, worldAt(clientX, clientY), false);
@@ -4205,7 +4404,7 @@ export function FlowCanvas({
     });
     return [...ofFrames, ...ofPieces];
   })();
-  const frameSelected = !framing && !stickies && shapes.some((one) => one.id === shape);
+  const frameSelected = !framing && !stickies && shapes.some((one) => one.id === shape) && !isFlow(shapes.find((one) => one.id === shape));
   const hasProperties = !!selectedPiece || grouped || frameSelected;
   // With nothing selected the card is the canvas's own: its page.
   const showsPage = !viewOnly && !dev && !sidePanel && !hasProperties && !selected && !shape && !bunch.copies.length && !bunch.frames.length && !framing && !picking?.target && !interact;
@@ -4243,13 +4442,21 @@ export function FlowCanvas({
       ...(onToggleComments ? [{ label: commentsShown ? "Hide comments" : "Show comments", keys: "⇧C", run: onToggleComments }] : []),
     ];
 
-    if (viewOnly) {
-      sections.push(code, view);
+    const linkId = one && isFlow(one) ? one.id : keys.length === 1 && !held.length && pieceByKey(keys[0])?.kind === "state" ? pieceByKey(keys[0])!.id : undefined;
+    const noteKey = !viewOnly && keys.length === 1 && !held.length && pieceByKey(keys[0])?.kind === "state" ? keys[0] : undefined;
+    const link: MenuItem[] = [...(linkId ? [{ label: "Copy link", run: () => copyDeepLink(linkId) }] : []), ...(noteKey ? [{ label: pieceByKey(noteKey)?.story ? "Edit note" : "Add note", run: () => setNoting(noteKey) }] : [])];
+
+    if (one && isFlow(one)) {
+      // A flow is changed in its viewer, not shaped like a section: its menu is only what can be done with it.
+      sections.push([...link, ...(viewOnly ? [] : [{ label: "Play flow", run: () => playFlow(one) }, { label: "Open in viewer", run: () => setViewing({ at: Date.now(), section: one }) }])], view);
+    } else if (viewOnly) {
+      sections.push(link, code, view);
     } else if (menu.bare) {
       sections.push([{ label: "Paste here", run: () => pasteAt(menu.client), off: !menu.paste }, { label: "Select all", keys: "⌘A", run: () => void clipNow.current.selectAll() }], view);
     } else {
       const canCopy = anySelected || !!(picked && editComponent);
       sections.push(
+        link,
         [
           { label: "Copy", keys: "⌘C", run: () => void clipNow.current.copy(), off: !canCopy },
           { label: "Cut", keys: "⌘X", run: () => void clipNow.current.cut(), off: !anySelected },
@@ -4669,6 +4876,8 @@ export function FlowCanvas({
               <ScreenSurface
                 components={pieceComponent(id)}
                 asCopies={asCopies}
+                // A flow's screen is copied at the height it has: pulled taller, it is read again at that height.
+                copyHeight={pieceByKey(id)?.kind === "state" ? pageHeight(id) : 0}
                 live={usingId === id}
                 interactive={usingId === id}
                 onLeave={() => setUsing(null)}
@@ -4705,6 +4914,7 @@ export function FlowCanvas({
                 src={`${withParams(screen.url ?? base, screen.params)}${Object.keys(screen.params).length ? "&" : "?"}${PREVIEW_QUERY}`}
                 device={on}
                 replay={pieceByKey(id)?.kind === "state" ? pieceByKey(id)?.state?.steps : undefined}
+                still={pieceByKey(id)?.kind === "state"}
                 onReplayed={(reached) => setUnreached((now) => (reached ? (now.has(id) ? without(now, id) : now) : now.has(id) ? now : new Set(now).add(id)))}
               />
               {fold && pageHeight(id) > on.height ? (
@@ -4722,6 +4932,41 @@ export function FlowCanvas({
             </Screen>
           );
         }) : null}
+        {/* A flow screen's note, under it, at the size of the screen's own text: written on the canvas, read there. */}
+        {revealed
+          ? copies.map(({ id }) => {
+              const piece = pieceByKey(id);
+              if (piece?.kind !== "state" || stateOfKey(id, "hidden") || (!piece.story && noting !== id)) return null;
+              const spot = at(id);
+              const box = { left: spot.x, top: spot.y + heightOf(id) + FLOW_NOTE_GAP, width: widthOf(id), fontSize: NOTE_TEXT * SCREEN_SCALE, lineHeight: 1.5 } as React.CSSProperties;
+              return noting === id ? (
+                <textarea
+                  key={`${id}-note`}
+                  autoFocus
+                  aria-label="Note"
+                  placeholder="Add a note"
+                  defaultValue={piece.story}
+                  onFocus={(event) => event.currentTarget.setSelectionRange(event.currentTarget.value.length, event.currentTarget.value.length)}
+                  onPointerDown={(event) => event.stopPropagation()}
+                  onBlur={(event) => keepNote(id, event.currentTarget.value)}
+                  onKeyDown={(event) => {
+                    event.stopPropagation();
+                    if (event.key === "Escape") {
+                      event.currentTarget.value = piece.story;
+                      event.currentTarget.blur();
+                    }
+                    if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) event.currentTarget.blur();
+                  }}
+                  style={{ ...box, height: NOTE_ROOM, outline: `${1 / view.scale}px solid var(--selection)` }}
+                  className="absolute m-0 block resize-none rounded-[var(--r-xs)] border-0 bg-surface p-1 text-foreground placeholder:text-foreground-muted"
+                />
+              ) : (
+                <p key={`${id}-note`} style={box} className="pointer-events-none absolute m-0 select-none whitespace-pre-wrap break-words text-foreground-muted">
+                  {piece.story}
+                </p>
+              );
+            })
+          : null}
         {writing && copyOf.has(writing) ? (
           <textarea
             key={writing}
@@ -4941,12 +5186,37 @@ export function FlowCanvas({
                   className="pointer-events-auto absolute h-5 rounded-[var(--r-xs)] bg-surface px-1 text-11 font-medium text-foreground outline-none ring-1 ring-[var(--selection)]"
                 />
               );
+            // A recorded flow's section is locked, and its name is not a handle: it is named, and Play and Focus are beside it, small, outside the section's top left.
+            if (one.section && pieces.some((piece) => piece.parent === one.id && piece.kind === "state"))
+              return (
+                <div key={`${one.id}-name`} style={{ left: spot.x, top: spot.y - 32, maxWidth: Math.max(120, one.width * view.scale) }} className="pointer-events-none absolute flex items-center gap-1">
+                  <span
+                    onPointerDown={(event) => frameDown(event, one)}
+                    onPointerUp={frameUp}
+                    onContextMenu={(event) => openMenu(event, { frame: one.id })}
+                    onPointerEnter={() => setHoverShape(one.id)}
+                    onPointerLeave={() => setHoverShape((now) => (now === one.id ? null : now))}
+                    className={`min-w-0 select-none truncate rounded-[var(--r-lg)] bg-surface-inset px-2.5 py-1 text-11 font-medium leading-4 ${placing || framing ? "pointer-events-none" : "pointer-events-auto cursor-default"} ${shape === one.id || bunch.frames.includes(one.id) ? "text-foreground" : "text-foreground-muted"}`}
+                  >
+                    {one.name}
+                  </span>
+                  <div onPointerDown={(event) => event.stopPropagation()} className="pointer-events-auto flex shrink-0 items-center">
+                    <IconButton label="Play flow" variant="ghost" size="sm" tooltipSide="above" onClick={() => playFlow(one)}>
+                      <PlayIcon className="size-3" />
+                    </IconButton>
+                    <IconButton label="Focus flow" variant="ghost" size="sm" tooltipSide="above" onClick={() => setViewing({ at: Date.now(), section: one })}>
+                      <ExpandIcon className="size-3" />
+                    </IconButton>
+                  </div>
+                </div>
+              );
             return (
+              <Fragment key={`${one.id}-name`}>
               <span
-                key={`${one.id}-name`}
                 onPointerDown={(event) => frameDown(event, one)}
                 onPointerMove={(event) => frameMove(event, one)}
                 onPointerUp={frameUp}
+                onContextMenu={(event) => openMenu(event, { frame: one.id })}
                 // Pointing at the name is pointing at the frame: it is outlined as it is when its own body is pointed at.
                 onPointerEnter={() => setHoverShape(one.id)}
                 onPointerLeave={() => setHoverShape((now) => (now === one.id ? null : now))}
@@ -4956,6 +5226,7 @@ export function FlowCanvas({
               >
                 {one.name}
               </span>
+              </Fragment>
             );
           })}
           {!viewOnly && !framing && !placing && !texting && !bunch.copies.length && !bunch.frames.length
@@ -4963,6 +5234,7 @@ export function FlowCanvas({
                 const frame = shape ? shapes.find((one) => one.id === shape) : undefined;
                 // The size, under it: each side its number, and `Hug` or `Fill` after it where that is how it is sized.
                 const sizeLabel = (area: Area, modes: ["fixed" | "hug" | "fill", "fixed" | "hug" | "fill"]) => modes.map((mode, at) => `${Math.round((at ? area.height : area.width) / SCREEN_SCALE)}${mode === "hug" ? " Hug" : mode === "fill" ? " Fill" : ""}`).join(" × ");
+                if (frame && isFlow(frame)) return null;
                 if (frame) return handlesFor(frame.id, false, frame, false, (handle) => fitFrame(frame.id, handle), sizeLabel(frame, frame.shape ? ["fixed", "fixed"] : [frameMode(frame, "width"), frameMode(frame, "height")]), undefined, frame.shape === "sticky");
                 const sized = selected && !picked && pieces.find((piece) => copyKey("stage", piece.id) === selected);
                 if (!sized || !copyOf.has(selected!)) return null;
@@ -5050,12 +5322,41 @@ export function FlowCanvas({
             const stateScreen = pieceByKey(id)?.kind === "state";
             if (!revealed || (isPiece(id) && !stateScreen) || isolated) return null;
             const spot = toScreen(at(id).x, at(id).y);
+            // A kept state's name is a field, right where it is, when it has just been kept or is double-clicked.
+            if (stateScreen && renaming === id)
+              return (
+                <input
+                  key={`${id}-name`}
+                  autoFocus
+                  aria-label="Screen name"
+                  defaultValue={screen.name}
+                  onFocus={(event) => event.target.select()}
+                  onPointerDown={(event) => event.stopPropagation()}
+                  onBlur={(event) => {
+                    const name = event.target.value.trim();
+                    if (name && name !== screen.name) renameLayer(id, name);
+                    setRenaming(null);
+                  }}
+                  onKeyDown={(event) => {
+                    event.stopPropagation();
+                    if (event.key === "Enter") event.currentTarget.blur();
+                    if (event.key === "Escape") {
+                      event.currentTarget.value = screen.name;
+                      event.currentTarget.blur();
+                    }
+                  }}
+                  style={{ left: spot.x, top: spot.y - 24, width: Math.max(96, Math.min(widthOf(id) * view.scale, 240)) }}
+                  className="pointer-events-auto absolute h-5 rounded-[var(--r-xs)] bg-surface px-1 text-11 font-medium text-foreground outline-none ring-1 ring-[var(--selection)]"
+                />
+              );
             // The name is a handle too: pressed, it selects its screen and moves it.
             return (
               <span
                 key={`${id}-name`}
                 data-screen-name
+                onDoubleClick={() => stateScreen && !viewOnly && setRenaming(id)}
                 onPointerDown={(event) => grab(event, id)}
+                onContextMenu={(event) => openMenu(event, { copy: id })}
                 // Pointing at the name is pointing at the screen: it is outlined as it is when its row in the layers is pointed at.
                 onPointerEnter={(event) => !event.buttons && setHoverLayer(id)}
                 onPointerLeave={() => setHoverLayer((now) => (now === id ? null : now))}
@@ -5082,17 +5383,6 @@ export function FlowCanvas({
                   <span title="What it presses isn't on the page any more: use the screen it began from and keep the state again." className="shrink-0 text-11 font-normal text-destructive">
                     Couldn&apos;t reach this state
                   </span>
-                ) : null}
-                {/* Pressed something while using it: what the page is in now can be kept, as a screen of its own beside this one. */}
-                {usingId === id && recordedCount > 0 && !viewOnly ? (
-                  <button
-                    type="button"
-                    onPointerDown={(event) => event.stopPropagation()}
-                    onClick={() => keepState(id)}
-                    className="shrink-0 cursor-default rounded-[var(--r-full)] bg-accent px-2 py-0.5 text-11 font-medium text-accent-foreground transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] hover:bg-accent-hover"
-                  >
-                    Keep state
-                  </button>
                 ) : null}
                 {ready?.(screen.id) ? (
                   <span role="img" aria-label="Ready for dev" title="Ready for dev" className="grid size-4 shrink-0 place-items-center rounded-[var(--r-xs)] bg-success text-success-foreground">
@@ -5806,8 +6096,21 @@ export function FlowCanvas({
                 </div>
               </MotionPopover>
             ) : null}
+            {/* What the page is in now can be kept as a screen of its own beside this one. It is the one primary action here, and it is there from the first press. */}
+            {!viewOnly && usingId ? (
+              <>
+                <span aria-hidden className="mx-1 h-5 w-px bg-border" />
+                <span aria-live="polite" className="px-2 text-12 tabular-nums text-foreground-muted">
+                  {recordedCount === 0 ? "Press something" : `${recordedCount} ${recordedCount === 1 ? "press" : "presses"}`}
+                </span>
+                <IconButton tooltip={false} label="Keep state" variant="primary" className="gap-1.5 px-3" disabled={recordedCount === 0} onClick={() => keepState(usingId)}>
+                  <span>Keep state</span>
+                </IconButton>
+              </>
+            ) : null}
           </div>
         ) : null}
+        {viewing ? <FlowViewer key={viewing.at} open flow={viewing.section ? flowOf(viewing.section) : null} prototype={base} device={device} onClose={() => setViewing(null)} onSave={(made) => { placeFlow(made, viewing.section ?? undefined); setViewing(null); }} onDelete={viewing.section && !viewOnly ? () => { deleteFlow(viewing.section!); setViewing(null); } : undefined} /> : null}
         <div role="toolbar" aria-label="Canvas tools" inert={!!usingId} style={usingId ? { display: "none" } : undefined} className="pointer-events-auto flex items-center gap-3 rounded-[var(--r-control)] border border-border bg-surface-elevated p-1 shadow-floating [&_button:not([role=radio])]:rounded-[var(--r-xl)] [&_button:not([role=radio],[aria-haspopup])]:min-w-8 [&_button:not([role=radio],[aria-haspopup])]:px-2">
           <div className="flex items-center gap-1">
           <IconButton
@@ -5869,6 +6172,21 @@ export function FlowCanvas({
             </>
           )}
           </div>
+          {recordable && !isolated ? (
+            <>
+              <span aria-hidden className="h-5 w-px shrink-0 bg-border" />
+              <FlowsButton
+                flows={shapes.filter((one) => one.section).flatMap((one) => { const count = pieces.filter((piece) => piece.parent === one.id && piece.kind === "state").length; return count ? [{ id: one.id, name: one.name, count }] : []; })}
+                onNew={() => setViewing({ at: Date.now(), section: null })}
+                onOpen={(id) => {
+                  const one = shapes.find((shape) => shape.id === id);
+                  if (!one) return;
+                  bringIntoView({ x: one.x, y: one.y, width: one.width, height: one.height });
+                  setViewing({ at: Date.now(), section: one });
+                }}
+              />
+            </>
+          ) : null}
           {bar ? (
             <>
               <span aria-hidden className="h-5 w-px shrink-0 bg-border" />
@@ -6256,15 +6574,15 @@ const ComponentBox = memo(function ComponentBox({ id, piece, entry, label, index
   );
 });
 
-function ScreenSurface({ asCopies, live, interactive, onLeave, known, registerCopy, components, ...frame }: { /** Names to take as components in this screen's copy (a component put on the canvas). */ components?: string[]; asCopies: boolean; live: boolean; interactive: boolean; onLeave: () => void; known: boolean; registerCopy: (page: FramePage | null) => void } & Omit<React.ComponentProps<typeof ScreenFrame>, "interactive" | "onLeave" | "donate">) {
+function ScreenSurface({ asCopies, copyHeight = 0, live, interactive, onLeave, known, registerCopy, components, ...frame }: { /** Names to take as components in this screen's copy (a component put on the canvas). */ components?: string[]; asCopies: boolean; /** See `keyOf` in screen-copies.ts. */ copyHeight?: number; live: boolean; interactive: boolean; onLeave: () => void; known: boolean; registerCopy: (page: FramePage | null) => void } & Omit<React.ComponentProps<typeof ScreenFrame>, "interactive" | "onLeave" | "donate">) {
   // The selected screen is the one being worked on, so it is the page itself.
   const wantsCopy = asCopies && !live;
-  const copy = useScreenCopy(frame.src, frame.device.width, wantsCopy);
+  const copy = useScreenCopy(frame.src, frame.device.width, wantsCopy, copyHeight);
   const { src, device } = frame;
   // While copies are wanted the page that is already there offers itself to be read, once it has loaded and settled.
   const names = components?.join("\u0000");
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const offer = useCallback((element: HTMLIFrameElement) => donate(src, device.width, element, components), [src, device.width, names]);
+  const offer = useCallback((element: HTMLIFrameElement) => donate(src, device.width, element, components, copyHeight), [src, device.width, names, copyHeight]);
   if (wantsCopy && copy?.state === "ready" && copy.snapshot) {
     return <ScreenCopy snapshot={copy.snapshot} device={device} pageHeight={frame.pageHeight} scale={SCREEN_SCALE} known={known} onReady={frame.onReady} onMeasured={frame.onMeasured} register={registerCopy} />;
   }
@@ -6282,10 +6600,13 @@ function ScreenFrame({
   onLeave,
   donate,
   replay,
+  still = false,
   onReplayed,
 }: {
   /** A state of a screen: what is pressed, in order, once the page has loaded, before it is read as a copy (see `replaySteps`). */
   replay?: Step[];
+  /** Held still: its animations and transitions are over as they begin (a recorded flow's screens, which are looked at, not watched coming in). */
+  still?: boolean;
   /** Told once whether the steps were all played: false when something they press wasn't there. */
   onReplayed?: (reached: boolean) => void;
   src: string;
@@ -6317,8 +6638,10 @@ function ScreenFrame({
 
   useLayoutEffect(() => {
     const doc = frame.current?.contentDocument;
-    return loaded && doc ? applyEmbed(doc) : undefined;
-  }, [loaded]);
+    if (!loaded || !doc) return undefined;
+    const undo = [applyEmbed(doc), ...(still ? [freezeMotion(doc)] : [])];
+    return () => undo.forEach((one) => one());
+  }, [loaded, still]);
 
   // A screen on the canvas is a picture of its page, not somewhere to scroll: a wheel or swipe that lands inside it
   // (Safari sends them in, whatever pointer-events says) moves nothing there and is handed to the canvas as its own.

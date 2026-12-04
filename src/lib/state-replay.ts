@@ -2,15 +2,37 @@
  * A state of a screen is the screen plus the steps that reach it: load the page, press this, then this. A step names its element by the selector
  * `selectorFor` gave it as it was pressed, so replaying it in a fresh copy of the page gives the same state, from the page as it is now.
  */
-export type Step = { click: string };
+export type Step = {
+  click: string;
+  /** The words on what was pressed (see `wordsOf`): the element is found by them first, since a structural path moves when the page does. */
+  words?: string;
+};
 
 const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
 /** What was pressed: the control around whatever was hit (the icon inside a button is not what a page listens to), or the element itself. */
 export const pressedOf = (target: Element) => target.closest('button, a[href], summary, label, input, select, textarea, [role="button"], [role="tab"], [role="menuitem"], [role="option"], [role="switch"], [role="checkbox"], [role="radio"], [tabindex]') ?? target;
 
+const CONTROLS = 'button, a[href], summary, label, [role="button"], [role="tab"], [role="menuitem"], [role="option"], [role="switch"], [role="checkbox"], [role="radio"]';
+
+/** The words on a control, or its label: what a person would call it. */
+export const wordsOf = (control: Element) => (control.getAttribute("aria-label") || control.textContent || "").replace(/\s+/g, " ").trim().slice(0, 40);
+
+/** The element a step presses in this page: the control with its words when there is one, and the structural path otherwise (an icon with no words). Null when it isn't there. */
+export function findStep(doc: Document, step: Step): Element | null {
+  let byPath: Element | null = null;
+  try {
+    byPath = doc.querySelector(step.click);
+  } catch {
+    return null;
+  }
+  if (!step.words) return byPath;
+  const named = [...doc.querySelectorAll(CONTROLS)].filter((one) => wordsOf(one) === step.words);
+  return named.length ? (named.find((one) => one === byPath) ?? named[0]) : byPath;
+}
+
 /** Waits until the page has stopped changing (a modal's transition is done), but never longer than `most`. Says whether it changed at all while it waited. */
-function settle(doc: Document, quiet = 350, most = 3000) {
+export function settle(doc: Document, quiet = 350, most = 3000) {
   return new Promise<boolean>((done) => {
     let finished = false;
     let changed = false;
@@ -63,24 +85,32 @@ export async function replaySteps(frame: HTMLIFrameElement, steps: Step[]) {
   const inert = frame.inert;
   if (inert) frame.inert = false;
   try {
-    if (frame.contentDocument) await settle(frame.contentDocument, 600, 5000);
+    return await playSteps(() => frame.contentDocument, steps);
+  } finally {
+    if (inert) frame.inert = true;
+  }
+}
+
+/** The same, for whatever page `current` gives now: from the studio into a page it can see, or from inside a page on another address (see `comment-bridge.ts`). */
+export async function playSteps(current: () => Document | null, steps: Step[]) {
+  {
+    const found = current();
+    if (found) await settle(found, 600, 5000);
     for (const step of steps) {
       let target: Element | null = null;
       for (let tries = 0; tries < 27 && !target; tries++) {
-        try {
-          target = frame.contentDocument?.querySelector(step.click) ?? null;
-        } catch {
-          return false;
-        }
+        const doc = current();
+        target = doc ? findStep(doc, step) : null;
         if (!target) await wait(150);
       }
       if (!target) {
         console.warn("[studio] A kept state couldn't find what it presses:", step.click);
         return false;
       }
-      for (let press_ = 0; press_ < PRESSES; press_++) {
-        const doc = frame.contentDocument;
-        const now = doc ? frame.contentDocument?.querySelector(step.click) : null;
+      // Pressed again only for the first step, which can land before the page has hooked up its handlers; a later one that did nothing is not made twice (it may toggle).
+      for (let press_ = 0; press_ < (step === steps[0] ? PRESSES : 1); press_++) {
+        const doc = current();
+        const now = doc ? findStep(doc, step) : null;
         if (!doc || !now) break;
         const watching = settle(doc);
         press(now);
@@ -89,7 +119,5 @@ export async function replaySteps(frame: HTMLIFrameElement, steps: Step[]) {
       }
     }
     return true;
-  } finally {
-    if (inert) frame.inert = true;
   }
 }

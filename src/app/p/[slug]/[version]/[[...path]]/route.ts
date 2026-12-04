@@ -63,6 +63,12 @@ export async function GET(
     // A design QA can open on a page of the website: `go` is its path and query. Only a path on that server is taken, never another address.
     const go = slug.startsWith(QA_PREFIX) ? new URL(request.url).searchParams.get("go") : null;
     if (!path.length) return NextResponse.redirect(`${live.replace("localhost", host)}${go && /^\/(?!\/)/.test(go) ? go : `/${search}`}`);
+    // A working copy keeps the flow it was given as `flow.json` in its folder, which /push merges into studio.json: its dev server doesn't serve that file, so the studio reads it from the folder.
+    if (!slug.startsWith(QA_PREFIX) && path.length === 1 && path[0] === "flow.json") {
+      const bytes = await readFile(join(workingFolder(slug), "flow.json")).catch(() => null);
+      if (!bytes) return new NextResponse("Not found.", { status: 404, headers: { "cache-control": "no-store" } });
+      return new NextResponse(new Uint8Array(bytes), { headers: { "content-type": "application/json", "cache-control": "no-store" } });
+    }
     // The website a design QA runs has none of these, and asked for one it draws a whole page (seconds each, five of them as the
     // prototype opens), which holds up the page itself on the same server. They can only be files in its folder, so they are read there.
     if (slug.startsWith(QA_PREFIX) && path.length === 1 && STUDIO_FILES.has(path[0])) {

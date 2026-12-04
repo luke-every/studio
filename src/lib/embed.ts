@@ -23,3 +23,36 @@ export function applyEmbed(doc: Document) {
   doc.head.appendChild(style);
   return () => style.remove();
 }
+
+const STILL_ID = "studio-still";
+
+/**
+ * A page held still: its animations and transitions end where they end, as if at once, so what is shown is the page as it settles and not the way in (a dialog that slides up,
+ * elements that stagger in). CSS ones are given no time; ones a page starts itself (the Web Animations API) are finished as they begin. Returns the undo.
+ */
+export function freezeMotion(doc: Document) {
+  if (!doc.head || doc.getElementById(STILL_ID)) return () => {};
+  const style = doc.createElement("style");
+  style.id = STILL_ID;
+  style.textContent = "*, *::before, *::after { animation-duration: 0s !important; animation-delay: 0s !important; transition-duration: 0s !important; transition-delay: 0s !important; scroll-behavior: auto !important; }";
+  doc.head.appendChild(style);
+  const finish = () => {
+    for (const one of doc.getAnimations()) {
+      try {
+        // One that never ends (a spinner) is left going.
+        if (Number.isFinite(one.effect?.getComputedTiming().endTime ?? Infinity)) one.finish();
+      } catch {
+        // Not one that can be finished.
+      }
+    }
+  };
+  finish();
+  const watch = new MutationObserver(finish);
+  watch.observe(doc, { subtree: true, childList: true, attributes: true });
+  const timer = window.setInterval(finish, 150);
+  return () => {
+    style.remove();
+    watch.disconnect();
+    window.clearInterval(timer);
+  };
+}

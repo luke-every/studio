@@ -16,6 +16,8 @@ const LOCAL_KEY = "canvas:local-colour-tokens";
 
 /** The same colour written two ways compares equal: both are read by the browser into its own spelling. */
 function spelled(css: string) {
+  // Rendered on the server (a prerendered page) there is no browser to read it: the text is compared as written.
+  if (typeof document === "undefined") return css.toLowerCase();
   const context = document.createElement("canvas").getContext("2d");
   if (!context) return css.toLowerCase();
   context.fillStyle = "#000000";

@@ -214,12 +214,14 @@ export function PrototypeDetail({ prototype }: { prototype: Prototype }) {
   const canvasParam = useUrlParam("canvas");
   const findParam = useUrlParam("find");
   const focusFind = useMemo(() => (findParam ? findParam.split("|").filter(Boolean) : undefined), [findParam]);
+  // `focus=<id>`: a screen or a flow on the canvas, selected and brought into view (the link in a canvas's right-click menu).
+  const focusId = useUrlParam("focus") ?? undefined;
   const openedByLink = useRef(false);
   useEffect(() => {
-    if (canvasParam === null || !address || openedByLink.current) return;
+    if ((canvasParam === null && !focusId) || !address || openedByLink.current) return;
     openedByLink.current = true;
     setFlowOpen(true);
-  }, [canvasParam, address]);
+  }, [canvasParam, focusId, address]);
   // A link to a review's feedback (`?comments=1`): it opens the prototype with its comments, the list beside it, once.
   const commentsParam = useUrlParam("comments");
   const commentsOpened = useRef(false);
@@ -242,6 +244,7 @@ export function PrototypeDetail({ prototype }: { prototype: Prototype }) {
       wasOpen.current = false;
       url.searchParams.delete("canvas");
       url.searchParams.delete("find");
+      url.searchParams.delete("focus");
     } else return;
     window.history.replaceState(null, "", url);
   }, [flowOpen]);
@@ -473,6 +476,7 @@ export function PrototypeDetail({ prototype }: { prototype: Prototype }) {
           addTemplate={addTemplate}
           editComponent={editComponent}
           focusFind={focusFind}
+          focusId={focusId}
           // A project's canvas is the whole page, so closing it leaves, back to where it was opened from.
           onFlowOpen={(open) => (canvasOnly && !open ? goBack() : setFlowOpen(open))}
           mode={mode}
