@@ -1642,6 +1642,11 @@ export function FlowCanvas({
   // Pressing a frame, on its body or its name, selects it and (dragged) moves it, with the others if it is one of several selected.
   // A recorded flow's section: it can be selected (and what is in it, for its link), but its shape and place are not worked on here; the viewer is where a flow is changed.
   const isFlow = (one: CanvasFrame | undefined) => !!one?.section && pieces.some((piece) => piece.parent === one.id && piece.kind === "state");
+  // A screen of a recorded flow: selected, played, noted and pulled taller by its bottom edge, and nothing else (the viewer is where a flow is changed).
+  const isFlowScreen = (key: string) => {
+    const piece = pieceByKey(key);
+    return piece?.kind === "state" && isFlow(shapes.find((one) => one.id === piece.parent));
+  };
   const frameDown = (event: React.PointerEvent<HTMLElement>, one: CanvasFrame) => {
     // With Space held a press pans, wherever it is: the canvas hears it.
     if (space.current || event.button === 1) return;
@@ -1972,6 +1977,8 @@ export function FlowCanvas({
     for (const setting of settings) await exportLayer(world, rect, 1 / SCREEN_SCALE, name, setting, swaps);
   };
   const sizePiece = (id: string, width: number, height: number, only?: "width" | "height") => {
+    // A flow's screen is only as tall as it is pulled to.
+    if (isFlowScreen(id) && only === "width") return;
     if (pieceByKey(id)?.kind === "text") requestAnimationFrame(() => fitText(id, width));
     if (pieceByKey(id) && !pieceByKey(id)!.kind) {
       setPieces((all) =>
@@ -2174,7 +2181,7 @@ export function FlowCanvas({
     const chosen = many ? together.frames : shapeNow.current ? [shapeNow.current] : [];
     const top = chosen.filter((id) => !chosen.some((other) => other !== id && framesIn(other).includes(id)) && !frameState(id, "locked"));
     const inside = new Set(top.flatMap((id) => childrenOf(id)));
-    const keys = (many ? together.copies : selectedNow.current ? [selectedNow.current] : []).filter((key) => copyOf.has(key) && !inside.has(key) && !stateOfKey(key, "locked"));
+    const keys = (many ? together.copies : selectedNow.current ? [selectedNow.current] : []).filter((key) => copyOf.has(key) && !inside.has(key) && !stateOfKey(key, "locked") && !isFlowScreen(key));
     if (!keys.length && !top.length) return false;
     moveBy({ ...Object.fromEntries(keys.map((key) => [key, { dx, dy }])), ...Object.fromEntries(top.map((id) => [`frame:${id}`, { dx, dy }])) });
     return true;
@@ -2219,6 +2226,7 @@ export function FlowCanvas({
   };
   // Dragged in the layers: into a frame, or above or below another layer in the frame that one is in. What is drawn later is on top, and the list shows the top first.
   const moveLayer = (drag: LayerRow, target: LayerRow, where: "before" | "after" | "into") => {
+    if (drag.kind !== "frame" && isFlowScreen(drag.id)) return;
     const targetFrame = shapes.find((one) => one.id === target.id);
     const targetPiece = pieceByKey(target.id);
     if (where === "into" && !targetFrame) return;
@@ -2386,7 +2394,7 @@ export function FlowCanvas({
   };
   const cutChosen = () => {
     const sel = copyLayers();
-    if (!sel) return false;
+    if (!sel || sel.keys.some(isFlowScreen)) return false;
     deleteGroupNow.current({ copies: sel.keys, frames: sel.frames });
     setSelected(null);
     setShape(null);
@@ -2460,7 +2468,7 @@ export function FlowCanvas({
   };
   const duplicateChosen = () => {
     const sel = selectedPieces();
-    if (!sel.keys.length && !sel.frames.length) return false;
+    if ((!sel.keys.length && !sel.frames.length) || sel.keys.some(isFlowScreen)) return false;
     const [lefts, rights] = [
       [...sel.keys.map((key) => at(key).x), ...shapes.filter((one) => sel.frames.includes(one.id)).map((one) => one.x)],
       [...sel.keys.map((key) => at(key).x + widthOf(key)), ...shapes.filter((one) => sel.frames.includes(one.id)).map((one) => one.x + one.width)],
@@ -2716,7 +2724,7 @@ export function FlowCanvas({
     }
     const alone = !bunch.copies.includes(id);
     // What a copy would be of is kept even without Alt: pressed during the drag, it is made then, as if it had been held from the start.
-    const canDup = !viewOnly && (alone ? isPiece(id) : true) ? (alone ? { keys: [id], frames: [] } : selectedPieces()) : undefined;
+    const canDup = !viewOnly && !isFlowScreen(id) && (alone ? isPiece(id) : true) ? (alone ? { keys: [id], frames: [] } : selectedPieces()) : undefined;
     drag.current = { x: event.clientX, y: event.clientY, from: camera.target, moved: false, pan: false, screen: id, origin: offsets[id] ?? { x: 0, y: 0 }, group: alone ? undefined : groupBase(), dup: event.altKey ? canDup : undefined, canDup };
   };
   // What a screen, a piece or a text does with the pointer (the same for each, so a text drawn by `TextBox` is handled as any other layer is).
@@ -2914,7 +2922,8 @@ export function FlowCanvas({
   };
   const realBox = (key: string) => ({ id: key, x: at(key).x / SCREEN_SCALE, y: at(key).y / SCREEN_SCALE, width: widthOf(key) / SCREEN_SCALE, height: heightOf(key) / SCREEN_SCALE });
   const wrap = (withLayout: boolean) => {
-    const { keys, frames: held } = layersSelected();
+    const { keys: every, frames: held } = layersSelected();
+    const keys = every.filter((key) => !isFlowScreen(key));
     if ((!keys.length && !held.length) || viewOnly) return;
     const framed = shapes.filter((one) => held.includes(one.id));
     const boxes = [...keys.map((key) => ({ id: key, x: at(key).x, y: at(key).y, width: widthOf(key), height: heightOf(key) })), ...framed.map((one) => ({ id: `frame:${one.id}`, x: one.x, y: one.y, width: one.width, height: one.height }))];
@@ -3016,14 +3025,16 @@ export function FlowCanvas({
   };
   // Hidden or locked, what is selected: each layer flips on its own, so a mixed selection all ends up the same way after two presses.
   const flipSelected = (what: "hidden" | "locked") => {
-    const { keys, frames: held } = layersSelected();
+    const { keys: every, frames: held } = layersSelected();
+    const keys = every.filter((key) => !isFlowScreen(key));
     if (viewOnly || (!keys.length && !held.length)) return;
     setShapes((now) => now.map((one) => (held.includes(one.id) ? { ...one, [what]: !one[what] } : one)));
     setPieces((now) => now.map((piece) => (keys.includes(copyKey("stage", piece.id)) ? { ...piece, [what]: !piece[what] } : piece)));
   };
   // What is drawn later is on top: to the front is to the end of its list, to the back the start of it.
   const reorderSelected = (front: boolean) => {
-    const { keys, frames: held } = layersSelected();
+    const { keys: every, frames: held } = layersSelected();
+    const keys = every.filter((key) => !isFlowScreen(key));
     if (viewOnly || (!keys.length && !held.length)) return;
     const order = <T,>(list: T[], moving: (item: T) => boolean) => [...(front ? list.filter((one) => !moving(one)) : list.filter(moving)), ...(front ? list.filter(moving) : list.filter((one) => !moving(one)))];
     if (held.length) setShapes((now) => order(now, (one) => held.includes(one.id)));
@@ -3037,7 +3048,8 @@ export function FlowCanvas({
     setSettle((value) => value + 1);
   };
   const deleteSelected = () => {
-    const { keys, frames: every } = layersSelected();
+    const { keys: all, frames: every } = layersSelected();
+    const keys = all.filter((key) => !isFlowScreen(key));
     // A flow's section is taken off in the viewer, with its screens.
     const held = every.filter((id) => !isFlow(shapes.find((one) => one.id === id)));
     if (viewOnly || (!keys.length && !held.length)) return;
@@ -4316,7 +4328,7 @@ export function FlowCanvas({
   const asCopies = copiesChosen && !needsLive;
   // What the card at the top right has properties for: a text, image or component that is selected (and nothing of it picked), a group, or a frame.
   // Worked out here rather than left to `:has(:empty)` in CSS, which Safari and Chrome don't always look at again when a panel arrives a level down.
-  const selectedPiece = selected && isPiece(selected) && !viewOnly && tapping !== selected && !picking?.target && !framing && !interact ? pieces.find((one) => copyKey("stage", one.id) === selected) : undefined;
+  const selectedPiece = selected && isPiece(selected) && !viewOnly && !isFlowScreen(selected) && tapping !== selected && !picking?.target && !framing && !interact ? pieces.find((one) => copyKey("stage", one.id) === selected) : undefined;
   const grouped = !viewOnly && !framing && bunch.copies.length + bunch.frames.length > 1;
   // Several frames and layers selected: each says what it has, in the pixels the single panels show, and how a change is made to it; the panel combines them. Frames keep
   // their values in canvas units and layers in pixels, a layer's place is from its frame's corner, and a text is filled with the colour it is drawn in. A selection that has
@@ -4449,7 +4461,11 @@ export function FlowCanvas({
     const noteKey = !viewOnly && keys.length === 1 && !held.length && pieceByKey(keys[0])?.kind === "state" ? keys[0] : undefined;
     const link: MenuItem[] = [...(linkId ? [{ label: "Copy link", run: () => copyDeepLink(linkId) }] : []), ...(noteKey ? [{ label: pieceByKey(noteKey)?.story ? "Edit note" : "Add note", run: () => setNoting(noteKey) }] : [])];
 
-    if (one && isFlow(one)) {
+    const flowScreen = keys.length === 1 && !held.length && isFlowScreen(keys[0]) ? keys[0] : undefined;
+    if (flowScreen) {
+      // A flow's screen is not shaped or moved: its menu is only what can be done with it.
+      sections.push([...link, ...(viewOnly ? [] : [{ label: usingId === flowScreen ? "Stop interacting" : "Interact", keys: "⌘I", run: () => void toggleUsing.current() }])], view);
+    } else if (one && isFlow(one)) {
       // A flow is changed in its viewer, not shaped like a section: its menu is only what can be done with it.
       sections.push([...link, ...(viewOnly ? [] : [{ label: "Play flow", run: () => playFlow(one) }, { label: "Open in viewer", run: () => setViewing({ at: Date.now(), section: one }) }])], view);
     } else if (viewOnly) {
@@ -4635,7 +4651,7 @@ export function FlowCanvas({
           start.copied = true;
         }
         const { screen, origin } = start;
-        if (screen && origin) {
+        if (screen && origin && !isFlowScreen(screen)) {
           // Moved with the pointer, in the canvas's own units; with Shift held, along whichever way it has gone further.
           let x = dx / start.from.scale;
           let y = dy / start.from.scale;
