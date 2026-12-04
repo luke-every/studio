@@ -2082,6 +2082,19 @@ export function FlowCanvas({
     const swaps = await originalSwaps(pictures);
     for (const setting of settings) await exportLayer(world, rect, 1 / SCREEN_SCALE, name, setting, swaps);
   };
+  // Twice on a flow screen's bottom edge: the whole page is shown; twice again, a phone's height.
+  const expandScreen = (key: string) => {
+    const owner = pieceByKey(key);
+    if (owner?.kind !== "state") return;
+    const phone = copyOf.get(key)?.device.height ?? owner.height;
+    const full = Math.max(phone, Math.round(pageHeights[key] ?? 0), owner.state?.full ?? 0);
+    const height = owner.height >= full ? phone : full;
+    setPieces((all) => all.map((piece) => (piece.id === owner.id ? { ...piece, height, props: { ...piece.props, h: height } } : piece)));
+    if (owner.parent) {
+      const mine = pieces.filter((piece) => piece.parent === owner.parent && piece.kind === "state").map((piece) => ({ tall: piece.id === owner.id ? height * SCREEN_SCALE : heightOf(copyKey("stage", piece.id)), noted: !!piece.story }));
+      setShapes((all) => all.map((one) => (one.id === owner.parent ? { ...one, height: flowSectionHeight(mine) } : one)));
+    }
+  };
   const sizePiece = (id: string, width: number, height: number, only?: "width" | "height") => {
     // A flow's screen is only as tall as it is pulled to.
     if (isFlowScreen(id) && only === "width") return;
@@ -3929,12 +3942,20 @@ export function FlowCanvas({
   };
   // A recorded flow put on the canvas: a section named for it, and in it each screen live (the prototype at its address, a dialog's presses played), one after another, each at
   // the height it needs and joined to the one before by an arrow that says what was pressed. Below everything already there.
-  const placeFlow = (made: RecordedFlow, existing?: CanvasFrame) => {
+  // The breakpoint a flow on the canvas was made at: its screens' width, else the canvas's.
+  const deviceOfFlow = (section: CanvasFrame | null | undefined) => {
+    const width = section ? pieces.find((piece) => piece.parent === section.id && piece.kind === "state")?.width : undefined;
+    return DEVICES.find((one) => one.width === width) ?? device;
+  };
+  const placeFlow = (made: RecordedFlow, existing?: CanvasFrame, on?: Device) => {
     const origin = copyKey(devices[0].id, flow.screens[0]?.id ?? "");
     if (!made.screens.length || !copyOf.has(origin)) return;
-    const wide = widthOf(origin);
-    const phone = copyOf.get(origin)!.device.height;
-    const heights = made.screens.map((screen) => Math.max(phone, screen.height));
+    // The breakpoint the flow was made at, which is its screens' size; the canvas's own first device when none was chosen.
+    const size = on ?? copyOf.get(origin)!.device;
+    const wide = size.width * SCREEN_SCALE;
+    const phone = size.height;
+    // Each screen is a phone tall; pulling its bottom edge (or twice on it) opens it out to the page's full height.
+    const heights = made.screens.map(() => phone);
     const pad = DEVICE_GAP;
     // A flow changed in the viewer goes where it was; a new one goes below everything there.
     const left = existing ? existing.x + pad : at(origin).x;
@@ -3955,10 +3976,10 @@ export function FlowCanvas({
       story: screen.note,
       label: screen.label,
       props: {},
-      width: copyOf.get(origin)!.device.width,
+      width: size.width,
       height: heights[index],
       parent: section.id,
-      state: { url: screen.url, params: screen.params, steps: screen.steps, origin, ...(screen.via ? { via: { words: screen.via.words, selector: screen.via.selector } } : {}) },
+      state: { url: screen.url, params: screen.params, steps: screen.steps, origin, ...(screen.height > phone ? { full: Math.round(screen.height) } : {}), ...(screen.via ? { via: { words: screen.via.words, selector: screen.via.selector } } : {}) },
     }));
     made_.forEach((piece, index) => {
       const words = made.screens[index].via?.words;
@@ -5617,7 +5638,7 @@ export function FlowCanvas({
                     : sized.kind
                       ? [filling("width") ? "fill" : "fixed", filling("height") ? "fill" : "fixed"]
                       : [filling("width") ? "fill" : sized.fixedWidth ? "fixed" : "hug", filling("height") ? "fill" : sized.fixedHeight ? "fixed" : "hug"];
-                return handlesFor(selected!, true, area, sized.kind === "text", sized.kind === "text" ? () => fitWords(selected!) : !sized.kind ? (handle) => hugComponent(selected!, handle) : undefined, sizeLabel(area, modes), sized.kind ? "var(--selection)" : sized.fork ? "var(--fork)" : "var(--component)");
+                return handlesFor(selected!, true, area, sized.kind === "text", sized.kind === "text" ? () => fitWords(selected!) : sized.kind === "state" ? () => expandScreen(selected!) : !sized.kind ? (handle) => hugComponent(selected!, handle) : undefined, sizeLabel(area, modes), sized.kind ? "var(--selection)" : sized.fork ? "var(--fork)" : "var(--component)");
               })()
             : null}
           {/* The prototype's own screens are named Screens once there are Flows beside them: the screens are what the prototype is, a flow is a path someone recorded through it. */}
@@ -6523,7 +6544,7 @@ export function FlowCanvas({
             ) : null}
           </div>
         ) : null}
-        {viewing ? <FlowViewer key={viewing.at} open flow={viewing.section ? flowOf(viewing.section) : null} prototype={base} device={device} onClose={() => setViewing(null)} onSave={(made) => { placeFlow(made, viewing.section ?? undefined); setViewing(null); }} onDelete={viewing.section && !viewOnly ? () => { deleteFlow(viewing.section!); setViewing(null); } : undefined} /> : null}
+        {viewing ? <FlowViewer key={viewing.at} open flow={viewing.section ? flowOf(viewing.section) : null} prototype={base} device={deviceOfFlow(viewing.section)} devices={DEVICES} onClose={() => setViewing(null)} onSave={(made, on) => { placeFlow(made, viewing.section ?? undefined, on); setViewing(null); }} onDelete={viewing.section && !viewOnly ? () => { deleteFlow(viewing.section!); setViewing(null); } : undefined} /> : null}
         <div role="toolbar" aria-label="Canvas tools" inert={!!usingId} style={usingId ? { display: "none" } : undefined} className="pointer-events-auto flex items-center gap-3 rounded-[var(--r-control)] border border-border bg-surface-elevated p-1 shadow-floating [&_button:not([role=radio])]:rounded-[var(--r-xl)] [&_button:not([role=radio],[aria-haspopup])]:min-w-8 [&_button:not([role=radio],[aria-haspopup])]:px-2">
           <div className="flex items-center gap-1">
           <IconButton

@@ -1,0 +1,17 @@
+import { z } from "zod";
+
+/**
+ * A prototype's process: the steps its team takes it through, in the order they were added. Copy and review steps are the requests already kept
+ * (`copy-requests/`, `reviews/`), so nothing is said twice; what is kept here are the steps that have no request of their own: a handoff to the
+ * engineers, or any other step somebody names. Steps are never deleted: one that is finished is closed, and stays in the trail.
+ */
+export const stepSchema = z.object({
+  id: z.string().min(1),
+  kind: z.enum(["handoff", "other"]),
+  name: z.string().min(1).max(80),
+  by: z.string().min(1),
+  at: z.string(),
+  closedAt: z.string().optional(),
+});
+export const stepsFileSchema = z.array(stepSchema).max(200);
+export type ProcessStep = z.infer<typeof stepSchema>;

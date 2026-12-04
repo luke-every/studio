@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 
+import { COPY_CHANGED } from "@/lib/copy-events";
 import { fromCopy, fromReview, type CollaborateRow } from "@/lib/collaborate";
 import type { CopyRequestView } from "@/lib/copy-requests";
 import { listAllCopyRequests, setCopyClosed, setReviewClosed } from "@/lib/registry/actions";
@@ -24,9 +25,12 @@ export function useCollaborate() {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the first look, from the store
     void loadCopies();
     const again = () => document.visibilityState === "visible" && void loadCopies();
+    const changed = () => void loadCopies();
     window.addEventListener("focus", again);
+    window.addEventListener(COPY_CHANGED, changed);
     document.addEventListener("visibilitychange", again);
     return () => {
+      window.removeEventListener(COPY_CHANGED, changed);
       window.removeEventListener("focus", again);
       document.removeEventListener("visibilitychange", again);
     };

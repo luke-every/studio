@@ -3,9 +3,11 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
-import { MotionModal } from "@/components/motion";
-import { ChevronDownIcon, CloseIcon } from "@/components/shell/nav-icons";
+import { canHover, MotionModal, MotionPopover } from "@/components/motion";
+import { deviceIcons } from "@/components/prototype/view-menu";
+import { CheckIcon, ChevronDownIcon, CloseIcon } from "@/components/shell/nav-icons";
 import { IconButton } from "@/components/ui/button";
+import { menuItem } from "@/components/ui/menu-item";
 import { freezeMotion } from "@/lib/embed";
 import { withParams } from "@/lib/flow";
 import type { Device } from "@/lib/phone";
@@ -123,7 +125,53 @@ function LiveScreen({ screen, next, device, scale }: { screen: RecordedScreen; n
   );
 }
 
-export function FlowViewer({ open, flow, prototype, device, onSave, onDelete, onClose }: { open: boolean; flow: RecordedFlow | null; prototype: string; device: Device; onSave: (flow: RecordedFlow) => void; /** Only for a flow already on the canvas. */ onDelete?: () => void; onClose: () => void }) {
+/** Which breakpoint the flow is made at: one choice, as the canvas's View menu offers them. Not while recording, which is of one size. */
+function BreakpointMenu({ devices, device, disabled, onChoose }: { devices: readonly Device[]; device: Device; disabled: boolean; onChoose: (device: Device) => void }) {
+  const [open, setOpen] = useState(false);
+  const Shown = deviceIcons[device.id];
+  return (
+    <MotionPopover
+      open={open && !disabled}
+      onClose={() => setOpen(false)}
+      onOpen={() => setOpen(true)}
+      className="w-56"
+      trigger={
+        <IconButton label="View" tooltip={false} variant="ghost" disabled={disabled} onClick={() => setOpen((value) => canHover() || !value)} aria-haspopup="menu" aria-expanded={open}>
+          <Shown />
+          <ChevronDownIcon className="size-3.5 text-foreground-subtle" />
+        </IconButton>
+      }
+    >
+      <div role="menu" aria-label="View" className="flex flex-col">
+        {devices.map((option) => {
+          const Icon = deviceIcons[option.id];
+          return (
+            <button
+              key={option.id}
+              type="button"
+              role="menuitemradio"
+              aria-checked={option.id === device.id}
+              onClick={() => {
+                setOpen(false);
+                onChoose(option);
+              }}
+              className={`${menuItem} justify-between text-foreground`}
+            >
+              <span className="flex items-center gap-2">
+                <Icon />
+                {option.name}
+              </span>
+              {option.id === device.id ? <CheckIcon className="text-foreground" /> : null}
+            </button>
+          );
+        })}
+      </div>
+    </MotionPopover>
+  );
+}
+
+export function FlowViewer({ open, flow, prototype, device: start, devices, onSave, onDelete, onClose }: { open: boolean; flow: RecordedFlow | null; prototype: string; /** The breakpoint it opens on. */ device: Device; devices: readonly Device[]; onSave: (flow: RecordedFlow, device: Device) => void; /** Only for a flow already on the canvas. */ onDelete?: () => void; onClose: () => void }) {
+  const [device, setDevice] = useState(start);
   const [id] = useState(() => flow?.id ?? newId());
   const [name, setName] = useState(flow?.name ?? "");
   const [screens, setScreens] = useState<RecordedScreen[]>(flow?.screens ?? []);
@@ -207,7 +255,7 @@ export function FlowViewer({ open, flow, prototype, device, onSave, onDelete, on
   const save = () => {
     if (!screens.length) return;
     stop.current?.stop();
-    onSave({ id, name: name.trim() || "Untitled flow", screens });
+    onSave({ id, name: name.trim() || "Untitled flow", screens }, device);
   };
 
   // How big a screen is drawn: as tall as the room leaves, never bigger than it really is.
@@ -226,6 +274,17 @@ export function FlowViewer({ open, flow, prototype, device, onSave, onDelete, on
             onChange={(event) => setName(event.target.value)}
             placeholder="Untitled flow"
             className="h-8 min-w-0 flex-1 rounded-[var(--r-control)] bg-transparent px-2 text-14 font-medium text-foreground outline-none placeholder:text-foreground-subtle hover:bg-surface-inset focus:bg-surface-inset"
+          />
+          <BreakpointMenu
+            devices={devices}
+            device={device}
+            disabled={recording}
+            onChoose={(next) => {
+              if (next.id === device.id) return;
+              setDevice(next);
+              // The pages were taken at the old width: they are drawn again at this one, and how tall each needs is not known until it is.
+              setScreens((now) => now.map((one) => ({ ...one, height: next.height })));
+            }}
           />
           <div role="radiogroup" aria-label="View" className="flex shrink-0 items-center gap-px rounded-[var(--r-full)] bg-surface-inset p-0.5">
             {(["screens", "prototype"] as const).map((one) => (

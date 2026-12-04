@@ -14,6 +14,7 @@ import * as comments from "./comments";
 import * as content from "./content";
 import * as copyDocs from "./copy-docs";
 import * as copyRequests from "./copy-requests";
+import * as processSteps from "./process";
 import * as designQa from "./design-qa";
 import * as system from "./design-system";
 import * as handoff from "./handoff";
@@ -631,4 +632,19 @@ export async function pullCopyFromDoc(slug: string) {
 /** The sections of a prototype's copy, to say which one each of its pictures is in (see `export-images.ts`). */
 export async function listCopySections(slug: string) {
   return attempt(() => imageExport.copySections(slug), []);
+}
+
+/** A prototype's own steps: a handoff, or any other named step. Copy and review steps are its requests. */
+export async function listSteps(slug: string) {
+  return attempt(() => processSteps.listSteps(slug), []);
+}
+
+/** Adds a step to a prototype's process. */
+export async function addStep(slug: string, kind: "handoff" | "other", name: string, by?: string) {
+  return attempt(() => processSteps.addStep(slug, kind, name, by), []);
+}
+
+/** Finishes a step, or takes that back. */
+export async function setStepClosed(slug: string, id: string, closed: boolean) {
+  return attempt(() => processSteps.setStepClosed(slug, id, closed), []);
 }

@@ -10,6 +10,7 @@ import { Button, IconButton } from "@/components/ui/button";
 import { fieldClass } from "@/components/ui/dialog-form";
 import { Stamp } from "@/components/ui/stamp";
 import { keyOf, type ContentLine } from "@/lib/content";
+import { announceCopyChanged } from "@/lib/copy-events";
 import { acceptCopy, applyCopyImport, approveSuggestions, commentOnCopy, copyToReview, previewCopyImport, suggestedCopy } from "@/lib/registry/actions";
 import { useStudio } from "@/lib/data/studio-store";
 import { useUser } from "@/lib/use-user";
@@ -93,6 +94,7 @@ export function CopyReviewModal({ slug, version, onClose }: { slug: string; vers
     if (!done.ok) return setProblem(done.error);
     setCommenting("");
     await load();
+    announceCopyChanged();
   };
 
   /** Anywhere: saves what is ticked as decided on. On the machine that has the files it goes on to write them in, and then asks about pushing. */
@@ -121,6 +123,7 @@ export function CopyReviewModal({ slug, version, onClose }: { slug: string; vers
     setApplying(false);
     setChanged(new Map());
     await load();
+    announceCopyChanged();
   };
 
   return (

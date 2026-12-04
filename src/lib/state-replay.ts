@@ -4,7 +4,7 @@
  */
 export type Step = {
   click: string;
-  /** The words on what was pressed (see `wordsOf`): the element is found by them first, since a structural path moves when the page does. */
+  /** The words on what was pressed (see `wordsOf`): the element is found by them only when its place in the page has nothing: words change with the copy and the language, the structure doesn't. */
   words?: string;
 };
 
@@ -18,17 +18,19 @@ const CONTROLS = 'button, a[href], summary, label, [role="button"], [role="tab"]
 /** The words on a control, or its label: what a person would call it. */
 export const wordsOf = (control: Element) => (control.getAttribute("aria-label") || control.textContent || "").replace(/\s+/g, " ").trim().slice(0, 40);
 
-/** The element a step presses in this page: the control with its words when there is one, and the structural path otherwise (an icon with no words). Null when it isn't there. */
+/**
+ * The element a step presses in this page: where it was in the page's structure first, since that doesn't change when the words do (an edit to the copy, another
+ * language); the control with the words it had only when nothing is there (the markup moved). Null when it isn't there.
+ */
 export function findStep(doc: Document, step: Step): Element | null {
-  let byPath: Element | null = null;
   try {
-    byPath = doc.querySelector(step.click);
+    const byPath = doc.querySelector(step.click);
+    if (byPath) return byPath;
   } catch {
-    return null;
+    // A path that can't be read is no path: the words are tried.
   }
-  if (!step.words) return byPath;
-  const named = [...doc.querySelectorAll(CONTROLS)].filter((one) => wordsOf(one) === step.words);
-  return named.length ? (named.find((one) => one === byPath) ?? named[0]) : byPath;
+  if (!step.words) return null;
+  return [...doc.querySelectorAll(CONTROLS)].find((one) => wordsOf(one) === step.words) ?? null;
 }
 
 /** Waits until the page has stopped changing (a modal's transition is done), but never longer than `most`. Says whether it changed at all while it waited. */
