@@ -420,7 +420,8 @@ let controlsLine = "Controls: none";
 
 // --flow: the prototype's flow, kept as a file in its own source and merged into the
 // uploaded studio.json (beside any controls), so a build can't wipe it.
-const flowArg = flag("flow");
+// With neither flag, a flow.json in the prototype's own folder is the flow: it is kept there for exactly this, and a push that forgot to name it would leave the version with no screens on its canvas.
+const flowArg = flag("flow") ?? (!args.includes("--no-flow") && existsSync(join(root, "flow.json")) ? join(root, "flow.json") : undefined);
 // Without --flow, the previous version's flow (sent back by the studio) is carried forward; --no-flow drops it.
 let carried = !flowArg && !args.includes("--no-flow") && start.previousFlow?.flow?.screens?.length ? start.previousFlow : null;
 // Only if it still applies: every parameter its screens open on must still be read by something.

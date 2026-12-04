@@ -302,7 +302,6 @@ export function FlowCanvas({
   onLayersOpen,
   topLeft,
   topRight,
-  editHistory,
   focusFind,
   focusId,
   sidePanel,
@@ -344,8 +343,6 @@ export function FlowCanvas({
   /** A function when the card is laid out differently docked (its header cannot fit one row in the panel). */
   topLeft?: React.ReactNode | ((docked: boolean) => React.ReactNode);
   topRight?: React.ReactNode;
-  /** Undo and redo while editing: a card of their own, just left of the top right one. */
-  editHistory?: React.ReactNode;
   /** Lines of one section of the copy: once the screens are in, the view goes to where they are. */
   focusFind?: string[];
   /** A screen or a flow's section to select and bring into view once the screens are in. */
@@ -2748,6 +2745,8 @@ export function FlowCanvas({
     if (event.shiftKey) return event.metaKey || event.ctrlKey ? void addElement(event.clientX, event.clientY, id) : toggleSelected(id);
     setShape(null);
     setSelected(id);
+    // A flow's screen is selected as a whole: no part of it is picked to be changed (a share page's reader still inspects it).
+    if (isFlowScreen(id) && !viewOnly) return;
     // The first tap selects the part under it as well; a second on the same screen, soon after (a double-click, a
     // double-tap: there is no double-click event on every touch screen), goes a level into what is selected, and types over its words when it can't.
     const now = performance.now();
@@ -5592,16 +5591,6 @@ export function FlowCanvas({
 
       {/* One card at the top right: the zoom, play and share, and under them the properties of whatever is selected. */}
       <div data-ui="" className={`pointer-events-none absolute z-[var(--z-raised)] hidden cursor-default flex-col items-end transition-[top,right,bottom] duration-[var(--dur-standard)] ease-[var(--curve-standard)] sm:flex ${docked ? "inset-y-0 right-0" : "bottom-16 right-4 top-4"}`}>
-        {editHistory ? (
-          <div
-            inert={uiHidden}
-            onPointerDown={(event) => event.stopPropagation()}
-            onPointerUp={(event) => event.stopPropagation()}
-            className={`pointer-events-auto absolute right-full ${docked ? "top-4" : "top-0"} mr-2 flex items-center gap-1 rounded-[var(--r-tile)] border border-border bg-surface-elevated p-1.5 shadow-floating transition-opacity duration-[var(--dur-standard)] ease-[var(--curve-standard)] ${uiHidden ? "pointer-events-none opacity-0" : ""}`}
-          >
-            {editHistory}
-          </div>
-        ) : null}
         <div
           inert={uiHidden}
           onPointerDown={(event) => event.stopPropagation()}

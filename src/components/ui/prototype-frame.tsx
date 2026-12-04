@@ -57,7 +57,6 @@ import { applyEmbed } from "@/lib/embed";
 // Loaded when their mode is opened, not with the page. Until then (or while the chunk arrives) they render nothing.
 const DevPanel = dynamic(() => import("@/components/prototype/dev-panel").then((m) => m.DevPanel), { ssr: false });
 const EditBar = dynamic(() => import("@/components/prototype/edit-bar").then((m) => m.EditBar), { ssr: false });
-const EditHistory = dynamic(() => import("@/components/prototype/edit-bar").then((m) => m.EditHistory), { ssr: false });
 const EditPanel = dynamic(() => import("@/components/prototype/edit-panel").then((m) => m.EditPanel), { ssr: false });
 const DevProperties = dynamic(() => import("@/components/prototype/dev-properties").then((m) => m.DevProperties), { ssr: false });
 const FlowCanvas = dynamic(() => import("@/components/prototype/flow-canvas").then((m) => m.FlowCanvas), { ssr: false });
@@ -1360,7 +1359,6 @@ export function PrototypeFrame({
             sidePanel={panelOpen ? <div className="w-full">{panelBody}</div> : undefined}
             focusFind={focusFind}
             focusId={focusId}
-            editHistory={editing && edit ? <EditHistory session={session} written={written} /> : undefined}
             topRight={
               <>
                 {minimal && onOpenPrototype && !fullscreen ? (

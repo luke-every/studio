@@ -3,10 +3,9 @@
 import { useEffect, useRef, useState } from "react";
 
 import type { EditSession } from "@/components/prototype/use-edit-session";
-import { RedoIcon, UndoIcon } from "@/components/shell/nav-icons";
 import { IconButton } from "@/components/ui/button";
 import { useStudio } from "@/lib/data/studio-store";
-import { announceWrite, type Written } from "@/components/prototype/use-written";
+import { announceWrite } from "@/components/prototype/use-written";
 import { saveEdits, saveLiveEdits } from "@/lib/registry/actions";
 
 import { useUser } from "@/lib/use-user";
@@ -39,21 +38,6 @@ const rememberedName = () => {
  * straight into the prototype's own code (see `live-edits.ts`), by itself a
  * moment after each edit, and what can't be written stays as a preview.
  */
-/** Undo and redo, as a card of their own beside the canvas's controls. */
-export function EditHistory({ session, written }: { session: EditSession; written?: Written }) {
-  // What is not yet saved is undone first; once it is written into the code, what was written is put back.
-  return (
-    <>
-      <IconButton variant="ghost" label="Undo (⌘Z)" tooltipSide="below" onClick={session.canUndo || !written ? session.undo : written.undo} disabled={!session.canUndo && !written?.canUndo}>
-        <UndoIcon />
-      </IconButton>
-      <IconButton variant="ghost" label="Redo (⌘⇧Z)" tooltipSide="below" onClick={session.canRedo || !written ? session.redo : written.redo} disabled={!session.canRedo && !written?.canRedo}>
-        <RedoIcon />
-      </IconButton>
-    </>
-  );
-}
-
 export function EditBar({
   session,
   slug,
@@ -61,7 +45,6 @@ export function EditBar({
   variantId,
   versionOnly = false,
   live,
-  history = true,
 }: {
   session: EditSession;
   slug: string;
@@ -72,8 +55,6 @@ export function EditBar({
   versionOnly?: boolean;
   /** A live version: Save writes into its code. */
   live?: boolean;
-  /** Undo and redo are in this bar. False where they are shown elsewhere (`EditHistory`). */
-  history?: boolean;
 }) {
   const { notify } = useStudio();
   const user = useUser();
@@ -194,16 +175,6 @@ export function EditBar({
 
   return (
     <div className="relative flex items-center gap-2">
-      {history ? (
-        <>
-          <IconButton label="Undo (⌘Z)" onClick={session.undo} disabled={!session.canUndo || saving}>
-            <UndoIcon />
-          </IconButton>
-          <IconButton label="Redo (⌘⇧Z)" onClick={session.redo} disabled={!session.canRedo || saving}>
-            <RedoIcon />
-          </IconButton>
-        </>
-      ) : null}
       {versionOnly || live ? null : (
         <IconButton onClick={() => setAsking(asking === "variant" ? null : "variant")} disabled={!count || saving} aria-expanded={asking === "variant"}>
           Save as variant
