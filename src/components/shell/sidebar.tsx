@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { createContext, useContext, useSyncExternalStore, type ButtonHTMLAttributes, type ReactNode } from "react";
 
+import { Tip } from "@/components/ui/tip";
 import { useStarts } from "@/lib/terminal";
 import { useUser } from "@/lib/use-user";
 
@@ -21,6 +22,7 @@ export function hasSidebar(pathname: string) {
     pathname === "/archive" ||
     pathname === "/notifications" ||
     pathname === "/feedback" ||
+    pathname === "/collaborate" ||
     pathname === "/search" ||
     pathname === "/me" ||
     pathname === "/settings" ||
@@ -82,6 +84,7 @@ export function SidebarItem({
   onClick,
   active = false,
   badge,
+  noTip = false,
   ...aria
 }: {
   icon: ReactNode;
@@ -90,6 +93,8 @@ export function SidebarItem({
   onClick?: () => void;
   active?: boolean;
   badge?: ReactNode;
+  /** While the row's own menu is open, which would sit under the label. */
+  noTip?: boolean;
 } & Pick<ButtonHTMLAttributes<HTMLButtonElement>, "aria-haspopup" | "aria-expanded" | "disabled">) {
   const collapsed = useContext(Collapsed);
   const classes = `flex h-8 w-full items-center gap-3 rounded-[var(--r-control)] px-3 text-left text-14 transition-colors duration-[var(--dur-instant)] hover:bg-surface-hover disabled:pointer-events-none disabled:opacity-40 ${active ? "bg-surface-hover text-foreground" : "text-foreground-muted hover:text-foreground"}`;
@@ -102,9 +107,9 @@ export function SidebarItem({
       <span className="min-w-0 flex-1 truncate whitespace-nowrap transition-opacity duration-[var(--dur-standard)] group-data-[collapsed]/side:opacity-0">{label}</span>
     </>
   );
-  const common = { className: classes, "aria-label": label, title: collapsed ? label : undefined };
+  const common = { className: `peer ${classes}`, "aria-label": label };
 
-  return href ? (
+  const row = href ? (
     <Link href={href} aria-current={active ? "page" : undefined} {...common}>
       {content}
     </Link>
@@ -112,6 +117,14 @@ export function SidebarItem({
     <button type="button" onClick={onClick} {...aria} {...common}>
       {content}
     </button>
+  );
+  // Open, the title is the label; in the rail the icon says it on hover.
+  return collapsed && !noTip ? (
+    <Tip label={label} side="right" align="start" className="flex w-full">
+      {row}
+    </Tip>
+  ) : (
+    row
   );
 }
 
@@ -174,15 +187,16 @@ export function Sidebar({
             >
               <Logo />
             </Link>
+            <Tip label={collapsed ? "Expand sidebar" : "Collapse sidebar"} side={collapsed ? "right" : "below"} align="end">
             <button
               type="button"
               onClick={toggle}
               aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-              title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-              className="grid size-8 place-items-center rounded-[var(--r-control)] text-foreground-muted transition-colors duration-[var(--dur-instant)] hover:bg-surface-hover hover:text-foreground"
+              className="peer grid size-8 place-items-center rounded-[var(--r-control)] text-foreground-muted transition-colors duration-[var(--dur-instant)] hover:bg-surface-hover hover:text-foreground"
             >
               <SidebarIcon />
             </button>
+            </Tip>
           </div>
 
           <div className="flex flex-col gap-0.5">
@@ -197,7 +211,7 @@ export function Sidebar({
               active={pathname === "/notifications"}
               badge={<UnreadBadge count={unread} />}
             />
-            <SidebarItem icon={<ReviewIcon />} label="Feedback" href="/feedback" active={pathname === "/feedback"} />
+            <SidebarItem icon={<ReviewIcon />} label="Collaborate" href="/collaborate" active={pathname === "/collaborate"} />
           </div>
 
           <div className="-mx-2 flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-2 [scrollbar-width:none]">
@@ -245,6 +259,7 @@ export function Sidebar({
                 onClick={toggleMenu}
                 aria-haspopup="menu"
                 aria-expanded={open}
+                noTip={open}
               />
             )}
           />

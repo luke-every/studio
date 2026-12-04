@@ -27,6 +27,8 @@ export const reviewSchema = z.object({
   /** Who asked. */
   by: z.string().min(1),
   at: z.string(),
+  /** When the person who asked finished with it: read what came back and put it away. Reopening takes it off. */
+  closedAt: z.string().optional(),
   reviewers: z
     .array(
       z.object({
@@ -49,7 +51,7 @@ export const reviewSchema = z.object({
 });
 
 /** A request as the Feedback page keeps it: who was asked and where each has got to, without what was said. */
-export type FeedbackReview = Pick<Review, "id" | "version" | "due" | "dueBy" | "by" | "at"> & {
+export type FeedbackReview = Pick<Review, "id" | "version" | "due" | "dueBy" | "by" | "at" | "closedAt"> & {
   slug: string;
   reviewers: Pick<Review["reviewers"][number], "name" | "openedAt" | "doneAt" | "verdict">[];
 };

@@ -33,6 +33,7 @@ export function MotionPopover({
   children,
   align = "end",
   above = false,
+  beside = false,
   rootClassName = "relative",
   className,
 }: {
@@ -46,6 +47,8 @@ export function MotionPopover({
   align?: Align;
   /** Opens upward, for a trigger at the bottom of the screen. */
   above?: boolean;
+  /** Opens to the right of the trigger, its bottom edge level with the trigger's, for a trigger on the side nav's edge. */
+  beside?: boolean;
   /** How the anchor is positioned. `static` lets the layer hang from the nearest positioned ancestor instead of the trigger. */
   rootClassName?: string;
   className?: string;
@@ -112,10 +115,10 @@ export function MotionPopover({
       {open ? (
         <div
           style={{
-            transformOrigin: `${above ? "bottom" : "top"} ${align === "end" ? "right" : align === "center" ? "center" : "left"}`,
+            transformOrigin: beside ? "bottom left" : `${above ? "bottom" : "top"} ${align === "end" ? "right" : align === "center" ? "center" : "left"}`,
             zIndex: "var(--z-popover)",
           }}
-          className={`popover-in absolute ${above ? "bottom-[calc(100%+0.5rem)]" : "top-[calc(100%+0.5rem)]"} ${align === "end" ? "right-0" : align === "center" ? "left-1/2 -translate-x-1/2" : "left-0"} overflow-hidden rounded-[var(--r-popover)] border border-border bg-surface-elevated p-2 shadow-[var(--elev-floating)] ${className ?? ""}`}
+          className={`popover-in absolute ${beside ? "bottom-0 left-[calc(100%+0.5rem)]" : `${above ? "bottom-[calc(100%+0.5rem)]" : "top-[calc(100%+0.5rem)]"} ${align === "end" ? "right-0" : align === "center" ? "left-1/2 -translate-x-1/2" : "left-0"}`} overflow-hidden rounded-[var(--r-popover)] border border-border bg-surface-elevated p-2 shadow-[var(--elev-floating)] ${className ?? ""}`}
         >
           {children}
         </div>

@@ -241,10 +241,10 @@ export const STAGE: StageEntry[] = [
   {
     id: "tip",
     props: { label: "Add a layer", side: "below", align: "center" },
-    options: { side: ["below", "above"], align: ["start", "center", "end"] },
+    options: { side: ["below", "above", "right"], align: ["start", "center", "end"] },
     render: ({ label, side, align }) => (
       <div className="py-10">
-        <Tip label={String(label)} side={side as "below" | "above"} align={align as "start" | "center" | "end"}>
+        <Tip label={String(label)} side={side as "below" | "above" | "right"} align={align as "start" | "center" | "end"}>
           <IconButton label="Add" variant="secondary" size="md">
             <PlusIcon />
           </IconButton>

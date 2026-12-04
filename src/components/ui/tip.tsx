@@ -23,9 +23,25 @@ const cool = () => {
  * the controls beside it while the same pass goes on. Pressing it, or leaving, puts the label away. Keyboard focus shows it
  * at once (the control it wraps carries the `peer` class), and a touch never does.
  */
-export function Tip({ label, side, align, children }: { label: string; side: "below" | "above"; align: "start" | "center" | "end"; children: ReactNode }) {
+export function Tip({
+  label,
+  side,
+  align,
+  className = "inline-flex",
+  children,
+}: {
+  label: string;
+  /** `right` sits beside the control, for the side nav's rail; `align` does not apply to it. */
+  side: "below" | "above" | "right";
+  align: "start" | "center" | "end";
+  className?: string;
+  children: ReactNode;
+}) {
   const [shown, setShown] = useState(false);
   const wait = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const root = useRef<HTMLSpanElement>(null);
+  // Beside a control in the side nav's scrolling lists, an absolute label would be clipped by the list, so it is placed on the window instead.
+  const [at, setAt] = useState<{ left: number; top: number } | null>(null);
   useEffect(
     () => () => {
       clearTimeout(wait.current);
@@ -36,6 +52,10 @@ export function Tip({ label, side, align, children }: { label: string; side: "be
 
   const show = () => {
     clearTimeout(cooling);
+    if (side === "right" && root.current) {
+      const box = root.current.getBoundingClientRect();
+      setAt({ left: box.right + 8, top: box.top + box.height / 2 });
+    }
     warm = true;
     setShown(true);
   };
@@ -56,14 +76,14 @@ export function Tip({ label, side, align, children }: { label: string; side: "be
   };
 
   return (
-    <span className="group/tip relative inline-flex" onPointerEnter={enter} onPointerLeave={leave} onPointerDown={put}>
+    <span ref={root} className={`group/tip relative ${className}`} onPointerEnter={enter} onPointerLeave={leave} onPointerDown={put}>
       {children}
       <span
         role="tooltip"
-        className={`pointer-events-none absolute ${side === "above" ? "bottom-full mb-2" : "top-full mt-2"} whitespace-nowrap rounded-[var(--r-md)] bg-accent px-2.5 py-1 text-11 font-normal text-accent-foreground ${shown ? "opacity-100" : "opacity-0"} transition-opacity duration-[var(--dur-instant)] ease-[var(--curve-entrance)] peer-focus-visible:opacity-100 ${
-          align === "end" ? "right-0" : align === "start" ? "left-0" : "left-1/2 -translate-x-1/2"
+        className={`pointer-events-none ${side === "right" ? "fixed -translate-y-1/2" : `absolute ${side === "above" ? "bottom-full mb-2" : "top-full mt-2"}`} whitespace-nowrap rounded-[var(--r-md)] bg-accent px-2.5 py-1 text-11 font-normal text-accent-foreground ${shown ? "opacity-100" : "opacity-0"} transition-opacity duration-[var(--dur-instant)] ease-[var(--curve-entrance)] peer-focus-visible:opacity-100 ${
+          side === "right" ? "" : align === "end" ? "right-0" : align === "start" ? "left-0" : "left-1/2 -translate-x-1/2"
         }`}
-        style={{ zIndex: "var(--z-popover)" }}
+        style={{ zIndex: "var(--z-popover)", ...(side === "right" && at ? at : null) }}
       >
         {label}
       </span>

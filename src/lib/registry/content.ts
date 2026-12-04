@@ -3,7 +3,6 @@ import "server-only";
 import { applyContent, contentFileSchema, opSchema, type ContentLine } from "@/lib/content";
 import { parseCopy } from "@/lib/copy-doc-build";
 import { getPrototype } from "@/lib/registry";
-import { mintShareToken } from "@/lib/share";
 
 import { fetchPrototypeFile } from "./github";
 import { announceContent } from "./push";
@@ -98,7 +97,7 @@ export async function readCopyLines(slug: string, version: string): Promise<Copy
 }
 
 /** The latest pushed version: the one a copywriter writes on. What is suggested is kept for one version, so the link pins it; a link that followed the latest would lose it from sight at the next push. */
-async function pushedVersion(slug: string) {
+export async function pushedVersion(slug: string) {
   const prototype = await getPrototype(slug);
   const version = prototype && [prototype.current, ...prototype.versions].find((one) => one && !one.live && one.url);
   if (!version) throw new Error("Push a version first: the copywriter writes on a pushed one.");
@@ -113,8 +112,8 @@ export async function copyChoices(slug: string) {
   return { sections, saved: await readScope(slug, version.key, true) };
 }
 
-/** Keeps the chosen lines (those the version has) for the copywriter, and gives the link to send: Content mode, on the latest pushed version. Sending again changes the lines, and the same link follows. */
-export async function copyLink(slug: string, keys: unknown) {
+/** Keeps the chosen lines (those the version has) for the copywriters of the latest pushed version, and says which version and lines they are. Sending again changes the lines for everyone writing on it. */
+export async function chooseCopyLines(slug: string, keys: unknown) {
   if (!Array.isArray(keys) || keys.length > 5000) throw new Error("Choose at least one line.");
   const version = await pushedVersion(slug);
   const sections = await readCopyFile(slug, version.key);
@@ -124,5 +123,5 @@ export async function copyLink(slug: string, keys: unknown) {
   if (!kept.length) throw new Error("Choose at least one line.");
   if (!isStoreConfigured()) throw new Error("No content repository is connected, so nothing can be saved.");
   await updateStoreFile(scopePath(slug, version.key), () => ({ content: JSON.stringify({ keys: kept }), message: `Content: lines for the copywriter of ${slug} ${version.key}` }));
-  return `/s/${mintShareToken(slug, version.key)}?content=1`;
+  return { version, keys: kept };
 }

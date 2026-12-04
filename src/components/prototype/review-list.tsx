@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
+import { RequestLinkButton } from "./request-link-button";
 import { UserAvatar } from "@/components/shell/user-avatar";
 import { Stamp } from "@/components/ui/stamp";
 import { KIND_LABEL, type Comment } from "@/lib/comments";
@@ -87,7 +88,8 @@ export function ReviewCards({ slug, reviews, left }: { slug: string; reviews: Re
                         <UserAvatar name={person.name} className="size-6" />
                         <span className="truncate text-16">{person.name}</span>
                       </span>
-                      <span className="shrink-0 text-12 text-foreground-muted">
+                      <span className="flex shrink-0 items-center gap-2 text-12 text-foreground-muted">
+                        <span>
                         {person.doneAt ? (
                           <>
                             {person.verdict ? VERDICTS[person.verdict] : "Submitted"} · <Stamp iso={person.doneAt} relative />
@@ -104,6 +106,8 @@ export function ReviewCards({ slug, reviews, left }: { slug: string; reviews: Re
                             )}
                           </>
                         )}
+                        </span>
+                        <RequestLinkButton kind="review" slug={slug} id={review.id} name={person.name} />
                       </span>
                     </div>
                     {person.response ? <p className="whitespace-pre-wrap pl-[2.125rem] text-16">{person.response}</p> : null}

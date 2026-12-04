@@ -1,23 +1,24 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 
 import { LivePreview } from "@/components/home/live-preview";
 import { ModalStep, MotionStepModal } from "@/components/motion";
-import { UserAvatar } from "@/components/shell/user-avatar";
+import { PlusIcon } from "@/components/shell/nav-icons";
 import { Button } from "@/components/ui/button";
 import { CheckMark } from "@/components/ui/check-mark";
 import { fieldClass } from "@/components/ui/dialog-form";
 import { Toggle } from "@/components/ui/toggle";
-import { requestReview, slackMembers, slackState } from "@/lib/registry/actions";
+import { requestReview } from "@/lib/registry/actions";
 import { dueOptions, type DueBy } from "@/lib/reviews";
 import type { Prototype } from "@/lib/registry/types";
+import { linksText, writeClipboard } from "@/lib/clipboard";
+import { useStudio } from "@/lib/data/studio-store";
 import { useUser } from "@/lib/use-user";
 
+import { PeoplePicker, type Picked } from "./people-picker";
 import { useReviewChoices } from "./use-review-choices";
-
-const rowClass = "flex cursor-pointer items-center gap-2.5 rounded-[var(--r-control)] px-2.5 py-1.5 text-14 hover:bg-surface-hover";
 
 /**
  * Asking people to review a version, in two steps. First what they should look at: every variation the version has, each as
@@ -26,23 +27,19 @@ const rowClass = "flex cursor-pointer items-center gap-2.5 rounded-[var(--r-cont
  */
 export function RequestReviewDialog({ prototype, version, onClose }: { prototype: Prototype; version: string; onClose: () => void }) {
   const router = useRouter();
-  const { name, people } = useUser();
+  const { name } = useUser();
+  const { notify } = useStudio();
   const versions = prototype.versions.filter((one) => !one.live && !one.blank);
   const [step, setStep] = useState(0);
   const [picked, setPicked] = useState(versions.some((one) => one.version === version) ? version : (versions[0]?.version ?? ""));
   // The setups chosen to look at, by their query (empty is the baseline).
   const [chosen, setChosen] = useState<string[]>([]);
   const [message, setMessage] = useState("");
-  // Who is being asked: from the Slack workspace when it can be read (they are told by who they are there), else from the names the studio knows.
-  const [reviewers, setReviewers] = useState<{ name: string; slackId?: string }[]>([]);
-  const [members, setMembers] = useState<{ id: string; name: string; image?: string }[] | null>(null);
-  const [membersProblem, setMembersProblem] = useState<string | null>(null);
-  const [search, setSearch] = useState("");
+  // The message is there when it is asked for: most requests have nothing to add.
+  const [adding, setAdding] = useState(false);
+  const [reviewers, setReviewers] = useState<Picked[]>([]);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  // Everyone who has said who they are on Slack, on any browser. Those are reachable; the rest only see the request in the studio.
-  const [onSlack, setOnSlack] = useState<{ connected: boolean; names: string[] } | null>(null);
-
   const url = versions.find((one) => one.version === picked)?.url;
   const { ready, choices } = useReviewChoices(url, prototype.name);
   const several = choices.length > 1;
@@ -57,55 +54,28 @@ export function RequestReviewDialog({ prototype, version, onClose }: { prototype
   const due = dueChoice === "first" ? quick[0].date : dueChoice === "second" ? quick[1].date : dueChoice === "custom" ? customDay : "";
   const dueBy: DueBy = dueChoice === "custom" ? customBy : "eod";
 
-  useEffect(() => {
-    let current = true;
-    void slackMembers().then((result) => {
-      if (!current) return;
-      if (result.ok) setMembers(result.value);
-      // Slack not being connected is not a problem to report; the permission missing is.
-      else if (!/isn't connected/.test(result.error)) setMembersProblem(result.error);
-    });
-    return () => {
-      current = false;
-    };
-  }, []);
-
-  useEffect(() => {
-    let current = true;
-    void slackState(name ?? "").then((result) => {
-      if (current && result.ok) setOnSlack({ connected: result.value.connected, names: result.value.people });
-    });
-    return () => {
-      current = false;
-    };
-  }, [name]);
-
-  // The workspace's people when it can be read; else this browser's people, then anybody else the studio knows from Slack.
-  type Row = { key: string; name: string; slackId?: string; image?: string; profile?: (typeof people)[number] };
-  const known = new Set(people.map((person) => person.name.toLowerCase()));
-  const fallback: Row[] = [
-    ...people.map((person) => ({ key: person.name, name: person.name, profile: person })),
-    ...(onSlack?.names.filter((who) => !known.has(who.toLowerCase())).map((who) => ({ key: who, name: who })) ?? []),
-  ];
-  const rows: Row[] = members ? members.map((member) => ({ key: member.id, name: member.name, slackId: member.id, image: member.image })) : fallback;
-  const reachable = !members && onSlack?.connected ? onSlack.names.map((who) => who.toLowerCase()) : null;
-  const shown = search.trim() ? rows.filter((row) => row.name.toLowerCase().includes(search.trim().toLowerCase())) : rows;
-  const isChosen = (row: Row) => reviewers.some((one) => (row.slackId ? one.slackId === row.slackId : one.name === row.name));
-  const toggle = (row: Row) => setReviewers((now) => (isChosen(row) ? now.filter((one) => !(row.slackId ? one.slackId === row.slackId : one.name === row.name)) : [...now, { name: row.name, slackId: row.slackId }]));
-  // The person asking, among the rows: their full name, or the first name they use here.
-  const mine = (name ?? "").trim().toLowerCase();
-  const isYou = (row: Row) => !!mine && (row.name.toLowerCase() === mine || row.name.toLowerCase().split(/\s+/)[0] === mine);
-
-  const send = async (event: FormEvent) => {
-    event.preventDefault();
+  // Told on Slack, or (`quiet`) only made, with their links copied to be sent some other way.
+  const send = async (quiet: boolean) => {
     if (busy || !picked || !reviewers.length) return;
     if (!name) return setProblem("Choose who you are first, from the menu at the top right.");
     setBusy(true);
     setProblem(null);
     const variants = several ? choices.filter((one) => chosen.includes(one.setup)) : [];
-    const result = await requestReview({ slug: prototype.slug, version: picked, message, due: due || undefined, dueBy, reviewers, by: name, variants });
+    const made = requestReview({ slug: prototype.slug, version: picked, message, due: due || undefined, dueBy, reviewers, by: name, variants, quiet });
+    try {
+      if (quiet) {
+        // Copied from this tap, with the links still being made.
+        await writeClipboard(made.then((result) => { if (!result.ok) throw new Error(result.error); return linksText(result.value.links); }));
+        notify(reviewers.length === 1 ? "Copied the link" : "Copied the links");
+      } else {
+        const result = await made;
+        if (!result.ok) throw new Error(result.error);
+      }
+    } catch (error) {
+      setBusy(false);
+      return setProblem(error instanceof Error && error.message ? error.message : "Couldn't copy the link. Try again.");
+    }
     setBusy(false);
-    if (!result.ok) return setProblem(result.error);
     router.push(`/prototypes/${prototype.slug}/reviews`);
     onClose();
   };
@@ -177,41 +147,23 @@ export function RequestReviewDialog({ prototype, version, onClose }: { prototype
       title="Who should review it?"
       subtitle={`${prototype.name} · ${picked}`}
       problem={problem}
-      onSubmit={send}
+      onSubmit={(event: FormEvent) => (event.preventDefault(), void send(false))}
       footer={
         <>
           <Button onClick={skipped ? onClose : () => setStep(0)} disabled={busy}>
             {skipped ? "Cancel" : "Back"}
           </Button>
+          <Button disabled={!reviewers.length || busy || (dueChoice === "custom" && !customDay)} onClick={() => void send(true)}>
+            Copy link
+          </Button>
           <Button type="submit" variant="primary" className="min-w-40" disabled={!reviewers.length || (dueChoice === "custom" && !customDay)} loading={busy}>
-            {busy ? "Requesting" : "Request review"}
+            {busy ? "Requesting" : "Send on Slack"}
           </Button>
         </>
       }
     >
       <div className="flex flex-col gap-5">
-        <fieldset className="flex flex-col gap-2">
-          <legend className="sr-only">Reviewers</legend>
-          {rows.length > 8 ? <input type="search" aria-label="Search people" placeholder="Search people" value={search} onChange={(event) => setSearch(event.target.value)} className={`${fieldClass} font-normal`} /> : null}
-          <div className="flex max-h-56 flex-col gap-1 overflow-y-auto">
-            {shown.map((row) => (
-              <label key={row.key} className={rowClass}>
-                <input type="checkbox" checked={isChosen(row)} onChange={() => toggle(row)} className="size-4 accent-[var(--accent)]" />
-                {row.image ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={row.image} alt="" className="size-6 shrink-0 rounded-[var(--r-full)] object-cover" />
-                ) : (
-                  <UserAvatar name={row.name} profile={row.profile} className="size-6" />
-                )}
-                <span className="min-w-0 flex-1 truncate">{row.name}</span>
-                {isYou(row) ? <span className="shrink-0 text-11 text-foreground-muted">You</span> : null}
-                {reachable && !reachable.includes(row.name.toLowerCase()) ? <span className="shrink-0 text-11 text-foreground-muted">Not on Slack</span> : null}
-              </label>
-            ))}
-            {!shown.length ? <p className="px-2.5 text-12 text-foreground-muted">{rows.length ? "Nobody by that name." : "Add a teammate from the user menu to ask them."}</p> : null}
-          </div>
-          {membersProblem ? <p className="px-2.5 text-11 text-destructive">{membersProblem}</p> : null}
-        </fieldset>
+        <PeoplePicker legend="Reviewers" value={reviewers} onChange={setReviewers} />
 
         <fieldset className="flex flex-col gap-2">
           <legend className="mb-0.5 text-12 font-medium">
@@ -253,10 +205,17 @@ export function RequestReviewDialog({ prototype, version, onClose }: { prototype
           ) : null}
         </fieldset>
 
-        <label className="flex flex-col gap-1.5 text-12 font-medium">
-          Message <span className="font-normal text-foreground-muted">Optional</span>
-          <textarea value={message} onChange={(event) => setMessage(event.target.value)} rows={3} maxLength={2000} placeholder="What should they look at?" className={`${fieldClass} resize-none font-normal`} />
-        </label>
+        {adding ? (
+          <label className="flex flex-col gap-1.5 text-12 font-medium">
+            Message
+            <textarea autoFocus value={message} onChange={(event) => setMessage(event.target.value)} rows={3} maxLength={2000} placeholder="What should they look at?" className={`${fieldClass} resize-none font-normal`} />
+          </label>
+        ) : (
+          <button type="button" onClick={() => setAdding(true)} className="flex w-fit items-center gap-1.5 rounded-[var(--r-control)] px-1 py-1 text-14 text-foreground-muted transition-colors duration-[var(--dur-instant)] hover:text-foreground">
+            <PlusIcon className="size-3.5" />
+            Add a message
+          </button>
+        )}
       </div>
     </ModalStep>
   );

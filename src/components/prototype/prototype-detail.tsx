@@ -37,7 +37,7 @@ import type { Selection } from "@/lib/handoff-selection";
 import { markHandoffComponent, reviewToken, unmarkHandoffComponent } from "@/lib/registry/actions";
 import { useUser } from "@/lib/use-user";
 import type { Prototype, PrototypeVersion } from "@/lib/registry/types";
-import { ReviewMenu } from "./review-menu";
+import { AskMenu } from "./ask-menu";
 import { QA_PAGE_EVENT, readQaPage, writeQaPage } from "./qa-address";
 
 // The review and what it draws its previews with are only loaded once it is opened.
@@ -501,7 +501,7 @@ export function PrototypeDetail({ prototype }: { prototype: Prototype }) {
           }}
           title={`${prototype.name} ${selected.version}`}
           share={{ slug: prototype.slug }}
-          review={!prototype.slug.startsWith("qa-") ? <ReviewMenu prototype={prototype} version={selected.live ? "" : selected.version} /> : undefined}
+          review={!prototype.slug.startsWith("qa-") ? <AskMenu prototype={prototype} version={selected.live ? "" : selected.version} /> : undefined}
           side={
             contentOn && !focus ? (
               <ContentPanel title={prototype.name} versionLabel={selected.version} lines={content.lines} selected={where} by={by} picking={picking} onPicking={setPicking} show={show} onShow={setShow} marks={marks} onMarks={setMarks} onChange={content.change} onSelect={(next) => setWhere(next)} error={content.error} />

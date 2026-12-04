@@ -67,7 +67,7 @@ export const STUDIO_COMPONENTS: StudioComponent[] = [
   { id: "share-menu", label: "ShareMenu", group: "Menus", file: "src/components/prototype/share-menu.tsx", size: { width: 256, height: 288 } },
   { id: "version-menu", label: "VersionMenu", group: "Menus", file: "src/components/prototype/version-menu.tsx", size: { width: 256, height: 288 } },
   { id: "prototype-menu", label: "PrototypeMenu", group: "Menus", file: "src/components/prototype/prototype-menu.tsx", size: { width: 256, height: 288 } },
-  { id: "review-menu", label: "ReviewMenu", group: "Menus", file: "src/components/prototype/review-menu.tsx", size: { width: 256, height: 288 } },
+  { id: "ask-menu", label: "AskMenu", group: "Menus", file: "src/components/prototype/ask-menu.tsx", size: { width: 256, height: 288 } },
   { id: "canvas-name-menu", label: "CanvasNameMenu", group: "Menus", file: "src/components/prototype/canvas-name-menu.tsx", size: { width: 256, height: 288 } },
   { id: "canvas-view-menu", label: "CanvasViewMenu", group: "Menus", file: "src/components/prototype/canvas-view-menu.tsx", size: { width: 256, height: 288 } },
   { id: "notifications-menu", label: "NotificationsMenu", group: "Menus", file: "src/components/shell/notifications-menu.tsx", size: { width: 320, height: 320 } },

@@ -67,6 +67,8 @@ export async function middleware(request: NextRequest) {
     pathname.startsWith("/s/") ||
     // A review link carries a key of its own, for one person on one request: they need no password either.
     pathname.startsWith("/r/") ||
+    // So does a copy request's: one person, one request.
+    pathname.startsWith("/c/") ||
     pathname === "/favicon.ico";
 
   if (exempt) return NextResponse.next();

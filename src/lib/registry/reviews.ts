@@ -7,7 +7,7 @@ import { z } from "zod";
 import { isStoreConfigured, readStoreFileShared, updateStoreFile } from "./store";
 import { getPrototype, getPrototypes } from "./index";
 import { rememberPeople } from "./directory";
-import { linkLine, matchMember, slackMembers, tellOnSlack, tellSlackId } from "./slack";
+import { linkLine, liveUrl, matchMember, slackMembers, tellOnSlack, tellSlackId } from "./slack";
 import { versionSegment } from "./version";
 import { named } from "./write";
 
@@ -60,6 +60,7 @@ const slim = (slug: string, review: Review): FeedbackReview => ({
   dueBy: review.dueBy,
   by: review.by,
   at: review.at,
+  closedAt: review.closedAt,
   reviewers: review.reviewers.map(({ name, openedAt, doneAt, verdict }) => ({ name, openedAt, doneAt, verdict })),
 });
 
@@ -91,9 +92,9 @@ export async function feedbackSince(since?: string): Promise<{ full: boolean; cu
   return { full: false, cursor: fresh[0]?.at ?? since, reviews };
 }
 
-type Request = { slug: string; version: string; message: string; due?: string; dueBy?: "lunch" | "eod"; reviewers: { name: string; slackId?: string }[]; by?: string; variants?: { setup: string; label: string }[] };
+type Request = { slug: string; version: string; message: string; due?: string; dueBy?: "lunch" | "eod"; reviewers: { name: string; slackId?: string }[]; by?: string; variants?: { setup: string; label: string }[]; /** Not told on Slack: the person who asked sends the links themselves. */ quiet?: boolean };
 
-export async function requestReview(input: Request): Promise<Review> {
+export async function requestReview(input: Request) {
   const prototype = await getPrototype(input.slug);
   if (!prototype) throw new Error("That prototype isn't here any more.");
   const version = prototype.versions.find((one) => !one.live && !one.blank && one.version === input.version);
@@ -144,6 +145,12 @@ export async function requestReview(input: Request): Promise<Review> {
     console.error("remembering people failed", error);
   }
 
+  const links = review.reviewers.map((one) => {
+    const path = `/r/${input.slug}/${review.id}?k=${one.key}`;
+    return { name: one.name, url: liveUrl(path) ?? path };
+  });
+  if (input.quiet) return { id: review.id, links };
+
   // Saved first: whether anybody hears about it is a separate matter.
   const due = review.due ? ` by ${dueLabel(review.due, review.dueBy)}` : "";
   await Promise.all(
@@ -153,7 +160,19 @@ export async function requestReview(input: Request): Promise<Review> {
       return one.slackId ? tellSlackId(one.slackId, text) : tellOnSlack(one.name, text);
     }),
   );
-  return review;
+  return { id: review.id, links };
+}
+
+/** The person who asked puts a request away (it was read, or isn't needed), or takes it back out. Nobody is told. */
+export async function setReviewClosed(slug: string, id: string, closed: boolean) {
+  if (!isStoreConfigured()) throw new Error("No content repository is connected, so nothing can be saved.");
+  await updateStoreFile(pathFor(slug), (text) => {
+    const all = text ? reviewsFileSchema.parse(JSON.parse(text)) : [];
+    if (!all.some((item) => item.id === id)) throw new Error("That review isn't here any more.");
+    const at = new Date().toISOString();
+    return { content: JSON.stringify(all.map((item) => (item.id === id ? { ...item, closedAt: closed ? (item.closedAt ?? at) : undefined } : item))), message: `Review of ${slug}: ${closed ? "closed" : "reopened"}` };
+  });
+  await noteChange(slug, id);
 }
 
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
@@ -279,4 +298,13 @@ export async function tellReviewReply(input: { slug: string; version: string; pa
   } catch (error) {
     console.error("telling about a reply failed", error);
   }
+}
+
+/** One person's personal link to a request, to send by other means than Slack: the live address when it is known, else the path alone. */
+export async function reviewerLink(slug: string, id: string, name: string) {
+  const review = (await readReviews(slug)).find((item) => item.id === id);
+  const one = review?.reviewers.find((person) => same(person.name, name));
+  if (!one?.key) throw new Error("That person has no link on this request.");
+  const path = `/r/${slug}/${id}?k=${one.key}`;
+  return liveUrl(path) ?? path;
 }

@@ -12,7 +12,7 @@ import { ArchiveDialog, DeletePrototypeDialog, DeleteVersionDialog, PrototypeMen
 import { PushDialog } from "@/components/prototype/push-dialog";
 import { RemixDialog } from "@/components/prototype/remix-dialog";
 import { RequestReviewDialog } from "@/components/prototype/request-review-dialog";
-import { ReviewMenu } from "@/components/prototype/review-menu";
+import { AskMenu } from "@/components/prototype/ask-menu";
 import { ShareMenu } from "@/components/prototype/share-menu";
 import { VersionMenu } from "@/components/prototype/version-menu";
 import { SetupDialog } from "@/components/onboarding/setup-dialog";
@@ -101,7 +101,7 @@ function Notifications() {
 }
 
 /** Every menu, side by side in one row, each as it is on its own. */
-const MENU_IDS = ["share-menu", "version-menu", "prototype-menu", "review-menu", "canvas-name-menu", "canvas-view-menu", "notifications-menu", "user-menu", "team-menu", "shared-docs-menu"];
+const MENU_IDS = ["share-menu", "version-menu", "prototype-menu", "ask-menu", "canvas-name-menu", "canvas-view-menu", "notifications-menu", "user-menu", "team-menu", "shared-docs-menu"];
 export function AllMenus() {
   return (
     <Tight.Provider value>
@@ -120,7 +120,7 @@ export const STUDIO_STAGE: StageEntry[] = [
   { id: "share-menu", props: { prominent: false }, render: ({ prominent }) => <Studio><Room><ShareMenu slug="sample" prominent={!!prominent} onPush={() => undefined} /></Room></Studio> },
   { id: "version-menu", props: {}, render: () => <Studio><Room><VersionMenu slug="sample" versions={PROTOTYPE.versions} selectedId={v11.id} onSelect={() => undefined} /></Room></Studio> },
   { id: "prototype-menu", props: {}, render: () => <Studio><Room><PrototypeMenu prototype={PROTOTYPE} version="v1.1" /></Room></Studio> },
-  { id: "review-menu", props: {}, render: () => <Studio><Room><ReviewMenu prototype={PROTOTYPE} version="v1.1" /></Room></Studio> },
+  { id: "ask-menu", props: {}, render: () => <Studio><Room><AskMenu prototype={PROTOTYPE} version="v1.1" /></Room></Studio> },
   { id: "canvas-name-menu", props: {}, render: () => <Studio><Room><CanvasNameMenu prototype={PROTOTYPE} selected={v11} onSelect={() => undefined} /></Room></Studio> },
   {
     id: "canvas-view-menu",

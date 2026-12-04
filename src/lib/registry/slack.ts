@@ -141,11 +141,17 @@ export async function tellSlackId(id: string, text: string) {
  * Its address is `VERCEL_PROJECT_PRODUCTION_URL`, which Vercel sets itself; run on a machine, put the same in `.env.local`. When it
  * isn't known the message goes without the line, rather than with one that leads nowhere.
  */
-export function linkLine(path: string, text: string) {
+/** An address on the live studio for a path, or null when it isn't known (see `linkLine`). */
+export function liveUrl(path: string) {
   const host = process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim().replace(/^https?:\/\//, "").replace(/\/+$/, "");
-  if (!host) {
+  return host ? `https://${host}${path}` : null;
+}
+
+export function linkLine(path: string, text: string) {
+  const url = liveUrl(path);
+  if (!url) {
     console.warn("slack: no live address to link to; set VERCEL_PROJECT_PRODUCTION_URL");
     return "";
   }
-  return `\n<https://${host}${path}|${text}>`;
+  return `\n<${url}|${text}>`;
 }

@@ -93,6 +93,10 @@ export function PrototypeMenu({ prototype, version }: { prototype: Prototype; ve
                 <ReviewIcon />
                 Reviews
               </Link>
+              <Link role="menuitem" href={`/prototypes/${prototype.slug}/copy`} onClick={() => setOpen(false)} className={`${item} text-foreground`}>
+                <PencilIcon />
+                Copy requests
+              </Link>
               <div role="separator" className="my-1 h-px bg-border" />
               <button type="button" role="menuitem" onClick={() => choose("rename")} className={`${item} text-foreground`}>
                 <PencilIcon />

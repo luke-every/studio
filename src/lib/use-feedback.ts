@@ -66,5 +66,5 @@ export function useFeedback() {
     };
   }, [check]);
 
-  return { reviews, problem };
+  return { reviews, problem, reload: check };
 }

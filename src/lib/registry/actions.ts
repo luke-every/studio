@@ -13,6 +13,7 @@ import * as canvases from "./canvas";
 import * as comments from "./comments";
 import * as content from "./content";
 import * as copyDocs from "./copy-docs";
+import * as copyRequests from "./copy-requests";
 import * as designQa from "./design-qa";
 import * as system from "./design-system";
 import * as handoff from "./handoff";
@@ -244,9 +245,39 @@ export async function copywriterChoices(slug: string) {
   return attempt(() => content.copyChoices(slug), []);
 }
 
-/** Keeps the lines chosen for a copywriter, and gives the link to send: Content mode, on the latest pushed version. */
-export async function copywriterLink(slug: string, keys: string[]) {
-  return attempt(() => content.copyLink(slug, keys), []);
+/** Asks people to write the chosen lines of the latest pushed version. Saved first; Slack tells them after. */
+export async function requestCopy(input: Parameters<typeof copyRequests.requestCopy>[0]) {
+  return attempt(() => copyRequests.requestCopy(input), []);
+}
+
+/** A prototype's copy requests, newest first, without anybody's personal key. */
+export async function listCopyRequests(slug: string) {
+  return attempt(() => copyRequests.listCopyRequests(slug), []);
+}
+
+/** A person's personal link to a review or copy request, to send by other means than Slack. Behind the door: a key is for the one person it is in. */
+export async function requestLink(kind: "review" | "copy", slug: string, id: string, name: string) {
+  return attempt(() => (kind === "review" ? reviews.reviewerLink(slug, id, name) : copyRequests.writerLink(slug, id, name)), []);
+}
+
+/** Every prototype's copy requests, for the Collaborate page. */
+export async function listAllCopyRequests() {
+  return attempt(() => copyRequests.listAllCopyRequests(), []);
+}
+
+/** Puts a copy request away, or takes it back out. */
+export async function setCopyClosed(slug: string, id: string, closed: boolean) {
+  return attempt(() => copyRequests.setCopyClosed(slug, id, closed), []);
+}
+
+/** Puts a review request away, or takes it back out. */
+export async function setReviewClosed(slug: string, id: string, closed: boolean) {
+  return attempt(() => reviews.setReviewClosed(slug, id, closed), []);
+}
+
+/** A writer opening their personal link: the key says who they are and is looked for in the stored request, so it needs no door. */
+export async function openCopyAs(slug: string, id: string, key: string) {
+  return asReviewer(() => copyRequests.openCopyAs(slug, id, key));
 }
 
 /** The same, from inside the studio, where the door is what lets it in. */

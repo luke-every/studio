@@ -27,7 +27,7 @@ export function UserMenu({
   onSetup: () => void;
   onSettings: () => void;
   onEditProfile: () => void;
-  /** Another control to open it from (the side nav's row), which also opens the menu upward from the bottom left. */
+  /** Another control to open it from (the side nav's row), which also opens the menu beside it, to the right of the nav. */
   trigger?: (control: { open: boolean; toggle: () => void }) => ReactNode;
 }) {
   const { ready, name, leave } = useUser();
@@ -42,7 +42,7 @@ export function UserMenu({
       onClose={() => setOpen(false)}
       className="w-60"
       align={trigger ? "start" : "end"}
-      above={!!trigger}
+      beside={!!trigger}
       trigger={
         trigger ? (
           trigger({ open, toggle: () => setOpen((value) => !value) })
