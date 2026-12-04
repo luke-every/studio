@@ -5268,6 +5268,19 @@ export function FlowCanvas({
                 return handlesFor(selected!, true, area, sized.kind === "text", sized.kind === "text" ? () => fitWords(selected!) : !sized.kind ? (handle) => hugComponent(selected!, handle) : undefined, sizeLabel(area, modes), sized.kind ? "var(--selection)" : sized.fork ? "var(--fork)" : "var(--component)");
               })()
             : null}
+          {/* The prototype's own screens are named Screens once there are Flows beside them: the screens are what the prototype is, a flow is a path someone recorded through it. */}
+          {revealed && shapes.some((one) => isFlow(one))
+            ? (() => {
+                const map = copies.filter(({ id }) => !isPiece(id) && placed.has(id));
+                if (!map.length) return null;
+                const spot = toScreen(Math.min(...map.map(({ id }) => at(id).x)), Math.min(...map.map(({ id }) => at(id).y)));
+                return (
+                  <span aria-hidden style={{ left: spot.x, top: spot.y - 56 }} className="pointer-events-none absolute select-none rounded-[var(--r-lg)] bg-surface-inset px-2.5 py-1 text-11 font-medium leading-4 text-foreground-muted">
+                    Screens
+                  </span>
+                );
+              })()
+            : null}
           {/* A component, or the master of a fork, wears a mark where a frame has its name: filled, in violet or orange. Its instances don't, which is how the main is told. */}
           {copies.map(({ id }) => {
             const piece = pieceByKey(id);
