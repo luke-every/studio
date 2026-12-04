@@ -107,6 +107,7 @@ export function PrototypeFrame({
   share,
   review,
   corner,
+  under,
   bottom,
   side,
   center,
@@ -164,6 +165,8 @@ export function PrototypeFrame({
   leading: ReactNode;
   /** Something small in the bottom right corner of the prototype's tile (a share page's QR code). */
   corner?: ReactNode;
+  /** A control under the prototype, centred (a writer's choice between the original and their version). */
+  under?: ReactNode;
   /** Which version the Share menu in the corner links to. */
   share?: { slug: string };
   /** Asking somebody to review it: the control that sits beside Share, in the detail bar and the canvas's. */
@@ -1282,6 +1285,8 @@ export function PrototypeFrame({
           {corner}
         </div>
       ) : null}
+
+      {under && mode === "view" && !showingFlow && !bare ? <div className="absolute inset-x-0 bottom-3 z-[var(--z-raised)] hidden justify-center sm:flex">{under}</div> : null}
 
       {/* On a phone, how it is looked at and the comments sit under the prototype, centred. */}
       {mode === "view" && url && !showingFlow && !bare ? (

@@ -18,6 +18,7 @@ import { useUser } from "@/lib/use-user";
 
 import { AboutSheet } from "./about-sheet";
 import { FindYourself } from "./find-yourself";
+import { Toggle } from "@/components/ui/toggle";
 import { ContentPanel, type ContentView } from "./content-panel";
 import { useSharedCopy } from "./copy-doc";
 import { ShareQr } from "./share-qr";
@@ -290,7 +291,6 @@ function Shared({
   // Content mode: suggesting new wording for the page's text. It needs somebody to say it is from, so it opens once there is one.
   const [wantContent, setWantContent] = useState(false);
   const [picking, setPicking] = useState(true);
-  const [marks, setMarks] = useState(true);
   const [show, setShow] = useState(true);
   const [where, setWhere] = useState<Where | null>(null);
   // The version's words are a document beside the prototype, and the line its cursor is in is the one the prototype shows.
@@ -347,7 +347,8 @@ function Shared({
         onPicking: contentOn ? setPicking : undefined,
         show,
         by: author ?? "",
-        marks: contentOn && marks,
+        // Their changed words are marked while their version is shown, and not when it is the original.
+        marks: contentOn && show,
         lines: content.lines,
         selected: contentOn && where ? keyOf(where) : null,
         focus: docOpen ? docFocus : null,
@@ -416,7 +417,7 @@ function Shared({
   );
 
   const info = contentOn ? (
-    <ContentPanel title={name} versionLabel={version.label} lines={content.lines} selected={where} by={author ?? ""} show={show} onShow={setShow} marks={marks} onMarks={setMarks} onChange={content.change} onSelect={(next) => setWhere(next)} error={content.error} view={view} onView={setView} copy={copy} onFocusLine={(line) => (setDocFocus(line), line !== null && setWhere(null))} onText={writeLine} />
+    <ContentPanel title={name} versionLabel={version.label} lines={content.lines} selected={where} by={author ?? ""} show={show} onShow={setShow} onChange={content.change} onSelect={(next) => setWhere(next)} error={content.error} view={view} onView={setView} copy={copy} onFocusLine={(line) => (setDocFocus(line), line !== null && setWhere(null))} onText={writeLine} />
   ) : request && reviewer ? (
     <ReviewPanel slug={slug} title={name} versionLabel={version.label} request={request} reviewer={reviewer} current={chosenAddress.split("?")[1] ?? ""} onSetup={showSetup} />
   ) : (
@@ -594,7 +595,21 @@ function Shared({
           // The engineer's door gives the same link for an element as the studio does: the share link's own token is what opens it, as it opens the handoff.
           agentLink={dev ? async (loc, notes) => `${window.location.origin}/api/handoff/element?${new URLSearchParams({ slug, version: version.url.split("/").pop() ?? "", token, loc, ...(notes?.length ? { notes: notes.join(",") } : {}), ...(docs.github ? { github: docs.github.replace(/\/p\/.*$/, "") } : {}) })}` : undefined}
           // A review's code says which screen they are on, so the phone opens the same review at the same place.
-          corner={full || dev ? undefined : <ShareQr setup={request ? (chosenAddress.split("?")[1] ?? "") : undefined} />}
+          // Not for a writer: they are at a computer, writing in the design.
+          corner={full || dev || contentOn ? undefined : <ShareQr setup={request ? (chosenAddress.split("?")[1] ?? "") : undefined} />}
+          under={
+            contentOn ? (
+              <Toggle
+                label="Version shown"
+                value={show ? "updated" : "original"}
+                onChange={(next) => setShow(next === "updated")}
+                options={[
+                  { id: "original", label: "Original", showLabel: true },
+                  { id: "updated", label: "Updated", showLabel: true },
+                ]}
+              />
+            ) : undefined
+          }
         />
       </div>
 

@@ -16,7 +16,7 @@ import { listSharedCopy } from "@/lib/registry/actions";
 import type { CopySection } from "@/lib/registry/content";
 
 /**
- * The words of a version as a document laid out as the Claude copy doc is (see `copyParts` in copy-doc-build.ts): a numbered heading for each section of
+ * The words of a version as a document laid out as the Claude copy doc is (see `copyParts` in copy-doc-build.ts): a heading for each section of
  * its copy file, and under it a table with a row for each line: what it is, the words it has, and the words suggested, which are typed into like any other text. What is typed is handed up a moment later as that line's suggestion, so the design shows it as it is written; nothing here
  * changes the version (see `src/lib/content.ts`). The shape of the document is fixed: only the words in a line can change, never which lines there are.
  */
@@ -62,35 +62,37 @@ const shape = (doc: PMNode) => {
 
 const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-/** A table of three columns, as the Claude doc's: what the line is, the words it has now, and the words suggested for it. */
-const GRID = "grid grid-cols-[minmax(0,7rem)_minmax(0,1fr)_minmax(0,1fr)]";
+/** A table of three columns, as the Claude doc's: what the line is, the words it has now, and the words suggested for it. Ruled both ways, as a Notion table is. */
+const GRID = "grid grid-cols-[minmax(0,8rem)_minmax(0,1fr)_minmax(0,1fr)]";
+/** Each column after the first is ruled off from the one before. */
+const CELL = "border-l border-border px-3 py-2";
 
 function Row({ node }: NodeViewProps) {
   return (
-    <NodeViewWrapper data-row={node.attrs.index} className={`${GRID} border-b border-border transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] focus-within:bg-[var(--content-muted)] data-[lit]:bg-[var(--content-muted)]`}>
+    <NodeViewWrapper data-row={node.attrs.index} className={`${GRID} border-x border-b border-border transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] focus-within:bg-[var(--content-muted)] data-[lit]:bg-[var(--content-muted)]`}>
       <span contentEditable={false} className="select-none px-3 py-2 text-12 text-foreground-subtle">
         {node.attrs.what}
       </span>
-      <span contentEditable={false} className="select-none whitespace-pre-wrap px-3 py-2 text-14 text-foreground-muted">
+      <span contentEditable={false} className={`select-none whitespace-pre-wrap ${CELL} text-14 text-foreground-muted`}>
         {node.attrs.was}
       </span>
-      <NodeViewContent className="min-h-6 whitespace-pre-wrap px-3 py-2 text-14 text-foreground outline-none" />
+      <NodeViewContent className={`min-h-6 whitespace-pre-wrap ${CELL} text-14 text-foreground outline-none`} />
     </NodeViewWrapper>
   );
 }
 
-/** A numbered heading, as the Claude doc's sections are, over the names of the columns. */
+/** A section's name as a heading, over the names of the columns. */
 const Section = Node.create({
   name: "section",
   group: "block",
   atom: true,
   selectable: false,
-  addAttributes: () => ({ name: { default: "" }, number: { default: 1 } }),
+  addAttributes: () => ({ name: { default: "" } }),
   renderHTML: ({ node }) => [
     "div",
     { class: "mt-8 first:mt-0", contenteditable: "false" },
-    ["h3", { class: "px-3 pb-2 text-14 font-medium text-foreground" }, `${node.attrs.number}. ${node.attrs.name}`],
-    ["div", { class: `${GRID} border-y border-border text-12 text-foreground-subtle` }, ["span", { class: "px-3 py-2" }, "What"], ["span", { class: "px-3 py-2" }, "Current English"], ["span", { class: "px-3 py-2" }, "Suggested English"]],
+    ["h2", { class: "pb-3 text-16 font-medium text-foreground" }, node.attrs.name as string],
+    ["div", { class: `${GRID} border border-border text-12 text-foreground-subtle` }, ["span", { class: "px-3 py-2" }, "What"], ["span", { class: "border-l border-border px-3 py-2" }, "Current English"], ["span", { class: "border-l border-border px-3 py-2" }, "Suggested English"]],
   ],
 });
 
@@ -159,8 +161,8 @@ export function CopyDoc({
     () => ({
       type: "doc",
       // The suggested words start empty, as in the Claude doc: what is written there is what is suggested, and an empty cell means no change.
-      content: sections.flatMap((section, at) => [
-        { type: "section", attrs: { name: section.name, number: at + 1 } },
+      content: sections.flatMap((section) => [
+        { type: "section", attrs: { name: section.name } },
         ...section.entries.map((entry) => ({ type: "line", attrs: { index: entry.index, what: entry.what, was: entry.value } })),
       ]),
     }),

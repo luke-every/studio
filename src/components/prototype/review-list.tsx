@@ -3,12 +3,16 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
+import { useUser } from "@/lib/use-user";
+
+import { RequestCard } from "./request-card";
 import { RequestLinkButton } from "./request-link-button";
-import { UserAvatar } from "@/components/shell/user-avatar";
+import { ReviewState } from "./review-state";
+import { Chip } from "@/components/ui/chip";
 import { Stamp } from "@/components/ui/stamp";
 import { KIND_LABEL, type Comment } from "@/lib/comments";
 import { listComments, listReviews } from "@/lib/registry/actions";
-import { dueLabel, pastDue, variantOf, VERDICTS, type Review } from "@/lib/reviews";
+import { dueLabel, pastDue, variantOf, type Review } from "@/lib/reviews";
 
 /**
  * A prototype's review requests, read from the store: newest first, and, when asked, the comments that were left for each (by
@@ -55,79 +59,55 @@ export function useReviews(slug: string, { active = true, comments = false }: { 
 
 /** Each request in full: what was asked, of whom, and where each person has got to, with what they said and what they commented. */
 export function ReviewCards({ slug, reviews, left }: { slug: string; reviews: Review[]; left: Record<string, Comment[]> }) {
+  const { name: me } = useUser();
   return (
     <ul className="flex flex-col gap-4">
       {reviews.map((review) => {
         const done = review.reviewers.filter((one) => one.doneAt).length;
+        const overdue = !!review.due && pastDue(review.due, review.dueBy) && done < review.reviewers.length;
         return (
-          <li key={review.id} className="flex flex-col gap-3 rounded-[var(--r-md)] border border-border p-4">
-            <div className="flex flex-col gap-0.5">
-              <div className="flex items-center justify-between gap-3 text-16">
-                <Link href={`/prototypes/${slug}?v=${review.version}&comments=1`} className="font-medium hover:underline">
+          <RequestCard
+            key={review.id}
+            flag={overdue ? <Chip tone="exception">Overdue</Chip> : undefined}
+            // What it was, quietly: the version (which opens its comments), how far it has got when several were asked, the day it was due, and when it was sent.
+            meta={
+              <>
+                <Link href={`/prototypes/${slug}?v=${review.version}&comments=1`} className="hover:text-foreground hover:underline">
                   {review.version}
                 </Link>
-                <span className="text-12 text-foreground-muted">
-                  {done} of {review.reviewers.length} in
-                </span>
-              </div>
-              <p className="text-12 text-foreground-muted">
-                Asked by {review.by} · <Stamp iso={review.at} relative />
+                {review.reviewers.length > 1 ? ` · ${done} of ${review.reviewers.length} in` : ""}
                 {review.due ? ` · Due ${dueLabel(review.due, review.dueBy)}` : ""}
-              </p>
-            </div>
-            {review.message ? <p className="whitespace-pre-wrap text-16">{review.message}</p> : null}
-            {review.variants?.length ? <p className="text-12 text-foreground-muted">Look at: {review.variants.map((one) => one.label).join(" · ")}</p> : null}
-            <ul className="flex flex-col divide-y divide-border border-t border-border">
-              {review.reviewers.map((person) => {
-                const comments = (left[review.id] ?? []).filter((comment) => comment.author.name.toLowerCase() === person.name.toLowerCase());
-                const overdue = !!review.due && pastDue(review.due, review.dueBy) && !person.doneAt;
-                return (
-                  <li key={person.name} className="flex flex-col gap-2 py-2.5">
-                    <div className="flex items-center justify-between gap-3">
-                      <span className="flex min-w-0 items-center gap-2.5">
-                        <UserAvatar name={person.name} className="size-6" />
-                        <span className="truncate text-16">{person.name}</span>
-                      </span>
-                      <span className="flex shrink-0 items-center gap-2 text-12 text-foreground-muted">
-                        <span>
-                        {person.doneAt ? (
-                          <>
-                            {person.verdict ? VERDICTS[person.verdict] : "Submitted"} · <Stamp iso={person.doneAt} relative />
-                          </>
-                        ) : (
-                          <>
-                            {overdue ? <span className="text-destructive">Overdue · </span> : null}
-                            {person.openedAt ? (
-                              <>
-                                Opened <Stamp iso={person.openedAt} relative />
-                              </>
-                            ) : (
-                              "Sent"
-                            )}
-                          </>
-                        )}
-                        </span>
-                        <RequestLinkButton kind="review" slug={slug} id={review.id} name={person.name} />
-                      </span>
-                    </div>
-                    {person.response ? <p className="whitespace-pre-wrap pl-[2.125rem] text-16">{person.response}</p> : null}
-                    {comments.length ? (
-                      <ul className="flex flex-col gap-1 pl-[2.125rem]">
-                        {comments.map((comment) => (
-                          <li key={comment.id}>
-                            <Link href={`/prototypes/${slug}?v=${review.version}&comment=${comment.id}`} className="line-clamp-2 text-12 text-foreground-muted hover:text-foreground">
-                              #{comment.n} {comment.kind ? `${KIND_LABEL[comment.kind]} · ` : ""}{review.variants?.length ? `${variantOf(review.variants, comment.variant)?.label ?? "Baseline"} · ` : ""}
-                              {comment.text}
-                            </Link>
-                          </li>
-                        ))}
-                      </ul>
-                    ) : null}
-                  </li>
-                );
-              })}
-            </ul>
-          </li>
+                {review.variants?.length ? ` · ${review.variants.map((one) => one.label).join(", ")}` : ""}
+                {" · "}
+                <Stamp iso={review.at} relative />
+                {review.by !== me ? ` · ${review.by}` : ""}
+              </>
+            }
+            message={review.message}
+            people={review.reviewers.map((person) => {
+              const comments = (left[review.id] ?? []).filter((comment) => comment.author.name.toLowerCase() === person.name.toLowerCase());
+              const at = person.doneAt ?? person.openedAt;
+              return {
+                name: person.name,
+                state: <ReviewState person={person} />,
+                when: at ? <Stamp iso={at} relative /> : undefined,
+                action: <RequestLinkButton kind="review" slug={slug} id={review.id} name={person.name} />,
+                detail:
+                  person.response || comments.length ? (
+                    <>
+                      {person.response ? <p className="whitespace-pre-wrap text-14 text-foreground">{person.response}</p> : null}
+                      {comments.map((comment) => (
+                        <Link key={comment.id} href={`/prototypes/${slug}?v=${review.version}&comment=${comment.id}`} className="line-clamp-2 text-12 text-foreground-muted hover:text-foreground">
+                          #{comment.n} {comment.kind ? `${KIND_LABEL[comment.kind]} · ` : ""}
+                          {review.variants?.length ? `${variantOf(review.variants, comment.variant)?.label ?? "Baseline"} · ` : ""}
+                          {comment.text}
+                        </Link>
+                      ))}
+                    </>
+                  ) : undefined,
+              };
+            })}
+          />
         );
       })}
     </ul>

@@ -25,7 +25,7 @@ import { useReviewChoices } from "./use-review-choices";
  * the running prototype with its name, to pick from. Then who, a message if there is something to say, and by when. They are
  * told on Slack; the request is kept either way.
  */
-export function RequestReviewDialog({ prototype, version, onClose }: { prototype: Prototype; version: string; onClose: () => void }) {
+export function RequestReviewDialog({ prototype, version, onDone, onClose }: { prototype: Prototype; version: string; /** What follows a request being made: the page it is listed on when none is given. */ onDone?: () => void; onClose: () => void }) {
   const router = useRouter();
   const { name } = useUser();
   const { notify } = useStudio();
@@ -76,7 +76,8 @@ export function RequestReviewDialog({ prototype, version, onClose }: { prototype
       return setProblem(error instanceof Error && error.message ? error.message : "Couldn't copy the link. Try again.");
     }
     setBusy(false);
-    router.push(`/prototypes/${prototype.slug}/reviews`);
+    if (onDone) onDone();
+    else router.push(`/prototypes/${prototype.slug}/reviews`);
     onClose();
   };
 

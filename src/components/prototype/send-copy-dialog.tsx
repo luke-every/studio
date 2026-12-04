@@ -20,7 +20,7 @@ import { PeoplePicker, type Picked } from "./people-picker";
  * Sending the latest pushed version for copywriting, in two steps: which lines are written, then who writes them and a message if there is something to
  * say. The request is kept, and they are told on Slack; what was chosen last time is ticked.
  */
-export function SendCopyDialog({ slug, name: prototypeName, onClose }: { slug: string; name: string; onClose: () => void }) {
+export function SendCopyDialog({ slug, name: prototypeName, onDone, onClose }: { slug: string; name: string; /** What follows a request being made: the page it is listed on when none is given. */ onDone?: () => void; onClose: () => void }) {
   const router = useRouter();
   const { name } = useUser();
   const { notify } = useStudio();
@@ -71,7 +71,8 @@ export function SendCopyDialog({ slug, name: prototypeName, onClose }: { slug: s
       return setProblem(error instanceof Error && error.message ? error.message : "Couldn't copy the link. Try again.");
     }
     setBusy(false);
-    router.push(`/prototypes/${slug}/copy`);
+    if (onDone) onDone();
+    else router.push(`/prototypes/${slug}/copy`);
     onClose();
   };
 

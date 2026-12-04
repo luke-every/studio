@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useState } from "react";
 import { createPortal } from "react-dom";
 
@@ -12,6 +11,7 @@ import type { Prototype } from "@/lib/registry/types";
 import { dueLabel, pastDue } from "@/lib/reviews";
 
 import { RequestReviewDialog } from "./request-review-dialog";
+import { RequestsModal, type RequestKind } from "./requests-modal";
 import { useReviews } from "./review-list";
 import { SendCopyDialog } from "./send-copy-dialog";
 import { useCopyRequests } from "./use-copy-requests";
@@ -29,7 +29,9 @@ const rowClass = "flex w-full items-center gap-2.5 rounded-[var(--r-control)] px
  */
 export function AskMenu({ prototype, version }: { prototype: Prototype; version: string }) {
   const [open, setOpen] = useState(false);
-  const [dialog, setDialog] = useState<"review" | "copy" | null>(null);
+  const [dialog, setDialog] = useState<RequestKind | null>(null);
+  // The requests of this prototype, in full, and which kind they open on.
+  const [requestsOpen, setRequestsOpen] = useState<RequestKind | null>(null);
   const { reviews } = useReviews(prototype.slug, { active: open });
   const { requests: copies } = useCopyRequests(prototype.slug, open);
   // What the version offers to look at is read now, so the request dialog opens straight onto the right step instead of working it out in front of you.
@@ -38,9 +40,13 @@ export function AskMenu({ prototype, version }: { prototype: Prototype; version:
   const [wasOpen, setWasOpen] = useState(false);
   if (open) !wasOpen && setWasOpen(true);
 
-  const choose = (next: "review" | "copy") => {
+  const choose = (next: RequestKind) => {
     setOpen(false);
     setDialog(next);
+  };
+  const see = (next: RequestKind) => {
+    setOpen(false);
+    setRequestsOpen(next);
   };
 
   // Both kinds in one list, newest first.
@@ -88,11 +94,10 @@ export function AskMenu({ prototype, version }: { prototype: Prototype; version:
                 const version = item.kind === "review" ? item.review.version : item.request.version;
                 const due = item.kind === "review" ? item.review.due : undefined;
                 const overdue = !!due && pastDue(due, item.kind === "review" ? item.review.dueBy : undefined) && done < people.length;
-                const href = item.kind === "review" ? `/prototypes/${prototype.slug}?${new URLSearchParams({ v: item.review.version, comments: "1" })}` : `/prototypes/${prototype.slug}/copy`;
                 return (
                   <div key={`${item.kind}:${item.kind === "review" ? item.review.id : item.request.id}`} role="group" aria-label={`${item.kind === "review" ? "Review" : "Copy"} ${version}`}>
                     {index ? <div role="separator" className="my-1 h-px bg-border" /> : null}
-                    <Link role="menuitem" href={href} onClick={() => setOpen(false)} className={`${rowClass} !flex-col !items-stretch !gap-1`}>
+                    <button type="button" role="menuitem" aria-haspopup="dialog" onClick={() => see(item.kind)} className={`${rowClass} !flex-col !items-stretch !gap-1`}>
                       {/* Who first, each with where they have got to; the kind, version and count are the quiet line over them. */}
                       <span className="flex items-center justify-between gap-3 text-12 text-foreground-muted">
                         <span>
@@ -109,14 +114,14 @@ export function AskMenu({ prototype, version }: { prototype: Prototype; version:
                           <ReviewState person={person.state} />
                         </span>
                       ))}
-                    </Link>
+                    </button>
                   </div>
                 );
               })}
               {items.length > SHOWN ? (
-                <Link role="menuitem" href="/collaborate" onClick={() => setOpen(false)} className={`${rowClass} text-foreground-muted`}>
+                <button type="button" role="menuitem" aria-haspopup="dialog" onClick={() => see(items[0].kind)} className={`${rowClass} text-foreground-muted`}>
                   See all {items.length}
-                </Link>
+                </button>
               ) : null}
             </>
           ) : null}
@@ -124,8 +129,9 @@ export function AskMenu({ prototype, version }: { prototype: Prototype; version:
       </MotionPopover>
 
       {/* Drawn on the body: inside the bar they would sit in the frame's own stacking, under its resize handle. */}
-      {dialog === "review" ? createPortal(<RequestReviewDialog prototype={prototype} version={version} onClose={() => setDialog(null)} />, document.body) : null}
-      {dialog === "copy" ? createPortal(<SendCopyDialog slug={prototype.slug} name={prototype.name} onClose={() => setDialog(null)} />, document.body) : null}
+      {dialog === "review" ? createPortal(<RequestReviewDialog prototype={prototype} version={version} onDone={() => setRequestsOpen("review")} onClose={() => setDialog(null)} />, document.body) : null}
+      {dialog === "copy" ? createPortal(<SendCopyDialog slug={prototype.slug} name={prototype.name} onDone={() => setRequestsOpen("copy")} onClose={() => setDialog(null)} />, document.body) : null}
+      {requestsOpen ? createPortal(<RequestsModal slug={prototype.slug} start={requestsOpen} onAsk={(kind) => (setRequestsOpen(null), setDialog(kind))} onClose={() => setRequestsOpen(null)} />, document.body) : null}
     </>
   );
 }

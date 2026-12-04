@@ -52,8 +52,8 @@ export function ContentPanel({
   show: boolean;
   onShow: (on: boolean) => void;
   /** Whether the changed lines are marked in the design. */
-  marks: boolean;
-  onMarks: (on: boolean) => void;
+  marks?: boolean;
+  onMarks?: (on: boolean) => void;
   onChange: (op: ContentOp) => void;
   onSelect: (where: Where | null) => void;
   error: string | null;
@@ -79,17 +79,12 @@ export function ContentPanel({
         <span className="shrink-0 text-14 text-foreground-subtle">{versionLabel}</span>
       </div>
 
-      {copy.status === "none" ? null : (
-        <Toggle
-          label="View"
-          value={view}
-          onChange={(next) => onView?.(next)}
-          options={[
-            { id: "doc", label: "Doc", showLabel: true },
-            { id: "lines", label: "Changes", showLabel: true },
-          ]}
-        />
-      )}
+      {/* Writing is in the design, with this panel showing what a line was; the document is the same words all at once, in a wider panel. */}
+      {onView && copy.status !== "none" ? (
+        <div>
+          <Button onClick={() => onView(doc ? "lines" : "doc")}>{doc ? "Close doc" : "Open doc"}</Button>
+        </div>
+      ) : null}
 
       {onPicking ? (
         <Toggle
@@ -103,6 +98,9 @@ export function ContentPanel({
         />
       ) : null}
 
+      {/* A writer's choice between the original and their version is under the prototype, which marks the changed words itself. */}
+      {onView ? null : (
+        <>
       <Toggle
         label="Version shown"
         value={show ? "mine" : "original"}
@@ -113,12 +111,16 @@ export function ContentPanel({
         ]}
       />
 
+      {onMarks ? (
       <label className="flex items-center justify-between gap-3 text-14 text-foreground">
         <span>Highlight changes</span>
-        <button type="button" role="switch" aria-checked={marks} onClick={() => onMarks(!marks)} className={`flex h-6 w-10 shrink-0 items-center rounded-[var(--r-full)] p-0.5 transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] ${marks ? "justify-end bg-[var(--content)]" : "justify-start bg-tile"}`}>
+        <button type="button" role="switch" aria-checked={!!marks} onClick={() => onMarks(!marks)} className={`flex h-6 w-10 shrink-0 items-center rounded-[var(--r-full)] p-0.5 transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] ${marks ? "justify-end bg-[var(--content)]" : "justify-start bg-tile"}`}>
           <span className="size-5 rounded-[var(--r-full)] bg-surface" />
         </button>
       </label>
+      ) : null}
+        </>
+      )}
 
       {error ? (
         <p role="alert" className="text-12 text-destructive">
