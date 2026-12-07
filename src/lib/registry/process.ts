@@ -40,3 +40,24 @@ export async function setStepClosed(slug: string, id: string, closed: boolean) {
     return { content: JSON.stringify(all.map((item) => (item.id === id ? { ...item, closedAt: closed ? (item.closedAt ?? at) : undefined } : item))), message: `Process of ${slug}: ${closed ? "finished" : "reopened"} a step` };
   });
 }
+
+/** Renames a step. */
+export async function renameStep(slug: string, id: string, name: string) {
+  if (!isStoreConfigured()) throw new Error("No content repository is connected, so nothing can be saved.");
+  const title = name.trim();
+  if (!title) throw new Error("Name the step.");
+  await updateStoreFile(pathFor(slug), (text) => {
+    const all = text ? stepsFileSchema.parse(JSON.parse(text)) : [];
+    if (!all.some((item) => item.id === id)) throw new Error("That step isn't here any more.");
+    return { content: JSON.stringify(all.map((item) => (item.id === id ? { ...item, name: title.slice(0, 80) } : item))), message: `Process of ${slug}: renamed a step` };
+  });
+}
+
+/** Takes a step out of the trail, for good. Asked for by name, and confirmed, by the person who looks after it. */
+export async function deleteStep(slug: string, id: string) {
+  if (!isStoreConfigured()) throw new Error("No content repository is connected, so nothing can be saved.");
+  await updateStoreFile(pathFor(slug), (text) => {
+    const all = text ? stepsFileSchema.parse(JSON.parse(text)) : [];
+    return { content: JSON.stringify(all.filter((item) => item.id !== id)), message: `Process of ${slug}: removed a step` };
+  });
+}

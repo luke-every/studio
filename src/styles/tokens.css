@@ -127,8 +127,8 @@
   --splash-perspective: calc(var(--splash-radius) * 2.6);
   /* The column beside a prototype: its name, description, variants and links. */
   --detail-side-width: 21.75rem;
-  /* The same column while it holds a document to write in (Content mode's doc): half the window, so its three columns can be read, and no more than this. */
-  --detail-doc-width: min(64rem, 60vw);
+  /* The same column while it holds a document: half of the room the two columns share (the gap between them is 1rem). A share of the room, not of the window, so it changes with the prototype beside it as the window is resized, and a transition on the width doesn't make it lag behind. */
+  --detail-doc-width: calc((100% - 1rem) / 2);
   /* A modal that is a place to work (a handoff's review): most of a wide window, never wider than this. */
   --modal-fill-width: 90rem;
   /* A dialog with steps has one height, and a step that holds more asks for the taller one; the dialog changes height between them. What a step holds beyond its height scrolls. */

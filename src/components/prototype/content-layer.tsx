@@ -27,6 +27,8 @@ export type ContentUi = {
   selected: string | null;
   /** Chooses what a click does (true: it chooses words to write over; false: it is the prototype's own). Given where the page offers the choice, which is the bar above the prototype. */
   onPicking?: (on: boolean) => void;
+  /** Chooses between the words as they were (false) and as the writer has written them (true); offered in the middle of the bar above the prototype when given. */
+  onShow?: (on: boolean) => void;
   /** The line of the copy file the document's cursor is in: outlined in the page, which is scrolled to it, whether or not it has a suggestion. */
   focus?: number | null;
   onSelect: (where: Where | null) => void;

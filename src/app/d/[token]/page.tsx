@@ -1,6 +1,9 @@
 import { notFound } from "next/navigation";
 
-import { CopyDocPage } from "@/components/share/copy-doc-page";
+import { SharedPrototype } from "@/components/share/shared-prototype";
+import { collaborators } from "@/lib/registry/select";
+import { mintReviewToken } from "@/lib/review";
+import { versionSegment } from "@/lib/registry/version";
 import { getPrototype } from "@/lib/registry";
 import { resolveShareToken } from "@/lib/share";
 
@@ -10,7 +13,7 @@ import { resolveShareToken } from "@/lib/share";
  */
 export const dynamic = "force-dynamic";
 
-type Props = { params: Promise<{ token: string }>; searchParams: Promise<{ l?: string }> };
+type Props = { params: Promise<{ token: string }> };
 
 async function find(token: string) {
   const named = await resolveShareToken(token);
@@ -21,14 +24,41 @@ async function find(token: string) {
 
 export async function generateMetadata({ params }: Props) {
   const found = await find((await params).token);
-  return { title: found ? `Copy · ${found.prototype.name} ${found.version.version}` : "Studio", robots: { index: false } };
+  return {
+    title: found
+      ? `Copy · ${found.prototype.name} ${found.version.version}`
+      : "Studio",
+    robots: { index: false },
+  };
 }
 
-export default async function CopyDocumentPage({ params, searchParams }: Props) {
+export default async function CopyDocumentPage({ params }: Props) {
   const { token } = await params;
   const found = await find(token);
   if (!found) notFound();
-  // The languages a request for translations asked for, from the link; anything that isn't a language is dropped by the page.
-  const languages = ((await searchParams).l ?? "").split(",").filter(Boolean);
-  return <CopyDocPage token={token} slug={found.prototype.slug} versionKey={found.version.key} name={found.prototype.name} description={found.prototype.description} versionLabel={found.version.version} languages={languages} />;
+  const { prototype, version } = found;
+  // The same page as a share link, opened on the document: to read and comment on, with the prototype beside it.
+  // A version with no prototype to open has no copy to show either: the words are read from what was pushed.
+  if (!version.url) notFound();
+  return (
+    <SharedPrototype
+      name={prototype.name}
+      description={prototype.description}
+      people={collaborators(prototype)}
+      updatedAt={prototype.updatedAt}
+      version={{
+        label: version.version,
+        url: version.url,
+        readyForDev: !!version.readyForDev,
+      }}
+      slug={prototype.slug}
+      versionKey={version.key}
+      docs={{}}
+      token={token}
+      stakeholder
+      review={mintReviewToken(prototype.slug, versionSegment(version.key), {
+        forever: true,
+      })}
+    />
+  );
 }

@@ -154,7 +154,7 @@ export function RenameDialog({ prototype, onClose }: { prototype: Prototype; onC
   );
 }
 
-function MoveDialog({ prototype, onClose }: { prototype: Prototype; onClose: () => void }) {
+export function MoveDialog({ prototype, onClose }: { prototype: Prototype; onClose: () => void }) {
   const { teams, projects, updatePrototype } = useStudio();
   const [teamSlug, setTeamSlug] = useState(prototype.teamSlug);
   const [projectSlug, setProjectSlug] = useState(prototype.projectSlug ?? "");

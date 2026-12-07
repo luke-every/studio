@@ -10,7 +10,10 @@ import type { Selection } from "@/lib/handoff-selection";
 import { SharedCommentsContext } from "@/components/prototype/shared-comments";
 import { ColumnHandle, RevealTab } from "@/components/prototype/column-handle";
 import { ViewMenu } from "@/components/prototype/view-menu";
-import { LanguageMenu, LanguageToggle } from "@/components/prototype/language-menu";
+import {
+  LanguageMenu,
+  LanguageToggle,
+} from "@/components/prototype/language-menu";
 import { SideBySideIcon } from "@/components/shell/nav-icons";
 import { PrototypeFrame, SIDE_GAP } from "@/components/ui/prototype-frame";
 import { StudioProvider, useStudio } from "@/lib/data/studio-store";
@@ -24,7 +27,13 @@ import { ContentPanel, type ContentView } from "./content-panel";
 import { useDocComments } from "./doc-comments";
 import { sectionLink } from "@/lib/section-link";
 import { ThanksDialog } from "./thanks";
+import { AboutBody, AboutPanel } from "./about-panel";
+import { useDocStage } from "./doc-stage";
+import { can, roleOf } from "./role";
+import type { CopySection } from "@/lib/registry/content";
+
 import { useSharedCopy } from "./copy-doc";
+import { useDocColumns } from "./use-doc-columns";
 import { ShareQr } from "./share-qr";
 import { HoldMenu, PhoneComposer } from "./phone-comment";
 import { ReviewTip, ReviewWelcome } from "./review-welcome";
@@ -33,20 +42,33 @@ import { ReviewPanel } from "./review-panel";
 import { SharedDocsMenu, type DocLinks } from "./shared-docs-menu";
 
 import { MotionProvider } from "@/lib/motion";
-import { ControlsPanel, VariantPicker } from "@/components/prototype/controls-panel";
+import {
+} from "@/components/prototype/controls-panel";
 import { useVersionVariants } from "@/components/prototype/use-version-variants";
 import { usePrototypeFlow } from "@/components/prototype/use-prototype-flow";
 import { usePrototypeControls } from "@/components/prototype/use-prototype-controls";
-import { AvatarStack } from "@/components/shell/user-avatar";
 import { Button, controlOn, IconButton } from "@/components/ui/button";
 import type { ContentUi } from "@/components/prototype/content-layer";
 import { isLanguage, type LanguageId } from "@/lib/languages";
 import { setLanguage, useLanguage } from "@/lib/use-language";
 import { sharedContent, useContent } from "@/components/prototype/use-content";
-import { drafted, keyOf, newContentId, ownOption, ownText, type Where } from "@/lib/content";
-import { Stamp } from "@/components/ui/stamp";
+import {
+  drafted,
+  keyOf,
+  newContentId,
+  ownOption,
+  ownText,
+  type Where,
+} from "@/lib/content";
 import { useLiveControls } from "@/components/prototype/use-live-controls";
-import { applyControls, controlParams, defaultValues, splitQuery, variantControl, type ControlValues } from "@/lib/controls";
+import {
+  applyControls,
+  controlParams,
+  defaultValues,
+  splitQuery,
+  variantControl,
+  type ControlValues,
+} from "@/lib/controls";
 import { VARIANT_PARAM } from "@/lib/edits";
 import { withParams, type Flow } from "@/lib/flow";
 import type { Person } from "@/lib/registry/types";
@@ -64,15 +86,28 @@ import { useMediaQuery } from "@/lib/use-media-query";
  */
 /** Nothing of the registry goes to somebody with only a share link: the studio's context is there, and empty. */
 /** A press and hold on a phone: the script's id for it, where the finger is on the screen, and what is under it. */
-type Held = { id: string; at: { x: number; y: number }; anchor: Anchor; variant?: string };
+type Held = {
+  id: string;
+  at: { x: number; y: number };
+  anchor: Anchor;
+  variant?: string;
+};
 
-const NOTHING = { repoUrl: null, people: [], teams: [], projects: [], prototypes: [] };
+const NOTHING = {
+  repoUrl: null,
+  people: [],
+  teams: [],
+  projects: [],
+  prototypes: [],
+};
 
 export function SharedPrototype(props: Parameters<typeof Shared>[0]) {
   return (
     <MotionProvider>
       <StudioProvider snapshot={NOTHING}>
-        <SharedCommentsContext.Provider value={{ token: props.token, as: props.reviewer?.name }}>
+        <SharedCommentsContext.Provider
+          value={{ token: props.token, as: props.reviewer?.name }}
+        >
           <Shared {...props} />
         </SharedCommentsContext.Provider>
       </StudioProvider>
@@ -94,6 +129,8 @@ function Shared({
   dev = false,
   request,
   reviewer,
+  stakeholder = false,
+  asked: ask,
   languages = [],
   start,
 }: {
@@ -117,6 +154,10 @@ function Shared({
   request?: ReviewRequest;
   /** On a review link: who it is for, and the key that is theirs alone. They are that person here whoever this browser has chosen to be. */
   reviewer?: { name: string; key: string };
+  /** Opened from the copy document's link: the document is open beside the prototype, to read and comment on, and nothing in it is written. */
+  stakeholder?: boolean;
+  /** A copywriter's link: what was said when the lines were asked for, if anything. */
+  asked?: { message: string };
   /** The languages a request for translations asks for, besides English: what the writer chooses between. None for an ordinary request. */
   languages?: string[];
   /** On a review link opened from the QR code: the screen to open on (the prototype's own query), instead of the first variation asked about. */
@@ -126,12 +167,20 @@ function Shared({
   const variants = useVersionVariants(version.url);
   const [picked, setPicked] = useState<ControlValues>({});
   // A review opens on the first variation it asked about: its studio variant, and anything else its setup says, as the prototype's own place.
-  const firstAsked = new URLSearchParams(start ?? request?.variants?.[0]?.setup ?? "");
-  const [chosen, setChosen] = useState<string | null>(() => firstAsked.get(VARIANT_PARAM));
+  const firstAsked = new URLSearchParams(
+    start ?? request?.variants?.[0]?.setup ?? "",
+  );
+  const [chosen, setChosen] = useState<string | null>(() =>
+    firstAsked.get(VARIANT_PARAM),
+  );
   const values = { ...defaultValues(offered), ...picked };
   const variant = variants.find((item) => item.id === chosen)?.id ?? null;
   // Where the prototype has put itself in its own address beyond its controls (see the studio's prototype page).
-  const [extra, setExtra] = useState<Record<string, string>>(() => Object.fromEntries([...firstAsked].filter(([key]) => key !== VARIANT_PARAM)));
+  const [extra, setExtra] = useState<Record<string, string>>(() =>
+    Object.fromEntries(
+      [...firstAsked].filter(([key]) => key !== VARIANT_PARAM),
+    ),
+  );
   // A review's chips take the prototype to a setup: the baseline is none of it.
   const showSetup = (setup: string) => {
     const rest = Object.fromEntries(new URLSearchParams(setup));
@@ -140,13 +189,21 @@ function Shared({
     setPicked({});
     setExtra(rest);
   };
-  const withVariant = (url: string) => (variant ? withParams(url, { [VARIANT_PARAM]: variant }) : url);
-  const controlled = withParams(applyControls(version.url, offered, values), extra);
+  const withVariant = (url: string) =>
+    variant ? withParams(url, { [VARIANT_PARAM]: variant }) : url;
+  const controlled = withParams(
+    applyControls(version.url, offered, values),
+    extra,
+  );
   const chosenAddress = withVariant(controlled);
   const address = `${chosenAddress}${chosenAddress.includes("?") ? "&" : "?"}review=${encodeURIComponent(review)}`;
 
   // A handed-off version: its screens are marked Ready for dev on the canvas, and a tap on a part says what it is.
-  const handoffAll = useSharedHandoff(slug, version.url.split("/").pop() ?? "", token);
+  const handoffAll = useSharedHandoff(
+    slug,
+    version.url.split("/").pop() ?? "",
+    token,
+  );
   const handoff = request ? null : handoffAll;
   const [section, setSection] = useState<Selection | null>(null);
 
@@ -155,23 +212,48 @@ function Shared({
   const [flowOpen, setFlowOpen] = useState(false);
   // Lines of one section of the copy (a link from a copy doc): the canvas opens zoomed to them.
   const findParam = useUrlParam("find");
-  const focusFind = useMemo(() => (findParam ? findParam.split("|").filter(Boolean) : undefined), [findParam]);
+  // The lines of a section whose canvas was asked for in the document win over the link's own.
+  const [sectionFind, setSectionFind] = useState<string[] | undefined>(
+    undefined,
+  );
+  const focusFind = useMemo(
+    () =>
+      sectionFind ??
+      (findParam ? findParam.split("|").filter(Boolean) : undefined),
+    [findParam, sectionFind],
+  );
   // A screen or flow of the canvas to open on (`?focus=<id>`, with `#canvas`).
   const focusId = useUrlParam("focus") ?? undefined;
   // A canvas link (`#canvas`) opens straight onto it, except on a phone, which has no way to leave it.
   useEffect(() => {
-    if (window.location.hash !== "#canvas" || !window.matchMedia("(min-width: 640px)").matches) return;
+    if (
+      window.location.hash !== "#canvas" ||
+      !window.matchMedia("(min-width: 640px)").matches
+    )
+      return;
     const timer = window.setTimeout(() => setFlowOpen(true));
     return () => window.clearTimeout(timer);
   }, []);
-  const live = useLiveControls(phone ? address : chosenAddress, `${version.url}|${variant ?? ""}|${phone}`, { ...controlParams(offered, values), ...extra }, flowOpen);
+  const live = useLiveControls(
+    phone ? address : chosenAddress,
+    `${version.url}|${variant ?? ""}|${phone}`,
+    { ...controlParams(offered, values), ...extra },
+    flowOpen,
+  );
   const frameUrl = live.src;
   // The prototype moved itself: the controls and the setup comments are left on follow it.
   const followPlace = (search: string) => {
     const { values: next, extra: rest } = splitQuery(search, offered);
     const all = { ...defaultValues(offered), ...next };
-    const moved = withVariant(withParams(applyControls(version.url, offered, all), rest));
-    live.follow(phone ? `${moved}${moved.includes("?") ? "&" : "?"}review=${encodeURIComponent(review)}` : moved, { ...controlParams(offered, all), ...rest });
+    const moved = withVariant(
+      withParams(applyControls(version.url, offered, all), rest),
+    );
+    live.follow(
+      phone
+        ? `${moved}${moved.includes("?") ? "&" : "?"}review=${encodeURIComponent(review)}`
+        : moved,
+      { ...controlParams(offered, all), ...rest },
+    );
     setPicked(next);
     setExtra(rest);
   };
@@ -182,8 +264,20 @@ function Shared({
     if (!control) return null;
     const setups: Record<string, string> = {};
     const screens = control.options.map((option) => {
-      setups[option.value] = applyControls(version.url, offered, { ...defaultValues(offered), ...picked, [control.id]: option.value }).split("?")[1] ?? "";
-      return { id: option.value, name: option.label, params: option.value === control.default ? {} : { [control.param ?? control.id]: option.value } };
+      setups[option.value] =
+        applyControls(version.url, offered, {
+          ...defaultValues(offered),
+          ...picked,
+          [control.id]: option.value,
+        }).split("?")[1] ?? "";
+      return {
+        id: option.value,
+        name: option.label,
+        params:
+          option.value === control.default
+            ? {}
+            : { [control.param ?? control.id]: option.value },
+      };
     });
     return { flow: { screens, edges: [] } satisfies Flow, setups };
   })();
@@ -218,7 +312,10 @@ function Shared({
   const [firstVisit] = useState(() => {
     if (!requestId) return false;
     try {
-      return typeof window === "undefined" || !localStorage.getItem(`studio.review.welcome.${requestId}`);
+      return (
+        typeof window === "undefined" ||
+        !localStorage.getItem(`studio.review.welcome.${requestId}`)
+      );
     } catch {
       return true;
     }
@@ -229,7 +326,8 @@ function Shared({
   useEffect(() => {
     if (!requestId) return undefined;
     try {
-      if (localStorage.getItem(`studio.review.welcome.${requestId}`)) return undefined;
+      if (localStorage.getItem(`studio.review.welcome.${requestId}`))
+        return undefined;
     } catch {
       return undefined;
     }
@@ -261,12 +359,17 @@ function Shared({
   useEffect(() => {
     if (!phone) return undefined;
     const style = document.createElement("style");
-    style.textContent = "html,html *:not(input):not(textarea):not([contenteditable]){-webkit-user-select:none!important;user-select:none!important;-webkit-touch-callout:none!important}";
+    style.textContent =
+      "html,html *:not(input):not(textarea):not([contenteditable]){-webkit-user-select:none!important;user-select:none!important;-webkit-touch-callout:none!important}";
     document.head.appendChild(style);
     const keep = (event: Event) => {
       const target = event.target as Node | null;
-      const element = target?.nodeType === Node.TEXT_NODE ? target.parentElement : (target as Element | null);
-      if (!element?.closest?.("input,textarea,[contenteditable]")) event.preventDefault();
+      const element =
+        target?.nodeType === Node.TEXT_NODE
+          ? target.parentElement
+          : (target as Element | null);
+      if (!element?.closest?.("input,textarea,[contenteditable]"))
+        event.preventDefault();
     };
     document.addEventListener("selectstart", keep, true);
     return () => {
@@ -283,43 +386,78 @@ function Shared({
     if (!phone) return undefined;
     const asked = (event: MessageEvent) => {
       const data = event.data;
-      if (event.origin !== window.location.origin || event.source !== frameRef.current?.contentWindow || data?.type !== "studio:review:hold" || typeof data.id !== "string") return;
+      if (
+        event.origin !== window.location.origin ||
+        event.source !== frameRef.current?.contentWindow ||
+        data?.type !== "studio:review:hold" ||
+        typeof data.id !== "string"
+      )
+        return;
       // The finger's place is in the frame's own pixels; the frame is as wide as the screen and as tall as the page.
       const box = frameRef.current.getBoundingClientRect();
-      setHeld({ id: data.id, at: { x: box.left + Number(data.x), y: box.top + Number(data.y) }, anchor: data.anchor as Anchor, variant: typeof data.variant === "string" && data.variant ? data.variant : undefined });
+      setHeld({
+        id: data.id,
+        at: { x: box.left + Number(data.x), y: box.top + Number(data.y) },
+        anchor: data.anchor as Anchor,
+        variant:
+          typeof data.variant === "string" && data.variant
+            ? data.variant
+            : undefined,
+      });
     };
     window.addEventListener("message", asked);
     return () => window.removeEventListener("message", asked);
   }, [phone]);
   /** Tells the script what to do with the pin it keeps for a hold: show it (for whom), pulse it while saving, keep it, or take it away. */
-  const pin = (id: string, state: "show" | "saving" | "saved" | "remove", who?: string) => frameRef.current?.contentWindow?.postMessage({ type: "studio:review:pin", id, state, name: who }, window.location.origin);
+  const pin = (
+    id: string,
+    state: "show" | "saving" | "saved" | "remove",
+    who?: string,
+  ) =>
+    frameRef.current?.contentWindow?.postMessage(
+      { type: "studio:review:pin", id, state, name: who },
+      window.location.origin,
+    );
 
   // Comments are the studio's own; nothing else of its toolbar comes with them.
   const user = useUser();
   // On a personal review link they are who the link is for; otherwise who this browser chose (asked for by search, as a share link does).
   // Content mode: suggesting new wording for the page's text. It needs somebody to say it is from, so it opens once there is one.
-  const [wantContent, setWantContent] = useState(false);
+  const [wantContent, setWantContent] = useState(stakeholder);
   const [picking, setPicking] = useState(true);
   const [show, setShow] = useState(true);
   const [where, setWhere] = useState<Where | null>(null);
   // The version's words are a document beside the prototype, and the line its cursor is in is the one the prototype shows.
-  const [view, setView] = useState<ContentView>("lines");
+  const [view, setView] = useState<ContentView>(stakeholder ? "doc" : "lines");
   const [docFocus, setDocFocus] = useState<number | null>(null);
   // The line chosen in the list of changes: the prototype is scrolled to it, as it is for the line the document's cursor is in.
   const [revealed, setRevealed] = useState<number | null>(null);
   // The words being typed in a cell of the document, drawn in the prototype as they are typed.
-  const [docLive, setDocLive] = useState<{ where: Where; text: string } | null>(null);
+  const [docLive, setDocLive] = useState<{ where: Where; text: string } | null>(
+    null,
+  );
   const author = reviewer?.name ?? user.name;
-  const contentOn = wantContent && !!author && !request;
   // Whoever has said who they are sees their own version of the prototype, in Content mode or out of it.
   const mine = !!author && !request;
   // A request for translations opens on the first language asked for; the words suggested go to the language shown.
   const language = useLanguage();
+  // The version's words are read for anybody with a link (not a review): whether it has any decides whether the details column is a document.
+  const copy = useSharedCopy(token, !request, languages.length ? language : "en", !!reviewer);
+  // Who is looking decides what is offered (see `role.ts`); nothing below asks which link it was.
+  const role = roleOf({ request: !!request, stakeholder, writing: wantContent || !!reviewer });
+  const allowed = can(role);
+  // A viewer's page is the document whenever the version has words (and from the start on the copy document's own link); the document is read, and nothing in it is written.
+  const viewerDoc = role === "viewer" && !request && (stakeholder || copy.status === "ready");
+  const contentOn = (wantContent || viewerDoc) && (!!author || role === "viewer") && !request;
   const asked = languages.join(",");
   useEffect(() => {
-    if (asked && isLanguage(asked.split(",")[0])) setLanguage(asked.split(",")[0] as LanguageId);
+    if (asked && isLanguage(asked.split(",")[0]))
+      setLanguage(asked.split(",")[0] as LanguageId);
   }, [asked]);
-  const contentApi = useMemo(() => sharedContent(token, language), [token, language]);
+  const contentApi = useMemo(
+    () => sharedContent(token, language),
+    [token, language],
+  );
   const content = useContent(contentApi, author ?? "", mine);
   // Command Z takes back the last words suggested, Command Y (or Shift Command Z) puts them again. A field being typed in has its own, so it is left to.
   const { undo, redo } = content;
@@ -330,7 +468,12 @@ function Shared({
       const key = event.key.toLowerCase();
       const again = key === "y" || (key === "z" && event.shiftKey);
       if (key !== "z" && !again) return;
-      if ((event.target as HTMLElement | null)?.closest?.("input,textarea,[contenteditable]:not([contenteditable='false'])")) return;
+      if (
+        (event.target as HTMLElement | null)?.closest?.(
+          "input,textarea,[contenteditable]:not([contenteditable='false'])",
+        )
+      )
+        return;
       event.preventDefault();
       (again ? redo : undo)();
     };
@@ -339,19 +482,32 @@ function Shared({
   }, [contentOn, undo, redo]);
   // A link that ends in ?content=1 opens it.
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- the address can only be read once the page is there
-    if (new URLSearchParams(window.location.search).get("content") === "1") setWantContent(true);
+    if (new URLSearchParams(window.location.search).get("content") === "1")
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- the address can only be read once the page is there
+      setWantContent(true);
   }, []);
   const typeOver = (at: Where, text: string) => {
     const line = content.lines.find((one) => keyOf(one) === keyOf(at));
     const typed = text.trim();
     // Nothing is suggested by clearing the words, or by typing what they already say.
     if (!typed || (!line && typed === at.was.trim())) return;
-    content.change({ kind: "suggest", ...at, id: newContentId(), option: line ? ownOption(line, author ?? "")?.id : undefined, text });
+    content.change({
+      kind: "suggest",
+      ...at,
+      id: newContentId(),
+      option: line ? ownOption(line, author ?? "")?.id : undefined,
+      text,
+    });
   };
   // What is drafted and not yet handed in is what Submit sends; once everything written is in, it says so.
   const waiting = drafted(content.lines, author ?? "").length;
-  const submittedAll = !waiting && content.lines.some((one) => ownText(one, author ?? "") !== null || one.notes.some((note) => note.by === author));
+  const submittedAll =
+    !waiting &&
+    content.lines.some(
+      (one) =>
+        ownText(one, author ?? "") !== null ||
+        one.notes.some((note) => note.by === author),
+    );
   // Handing in waits for the store to have it before it says so, and then says so with the same card as a review.
   const [submitting, setSubmitting] = useState(false);
   const [thanked, setThanked] = useState(false);
@@ -361,41 +517,83 @@ function Shared({
     setSubmitting(false);
     if (!problem) setThanked(true);
   };
-  const copy = useSharedCopy(token, contentOn, languages.length ? language : "en");
-  const docOpen = contentOn && view === "doc" && copy.status !== "none";
+  // The document is drawn in the column (`docShown`); the column is the wide one, and the prototype is set up beside it, whenever the page is a document (`docOpen`).
+  const docShown = contentOn && view === "doc" && copy.status !== "none";
+  const docOpen = contentOn && copy.status !== "none" && (docShown || role === "viewer");
+  // A language column for each language the document has, unless the document is being translated (then it is written in one language at a time).
+  const docColumns = useDocColumns(token, docShown && !languages.length);
+  // The prototype beside the document shows what a section's heading asks for: its first line in the prototype, or its lines on the canvas.
+  const showSection = (
+    action: "prototype" | "canvas",
+    section: CopySection,
+  ) => {
+    showPrototype();
+    if (action === "canvas") {
+      setSectionFind(section.find);
+      setFlowOpen(true);
+    } else {
+      setFlowOpen(false);
+      setDocFocus(section.entries[0]?.index ?? null);
+    }
+  };
   /** Words typed into a line of the document: a suggestion for it, the same as words typed over it in the design (a line nobody has touched has no place on the page yet, which the page finds by its tag). */
   const writeLine = (line: number, was: string, text: string) => {
     const existing = content.lines.find((one) => one.line === line);
     const own = existing ? ownOption(existing, author ?? "") : null;
     // As in the design: nothing is suggested by clearing the words, or by typing what they already say.
     if (!own && (!text.trim() || text.trim() === was.trim())) return;
-    content.change({ kind: "suggest", line, selector: existing?.selector ?? "", node: existing?.node, was: existing?.was ?? was, id: newContentId(), option: own?.id, text });
+    content.change({
+      kind: "suggest",
+      line,
+      selector: existing?.selector ?? "",
+      node: existing?.node,
+      was: existing?.was ?? was,
+      id: newContentId(),
+      option: own?.id,
+      text,
+    });
   };
   const contentUi: ContentUi | null = mine
     ? {
-        picking: contentOn && picking,
+        picking: contentOn && picking && allowed.write,
         // W and I, and the switch beside the Canvas button, choose between writing over words and using the prototype.
-        onPicking: contentOn ? setPicking : undefined,
+        onPicking: contentOn && allowed.write ? setPicking : undefined,
+        onShow: contentOn && allowed.write ? setShow : undefined,
         show,
         by: author ?? "",
         // Their changed words are marked while their version is shown, and not when it is the original.
-        marks: contentOn && show,
+        marks: contentOn && show && allowed.write,
         lines: content.lines,
         selected: contentOn && where ? keyOf(where) : null,
         focus: docOpen ? docFocus : revealed,
         live: docOpen ? docLive : null,
         // Choosing words in the design hands the document's mark to them.
-        onSelect: (next) => (setWhere(next), setDocFocus(null), setRevealed(null), next && setShow(true)),
+        onSelect: (next) => (
+          setWhere(next),
+          setDocFocus(null),
+          setRevealed(null),
+          next && setShow(true)
+        ),
         onType: typeOver,
       }
     : null;
   // The pin goes down once the comment has somebody to be from (a share link asks first), with their face.
   const composingId = composing?.id;
   useEffect(() => {
-    if (composingId && author) frameRef.current?.contentWindow?.postMessage({ type: "studio:review:pin", id: composingId, state: "show", name: author }, window.location.origin);
+    if (composingId && author)
+      frameRef.current?.contentWindow?.postMessage(
+        {
+          type: "studio:review:pin",
+          id: composingId,
+          state: "show",
+          name: author,
+        },
+        window.location.origin,
+      );
   }, [composingId, author]);
   // Which phone it is shown on and how big: the one control of the toolbar kept besides comments.
   const [device, chooseDevice] = useDevice();
+  const stage = useDocStage({ on: docOpen, url: frameUrl, canvasOpen: flowOpen, onCanvasOpen: setFlowOpen, remembered: { device, onDevice: chooseDevice } });
   const [zoom, chooseZoom] = useZoom();
   const [inApp, chooseInApp] = useInApp();
   const [fit, chooseFit] = useFit();
@@ -404,6 +602,19 @@ function Shared({
   const [naming, setNaming] = useState(false);
   // The column can be dragged or clicked out of the way, and full screen takes it too.
   const [hidden, setHidden] = useState(false);
+  // With the document open, the handle puts the prototype away instead: the document takes the whole width.
+  const [protoHidden, setProtoHidden] = useState(false);
+  // How wide the prototype was when it began to be dragged away: it keeps that width and slides out under a clip that narrows, as the details column does.
+  const [dragWidth, setDragWidth] = useState<number | null>(null);
+  const hiding = useRef(false);
+  const settle = useRef(0);
+  const showPrototype = () => {
+    hiding.current = false;
+    setProtoHidden(false);
+    // It comes back at the width it had, opening out from behind its clip, and is let go of once the room has opened (`--dur-standard`); at any other width it would be drawn small and grow.
+    window.clearTimeout(settle.current);
+    settle.current = window.setTimeout(() => setDragWidth(null), 500);
+  };
   const [drag, setDrag] = useState(0);
   // Translations: a second copy beside the first, in its own language. The column goes while it is open, and comes back as it was.
   const [split, setSplit] = useState(false);
@@ -421,12 +632,21 @@ function Shared({
     const url = new URL(frameUrl, "http://studio.local");
     if (second === "en") url.searchParams.delete("lang");
     else url.searchParams.set("lang", second);
-    return frameUrl.startsWith("http") ? url.toString() : `${url.pathname}${url.search}${url.hash}`;
+    return frameUrl.startsWith("http")
+      ? url.toString()
+      : `${url.pathname}${url.search}${url.hash}`;
   }, [frameUrl, second]);
   const [full, setFull] = useState(false);
   // Full screen is the prototype alone: nothing of the studio comes back over it.
   const { notify } = useStudio();
-  const docComments = useDocComments({ slug, version: versionKey, by: author ?? "", language, active: docOpen && contentOn, onName: () => undefined });
+  const docComments = useDocComments({
+    slug,
+    version: versionKey,
+    by: author ?? "",
+    language,
+    active: docShown && contentOn,
+    onName: user.choose,
+  });
   const shareDoc = () => {
     const link = `${window.location.origin}/d/${token}${languages.length ? `?l=${languages.join(",")}` : ""}`;
     void navigator.clipboard.writeText(link).then(
@@ -434,7 +654,8 @@ function Shared({
       () => notify("Couldn't copy the link. Try again.", true),
     );
   };
-  const columnOpen = !((hidden || full || flowOpen) && wide);
+  const protoShut = docOpen && protoHidden && wide;
+  const columnOpen = !((hidden || full || (flowOpen && !docOpen)) && wide);
   // Somebody has to say who they are before commenting, once, on this browser.
   const changeMode = (next: "view" | "dev" | "edit" | "comment") => {
     if (next === "comment") setTipOpen(false);
@@ -445,39 +666,76 @@ function Shared({
     setMode(next);
   };
 
+  const controlsProps = { offered, variants, variant, onVariant: setChosen, values, onValue: (id: string, value: string) => setPicked((now) => ({ ...now, [id]: value })) };
   const about = (
-    <>
-        <div className="flex flex-col gap-4">
-          <div className="flex flex-col gap-2.5">
-            <div className="flex items-baseline justify-between gap-3">
-              <h1 className="min-w-0 text-24 font-medium tracking-[var(--tracking-tight)] text-foreground">{name}</h1>
-              <span className="shrink-0 text-14 text-foreground-subtle">{version.label}</span>
-            </div>
-            <p className="flex items-center gap-1.5 text-14 text-foreground-subtle">
-              <AvatarStack people={people} className="size-5" overlap="-ml-1.5" ring="ring-tile" />
-              <span className="text-foreground-muted">{people.length > 2 ? `${people[0].name} +${people.length - 1}` : people.map((person) => person.name).join(", ")}</span>
-              <span aria-hidden>·</span>
-              <span>
-                Last updated <Stamp iso={updatedAt} relative />
-              </span>
-            </p>
-          </div>
-          <p className="text-16 leading-[var(--leading-relaxed)] text-foreground-muted">{description}</p>
-        </div>
-
-        {offered || variants.length ? (
-          <div className="flex flex-col gap-6 rounded-[var(--r-control)] border border-border p-4">
-            {variants.length ? <VariantPicker variants={variants} value={variant} onChange={setChosen} /> : null}
-            {offered ? <ControlsPanel controls={offered} values={values} onChange={(id, value) => setPicked((now) => ({ ...now, [id]: value }))} /> : null}
-          </div>
-        ) : null}
-    </>
+    <AboutPanel
+      name={name}
+      versionLabel={version.label}
+      people={people}
+      updatedAt={updatedAt}
+      description={description}
+      controls={controlsProps}
+    />
   );
 
   const info = contentOn ? (
-    <ContentPanel sectionLink={(section) => sectionLink(token, section.find)} docComments={docComments} onShareDoc={shareDoc} title={name} versionLabel={version.label} languages={languages} language={language} lines={content.lines} selected={where} by={author ?? ""} show={show} onShow={setShow} onChange={content.change} onSelect={(next) => setWhere(next)} onReveal={setRevealed} error={content.error} view={view} onView={setView} copy={copy} onFocusLine={(line) => (setDocFocus(line), line !== null && setWhere(null))} onText={writeLine} onLive={(words) => setDocLive(words && { where: { line: words.line, selector: "", was: words.was }, text: words.text })} />
+    <ContentPanel
+      readOnly={!allowed.write}
+      intro={role === "viewer" ? <AboutBody description={description} controls={controlsProps} /> : undefined}
+      asked={reviewer ? (ask ?? { message: "" }) : undefined}
+      people={people} updatedAt={updatedAt}
+      columns={languages.length ? undefined : docColumns.columns}
+      columnToggles={languages.length ? undefined : docColumns.toggles}
+      onSection={languages.length ? undefined : showSection}
+      sectionLink={(section) => sectionLink(token, section.find)}
+      docComments={docComments}
+      onShareDoc={shareDoc}
+      title={name}
+      versionLabel={version.label}
+      languages={languages}
+      language={language}
+      lines={content.lines}
+      selected={where}
+      by={author ?? ""}
+      show={show}
+      onShow={setShow}
+      onChange={content.change}
+      onSelect={(next) => setWhere(next)}
+      onReveal={setRevealed}
+      error={content.error}
+      view={view}
+      onView={setView}
+      copy={copy}
+      onFocusLine={(line) => {
+        setDocFocus(line);
+        if (line === null) return;
+        setWhere(null);
+        // The canvas goes to the line too: it is found there by its words.
+        const entry = copy.sections
+          .flatMap((group) => group.entries)
+          .find((one) => one.index === line);
+        if (entry) setSectionFind([entry.value]);
+      }}
+      onText={writeLine}
+      onLive={(words) =>
+        setDocLive(
+          words && {
+            where: { line: words.line, selector: "", was: words.was },
+            text: words.text,
+          },
+        )
+      }
+    />
   ) : request && reviewer ? (
-    <ReviewPanel slug={slug} title={name} versionLabel={version.label} request={request} reviewer={reviewer} current={chosenAddress.split("?")[1] ?? ""} onSetup={showSetup} />
+    <ReviewPanel
+      slug={slug}
+      title={name}
+      versionLabel={version.label}
+      request={request}
+      reviewer={reviewer}
+      current={chosenAddress.split("?")[1] ?? ""}
+      onSetup={showSetup}
+    />
   ) : (
     about
   );
@@ -486,7 +744,11 @@ function Shared({
   if (phone) {
     return (
       <>
-        <GrowingFrame src={frameUrl ?? address} title={`${name} ${version.label}`} frameRef={frameRef} />
+        <GrowingFrame
+          src={frameUrl ?? address}
+          title={`${name} ${version.label}`}
+          frameRef={frameRef}
+        />
         {held ? (
           <HoldMenu
             at={held.at}
@@ -512,7 +774,14 @@ function Shared({
           onPost={async (text) => {
             if (!composing) return null;
             pin(composing.id, "saving");
-            const result = await addSharedComment(token, { text, anchor: composing.anchor, variant: composing.variant, by: author, avatar: user.profileOf(author).avatar, review: request?.id });
+            const result = await addSharedComment(token, {
+              text,
+              anchor: composing.anchor,
+              variant: composing.variant,
+              by: author,
+              avatar: user.profileOf(author).avatar,
+              review: request?.id,
+            });
             if (!result.ok) {
               pin(composing.id, "show", author);
               return result.error;
@@ -524,14 +793,37 @@ function Shared({
           }}
         />
         {/* Opened from the prototype's press-and-hold menu (Controls), not from a button over it. */}
-        <AboutSheet open={aboutOpen} onClose={() => setAboutOpen(false)} label={`${request ? "Review of" : "About"} ${name}`}>
+        <AboutSheet
+          open={aboutOpen}
+          onClose={() => setAboutOpen(false)}
+          label={`${request ? "Review of" : "About"} ${name}`}
+        >
           <div className="flex flex-col gap-6">{info}</div>
         </AboutSheet>
-        {request ? <ReviewWelcome open={welcomeOpen} request={request} onContinue={continueFromWelcome} /> : null}
+        {request ? (
+          <ReviewWelcome
+            open={welcomeOpen}
+            request={request}
+            onContinue={continueFromWelcome}
+          />
+        ) : null}
         {/* How to use it, said once, in the screen: the prototype's own page is as tall as the prototype, so it can't say it there. */}
-        <AboutSheet open={introOpen} onClose={() => setIntroOpen(false)} label="How to comment">
+        <AboutSheet
+          open={introOpen}
+          onClose={() => setIntroOpen(false)}
+          label="How to comment"
+        >
           <div className="flex flex-col items-center gap-6 pb-2 text-center">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="size-[4.5rem] text-foreground">
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.25"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden
+              className="size-[4.5rem] text-foreground"
+            >
               <path d="M22 14a8 8 0 0 1-8 8" />
               <path d="M18 11v-1a2 2 0 0 0-2-2a2 2 0 0 0-2 2" />
               <path d="M14 10V9a2 2 0 0 0-2-2a2 2 0 0 0-2 2v1" />
@@ -539,10 +831,18 @@ function Shared({
               <path d="M18 11a2 2 0 1 1 4 0v3a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15" />
             </svg>
             <div className="flex flex-col gap-1">
-              <h2 className="text-24 font-medium tracking-[var(--tracking-tight)]">Press and hold anywhere</h2>
-              <p className="text-16 text-foreground-muted">to comment or open controls</p>
+              <h2 className="text-24 font-medium tracking-[var(--tracking-tight)]">
+                Press and hold anywhere
+              </h2>
+              <p className="text-16 text-foreground-muted">
+                to comment or open controls
+              </p>
             </div>
-            <Button variant="primary" className="w-full" onClick={() => setIntroOpen(false)}>
+            <Button
+              variant="primary"
+              className="w-full"
+              onClick={() => setIntroOpen(false)}
+            >
               Done
             </Button>
           </div>
@@ -552,12 +852,63 @@ function Shared({
   }
 
   return (
-    <div style={docOpen ? ({ "--detail-side-width": "var(--detail-doc-width)" } as React.CSSProperties) : undefined} className={`flex w-full flex-col gap-6 overflow-x-clip py-4 sm:px-8 ${full || flowOpen ? "max-lg:!p-0" : ""} lg:h-dvh lg:flex-row lg:gap-4 lg:transition-[padding] lg:duration-[var(--dur-standard)] lg:ease-[var(--curve-standard)] ${full || flowOpen ? "lg:p-0" : "lg:p-4"}`}>
-      {!request && columnOpen && !full ? <ColumnHandle offset={drag} onDrag={setDrag} onHide={() => setHidden(true)} edge="1rem" vertical="inset-y-4" /> : null}
-      {!request && hidden && !full && wide ? <RevealTab onShow={() => setHidden(false)} /> : null}
+    <div
+      style={
+        docOpen
+          ? ({
+              "--detail-side-width": protoShut
+                ? "100%"
+                : "var(--detail-doc-width)",
+            } as React.CSSProperties)
+          : undefined
+      }
+      className={`flex w-full flex-col gap-6 overflow-x-clip py-4 sm:px-8 ${full || (flowOpen && !docOpen) ? "max-lg:!p-0" : ""} lg:h-dvh lg:flex-row lg:gap-4 lg:transition-[padding] lg:duration-[var(--dur-standard)] lg:ease-[var(--curve-standard)] ${full || (flowOpen && !docOpen) ? "lg:p-0" : "lg:p-4"}`}
+    >
+      {!request && columnOpen && !full && !protoShut ? (
+        <ColumnHandle
+          direction={docOpen ? "right" : "left"}
+          // The column's width as the grip's own box measures it: the room less the page's 1rem margins, and half of that less half the gap.
+          width={docOpen ? "calc(50% - 1.5rem)" : undefined}
+          offset={drag}
+          // The prototype's width is taken as the grip is pressed, so it never has a frame at another width.
+          onStart={() => docOpen && setDragWidth(tile.current?.offsetWidth ?? null)}
+          onDrag={(offset) => {
+            // A drag let go of short of hiding gives the width back; one that hides keeps it until the prototype is shown again.
+            if (!offset && !hiding.current) setDragWidth(null);
+            setDrag(offset);
+          }}
+          onHide={() => {
+            if (docOpen) {
+              hiding.current = true;
+              // Put away by a click or a key, with no drag before it, the width is taken here.
+              setDragWidth((now) => now ?? tile.current?.offsetWidth ?? null);
+              setProtoHidden(true);
+            } else setHidden(true);
+          }}
+          edge="1rem"
+          vertical="inset-y-4"
+        />
+      ) : null}
+      {!request && hidden && !full && wide ? (
+        <RevealTab onShow={() => setHidden(false)} />
+      ) : null}
+      {protoShut && !full ? (
+        <RevealTab
+          side="right"
+          label="Show prototype"
+          onShow={showPrototype}
+        />
+      ) : null}
       <aside
         inert={!columnOpen}
-        style={drag ? { width: `max(0px, calc(var(--detail-side-width) + ${drag}px))`, transition: "none" } : undefined}
+        style={
+          drag
+            ? {
+                width: `max(0px, calc(var(--detail-side-width) + ${drag}px))`,
+                transition: "none",
+              }
+            : undefined
+        }
         className={`stagger-in ${full || flowOpen ? "max-lg:hidden" : ""} min-w-0 px-5 sm:px-0 lg:flex lg:shrink-0 lg:transition-[width,margin,visibility] lg:duration-[var(--dur-standard)] lg:ease-[var(--curve-standard)] ${
           columnOpen
             ? "lg:w-[var(--detail-side-width)] lg:overflow-hidden"
@@ -569,147 +920,285 @@ function Shared({
       >
         {/* It travels left and fades as the column closes, at the same pace as the room opens for the prototype. */}
         <div
-          style={drag ? { translate: `${drag}px 0`, transition: "none" } : undefined}
-          className={`flex min-w-0 flex-1 flex-col gap-6 lg:w-[var(--detail-side-width)] lg:flex-none lg:overflow-y-auto lg:rounded-[var(--r-tile)] lg:bg-tile lg:p-8 lg:transition-[translate,opacity] lg:duration-[var(--dur-standard)] lg:ease-[var(--curve-standard)] ${columnOpen ? "" : "lg:-translate-x-full lg:opacity-0"}`}
+          style={
+            drag && !docOpen
+              ? { translate: `${drag}px 0`, transition: "none" }
+              : undefined
+          }
+          // A document fills its column, which is a share of the room and so can't be named from inside it; the details keep the width they were given, and slide.
+          className={`flex min-w-0 flex-1 flex-col gap-6 ${docOpen ? "lg:w-full" : "lg:w-[var(--detail-side-width)]"} lg:flex-none lg:overflow-y-auto lg:rounded-[var(--r-tile)] lg:bg-tile lg:p-8 lg:transition-[translate,opacity] lg:duration-[var(--dur-standard)] lg:ease-[var(--curve-standard)] ${columnOpen ? "" : "lg:-translate-x-full lg:opacity-0"}`}
         >
           {info}
         </div>
       </aside>
 
-      <div ref={tile} className="stagger-in [--i:1] min-w-0 flex-1 lg:min-h-0">
-        <PrototypeFrame
-          url={frameUrl}
-          title={`${name} ${version.label}`}
-          leading={null}
-          center={
-            languages.length && wide
-              ? ({ scale, device: shown }) => {
-                  const choices = ["en", ...languages];
-                  const apart = split && scale ? (shown ?? device).width * scale : 0;
-                  const sideBySide = (
-                    <IconButton label="Side by side" aria-pressed={split} onClick={toggleSplit} className={split ? controlOn : undefined}>
-                      <SideBySideIcon className="size-4" />
-                    </IconButton>
-                  );
-                  return apart ? (
-                    // Each prototype has its own dropdown, centred over it; the button sits between them. The row takes no room of its own, so the bar's sides keep theirs.
-                    <div className="relative h-9 w-0">
-                      <div className="absolute left-1/2 top-0 flex -translate-x-1/2 items-center" style={{ gap: SIDE_GAP }}>
-                        <div className="flex justify-center transition-[width] duration-[var(--dur-standard)] ease-[var(--curve-spatial)]" style={{ width: apart }}>
-                          <LanguageMenu only={choices} />
-                        </div>
-                        <div className="flex justify-center transition-[width] duration-[var(--dur-standard)] ease-[var(--curve-spatial)]" style={{ width: apart }}>
-                          <LanguageMenu value={second} onChange={setSecond} only={choices} />
-                        </div>
-                      </div>
-                      <div className="absolute left-1/2 top-0 -translate-x-1/2">{sideBySide}</div>
-                    </div>
-                  ) : (
-                    <div className="flex items-center gap-3">
-                      <LanguageToggle locked={false} only={choices} />
-                      {sideBySide}
-                    </div>
-                  );
+      {/* The clip: it narrows as the prototype is dragged away (or put away), and the prototype inside slides out of it at its own width. */}
+      <div
+        inert={protoShut}
+        style={
+          drag && docOpen && dragWidth
+            ? {
+                width: Math.max(0, dragWidth - drag),
+                flex: "none",
+                transition: "none",
+              }
+            : undefined
+        }
+        className={`flex min-w-0 flex-1 lg:min-h-0 lg:transition-[margin,opacity] lg:duration-[var(--dur-standard)] lg:ease-[var(--curve-standard)] ${dragWidth && docOpen ? "overflow-hidden" : ""} ${protoShut ? "lg:-ml-4 lg:opacity-0" : ""}`}
+      >
+        <div
+          ref={tile}
+          style={
+            docOpen && dragWidth
+              ? {
+                  width: dragWidth,
+                  flex: "none",
+                  transition: "none",
                 }
               : undefined
           }
-          afterComments={
-            <ViewMenu icon device={device} zoom={zoom} fit={fit} fitted={null} inApp={inApp} onInApp={chooseInApp} onDevice={chooseDevice} onZoom={chooseZoom} onFit={chooseFit} compact={docOpen} />
-          }
-          alongside={languages.length && wide && sideUrl ? { url: sideUrl, open: split } : null}
-          device={device}
-          onDevice={chooseDevice}
-          zoom={zoom}
-          fit={fit}
-          inApp={inApp}
-          comments={
-            full
-              ? undefined
-              : {
-                  slug,
-                  version: versionKey,
-                  // The one version there is: the list is built from the versions it is given, so without it the button counts comments the list never shows.
-                  versions: [{ key: versionKey, version: version.label }],
-                  variant: chosenAddress.split("?")[1] || undefined,
-                  // Choosing a comment in the list takes the prototype to the variation it was left on, named in the list on a review.
-                  onSetup: showSetup,
-                  setupLabel: request ? (setup) => variantOf(request.variants, setup)?.label ?? null : undefined,
-                }
-          }
-          onPlace={followPlace}
-          flow={request ? null : flow}
-          variants={request ? null : variantsCanvas}
-          readyForDev={version.readyForDev}
-          handoffInspect={handoff ? { elements: handoff.elements, onSelect: setSection, selection: section } : undefined}
-          handoffSheet={handoff?.marks.length ? { marks: handoff.marks } : undefined}
-          inspectPanel={
-            handoff ? (
-              <SelectionPanel
-                data={handoff}
-                selection={section}
-                onClose={() => setSection(null)}
-                onSelect={setSection}
-                variantLabel={(id) => [variantsCanvas?.flow, flow].flatMap((one) => one?.screens.find((screen) => screen.id === id)?.name ?? [])[0] ?? id}
-                briefUrl={(target) => `${window.location.origin}/api/review/handoff/brief?${new URLSearchParams({ slug, version: version.url.split("/").pop() ?? "", token, target, ref: `${window.location.origin}${window.location.pathname}` })}`}
-              />
-            ) : undefined
-          }
-          flowOpen={flowOpen}
-          introQuiet={firstVisit}
-          onFlowOpen={setFlowOpen}
-          focusFind={focusFind}
-          focusId={focusId}
-          mode={mode}
-          onMode={changeMode}
-          listing={listing}
-          onListing={setListing}
-          fullscreen={full}
-          bare={full}
-          onFullscreen={(next) => {
-            // The canvas is full screen itself, and its way out is in the bar that full screen takes away.
-            if (flowOpen) return;
-            setFull(next);
-            if (next) hintFullscreen(notify);
-            // Nothing is half-open when the studio's controls go.
-            if (next) {
-              setMode("view");
-              setListing(false);
+          className="stagger-in [--i:1] min-w-0 flex-1 lg:min-h-0"
+        >
+          <PrototypeFrame
+            url={stage.url ?? undefined}
+            title={`${name} ${version.label}`}
+            leading={stage.leading}
+            noCanvas={stage.noCanvas}
+            center={
+              languages.length && wide
+                ? ({ scale, device: shown }) => {
+                    const choices = ["en", ...languages];
+                    const apart =
+                      split && scale ? (shown ?? device).width * scale : 0;
+                    const sideBySide = (
+                      <IconButton
+                        label="Side by side"
+                        aria-pressed={split}
+                        onClick={toggleSplit}
+                        className={split ? controlOn : undefined}
+                      >
+                        <SideBySideIcon className="size-4" />
+                      </IconButton>
+                    );
+                    return apart ? (
+                      // Each prototype has its own dropdown, centred over it; the button sits between them. The row takes no room of its own, so the bar's sides keep theirs.
+                      <div className="relative h-9 w-0">
+                        <div
+                          className="absolute left-1/2 top-0 flex -translate-x-1/2 items-center"
+                          style={{ gap: SIDE_GAP }}
+                        >
+                          <div
+                            className="flex justify-center transition-[width] duration-[var(--dur-standard)] ease-[var(--curve-spatial)]"
+                            style={{ width: apart }}
+                          >
+                            <LanguageMenu only={choices} />
+                          </div>
+                          <div
+                            className="flex justify-center transition-[width] duration-[var(--dur-standard)] ease-[var(--curve-spatial)]"
+                            style={{ width: apart }}
+                          >
+                            <LanguageMenu
+                              value={second}
+                              onChange={setSecond}
+                              only={choices}
+                            />
+                          </div>
+                        </div>
+                        <div className="absolute left-1/2 top-0 -translate-x-1/2">
+                          {sideBySide}
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-3">
+                        <LanguageToggle locked={false} only={choices} />
+                        {sideBySide}
+                      </div>
+                    );
+                  }
+                : stage.center
             }
-          }}
-          onOpenPrototype={request ? undefined : () => window.location.assign(address)}
-          content={contentUi}
-          // A copywriting link (Content mode, always on there) is for writing: the prototype's other documents aren't offered.
-          docs={request || wantContent ? undefined : <SharedDocsMenu links={docs} />}
-          minimal
-          devLink={dev}
-          shareToken={dev ? token : undefined}
-          // The engineer's door gives the same link for an element as the studio does: the share link's own token is what opens it, as it opens the handoff.
-          agentLink={dev ? async (loc, notes) => `${window.location.origin}/api/handoff/element?${new URLSearchParams({ slug, version: version.url.split("/").pop() ?? "", token, loc, ...(notes?.length ? { notes: notes.join(",") } : {}), ...(docs.github ? { github: docs.github.replace(/\/p\/.*$/, "") } : {}) })}` : undefined}
-          // A review's code says which screen they are on, so the phone opens the same review at the same place.
-          // Not for a writer: they are at a computer, writing in the design.
-          corner={full || dev || contentOn ? undefined : <ShareQr setup={request ? (chosenAddress.split("?")[1] ?? "") : undefined} />}
-          writing={contentOn}
-          submit={
-            contentOn ? (
-              <Button variant="primary" disabled={!waiting && !submitting} loading={submitting} onClick={() => void submitCopy()}>
-                {submitting ? "Submitting" : waiting ? "Submit" : submittedAll ? "Submitted" : "Submit"}
-              </Button>
-            ) : undefined
-          }
-        />
+            afterComments={
+              <ViewMenu
+                icon
+                device={stage.device}
+                zoom={zoom}
+                fit={fit}
+                fitted={null}
+                inApp={inApp}
+                onInApp={chooseInApp}
+                onDevice={stage.onDevice}
+                onZoom={chooseZoom}
+                onFit={chooseFit}
+                compact={docOpen}
+              />
+            }
+            alongside={
+              languages.length && wide && sideUrl
+                ? { url: sideUrl, open: split }
+                : null
+            }
+            device={stage.device}
+            onDevice={stage.onDevice}
+            zoom={zoom}
+            fit={fit}
+            inApp={inApp}
+            comments={
+              full
+                ? undefined
+                : {
+                    slug,
+                    version: versionKey,
+                    // The one version there is: the list is built from the versions it is given, so without it the button counts comments the list never shows.
+                    versions: [{ key: versionKey, version: version.label }],
+                    variant: chosenAddress.split("?")[1] || undefined,
+                    // Choosing a comment in the list takes the prototype to the variation it was left on, named in the list on a review.
+                    onSetup: showSetup,
+                    setupLabel: request
+                      ? (setup) =>
+                          variantOf(request.variants, setup)?.label ?? null
+                      : undefined,
+                  }
+            }
+            onPlace={followPlace}
+            flow={request ? null : flow}
+            variants={request ? null : variantsCanvas}
+            readyForDev={version.readyForDev}
+            handoffInspect={
+              handoff
+                ? {
+                    elements: handoff.elements,
+                    onSelect: setSection,
+                    selection: section,
+                  }
+                : undefined
+            }
+            handoffSheet={
+              handoff?.marks.length ? { marks: handoff.marks } : undefined
+            }
+            inspectPanel={
+              handoff ? (
+                <SelectionPanel
+                  data={handoff}
+                  selection={section}
+                  onClose={() => setSection(null)}
+                  onSelect={setSection}
+                  variantLabel={(id) =>
+                    [variantsCanvas?.flow, flow].flatMap(
+                      (one) =>
+                        one?.screens.find((screen) => screen.id === id)?.name ??
+                        [],
+                    )[0] ?? id
+                  }
+                  briefUrl={(target) =>
+                    `${window.location.origin}/api/review/handoff/brief?${new URLSearchParams({ slug, version: version.url.split("/").pop() ?? "", token, target, ref: `${window.location.origin}${window.location.pathname}` })}`
+                  }
+                />
+              ) : undefined
+            }
+            flowOpen={flowOpen}
+            introQuiet={firstVisit}
+            onFlowOpen={setFlowOpen}
+            focusFind={focusFind}
+            focusId={focusId}
+            mode={mode}
+            onMode={changeMode}
+            listing={listing}
+            onListing={setListing}
+            fullscreen={full}
+            bare={full}
+            onFullscreen={(next) => {
+              // The canvas is full screen itself, and its way out is in the bar that full screen takes away.
+              if (flowOpen) return;
+              setFull(next);
+              if (next) hintFullscreen(notify);
+              // Nothing is half-open when the studio's controls go.
+              if (next) {
+                setMode("view");
+                setListing(false);
+              }
+            }}
+            onOpenPrototype={
+              request ? undefined : () => window.location.assign(address)
+            }
+            content={contentUi}
+            // A copywriting link (Content mode, always on there) is for writing: the prototype's other documents aren't offered.
+            docs={
+              request || allowed.write ? undefined : (
+                <SharedDocsMenu links={docs} copyDoc={docOpen ? undefined : `/d/${token}`} />
+              )
+            }
+            minimal
+            devLink={dev}
+            shareToken={dev ? token : undefined}
+            // The engineer's door gives the same link for an element as the studio does: the share link's own token is what opens it, as it opens the handoff.
+            agentLink={
+              dev
+                ? async (loc, notes) =>
+                    `${window.location.origin}/api/handoff/element?${new URLSearchParams({ slug, version: version.url.split("/").pop() ?? "", token, loc, ...(notes?.length ? { notes: notes.join(",") } : {}), ...(docs.github ? { github: docs.github.replace(/\/p\/.*$/, "") } : {}) })}`
+                : undefined
+            }
+            // A review's code says which screen they are on, so the phone opens the same review at the same place.
+            // Not for a writer: they are at a computer, writing in the design.
+            corner={
+              full || dev || (contentOn && allowed.write) ? undefined : (
+                <ShareQr
+                  setup={
+                    request ? (chosenAddress.split("?")[1] ?? "") : undefined
+                  }
+                />
+              )
+            }
+            writing={contentOn && allowed.write}
+            submit={
+              contentOn && allowed.submit ? (
+                <Button
+                  variant="primary"
+                  disabled={!waiting && !submitting}
+                  loading={submitting}
+                  onClick={() => void submitCopy()}
+                >
+                  {submitting
+                    ? "Submitting"
+                    : waiting
+                      ? "Submit"
+                      : submittedAll
+                        ? "Submitted"
+                        : "Submit"}
+                </Button>
+              ) : undefined
+            }
+          />
+        </div>
       </div>
 
       {request ? (
         <>
-          <ReviewWelcome open={welcomeOpen} request={request} onContinue={continueFromWelcome} />
-          <ReviewTip open={tipOpen} anchor={tile} onClose={() => setTipOpen(false)} />
+          <ReviewWelcome
+            open={welcomeOpen}
+            request={request}
+            onContinue={continueFromWelcome}
+          />
+          <ReviewTip
+            open={tipOpen}
+            anchor={tile}
+            onClose={() => setTipOpen(false)}
+          />
         </>
       ) : null}
 
-      {thanked ? <ThanksDialog subtitle="Your copy has been submitted." onClose={() => setThanked(false)} /> : null}
+      {thanked ? (
+        <ThanksDialog
+          subtitle="Your copy has been submitted."
+          onClose={() => setThanked(false)}
+        />
+      ) : null}
 
       <FindYourself
-        open={naming || (!!composing && !author) || (wantContent && !author)}
+        open={
+          naming ||
+          (!!composing && !author) ||
+          (wantContent && !author && allowed.write)
+        }
         slug={slug}
         version={version.url.split("/").pop() ?? ""}
         token={review}
@@ -737,7 +1226,15 @@ function Shared({
  * the frame. Safari only slides its bars away and draws the page beneath them
  * when the document scrolls, as it does when a prototype is opened directly.
  */
-function GrowingFrame({ src, title, frameRef }: { src: string; title: string; frameRef: RefObject<HTMLIFrameElement | null> }) {
+function GrowingFrame({
+  src,
+  title,
+  frameRef,
+}: {
+  src: string;
+  title: string;
+  frameRef: RefObject<HTMLIFrameElement | null>;
+}) {
   const frame = frameRef;
   const [height, setHeight] = useState<number>();
 
@@ -752,8 +1249,13 @@ function GrowingFrame({ src, title, frameRef }: { src: string; title: string; fr
     const tint = (doc: Document) => {
       const win = el?.contentWindow;
       if (!el || !win || !doc.body) return;
-      const drawn = (value: string) => !!value && value !== "transparent" && !/,\s*0\)$/.test(value);
-      const color = [win.getComputedStyle(doc.body).backgroundColor, win.getComputedStyle(doc.documentElement).backgroundColor].find(drawn) ?? "white";
+      const drawn = (value: string) =>
+        !!value && value !== "transparent" && !/,\s*0\)$/.test(value);
+      const color =
+        [
+          win.getComputedStyle(doc.body).backgroundColor,
+          win.getComputedStyle(doc.documentElement).backgroundColor,
+        ].find(drawn) ?? "white";
       el.style.backgroundColor = color;
       rootStyle.backgroundColor = color;
     };
@@ -762,7 +1264,9 @@ function GrowingFrame({ src, title, frameRef }: { src: string; title: string; fr
       if (!doc?.documentElement) return;
       watch?.disconnect();
       const measure = () => {
-        setHeight(Math.max(doc.documentElement.scrollHeight, window.innerHeight));
+        setHeight(
+          Math.max(doc.documentElement.scrollHeight, window.innerHeight),
+        );
         tint(doc);
       };
       watch = new ResizeObserver(measure);

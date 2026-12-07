@@ -19,7 +19,10 @@ import { dueLabel, pastDue } from "@/lib/reviews";
 
 import { CopyReviewModal } from "./copy-review-modal";
 import { RequestReviewDialog } from "./request-review-dialog";
-import { RequestsModal, type RequestKind } from "./requests-modal";
+import { keep, kept } from "@/lib/kept";
+import { StepModal, type StepTarget } from "./step-modal";
+
+type RequestKind = "review" | "copy";
 import { useReviews } from "./review-list";
 import { SendCopyDialog } from "./send-copy-dialog";
 import { StoryblokDialog } from "./storyblok-dialog";
@@ -50,8 +53,8 @@ export function AskMenu({ prototype, version }: { prototype: Prototype; version:
   const { name: me } = useUser();
   const [open, setOpen] = useState(false);
   const [dialog, setDialog] = useState<RequestKind | null>(null);
-  // The requests of this prototype, in full, and which kind they open on.
-  const [requestsOpen, setRequestsOpen] = useState<RequestKind | null>(null);
+  // The one step a tap on the trail opened, by what it is and its id.
+  const [focused, setFocused] = useState<{ kind: "review" | "copy" | "step"; id: string } | null>(null);
   // A copy request with words handed in opens on those words, to read.
   const [reading, setReading] = useState<{ version: string; languages: string[] } | null>(null);
   const [storyblok, setStoryblok] = useState(false);
@@ -59,19 +62,27 @@ export function AskMenu({ prototype, version }: { prototype: Prototype; version:
   const [translating, setTranslating] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   // Read from the start, not only when the menu is open: the count on the icon says whether something has come back.
-  const { reviews } = useReviews(prototype.slug);
-  const { requests: copies } = useCopyRequests(prototype.slug);
+  const { reviews, reload: reloadReviews } = useReviews(prototype.slug);
+  const { requests: copies, reload: reloadCopies } = useCopyRequests(prototype.slug);
   const needsYou = (copies?.filter((request) => !request.closedAt && request.waiting).length ?? 0) + (reviews?.filter((review) => !review.closedAt && review.reviewers.some((one) => one.doneAt)).length ?? 0);
   const [steps, setSteps] = useState<ProcessStep[] | null>(() => lastSteps.get(prototype.slug) ?? null);
   const loadSteps = useCallback(async () => {
     const result = await listSteps(prototype.slug);
     if (!result.ok) return;
     lastSteps.set(prototype.slug, result.value);
+    keep(`studio.steps:${prototype.slug}`, result.value);
     setSteps(result.value);
   }, [prototype.slug]);
+  // What this browser saw last time is there at once (read after the first draw, so the page and the browser agree).
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- read when the menu opens
-    if (open) void loadSteps();
+    const before = kept<ProcessStep[]>(`studio.steps:${prototype.slug}`);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- read from the browser's own storage
+    if (before) setSteps((now) => now ?? before);
+  }, [prototype.slug]);
+  // Read once the page is up, and again each time the menu is opened, so what is shown is checked without waiting for it.
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the look at the store
+    void loadSteps();
   }, [open, loadSteps]);
   // What the version offers to look at is read now, so the request dialog opens straight onto the right step instead of working it out in front of you.
   const pushed = prototype.versions.filter((one) => !one.live && !one.blank);
@@ -83,9 +94,9 @@ export function AskMenu({ prototype, version }: { prototype: Prototype; version:
     setOpen(false);
     setDialog(next);
   };
-  const see = (next: RequestKind) => {
+  const see = (kind: "review" | "copy" | "step", id: string) => {
     setOpen(false);
-    setRequestsOpen(next);
+    setFocused({ kind, id });
   };
   const add = async (kind: "handoff", name: string) => {
     setProblem(null);
@@ -100,6 +111,15 @@ export function AskMenu({ prototype, version }: { prototype: Prototype; version:
     if (id === "translations") return void (setOpen(false), setTranslating(true));
     void add("handoff", "Handoff to dev");
   };
+
+  // What the modal is about, read from the lists each time so a change shows in it as soon as it has been made.
+  const focusedTarget: StepTarget | null = !focused
+    ? null
+    : focused.kind === "review"
+      ? (reviews?.find((one) => one.id === focused.id) ? { kind: "review", review: reviews.find((one) => one.id === focused.id)! } : null)
+      : focused.kind === "copy"
+        ? (copies?.find((one) => one.id === focused.id) ? { kind: "copy", request: copies.find((one) => one.id === focused.id)! } : null)
+        : (steps?.find((one) => one.id === focused.id) ? { kind: "step", step: steps.find((one) => one.id === focused.id)! } : null);
 
   // Every kind of step in one trail, oldest first.
   const trail =
@@ -149,7 +169,7 @@ export function AskMenu({ prototype, version }: { prototype: Prototype; version:
                   const done = !!item.step.closedAt;
                   return (
                     <li key={`step:${key}`} className={`flex items-start gap-1 pr-1 ${arrived(`step:${key}`) ? "trail-in" : ""}`}>
-                      <div className="flex min-w-0 flex-1 gap-2.5 px-2.5 py-2">
+                      <button type="button" role="menuitem" aria-haspopup="dialog" onClick={() => see("step", key)} className="flex min-w-0 flex-1 gap-2.5 rounded-[var(--r-control)] px-2.5 py-2 text-left hover:bg-menu-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]">
                         <Dot done={done} />
                         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                           <span className="truncate text-14 font-medium text-foreground">{item.step.name}</span>
@@ -158,7 +178,7 @@ export function AskMenu({ prototype, version }: { prototype: Prototype; version:
                             {done ? " · Done" : ""}
                           </span>
                         </div>
-                      </div>
+                      </button>
                       <IconButton variant="ghost" size="sm" label={done ? "Reopen" : "Mark done"} tooltipAlign="end" className="mt-1.5" onClick={async () => (await setStepClosed(prototype.slug, item.step.id, !done), void loadSteps())}>
                         {done ? <UndoIcon className="size-3.5" /> : <CheckIcon className="size-3.5" />}
                       </IconButton>
@@ -196,7 +216,7 @@ export function AskMenu({ prototype, version }: { prototype: Prototype; version:
                       type="button"
                       role="menuitem"
                       aria-haspopup="dialog"
-                      onClick={() => (item.kind === "copy" && done ? (setOpen(false), setReading({ version: item.request.version, languages: item.request.languages ?? [] })) : see(item.kind))}
+                      onClick={() => see(item.kind, key)}
                       className="flex w-full gap-2.5 rounded-[var(--r-control)] px-2.5 py-2 text-left hover:bg-menu-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
                     >
                       <Dot done={closed} attention={attention} />
@@ -245,12 +265,12 @@ export function AskMenu({ prototype, version }: { prototype: Prototype; version:
       </MotionPopover>
 
       {/* Drawn on the body: inside the bar they would sit in the frame's own stacking, under its resize handle. */}
-      {dialog === "review" ? createPortal(<RequestReviewDialog prototype={prototype} version={version} onDone={() => setRequestsOpen("review")} onClose={() => setDialog(null)} />, document.body) : null}
-      {translating ? createPortal(<SendCopyDialog slug={prototype.slug} name={prototype.name} translations onDone={() => setRequestsOpen("copy")} onClose={() => setTranslating(false)} />, document.body) : null}
-      {dialog === "copy" ? createPortal(<SendCopyDialog slug={prototype.slug} name={prototype.name} onDone={() => setRequestsOpen("copy")} onClose={() => setDialog(null)} />, document.body) : null}
+      {dialog === "review" ? createPortal(<RequestReviewDialog prototype={prototype} version={version} onDone={() => undefined} onClose={() => setDialog(null)} />, document.body) : null}
+      {translating ? createPortal(<SendCopyDialog slug={prototype.slug} name={prototype.name} translations onDone={() => undefined} onClose={() => setTranslating(false)} />, document.body) : null}
+      {dialog === "copy" ? createPortal(<SendCopyDialog slug={prototype.slug} name={prototype.name} onDone={() => undefined} onClose={() => setDialog(null)} />, document.body) : null}
       {storyblok ? createPortal(<StoryblokDialog slug={prototype.slug} onClose={() => setStoryblok(false)} />, document.body) : null}
       {reading ? createPortal(<CopyReviewModal slug={prototype.slug} version={reading.version} languages={reading.languages} onClose={() => setReading(null)} />, document.body) : null}
-      {requestsOpen ? createPortal(<RequestsModal slug={prototype.slug} start={requestsOpen} onAsk={(kind) => (setRequestsOpen(null), setDialog(kind))} onClose={() => setRequestsOpen(null)} />, document.body) : null}
+      {focusedTarget ? createPortal(<StepModal key={`${focusedTarget.kind}:${focused?.id}`} slug={prototype.slug} target={focusedTarget} onClose={() => setFocused(null)} onChanged={() => void Promise.all([reloadReviews(), reloadCopies(), loadSteps()])} onReadWords={focusedTarget.kind === "copy" ? () => (setFocused(null), setReading({ version: focusedTarget.request.version, languages: focusedTarget.request.languages ?? [] })) : undefined} />, document.body) : null}
     </>
   );
 }

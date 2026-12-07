@@ -188,6 +188,11 @@ export async function reviewToken(slug: string, version: string, forever = false
   return attempt(async () => mintReviewToken(slug, version, { forever }), []);
 }
 
+/** The link to a version's copy document on its own page, which opens without the password. `key` is the version it is stored under (v2.0). */
+export async function copyDocLink(slug: string, key: string) {
+  return attempt(async () => `/d/${mintShareToken(slug, key)}`, []);
+}
+
 /** A link that opens without the password, for sharing outside the studio. It follows the latest version, or with `key` (the version it is stored under, v2.0) stays on that one. */
 export async function shareLink(slug: string, key?: string, dev?: boolean) {
   return attempt(async () => `/s/${mintShareToken(slug, key ?? LATEST, undefined, dev)}`, []);
@@ -231,8 +236,8 @@ export async function changeSharedContent(token: string, op: unknown, by: string
 }
 
 /** The words of the version a share link opens, for the document in Content mode (null when it carries none). */
-export async function listSharedCopy(token: string, language = "en") {
-  return shared(token, (at) => content.readCopyLines(at.slug, at.version, language));
+export async function listSharedCopy(token: string, language = "en", scoped = false) {
+  return shared(token, (at) => content.readCopyLines(at.slug, at.version, language, scoped ? "asked" : "doc"));
 }
 
 /** The words writers have handed in for a pushed version, as the rows the copy review takes (see `suggestedCopyRows`), and which suggestion each is. */
@@ -276,6 +281,16 @@ export async function copywriterChoices(slug: string) {
   return attempt(() => content.copyChoices(slug), []);
 }
 
+/** What the copy document can show, and what it shows now. */
+export async function docLines(slug: string, version: string) {
+  return attempt(() => content.docLineChoices(slug, version), []);
+}
+
+/** Chooses which lines the version's copy document shows (null: all). */
+export async function setDocLines(slug: string, version: string, keys: string[] | null) {
+  return attempt(() => content.chooseDocLines(slug, version, keys), []);
+}
+
 /** Asks people to write the chosen lines of the latest pushed version. Saved first; Slack tells them after. */
 export async function requestCopy(input: Parameters<typeof copyRequests.requestCopy>[0]) {
   return attempt(() => copyRequests.requestCopy(input), []);
@@ -299,6 +314,36 @@ export async function listAllCopyRequests() {
 /** Puts a copy request away, or takes it back out. */
 export async function setCopyClosed(slug: string, id: string, closed: boolean) {
   return attempt(() => copyRequests.setCopyClosed(slug, id, closed), []);
+}
+
+/** Changes the message with a copy request. */
+export async function editCopyRequest(slug: string, id: string, message: string) {
+  return attempt(() => copyRequests.editCopyRequest(slug, id, message), []);
+}
+
+/** Takes a copy request away for good. */
+export async function deleteCopyRequest(slug: string, id: string) {
+  return attempt(() => copyRequests.deleteCopyRequest(slug, id), []);
+}
+
+/** Changes a review request's message and due day. */
+export async function editReview(slug: string, id: string, input: { message: string; due?: string; dueBy?: "lunch" | "eod" }) {
+  return attempt(() => reviews.editReview(slug, id, input), []);
+}
+
+/** Takes a review request away for good. */
+export async function deleteReview(slug: string, id: string) {
+  return attempt(() => reviews.deleteReview(slug, id), []);
+}
+
+/** Renames a step of the process. */
+export async function renameStep(slug: string, id: string, name: string) {
+  return attempt(() => processSteps.renameStep(slug, id, name), []);
+}
+
+/** Takes a step out of the process for good. */
+export async function deleteStep(slug: string, id: string) {
+  return attempt(() => processSteps.deleteStep(slug, id), []);
 }
 
 /** Puts a review request away, or takes it back out. */

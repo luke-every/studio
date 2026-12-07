@@ -3,25 +3,25 @@
 import { useState } from "react";
 
 import { MotionPopover } from "@/components/motion";
-import { ArchiveIcon, ChevronDownIcon, PencilIcon, TrashIcon, UndoIcon } from "@/components/shell/nav-icons";
+import { ArchiveIcon, ChevronDownIcon, PencilIcon, SendIcon, TrashIcon, UndoIcon } from "@/components/shell/nav-icons";
 import { IconButton } from "@/components/ui/button";
 import { menuItem } from "@/components/ui/menu-item";
 import { useStudio } from "@/lib/data/studio-store";
 import type { Prototype, PrototypeVersion } from "@/lib/registry/types";
 
-import { ArchiveDialog, DeletePrototypeDialog, DeleteVersionDialog, ReadyForDevItem, RenameDialog } from "./prototype-menu";
+import { ArchiveDialog, DeletePrototypeDialog, DeleteVersionDialog, MoveDialog, ReadyForDevItem, RenameDialog } from "./prototype-menu";
 import { VersionList, type Server } from "./version-menu";
 
-type Dialog = "rename" | "delete" | "archive" | "delete-prototype";
+type Dialog = "rename" | "move" | "delete" | "archive" | "delete-prototype";
 
 const item = `${menuItem} text-foreground`;
 
 /**
- * The canvas's name, and under it the things a prototype is rarely asked: its versions
- * (a row that opens the list in place of the menu, with a way back), rename, delete the version, archive, delete the
+ * The prototype's name, in the canvas bar and on the prototype's own page, and under it the things a prototype is rarely asked: its versions
+ * (a row that opens the list in place of the menu, with a way back), rename, move, delete the version, archive, delete the
  * prototype. The dialogs are the detail page's menu's own.
  */
-export function CanvasNameMenu({ prototype, selected, onSelect }: { prototype: Prototype; selected: PrototypeVersion; onSelect: (version: PrototypeVersion) => void }) {
+export function CanvasNameMenu({ prototype, selected, onSelect, variant = "ghost" }: { prototype: Prototype; selected: PrototypeVersion; onSelect: (version: PrototypeVersion) => void; /** The canvas bar's quiet button, or (`secondary`) the outlined one of the prototype page's bar. */ variant?: "ghost" | "secondary" }) {
   const { isSaving, updatePrototype } = useStudio();
   const [open, setOpen] = useState(false);
   const [view, setView] = useState<"menu" | "versions">("menu");
@@ -49,7 +49,7 @@ export function CanvasNameMenu({ prototype, selected, onSelect }: { prototype: P
         rootClassName="relative min-w-0"
         className="w-64"
         trigger={
-          <IconButton variant="ghost" loading={isSaving("prototype")} className="max-w-full" onClick={() => (open ? close() : setOpen(true))} aria-haspopup="menu" aria-expanded={open}>
+          <IconButton variant={variant} loading={isSaving("prototype")} className="max-w-full" onClick={() => (open ? close() : setOpen(true))} aria-haspopup="menu" aria-expanded={open}>
             <span className="min-w-0 max-w-48 truncate">{prototype.name}</span>
             <ChevronDownIcon className="size-3.5 shrink-0 text-foreground-subtle" />
           </IconButton>
@@ -103,6 +103,10 @@ export function CanvasNameMenu({ prototype, selected, onSelect }: { prototype: P
                   <PencilIcon />
                   Rename
                 </button>
+                <button type="button" role="menuitem" onClick={() => choose("move")} className={item}>
+                  <SendIcon />
+                  Move to…
+                </button>
                 <ReadyForDevItem prototype={prototype} version={selected} className={item} onDone={() => setOpen(false)} />
                 <div role="separator" className="my-1 h-px bg-border" />
                 {prototype.versions.length > 1 ? (
@@ -131,6 +135,7 @@ export function CanvasNameMenu({ prototype, selected, onSelect }: { prototype: P
       </MotionPopover>
 
       {dialog === "rename" ? <RenameDialog prototype={prototype} onClose={() => setDialog(null)} /> : null}
+      {dialog === "move" ? <MoveDialog prototype={prototype} onClose={() => setDialog(null)} /> : null}
       {dialog === "delete" ? <DeleteVersionDialog prototype={prototype} version={version} onClose={() => setDialog(null)} /> : null}
       {dialog === "archive" ? <ArchiveDialog prototype={prototype} onClose={() => setDialog(null)} /> : null}
       {dialog === "delete-prototype" ? <DeletePrototypeDialog prototype={prototype} onClose={() => setDialog(null)} /> : null}

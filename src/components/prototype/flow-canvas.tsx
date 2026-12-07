@@ -6057,7 +6057,7 @@ export function FlowCanvas({
       </>)} />
 
       {/* One card at the top right: the zoom, play and share, and under them the properties of whatever is selected. */}
-      <div data-ui="" className={`pointer-events-none absolute z-[var(--z-raised)] hidden cursor-default flex-col items-end transition-[top,right,bottom] duration-[var(--dur-standard)] ease-[var(--curve-standard)] sm:flex ${docked ? "inset-y-0 right-0" : "bottom-16 right-4 top-4"}`}>
+      <div data-ui="" className={`pointer-events-none absolute z-[var(--z-raised)] hidden cursor-default flex-col items-end transition-[top,right,bottom] duration-[var(--dur-standard)] ease-[var(--curve-standard)] sm:flex ${docked ? "inset-y-0 right-0" : "bottom-16 right-4 top-4"} ${!topRight && !(sidePanel || hasProperties || showsPage) ? "!hidden" : ""}`}>
         <div
           inert={uiHidden}
           onPointerDown={(event) => event.stopPropagation()}
@@ -6438,7 +6438,7 @@ export function FlowCanvas({
         </div>
       ) : null}
       {/* One card at the top left: the version, closing the canvas and the layers button, and under them the layers when open. */}
-      <div data-ui="" className={`pointer-events-none absolute z-[var(--z-raised)] hidden cursor-default flex-col items-start transition-[top,left,bottom] duration-[var(--dur-standard)] ease-[var(--curve-standard)] sm:flex ${docked ? "inset-y-0 left-0" : "bottom-16 left-4 top-4"}`}>
+      <div data-ui="" className={`pointer-events-none absolute z-[var(--z-raised)] hidden cursor-default flex-col items-start transition-[top,left,bottom] duration-[var(--dur-standard)] ease-[var(--curve-standard)] sm:flex ${docked ? "inset-y-0 left-0" : "bottom-16 left-4 top-4"} ${!topLeft && !layersOpen ? "!hidden" : ""}`}>
         <div
           inert={uiHidden}
           onPointerDown={(event) => event.stopPropagation()}

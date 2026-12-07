@@ -159,6 +159,8 @@ not a partition of it, so the team page always lists everything.
 
 The top bar is the Every Studio logo (a square with an E), then Home (a menu of teams) or breadcrumbs, and on the right search, notifications and the user menu. There is no settings page.
 
+**One share page.** `/s/<token>`, `/d/<token>` (the same page opened on the copy document) and `/c/…` (a copywriter's link) are all `SharedPrototype`. What a person is offered comes from their role in `src/components/share/role.ts`, and nowhere else in the page. A feature two views need is a component in `components/share/` that both import (`PageHeading`, `AboutPanel`, `useDocStage`, `CopyDoc`); it is never copied into a second page.
+
 Grid is the default arrangement everywhere, with a grid/list switcher whose
 choice is remembered per scope.
 

@@ -11,6 +11,7 @@ import { ReviewState } from "./review-state";
 import { Chip } from "@/components/ui/chip";
 import { Stamp } from "@/components/ui/stamp";
 import { KIND_LABEL, type Comment } from "@/lib/comments";
+import { keep, kept } from "@/lib/kept";
 import { listComments, listReviews } from "@/lib/registry/actions";
 import { dueLabel, pastDue, variantOf, type Review } from "@/lib/reviews";
 
@@ -31,6 +32,7 @@ export function useReviews(slug: string, { active = true, comments = false }: { 
     if (!result.ok) return setProblem(result.error);
     setProblem(null);
     last.set(slug, result.value);
+    keep(`studio.reviews:${slug}`, result.value);
     setReviews(result.value);
     if (!comments) return;
     // The comments live with their version, so each version asked about is read once.
@@ -44,6 +46,13 @@ export function useReviews(slug: string, { active = true, comments = false }: { 
     );
     setLeft(found);
   }, [slug, comments]);
+
+  // What this browser saw last time is there at once (read after the first draw, so the page and the browser agree), and the read below brings it up to date.
+  useEffect(() => {
+    const before = kept<Review[]>(`studio.reviews:${slug}`);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- read from the browser's own storage
+    if (before) setReviews((now) => now ?? before);
+  }, [slug]);
 
   useEffect(() => {
     if (!active) return;

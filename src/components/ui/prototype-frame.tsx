@@ -20,7 +20,7 @@ import { MotionSheet } from "@/components/motion";
 import { ShareMenu } from "@/components/prototype/share-menu";
 import { deviceIcons } from "@/components/prototype/view-menu";
 
-import { CloseIcon, CodeIcon, NoteIcon, PencilIcon, TerminalIcon, CommentIcon, ComponentIcon, LayersIcon, ExpandIcon, ExternalIcon, EyeIcon, EyeOffIcon, FlowIcon, FoldIcon, SidebarIcon, SlidersIcon } from "@/components/shell/nav-icons";
+import { CloseIcon, CodeIcon, NoteIcon, PencilIcon, TerminalIcon, CommentIcon, ComponentIcon, LayersIcon, ExpandIcon, ExternalIcon, EyeIcon, EyeOffIcon, FlowIcon, FoldIcon, SidebarIcon, SlidersIcon, TapIcon, WriteIcon } from "@/components/shell/nav-icons";
 import { ComponentsPanel, SHOW_COMPONENTS } from "@/components/prototype/components-panel";
 
 import { controlOn, IconButton } from "./button";
@@ -90,6 +90,9 @@ const FILLING = "transition-[width,height,transform] duration-[var(--dur-standar
 type Sizing = false | "device" | "fill";
 const sizingClass = (sizing: Sizing) => (sizing === "fill" ? FILLING : sizing ? SIZING : "");
 
+/** The devices the canvas opens on when the page has no canvas controls of its own: the large phone and the desktop. */
+const NO_CANVAS_DEVICES = ["iphone-14", "desktop"];
+
 /**
  * A prototype on a tile, the same grey tile the feed uses, 90% of the
  * window tall so all of it is in view. The prototype sits in the middle as
@@ -149,6 +152,7 @@ export function PrototypeFrame({
   fullscreen,
   onFullscreen,
   bare = false,
+  noCanvas = false,
   alongside = null,
   afterComments,
   onBare,
@@ -261,6 +265,8 @@ export function PrototypeFrame({
   onFullscreen: (on: boolean) => void;
   /** Only the prototype is on screen: no toolbar, panels, pins or handles. Command-period turns it on and off. */
   bare?: boolean;
+  /** Without the canvas: no button for it and no card announcing it (a prototype shown beside a document). */
+  noCanvas?: boolean;
   /** A second copy of the prototype shown beside it (side by side, for comparing languages): the address it loads. Both are fitted to the room together and centred. */
   alongside?: { url: string; /** Whether it has its room beside the first; until then it is only loaded. */ open: boolean } | null;
   /** What follows the comment buttons, at the right of the bar. */
@@ -321,6 +327,8 @@ export function PrototypeFrame({
   const flowCanvas = flow || !variants ? { flow: flow ?? single, setups: undefined } : null;
   const canvas = (canvasKind === "variants" ? variants : flowCanvas) ?? flowCanvas ?? variants ?? null;
   const showingFlow = flowOpen && !!canvas && !!addressed;
+  // The bar above the frame is the prototype's own in the canvas too when the page has no canvas controls of its own (`noCanvas`): the canvas then has nothing floating at its top.
+  const barFlow = showingFlow && !noCanvas;
   useEffect(() => {
     if (!showingFlow) return undefined;
     const onKey = (event: KeyboardEvent) => {
@@ -338,7 +346,10 @@ export function PrototypeFrame({
   // while it is open (the menu above an opened screen), that device takes the place of the one it was, and the others stay.
   const [canvasOn, setCanvasOn] = useState({ open: showingFlow, main: device.id, ids: [device.id] });
   // The devices somebody chose, kept with the canvas (here and in the cloud): the canvas opens on them.
-  const [chosenDevices, setChosenDevices] = useState<string[] | undefined>();
+  // A page without canvas controls of its own (`noCanvas`) opens it on the large phone and the desktop.
+  const [picked, setChosenDevices] = useState<string[] | undefined>(undefined);
+  // Read as it is used, not once at the start: a page that turns `noCanvas` on later (a document opened over the details) gets the same two.
+  const chosenDevices = picked ?? (noCanvas ? NO_CANVAS_DEVICES : undefined);
   const toggleDevice = (id: string) => {
     const on = canvasOn.ids.includes(id);
     if (on && canvasOn.ids.length === 1) return;
@@ -663,12 +674,6 @@ export function PrototypeFrame({
   const hotkey = (event: KeyboardEvent) => {
     // A dialog is asking something: its keys are its own.
     if (leaving) return;
-    // Writing copy: W makes a click choose words to write over, I makes it the prototype's own.
-    if (content?.onPicking && !event.repeat && !event.shiftKey && !event.metaKey && !event.ctrlKey && !event.altKey && ["w", "i"].includes(event.key.toLowerCase())) {
-      event.preventDefault();
-      content.onPicking(event.key.toLowerCase() === "w");
-      return;
-    }
     if (onBare && url && mode === "view") {
       if (event.key === "." && (event.metaKey || event.ctrlKey) && !event.altKey) {
         event.preventDefault();
@@ -1059,7 +1064,7 @@ export function PrototypeFrame({
         // Writing: the tile around the phone lets go of the line being edited.
         else if (content?.selected) content.onSelect(null);
       }}
-      className={`relative flex min-w-0 flex-1 flex-col rounded-[var(--r-tile)] bg-tile transition-[border-radius] duration-[var(--dur-standard)] ease-[var(--curve-standard)] max-sm:rounded-none ${bare || showingFlow ? "" : "max-sm:px-6 max-sm:pb-14 max-sm:pt-8"} ${fullscreen || (minimal && showingFlow) ? (terminalShown ? "lg:rounded-l-none" : "lg:rounded-none") : ""}`}
+      className={`relative flex min-w-0 flex-1 flex-col rounded-[var(--r-tile)] bg-tile transition-[border-radius] duration-[var(--dur-standard)] ease-[var(--curve-standard)] max-sm:rounded-none ${bare || showingFlow ? "" : "max-sm:px-6 max-sm:pb-14 max-sm:pt-8"} ${fullscreen || (minimal && showingFlow && !noCanvas) ? (terminalShown ? "lg:rounded-l-none" : "lg:rounded-none") : ""}`}
     >
       {/* Before the bar, at the same level, so the bar's menus (version, share) open over it. */}
       {SHOW_COMPONENTS && showingFlow && !minimal && componentsSeen && !dev && !commenting && !bare ? (
@@ -1089,7 +1094,7 @@ export function PrototypeFrame({
         </div>
       ) : null}
       {/* Once per person: the canvas is new, and a card from the corner says so. */}
-      {url && addressed && !bare ? <CanvasIntro quiet={showingFlow || introQuiet} always={minimal && ALWAYS_ON_SHARE_LINKS} onOpen={() => { if (!(minimal && ALWAYS_ON_SHARE_LINKS)) markCanvasHintSeen(); onFlowOpen(true); }} /> : null}
+      {url && addressed && !bare && !noCanvas ? <CanvasIntro quiet={showingFlow || introQuiet} always={minimal && ALWAYS_ON_SHARE_LINKS} onOpen={() => { if (!(minimal && ALWAYS_ON_SHARE_LINKS)) markCanvasHintSeen(); onFlowOpen(true); }} /> : null}
       {/* The bar lies over the top of the canvas: only its controls take a press, so a screen or button under the gaps between them can still be used. */}
       <div key={modeBar ? "mode" : "view"} inert={uiHidden && showingFlow} style={bare ? { display: "none" } : undefined} className={`${uiHidden && showingFlow ? "!opacity-0 " : ""}transition-opacity duration-[var(--dur-standard)] ease-[var(--curve-standard)] bar-in pointer-events-none relative z-[var(--z-raised)] grid *:pointer-events-auto min-h-16 items-center gap-3 max-sm:mb-2 max-sm:grid-cols-[auto_1fr_auto] sm:grid-cols-[1fr_auto_1fr] sm:px-8 sm:py-8`}>
         {modeBar ? (
@@ -1141,7 +1146,7 @@ export function PrototypeFrame({
         ) : (
           <>
             {/* On the left, the version and how it is looked at; in the middle, the phone it is shown on; on the right, what to do with it. */}
-            <div className={`flex min-w-0 items-center gap-2 justify-self-start max-sm:contents ${showingFlow ? "sm:hidden" : ""}`}>
+            <div className={`flex min-w-0 items-center gap-2 justify-self-start max-sm:contents ${barFlow ? "sm:hidden" : ""}`}>
               <div className="max-sm:[grid-area:1/1]">{leading}</div>
               {side && !showingFlow ? (
                 <span className="max-sm:hidden">
@@ -1150,7 +1155,7 @@ export function PrototypeFrame({
                   </IconButton>
                 </span>
               ) : null}
-              {url && addressed ? (
+              {url && addressed && !noCanvas ? (
                 showingFlow ? (
                   <IconButton onClick={closeCanvas}>Close canvas</IconButton>
                 ) : (
@@ -1175,17 +1180,17 @@ export function PrototypeFrame({
                     value={content.picking ? "write" : "interact"}
                     onChange={(next) => content.onPicking?.(next === "write")}
                     options={[
-                      { id: "write", label: "Write", showLabel: true, hint: "W" },
-                      { id: "interact", label: "Interact", showLabel: true, hint: "I" },
+                      { id: "write", label: "Write", icon: <WriteIcon className="size-[1.125rem]" /> },
+                      { id: "interact", label: "Interact", icon: <TapIcon className="size-[1.125rem]" /> },
                     ]}
                   />
                 </span>
               ) : null}
-              {docs && url && addressed && !showingFlow ? <span className="max-sm:hidden">{docs}</span> : null}
+              {docs && url && addressed && !barFlow ? <span className="max-sm:hidden">{docs}</span> : null}
             </div>
             {/* Picking a phone makes no sense on a phone. */}
-            <div className={`hidden justify-self-center ${showingFlow ? "" : "sm:block"}`}>
-              {showingFlow ? (
+            <div className={`hidden justify-self-center ${barFlow ? "" : "sm:block"}`}>
+              {barFlow ? (
                 <div className="flex items-center gap-6">
                   {flow && variants ? (
                     <div className="flex items-center gap-2" role="group" aria-label="Canvas">
@@ -1221,16 +1226,36 @@ export function PrototypeFrame({
                   </IconButton>
                 </div>
               ) : (
-                center?.({ scale })
+                <div className="flex items-center gap-4">
+                  {content?.onShow ? (
+                    <Toggle
+                      label="Version shown"
+                      value={content.show ? "after" : "before"}
+                      onChange={(next) => content.onShow?.(next === "after")}
+                      options={[
+                        { id: "before", label: "Before", showLabel: true },
+                        { id: "after", label: "After", showLabel: true },
+                      ]}
+                    />
+                  ) : null}
+                  {center?.({ scale })}
+                </div>
               )}
             </div>
             {/* On a phone, the variants sit in the middle of the first row, where a wider screen has the phone picker. */}
             {bottom ? <div className="justify-self-center sm:hidden max-sm:[grid-area:1/2]">{bottom}</div> : null}
             {url ? (
-              <div className={`flex items-center gap-2 [grid-column:3] justify-self-end max-sm:contents ${showingFlow ? "sm:hidden" : ""}`}>
-                {pinButtons && !showingFlow ? <div className="flex items-center gap-2 max-sm:hidden">{pinButtons}</div> : null}
-                {afterComments && !showingFlow ? <div className="max-sm:hidden">{afterComments}</div> : null}
-                {submit && !showingFlow ? <div className="max-sm:hidden">{submit}</div> : null}
+              <div className={`flex items-center gap-2 [grid-column:3] justify-self-end max-sm:contents ${barFlow ? "sm:hidden" : ""}`}>
+                {pinButtons && !barFlow ? <div className="flex items-center gap-2 max-sm:hidden">{pinButtons}</div> : null}
+                {showingFlow && noCanvas ? (
+                  // In the canvas the one menu for the phone is the canvas's: it turns each device's screens on and off.
+                  <div className="max-sm:hidden">
+                    <CanvasViewMenu devices={DEVICES} on={canvasOn.ids} onDevice={toggleDevice} kind={flow && variants ? (showingVariants ? "variants" : "flow") : undefined} onKind={setCanvasKind} fold={fold} onFold={() => setFold((now) => !now)} />
+                  </div>
+                ) : afterComments && !barFlow ? (
+                  <div className="max-sm:hidden">{afterComments}</div>
+                ) : null}
+                {submit && !barFlow ? <div className="max-sm:hidden">{submit}</div> : null}
                 {minimal && onOpenPrototype && !fullscreen && !writing ? (
                   <span className="hidden lg:block">
                     <IconButton label="Open the prototype" tooltipAlign="end" onClick={onOpenPrototype}>
@@ -1238,13 +1263,13 @@ export function PrototypeFrame({
                     </IconButton>
                   </span>
                 ) : null}
-                {showingFlow ? (
+                {barFlow ? (
                   <span className="max-sm:hidden">
                     <CanvasPlayButton />
                   </span>
                 ) : null}
-                {showingFlow ? null : terminalToggle()}
-                <span className={`hidden ${showingFlow || writing ? "" : "lg:block"}`}>
+                {barFlow ? null : terminalToggle()}
+                <span className={`hidden ${barFlow || writing ? "" : "lg:block"}`}>
                   <IconButton
                     label={fullscreen ? "Exit full screen (F)" : "Full screen (F)"}
                     tooltipAlign="end"
@@ -1382,7 +1407,7 @@ export function PrototypeFrame({
       ) : null}
 
       {(showingFlow || (canvasKey && warmKey === canvasKey)) && canvas && addressed ? (
-        <div ref={canvasBox} inert={!showingFlow} className={`absolute inset-0 transition-[border-radius] duration-[var(--dur-standard)] ease-[var(--curve-standard)] ${showingFlow ? "" : "pointer-events-none invisible opacity-0"} ${terminalShown ? "overflow-hidden rounded-r-[var(--r-tile)]" : ""}`}>
+        <div ref={canvasBox} inert={!showingFlow} className={`absolute inset-0 transition-[border-radius] duration-[var(--dur-standard)] ease-[var(--curve-standard)] ${showingFlow ? "" : "pointer-events-none invisible opacity-0"} ${noCanvas ? "overflow-hidden rounded-[var(--r-tile)]" : terminalShown ? "overflow-hidden rounded-r-[var(--r-tile)]" : ""}`}>
           <FlowCanvas
             viewOnly={minimal || devView}
             onDeletePage={onDeletePage}
@@ -1403,10 +1428,10 @@ export function PrototypeFrame({
               ) : undefined
             }
             // The website's components, with the text and image tools at the foot.
-            layersOpen={layersOpen}
+            layersOpen={layersOpen && !noCanvas}
             onLayersOpen={setLayersOpen}
             // Floating it is one row. Docked, the panel is too narrow for all of it: the way out, the name and the layers toggle are the first row, and Docs and Handoff sit under them.
-            topLeft={(docked) => {
+            topLeft={noCanvas ? undefined : (docked) => {
               const done = commenting ? <IconButton variant="ghost" onClick={exitMode}>Done</IconButton> : null;
               const close = (
                 <IconButton variant="ghost" label="Close canvas" tooltipSide="below" tooltipAlign="start" onClick={closeCanvas}>
@@ -1453,7 +1478,7 @@ export function PrototypeFrame({
             focusFind={focusFind}
             focusId={focusId}
             topRight={
-              <>
+              noCanvas ? undefined : <>
                 {minimal && onOpenPrototype && !fullscreen && !writing ? (
                   <IconButton variant="ghost" label="Open the prototype" tooltipSide="below" tooltipAlign="end" onClick={onOpenPrototype}>
                     <ExternalIcon />

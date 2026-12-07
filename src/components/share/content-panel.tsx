@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import { fieldClass } from "@/components/ui/dialog-form";
@@ -9,7 +9,11 @@ import { languageName } from "@/lib/languages";
 import { Toggle } from "@/components/ui/toggle";
 import { drafted, keyOf, newContentId, ownOption, ownText, type ContentLine, type ContentOp, type Where } from "@/lib/content";
 
-import { CopyDoc, type SharedCopy } from "./copy-doc";
+import type { Person } from "@/lib/registry/types";
+
+import { CopyDoc, type LanguageColumn, type SharedCopy } from "./copy-doc";
+import { DocLanguageColumns } from "./doc-language-columns";
+import { PageHeading } from "./page-heading";
 import type { DocComments } from "./doc-comments";
 import type { CopySection } from "@/lib/registry/content";
 
@@ -48,7 +52,29 @@ export function ContentPanel({
   onShareDoc,
   docComments,
   sectionLink,
+  readOnly = false,
+  asked,
+  intro,
+  columns,
+  columnToggles,
+  onSection,
+  people,
+  updatedAt,
 }: {
+  /** What sits between the heading and the document: what the prototype is, and what can be changed in it. */
+  intro?: ReactNode;
+  /** A copywriter's link: the document lists only the lines asked for, with what was said when they were asked. */
+  asked?: { message: string };
+  /** Languages shown as columns beside English's in the document, and the menu to turn each on or off. */
+  columns?: readonly LanguageColumn[];
+  columnToggles?: { id: string; name: string; on: boolean; onToggle: () => void }[];
+  /** A section's own buttons, to show it in the prototype or on the canvas. */
+  onSection?: (action: "prototype" | "canvas", section: CopySection) => void;
+  /** Who worked on the prototype and when it last changed: under the headline, as the share view's details have them. */
+  people?: Person[];
+  updatedAt?: string;
+  /** The document is only read and commented on: no way to close it, and nothing in it is typed into. */
+  readOnly?: boolean;
   sectionLink?: (section: CopySection) => string | null;
   /** Comments on the document's lines: what there is, and how to add one. */
   docComments?: DocComments;
@@ -97,30 +123,37 @@ export function ContentPanel({
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex items-baseline justify-between gap-3">
-        <h1 className="min-w-0 text-24 font-medium tracking-[var(--tracking-tight)] text-foreground">{title}</h1>
-        <span className="shrink-0 text-14 text-foreground-subtle">{versionLabel}</span>
-      </div>
+      {people && updatedAt ? (
+        <PageHeading
+          className="mx-auto w-full max-w-3xl"
+          name={title}
+          versionLabel={versionLabel}
+          people={people}
+          updatedAt={updatedAt}
+          trailing={doc && columnToggles && columns ? <DocLanguageColumns languages={columnToggles} /> : undefined}
+        />
+      ) : (
+        <div className="flex items-baseline justify-between gap-3">
+          <h1 className="min-w-0 text-24 font-medium tracking-[var(--tracking-tight)] text-foreground">{title}</h1>
+          <span className="shrink-0 text-14 text-foreground-subtle">{versionLabel}</span>
+        </div>
+      )}
+      {asked?.message && doc && copy.status === "ready" ? (
+        <p className="mx-auto w-full max-w-3xl whitespace-pre-line text-14 text-foreground-muted">{asked.message}</p>
+      ) : null}
 
-      {/* The choice between the words as they were and as this person has written them (their changed words are marked while After is shown), and the document: one row. */}
-      {onView ? (
-        <div className="flex items-center justify-between gap-3">
-          <Toggle
-            label="Version shown"
-            value={show ? "after" : "before"}
-            onChange={(next) => onShow(next === "after")}
-            options={[
-              { id: "before", label: "Before", showLabel: true },
-              { id: "after", label: "After", showLabel: true },
-            ]}
-          />
-          {/* Writing is in the design, with this panel showing what a line was; the document is the same words all at once, in a wider panel. */}
-          {copy.status !== "none" ? (
-            <div className="flex items-center gap-2">
-              {onShareDoc ? <Button onClick={onShareDoc}>Share doc</Button> : null}
-              <Button onClick={() => onView(doc ? "lines" : "doc")}>{doc ? "Close doc" : "Open doc"}</Button>
-            </div>
-          ) : null}
+      {intro ? <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">{intro}</div> : null}
+
+      {/* Writing is in the design, with this panel showing what a line was; the document is the same words all at once, in a wider panel. */}
+      {onView && readOnly && copy.status !== "none" ? (
+        <div className="mx-auto flex w-full max-w-3xl items-center justify-start gap-2">
+          <Button onClick={() => onView(doc ? "lines" : "doc")}>{doc ? "Hide copy doc" : "See copy doc"}</Button>
+        </div>
+      ) : null}
+      {onView && !readOnly && copy.status !== "none" ? (
+        <div className="mx-auto w-full max-w-3xl flex items-center justify-start gap-2">
+          <Button onClick={() => onView(doc ? "lines" : "doc")}>{doc ? "Close doc" : "Open doc"}</Button>
+          {doc && onShareDoc ? <Button onClick={onShareDoc}>Share doc</Button> : null}
         </div>
       ) : null}
 
@@ -168,7 +201,18 @@ export function ContentPanel({
 
       {doc ? (
         copy.status === "ready" ? (
-          <CopyDoc key={language} comments={docComments ?? null} sectionLink={sectionLink} language={languages.length && language !== "en" ? languageName(language) : null} sections={copy.sections} lines={lines} by={by} focus={selected?.line ?? null} onFocusLine={onFocusLine ?? (() => undefined)} onText={onText ?? (() => undefined)} onLive={onLive ?? (() => undefined)} />
+          columns ? (
+            // A table that is wider than the panel scrolls inside it; each table keeps its own left and right edge in view (see `data-edges`).
+            <div className={copy.refreshing ? "pulse-soft" : undefined}>
+              <div className="overflow-x-auto [container-type:inline-size] [&_[data-edges]+div]:border-x-transparent [&_[data-row]]:border-x-transparent">
+                <div style={{ minWidth: `${40 + 10 * columns.length}rem` }}>
+                  <CopyDoc key={language} readOnly={readOnly} columns={columns} onSection={onSection} comments={docComments ?? null} sectionLink={sectionLink} language={languages.length && language !== "en" ? languageName(language) : null} sections={copy.sections} lines={lines} by={by} focus={readOnly ? null : (selected?.line ?? null)} onFocusLine={onFocusLine ?? (() => undefined)} onText={onText ?? (() => undefined)} onLive={onLive ?? (() => undefined)} />
+                </div>
+              </div>
+            </div>
+          ) : (
+            <CopyDoc key={language} readOnly={readOnly} columns={columns} onSection={onSection} comments={docComments ?? null} sectionLink={sectionLink} language={languages.length && language !== "en" ? languageName(language) : null} sections={copy.sections} lines={lines} by={by} focus={readOnly ? null : (selected?.line ?? null)} onFocusLine={onFocusLine ?? (() => undefined)} onText={onText ?? (() => undefined)} onLive={onLive ?? (() => undefined)} />
+          )
         ) : (
           <div aria-busy className="flex flex-col gap-2" role="status" aria-label="Loading the words">
             {[0, 1, 2, 3, 4].map((row) => (
@@ -177,7 +221,20 @@ export function ContentPanel({
           </div>
         )
       ) : onView ? (
-        <ChangeList lines={changed} line={line} selected={selected} by={by} onChange={onChange} onSelect={onSelect} onReveal={onReveal} />
+        readOnly ? null : (
+          <>
+            {asked && copy.status === "loading" ? (
+              <div aria-busy role="status" aria-label="Loading the sections" className="flex flex-col gap-3">
+                <div className="h-4 w-32 animate-pulse rounded-[var(--r-control)] bg-surface-hover" />
+                {[0, 1, 2].map((row) => (
+                  <div key={row} className="h-10 animate-pulse rounded-[var(--r-control)] bg-surface-hover" />
+                ))}
+              </div>
+            ) : null}
+            {asked && copy.status === "ready" ? <AskedSections sections={copy.sections} lines={lines} by={by} message={asked.message} onReveal={onReveal} /> : null}
+            <ChangeList lines={changed} line={line} selected={selected} by={by} onChange={onChange} onSelect={onSelect} onReveal={onReveal} />
+          </>
+        )
       ) : selected ? (
         <>
           {onView ? null : (
@@ -232,6 +289,31 @@ export function ContentPanel({
  * The writer's changes, one row each: the words they wrote (no need to see the words they replaced). Choosing a row opens it, animated, to what can be added to it,
  * an alternative or a note, and scrolls the prototype to the line; tapping the words in an open row turns them into a field to change them there.
  */
+/** The sections a copywriter was asked for, each with how much of it they have written; tapping one takes the prototype to its first line. */
+function AskedSections({ sections, lines, by, message, onReveal }: { sections: CopySection[]; lines: ContentLine[]; by: string; message: string; onReveal?: (line: number | null) => void }) {
+  return (
+    <div className="flex flex-col gap-3">
+      {message ? <p className="whitespace-pre-line text-14 text-foreground-muted">{message}</p> : null}
+      <h2 className="text-12 font-medium text-foreground-muted">Sections to write</h2>
+      <ul className="flex flex-col divide-y divide-border rounded-[var(--r-control)] border border-border">
+        {sections.map((section) => {
+          const written = section.entries.filter((entry) => lines.some((one) => one.line === entry.index && ownText(one, by) !== null)).length;
+          return (
+            <li key={section.name}>
+              <button type="button" onClick={() => onReveal?.(section.entries[0]?.index ?? null)} className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-14 text-foreground hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]">
+                <span className="min-w-0 truncate">{section.name}</span>
+                <span className="shrink-0 text-12 tabular-nums text-foreground-subtle">
+                  {written} of {section.entries.length}
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
 function ChangeList({ lines, line, selected, by, onChange, onSelect, onReveal }: { lines: ContentLine[]; line: ContentLine | undefined; selected: Where | null; by: string; onChange: (op: ContentOp) => void; onSelect: (where: Where | null) => void; onReveal?: (line: number | null) => void }) {
   // The line chosen in the design that has nothing written yet is a row too, so it has somewhere to open.
   const pending = selected && !lines.some((one) => keyOf(one) === keyOf(selected)) ? ({ line: selected.line, selector: selected.selector, node: selected.node, was: selected.was, options: [], notes: [], ...(line ?? {}) } as ContentLine) : null;

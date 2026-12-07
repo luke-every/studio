@@ -10,7 +10,7 @@ import {
   CopyIcon,
   DocumentIcon,
   ExternalIcon,
-  FigmaIcon,
+  CogIcon,
   ImageIcon,
   ImportIcon,
   LinkIcon,
@@ -22,13 +22,13 @@ import { IconButton } from "@/components/ui/button";
 import { ConfirmPopover } from "@/components/ui/confirm-popover";
 import { DialogForm, fieldClass } from "@/components/ui/dialog-form";
 import { menuItem } from "@/components/ui/menu-item";
-import { useStudio } from "@/lib/data/studio-store";
-import { linkProblem } from "@/lib/links";
 import { CopyDocDialog } from "./copy-doc-dialog";
+import { DocLinesDialog } from "./doc-lines-dialog";
 import { CopyUpdateDialog } from "./copy-update-dialog";
 import { CopyImportDialog } from "./copy-import-dialog";
 import {
   clearCopyDocsTask,
+  copyDocLink,
   deleteCopyDoc,
   dismissCopyDocDelete,
   forgetCopyDoc,
@@ -38,6 +38,10 @@ import {
   readCopyDocs,
 } from "@/lib/registry/actions";
 import type { CopyDocs, CopyKind, DocChange } from "@/lib/registry/copy-docs";
+
+// What each prototype's menu showed last, so it opens with that and only changes if something has: no waiting on a read each time it is opened.
+const lastDocs = new Map<string, CopyDocs>();
+const lastDocHref = new Map<string, string>();
 
 const row = `${menuItem} text-foreground`;
 const note = "px-2.5 py-1.5 text-14";
@@ -54,7 +58,6 @@ const SHORT: Record<CopyKind, string> = {
 type Props = {
   slug: string;
   name: string;
-  figmaUrl?: string;
   githubUrl?: string;
   notionUrl?: string;
   /** On the canvas it is drawn as the buttons beside it are: ghost, with its label below. */
@@ -75,8 +78,8 @@ export function CopyDocsMenu(props: Props) {
  * The prototype's copy documents, beside the canvas button: a Claude doc and a Notion copy, each made, linked (one made already, somewhere),
  * opened and taken away on its own, and the links the prototype has (its design, its source, its write-up).
  */
-function Menu({ slug, name, figmaUrl, githubUrl, notionUrl, variant, onExport, content }: Props) {
-  const [docs, setDocs] = useState<CopyDocs | null>(null);
+function Menu({ slug, name, githubUrl, notionUrl, variant, onExport, content }: Props) {
+  const [docs, setDocs] = useState<CopyDocs | null>(() => lastDocs.get(slug) ?? null);
   const [here, setHere] = useState(true);
   const [open, setOpen] = useState(false);
   const [dialog, setDialog] = useState<{
@@ -87,18 +90,19 @@ function Menu({ slug, name, figmaUrl, githubUrl, notionUrl, variant, onExport, c
   const [asking, setAsking] = useState<CopyKind | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   // Which address was just copied: its icon says so for a moment.
-  const [copied, setCopied] = useState<
-    CopyKind | "figma" | "notion-link" | null
-  >(null);
-  const { updatePrototype } = useStudio();
-  // The project's own links (its design, its write-up): the one being linked, and the one being asked about taking off.
-  const [linkingProject, setLinkingProject] = useState<
-    "figma" | "notion" | null
-  >(null);
-  const [askingProject, setAskingProject] = useState<"figma" | "notion" | null>(
-    null,
-  );
+  const [copied, setCopied] = useState<CopyKind | null>(null);
   const [importing, setImporting] = useState(false);
+  // Which lines the copy document shows.
+  const [choosing, setChoosing] = useState(false);
+  // Opened now, in the tap; sent to the page if its link isn't known yet.
+  const openDoc = () => {
+    const page = window.open(docHref ?? "", "_blank");
+    if (docHref || !content) return;
+    void copyDocLink(slug, content.version).then((result) => {
+      if (result.ok && page) page.location.href = result.value;
+      else page?.close();
+    });
+  };
   // The words writers handed in, looked at straight away rather than after choosing where to take copy from.
   const [reviewing, setReviewing] = useState(false);
   // The Claude doc's lines that no longer say what the prototype says, read each time the menu is opened; and the dialog that brings them up to date.
@@ -108,9 +112,28 @@ function Menu({ slug, name, figmaUrl, githubUrl, notionUrl, variant, onExport, c
   }>({ changed: [], removed: [] });
   const [updating, setUpdating] = useState(false);
 
+  // The copy document on its own page, for the pushed version: opened from the top of the menu.
+  const [docHref, setDocHref] = useState<string | null>(() => lastDocHref.get(`${slug}`) ?? null);
+  const docVersion = content?.version;
+  useEffect(() => {
+    if (!docVersion) return undefined;
+    let stale = false;
+    void copyDocLink(slug, docVersion).then((result) => {
+      if (stale || !result.ok) return;
+      lastDocHref.set(slug, result.value);
+      setDocHref(result.value);
+    });
+    return () => {
+      stale = true;
+    };
+  }, [slug, docVersion]);
+
   const load = useCallback(async () => {
     const result = await readCopyDocs(slug);
-    if (result.ok) setDocs(result.value);
+    if (result.ok) {
+      lastDocs.set(slug, result.value);
+      setDocs(result.value);
+    }
     else setHere(false);
   }, [slug]);
 
@@ -133,6 +156,21 @@ function Menu({ slug, name, figmaUrl, githubUrl, notionUrl, variant, onExport, c
       window.clearInterval(timer);
     };
   }, [load, busy, deleting]);
+
+  // Each document's row is there from the start, as it is when there is none; when the read says otherwise it comes in with a blur, as a step does. What a row showed is settled
+  // once the menu is shut, so one that changes while it is open keeps coming in until then, and the state it opened with (or the last read) does not animate.
+  const stateOf = (list: CopyDocs | null | undefined, kind: CopyKind) => (list?.tasks?.[kind]?.state === "running" ? "working" : list?.[kind] ? "doc" : "none");
+  const [shown, setShown] = useState<Partial<Record<CopyKind, string>>>(() => {
+    const before = lastDocs.get(slug);
+    return { claude: stateOf(before, "claude"), notion: stateOf(before, "notion") };
+  });
+  const nowClaude = stateOf(docs, "claude");
+  const nowNotion = stateOf(docs, "notion");
+  useEffect(() => {
+    if (open) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- remembers what has been shown
+    setShown({ claude: nowClaude, notion: nowNotion });
+  }, [open, nowClaude, nowNotion]);
 
   const snapshotted = docs?.claude?.snapshot;
   const madeHere = !!docs?.claude && !docs.claude.linked;
@@ -178,7 +216,7 @@ function Menu({ slug, name, figmaUrl, githubUrl, notionUrl, variant, onExport, c
     const working = task?.state === "running";
     const label = SHORT[kind];
     return (
-      <div className="flex flex-col">
+      <div key={`${kind}:${stateOf(docs, kind)}`} className={`flex flex-col ${shown[kind] !== stateOf(docs, kind) ? "[--step-shift:0px] [animation:step-in_var(--step-duration)_var(--curve-standard)_both]" : ""}`}>
         {working ? (
           <p
             role="status"
@@ -279,7 +317,7 @@ function Menu({ slug, name, figmaUrl, githubUrl, notionUrl, variant, onExport, c
               }
             />
           </div>
-        ) : docs ? (
+        ) : (
           <div className="flex items-center gap-1">
             <p
               className={`flex min-w-0 flex-1 items-center gap-2.5 ${note} text-foreground-muted`}
@@ -304,7 +342,7 @@ function Menu({ slug, name, figmaUrl, githubUrl, notionUrl, variant, onExport, c
               <LinkIcon className="size-3.5" />
             </IconButton>
           </div>
-        ) : null}
+        )}
 
         {docs?.pendingDeletes?.[kind]?.error ? (
           <div className="flex flex-col gap-2 px-2.5 py-1.5">
@@ -363,104 +401,6 @@ function Menu({ slug, name, figmaUrl, githubUrl, notionUrl, variant, onExport, c
     );
   };
 
-  /**
-   * One of the project's own links, its Notion docs or its design: only ever linked, never made here. The same row as the documents' in each of its
-   * states: empty (a link icon), or there (tap it to open; copy its address, or take it off the list).
-   */
-  const projectRow = (kind: "figma" | "notion"): ReactNode => {
-    const url = kind === "figma" ? figmaUrl : notionUrl;
-    const label = kind === "figma" ? "Figma" : "Notion";
-    const Icon = kind === "figma" ? FigmaIcon : DocumentIcon;
-    const copiedKey = kind === "figma" ? "figma" : "notion-link";
-    return (
-      <div className="flex items-center gap-1">
-        {url ? (
-          <>
-            <a
-              href={url}
-              target="_blank"
-              rel="noreferrer"
-              role="menuitem"
-              className={`${row} flex-1`}
-            >
-              <Icon />
-              <span className="truncate">{label}</span>
-            </a>
-            <IconButton
-              variant="ghost"
-              size="sm"
-              label={copied === copiedKey ? "Copied" : `Copy ${label} link`}
-              onClick={() => {
-                void navigator.clipboard.writeText(url).then(() => {
-                  setCopied(copiedKey);
-                  window.setTimeout(
-                    () => setCopied((now) => (now === copiedKey ? null : now)),
-                    1500,
-                  );
-                });
-              }}
-            >
-              {copied === copiedKey ? (
-                <CheckIcon className="size-3.5" />
-              ) : (
-                <CopyIcon className="size-3.5" />
-              )}
-            </IconButton>
-            <ConfirmPopover
-              open={askingProject === kind}
-              onClose={() => setAskingProject(null)}
-              message={`Are you sure you want to take this off the list? The ${label} page itself isn't touched.`}
-              confirmLabel="Remove"
-              tone="destructive"
-              onConfirm={() =>
-                updatePrototype(
-                  kind === "figma"
-                    ? { slug, figmaUrl: "" }
-                    : { slug, notionUrl: "" },
-                  [`link:${kind}`],
-                  "Removed",
-                )
-              }
-              trigger={
-                <IconButton
-                  variant="ghost"
-                  size="sm"
-                  label={`Unlink ${label}`}
-                  onClick={() =>
-                    setAskingProject((now) => (now === kind ? null : kind))
-                  }
-                >
-                  <CloseIcon className="size-3.5" />
-                </IconButton>
-              }
-            />
-          </>
-        ) : (
-          <>
-            <p
-              className={`flex min-w-0 flex-1 items-center gap-2.5 ${note} text-foreground-muted`}
-            >
-              <Icon />
-              <span className="truncate">{label}</span>
-            </p>
-            <IconButton
-              variant="ghost"
-              size="sm"
-              label={`Link ${kind === "figma" ? "a Figma file" : "the project's Notion page"}`}
-              onClick={() => {
-                setAddress("");
-                setOpen(false);
-                setLinkingProject(kind);
-              }}
-            >
-              <LinkIcon className="size-3.5" />
-            </IconButton>
-          </>
-        )}
-      </div>
-    );
-  };
-
   return (
     <>
       <MotionPopover
@@ -485,21 +425,39 @@ function Menu({ slug, name, figmaUrl, githubUrl, notionUrl, variant, onExport, c
         }
       >
         <div role="menu" aria-label="Docs" className="flex flex-col">
-          {docs === null ? (
-            <p
-              role="status"
-              className={`pulse-soft ${note} text-foreground-muted`}
-            >
-              Looking…
-            </p>
-          ) : null}
           {problem ? (
             <p role="alert" className={`${note} text-destructive`}>
               {problem}
             </p>
           ) : null}
-          {projectRow("notion")}
-          {projectRow("figma")}
+          {content ? (
+            <div className="flex items-center gap-1">
+              <button type="button" role="menuitem" className={`${row} flex-1`} onClick={openDoc}>
+                <DocumentIcon />
+                <span className="truncate">Copy doc</span>
+              </button>
+              <IconButton
+                variant="ghost"
+                size="sm"
+                label="Choose the lines in the doc"
+                aria-haspopup="dialog"
+                onClick={() => {
+                  setOpen(false);
+                  setChoosing(true);
+                }}
+              >
+                <CogIcon className="size-4" />
+              </IconButton>
+              <IconButton
+                variant="ghost"
+                size="sm"
+                label="Open the copy doc"
+                onClick={openDoc}
+              >
+                <ExternalIcon className="size-4" />
+              </IconButton>
+            </div>
+          ) : null}
           <div className="mt-1 flex flex-col border-t border-divider pt-1">
             <p className={`${note} text-eyebrow`}>Copy</p>
             {content ? (
@@ -584,6 +542,7 @@ function Menu({ slug, name, figmaUrl, githubUrl, notionUrl, variant, onExport, c
 
       {/* On the page itself, not in the bar: a dialog is as large as the window, and the bar's own animation would hold it inside the bar. */}
       {/* On the page itself, not in the bar: a dialog is as large as the window, and the bar's own animation would hold it inside the bar. */}
+      {choosing && content ? createPortal(<DocLinesDialog slug={slug} version={content.version} name={name} onClose={() => setChoosing(false)} />, document.body) : null}
       {dialog?.mode === "create"
         ? createPortal(
             <CopyDocDialog
@@ -629,56 +588,6 @@ function Menu({ slug, name, figmaUrl, githubUrl, notionUrl, variant, onExport, c
                   dialog.kind === "notion"
                     ? "Notion page address"
                     : "Claude doc address"
-                }
-                autoFocus
-                className={fieldClass}
-              />
-            </DialogForm>,
-            document.body,
-          )
-        : null}
-      {linkingProject
-        ? createPortal(
-            <DialogForm
-              title={
-                linkingProject === "figma"
-                  ? "Link Figma file"
-                  : "Link Notion page"
-              }
-              submitLabel="Link"
-              busyLabel="Linking…"
-              onClose={() => setLinkingProject(null)}
-              onSubmit={() => {
-                const kind = linkingProject;
-                if (!address.trim())
-                  return kind === "figma"
-                    ? "Paste the Figma address."
-                    : "Paste the Notion address.";
-                const problem = linkProblem(kind, address);
-                if (problem) return problem;
-                updatePrototype(
-                  kind === "figma"
-                    ? { slug, figmaUrl: address.trim() }
-                    : { slug, notionUrl: address.trim() },
-                  [`link:${kind}`],
-                  "Saved",
-                );
-              }}
-            >
-              <input
-                type="url"
-                inputMode="url"
-                value={address}
-                onChange={(event) => setAddress(event.target.value)}
-                placeholder={
-                  linkingProject === "figma"
-                    ? "Figma file address"
-                    : "Notion page address"
-                }
-                aria-label={
-                  linkingProject === "figma"
-                    ? "Figma file address"
-                    : "Notion page address"
                 }
                 autoFocus
                 className={fieldClass}

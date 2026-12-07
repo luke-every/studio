@@ -234,6 +234,24 @@ export function PencilIcon(props: IconProps) {
   );
 }
 
+/** A pad with a pencil over its corner: writing on the page. */
+export function WriteIcon(props: IconProps) {
+  return (
+    <Frame {...props}>
+      <path d="M8 2.75H4.25a1.5 1.5 0 0 0-1.5 1.5v7.5a1.5 1.5 0 0 0 1.5 1.5h7.5a1.5 1.5 0 0 0 1.5-1.5V8M5.25 6h2M5.25 8.75h1.5M13.4 2.6a1 1 0 0 0-1.4 0L8.25 6.35 7.75 8.25l1.9-.5 3.75-3.75a1 1 0 0 0 0-1.4Z" />
+    </Frame>
+  );
+}
+
+/** A finger tapping: using the page as it is. */
+export function TapIcon(props: IconProps) {
+  return (
+    <Frame {...props}>
+      <path d="M6.25 8V4.25a1.25 1.25 0 0 1 2.5 0V8m0-.5h1.5a1.25 1.25 0 0 1 1.25 1.25v1.5a3.5 3.5 0 0 1-3.5 3.5H7.5a3 3 0 0 1-2.4-1.2l-1.7-2.3a.9.9 0 0 1 1.4-1.1l1.45 1.3M3.25 4.5a3 3 0 0 1 0-1.5M11.75 4.5a3 3 0 0 0 0-1.5" />
+    </Frame>
+  );
+}
+
 export function IsolateIcon(props: IconProps) {
   return (
     <Frame {...props}>
@@ -568,6 +586,16 @@ export function GearIcon(props: IconProps) {
   return (
     <Frame {...props}>
       <path d="M8 5.75a2.25 2.25 0 1 0 0 4.5 2.25 2.25 0 0 0 0-4.5ZM8 1.75v1.5M8 12.75v1.5M1.75 8h1.5M12.75 8h1.5M3.6 3.6l1.05 1.05M11.35 11.35l1.05 1.05M3.6 12.4l1.05-1.05M11.35 4.65l1.05-1.05" />
+    </Frame>
+  );
+}
+
+/** A toothed wheel: settings. */
+export function CogIcon(props: IconProps) {
+  return (
+    <Frame {...props}>
+      <path d="M6.9 1.75h2.2l.35 1.6c.35.12.68.28.98.48l1.5-.6 1.55 1.55-.6 1.5c.2.3.36.63.48.98l1.6.35v2.2l-1.6.35c-.12.35-.28.68-.48.98l.6 1.5-1.55 1.55-1.5-.6c-.3.2-.63.36-.98.48l-.35 1.6H6.9l-.35-1.6a4.2 4.2 0 0 1-.98-.48l-1.5.6-1.55-1.55.6-1.5a4.2 4.2 0 0 1-.48-.98l-1.6-.35V6.9l1.6-.35c.12-.35.28-.68.48-.98l-.6-1.5 1.55-1.55 1.5.6c.3-.2.63-.36.98-.48Z" />
+      <circle cx="8" cy="8" r="2" />
     </Frame>
   );
 }

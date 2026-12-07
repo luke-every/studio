@@ -64,13 +64,15 @@ export async function changeContent(slug: string, version: string, input: unknow
 export type CopySection = { name: string; /** A few of the section's lines, which a link to it on the canvas finds it by (see `Group.find`). */ find?: string[]; /** The Storyblok component the section is, by its own name. */ component?: string; blurb: string; entries: { key: string; index: number; what: string; value: string; /** In a request for translations: what the language says now ("" where it has no line yet, so English is what shows). */ other?: string }[] };
 
 const scopePath = (slug: string, version: string) => pathFor(slug, version).replace(/\.json$/, ".scope.json");
+/** The lines the version's copy document shows to everybody who reads it, chosen by the person looking after the copy. Kept apart from the lines a copywriter was asked for. */
+const docScopePath = (slug: string, version: string) => pathFor(slug, version).replace(/\.json$/, ".doc.json");
 
 /**
  * Which lines of the copy file a copywriter writes, chosen when the link is made: kept beside the version's suggestions, and read by the document, which
  * lists only these. None kept means every line. `fresh` reads what is stored now, not what was shared a moment ago.
  */
-async function readScope(slug: string, version: string, fresh = false): Promise<string[] | null> {
-  const text = await (fresh ? readStoreFile(scopePath(slug, version)) : readStoreFileShared(scopePath(slug, version)));
+async function readScope(slug: string, version: string, fresh = false, path = scopePath): Promise<string[] | null> {
+  const text = await (fresh ? readStoreFile(path(slug, version)) : readStoreFileShared(path(slug, version)));
   try {
     const keys: unknown = text ? (JSON.parse(text) as { keys?: unknown }).keys : null;
     return Array.isArray(keys) ? keys.filter((key): key is string => typeof key === "string") : null;
@@ -109,7 +111,7 @@ async function readPageOrder(slug: string, version: string): Promise<number[] | 
 const onPageOrder = (sections: CopySection[], seen: number[] | null) => (seen?.length ? sectionsInOrder(sections, keysOnPage(sections, seen)) : sections);
 
 /** Every line of the copy, as the document lists them, in the file's order: the document is the one place all the copy is, whichever lines were sent for writing. */
-export async function readCopyLines(slug: string, version: string, language = "en"): Promise<CopySection[] | null> {
+export async function readCopyLines(slug: string, version: string, language = "en", scoped: "asked" | "doc" = "doc"): Promise<CopySection[] | null> {
   const english = await readCopyFile(slug, version);
   // For a language, each line also carries what that language's file says, read from the copy saved with the version.
   let all = english;
@@ -118,7 +120,10 @@ export async function readCopyLines(slug: string, version: string, language = "e
     const tree = file ? await parseLanguage(await file.text(), language) : {};
     all = english.map((group) => ({ ...group, entries: group.entries.map((entry) => ({ ...entry, other: getAt(tree, placeOfKey(entry.key)) ?? "" })) }));
   }
-  return all && onPageOrder(all, await readPageOrder(slug, version));
+  const ordered = all && onPageOrder(all, await readPageOrder(slug, version));
+  // A copywriter's document is the lines they were asked for and no others; anybody else's is the lines chosen for the document, all of them until some are. None kept means every line.
+  const asked = await readScope(slug, version, false, scoped === "asked" ? scopePath : docScopePath);
+  return asked && ordered ? ordered.map((group) => ({ ...group, entries: group.entries.filter((entry) => asked.includes(entry.key)) })).filter((group) => group.entries.length) : ordered;
 }
 
 /** The latest pushed version: the one a copywriter writes on. What is suggested is kept for one version, so the link pins it; a link that followed the latest would lose it from sight at the next push. */
@@ -135,6 +140,20 @@ export async function copyChoices(slug: string) {
   const sections = await readCopyFile(slug, version.key);
   if (!sections) throw new Error("This version was pushed without its source, so its words can't be listed.");
   return { sections, saved: await readScope(slug, version.key, true) };
+}
+
+/** What to choose from for the copy document's lines: every line of the version, and the lines it shows now (null: all of them). */
+export async function docLineChoices(slug: string, version: string) {
+  const sections = await readCopyFile(slug, version);
+  if (!sections) throw new Error("This version was pushed without its source, so its words can't be listed.");
+  return { sections, saved: await readScope(slug, version, true, docScopePath) };
+}
+
+/** Keeps which lines the version's copy document shows; null shows them all. */
+export async function chooseDocLines(slug: string, version: string, keys: string[] | null) {
+  if (keys !== null && (!Array.isArray(keys) || keys.length > 5000 || !keys.length)) throw new Error("Choose at least one line.");
+  if (!isStoreConfigured()) throw new Error("No content repository is connected, so nothing can be saved.");
+  await updateStoreFile(docScopePath(slug, version), () => ({ content: JSON.stringify({ keys }), message: `Content: lines in the copy doc of ${slug} ${version}` }));
 }
 
 /** Keeps the chosen lines (those the version has) for the copywriters of the latest pushed version, and says which version and lines they are. Sending again changes the lines for everyone writing on it. */

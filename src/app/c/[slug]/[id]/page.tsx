@@ -21,7 +21,7 @@ async function find(slug: string, id: string, key: string | undefined) {
     const { request, writer } = await copyWriterFor(slug, id, key ?? "");
     const prototype = await getPrototype(slug);
     const version = prototype?.versions.find((item) => !item.live && !item.blank && item.version === request.version);
-    return prototype && version?.url ? { prototype, writer, version, languages: request.languages ?? [] } : null;
+    return prototype && version?.url ? { prototype, writer, version, languages: request.languages ?? [], message: request.message ?? "" } : null;
   } catch {
     return null;
   }
@@ -40,7 +40,7 @@ export default async function CopyPage({ params, searchParams }: Props) {
   const { k: key } = await searchParams;
   const found = await find(slug, id, key);
   if (!found || !key) notFound();
-  const { prototype, writer, version, languages } = found;
+  const { prototype, writer, version, languages, message } = found;
 
   return (
     <>
@@ -55,6 +55,7 @@ export default async function CopyPage({ params, searchParams }: Props) {
         versionKey={version.key}
         docs={{}}
         languages={languages}
+        asked={{ message }}
         // What lets this one version's words be read and suggested on, and nothing else.
         token={mintShareToken(prototype.slug, version.key)}
         review={mintReviewToken(prototype.slug, versionSegment(version.key), { forever: true })}

@@ -56,6 +56,25 @@ export async function setCopyClosed(slug: string, id: string, closed: boolean) {
   });
 }
 
+/** Changes what was said with a request. Nobody is told. */
+export async function editCopyRequest(slug: string, id: string, message: string) {
+  if (!isStoreConfigured()) throw new Error("No content repository is connected, so nothing can be saved.");
+  await updateStoreFile(pathFor(slug), (text) => {
+    const all = text ? copyRequestsFileSchema.parse(JSON.parse(text)) : [];
+    if (!all.some((item) => item.id === id)) throw new Error("That copy request isn't here any more.");
+    return { content: JSON.stringify(all.map((item) => (item.id === id ? { ...item, message: message.trim().slice(0, 2000) } : item))), message: `Copy of ${slug}: edited a request` };
+  });
+}
+
+/** Takes a request away for good: its links stop working. The words writers handed in stay with the version. Nobody is told. */
+export async function deleteCopyRequest(slug: string, id: string) {
+  if (!isStoreConfigured()) throw new Error("No content repository is connected, so nothing can be saved.");
+  await updateStoreFile(pathFor(slug), (text) => {
+    const all = text ? copyRequestsFileSchema.parse(JSON.parse(text)) : [];
+    return { content: JSON.stringify(all.filter((item) => item.id !== id)), message: `Copy of ${slug}: removed a request` };
+  });
+}
+
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /**

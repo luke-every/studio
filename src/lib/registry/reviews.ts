@@ -175,6 +175,29 @@ export async function setReviewClosed(slug: string, id: string, closed: boolean)
   await noteChange(slug, id);
 }
 
+/** Changes what was said with a request, and when an answer is wanted. Nobody is told. */
+export async function editReview(slug: string, id: string, input: { message: string; due?: string; dueBy?: "lunch" | "eod" }) {
+  if (!isStoreConfigured()) throw new Error("No content repository is connected, so nothing can be saved.");
+  if (input.due !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(input.due)) throw new Error("That isn't a day.");
+  await updateStoreFile(pathFor(slug), (text) => {
+    const all = text ? reviewsFileSchema.parse(JSON.parse(text)) : [];
+    if (!all.some((item) => item.id === id)) throw new Error("That review isn't here any more.");
+    const next = all.map((item) => (item.id === id ? { ...item, message: input.message.trim().slice(0, 2000), due: input.due || undefined, dueBy: input.due ? (input.dueBy ?? item.dueBy) : undefined } : item));
+    return { content: JSON.stringify(next), message: `Review of ${slug}: edited a request` };
+  });
+  await noteChange(slug, id);
+}
+
+/** Takes a request away for good: its links stop working. Comments already left stay with the version. Nobody is told. */
+export async function deleteReview(slug: string, id: string) {
+  if (!isStoreConfigured()) throw new Error("No content repository is connected, so nothing can be saved.");
+  await updateStoreFile(pathFor(slug), (text) => {
+    const all = text ? reviewsFileSchema.parse(JSON.parse(text)) : [];
+    return { content: JSON.stringify(all.filter((item) => item.id !== id)), message: `Review of ${slug}: removed a request` };
+  });
+  await noteChange(slug, id);
+}
+
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /**

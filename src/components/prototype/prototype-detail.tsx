@@ -22,7 +22,6 @@ import { ControlsPanel, PagePicker, VariantPicker, VariantsDropdown } from "@/co
 import { useVersionVariants } from "@/components/prototype/use-version-variants";
 import { usePrototypeControls } from "@/components/prototype/use-prototype-controls";
 import { usePrototypeFlow } from "@/components/prototype/use-prototype-flow";
-import { PrototypeMenu } from "@/components/prototype/prototype-menu";
 import { VersionMenu } from "@/components/prototype/version-menu";
 import { hintFullscreen } from "@/lib/fullscreen-hint";
 import { PrototypeFrame } from "@/components/ui/prototype-frame";
@@ -338,14 +337,10 @@ export function PrototypeDetail({ prototype }: { prototype: Prototype }) {
   const [pickedSection, setPickedSection] = useState<Selection | null>(null);
   const folder = (selected.url ?? "").split("/").pop() ?? "";
 
-  const githubUrl = repoUrl && selected.url ? `${repoUrl}/p/${selected.url.replace(/^\/p\//, "")}${selected.source ? "/_source" : ""}` : undefined;
+  // The same in the prototype's bar and the canvas's: the copy document, its settings, and the Content mode toggle.
+  const docsContent = pushed ? { on: wantContent, waiting, onToggle: () => (setWantContent((now) => !now), setWhere(null)), version: selected.key, by } : undefined;
 
-  const menu = (
-    <PrototypeMenu
-      prototype={prototype}
-      version={selected.live ? "Live" : selected.version}
-    />
-  );
+  const githubUrl = repoUrl && selected.url ? `${repoUrl}/p/${selected.url.replace(/^\/p\//, "")}${selected.source ? "/_source" : ""}` : undefined;
 
   // The page this was opened from, not one step back in the browser's history: the prototype's own screens are in that history too.
   const goBack = () => {
@@ -419,12 +414,12 @@ export function PrototypeDetail({ prototype }: { prototype: Prototype }) {
 
       <div className="stagger-in [--i:0] min-w-0 flex-1 lg:min-h-0">
         <PrototypeFrame
-          // Back, then the version list, then the prototype's menu (which used to sit in the top bar), then the canvas and the docs.
+          // Back, then the prototype's name with its menu, then the canvas and the docs.
           leading={
             <div className="flex items-center gap-2">
               {back}
-              {versionMenu}
-              {prototype.slug.startsWith("qa-") ? null : menu}
+              {/* The same name and menu as the canvas bar: versions, rename, move, delete. A design QA's build keeps its plain version list. */}
+              {prototype.slug.startsWith("qa-") ? versionMenu : <CanvasNameMenu prototype={prototype} selected={selected} onSelect={choose} variant="secondary" />}
               {/* A design QA's build beside any prototype (see `CompareView`); its folder's name is what follows `qa-` in the slug. */}
               {prototype.slug.startsWith("qa-") ? <IconButton href={`/design-qa/${prototype.slug.slice(3)}/compare`}>Compare</IconButton> : null}
             </div>
@@ -433,8 +428,8 @@ export function PrototypeDetail({ prototype }: { prototype: Prototype }) {
           reload={reload}
           openUrl={address}
           content={contentUi}
-          docs={!prototype.slug.startsWith("qa-") ? <CopyDocsMenu slug={prototype.slug} name={prototype.name} figmaUrl={prototype.figmaUrl} githubUrl={githubUrl} notionUrl={prototype.notionUrl} content={pushed ? { on: wantContent, waiting, onToggle: () => (setWantContent((now) => !now), setWhere(null)), version: selected.key, by } : undefined} /> : undefined}
-          canvasDocs={!prototype.slug.startsWith("qa-") ? (docs) => <CopyDocsMenu slug={prototype.slug} name={prototype.name} figmaUrl={prototype.figmaUrl} githubUrl={githubUrl} notionUrl={prototype.notionUrl} variant="ghost" {...docs} /> : undefined}
+          docs={!prototype.slug.startsWith("qa-") ? <CopyDocsMenu slug={prototype.slug} name={prototype.name} githubUrl={githubUrl} notionUrl={prototype.notionUrl} content={docsContent} /> : undefined}
+          canvasDocs={!prototype.slug.startsWith("qa-") ? (docs) => <CopyDocsMenu slug={prototype.slug} name={prototype.name} githubUrl={githubUrl} notionUrl={prototype.notionUrl} variant="ghost" content={docsContent} {...docs} /> : undefined}
           // The same menu, its links and its documents, in the canvas bar.
           canvasName={<CanvasNameMenu prototype={prototype} selected={selected} onSelect={choose} />}
           device={device}
