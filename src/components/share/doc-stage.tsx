@@ -16,12 +16,15 @@ const LARGE_PHONE: Device = DEVICES.find((one) => one.id === "iphone-14")!;
  */
 export function useDocStage({
   on,
+  switcher = false,
   url,
   canvasOpen,
   onCanvasOpen,
   remembered,
 }: {
   on: boolean;
+  /** The Prototype | Canvas switch (and the bar that goes with it) for a page that is writing but has its document closed. */
+  switcher?: boolean;
   url: string | null | undefined;
   canvasOpen: boolean;
   onCanvasOpen: (open: boolean) => void;
@@ -39,7 +42,7 @@ export function useDocStage({
       : `${at.pathname}${at.search}${at.hash}`;
   }, [url, on, language]);
 
-  const leading: ReactNode = on ? (
+  const leading: ReactNode = on || switcher ? (
     <Toggle
       label="Show"
       value={canvasOpen ? "canvas" : "prototype"}
@@ -55,9 +58,10 @@ export function useDocStage({
     url: shown,
     device: on ? device : remembered.device,
     onDevice: on ? onDevice : remembered.onDevice,
-    noCanvas: on,
+    noCanvas: on || switcher,
     leading,
-    center: on
+    // Whoever is writing copy has no language to pick: it is for reading a document that has translations.
+    center: on && !switcher
       ? () => <LanguageMenu value={language} onChange={setLanguage} />
       : undefined,
   };

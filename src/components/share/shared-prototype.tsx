@@ -595,7 +595,7 @@ function Shared({
   }, [composingId, author]);
   // Which phone it is shown on and how big: the one control of the toolbar kept besides comments.
   const [device, chooseDevice] = useDevice();
-  const stage = useDocStage({ on: docOpen, url: frameUrl, canvasOpen: flowOpen, onCanvasOpen: setFlowOpen, remembered: { device, onDevice: chooseDevice } });
+  const stage = useDocStage({ on: docOpen, switcher: contentOn && allowed.write, url: frameUrl, canvasOpen: flowOpen, onCanvasOpen: setFlowOpen, remembered: { device, onDevice: chooseDevice } });
   const [zoom, chooseZoom] = useZoom();
   const [inApp, chooseInApp] = useInApp();
   const [fit, chooseFit] = useFit();
@@ -657,7 +657,7 @@ function Shared({
     );
   };
   const protoShut = docOpen && protoHidden && wide;
-  const columnOpen = !((hidden || full || (flowOpen && !docOpen)) && wide);
+  const columnOpen = !((hidden || full || (flowOpen && !stage.noCanvas)) && wide);
   // Somebody has to say who they are before commenting, once, on this browser.
   const changeMode = (next: "view" | "dev" | "edit" | "comment") => {
     if (next === "comment") setTipOpen(false);
@@ -865,7 +865,7 @@ function Shared({
             } as React.CSSProperties)
           : undefined
       }
-      className={`flex w-full flex-col gap-6 overflow-x-clip py-4 sm:px-8 ${full || (flowOpen && !docOpen) ? "max-lg:!p-0" : ""} lg:h-dvh lg:flex-row lg:gap-4 lg:transition-[padding] lg:duration-[var(--dur-standard)] lg:ease-[var(--curve-standard)] ${full || (flowOpen && !docOpen) ? "lg:p-0" : "lg:p-4"}`}
+      className={`flex w-full flex-col gap-6 overflow-x-clip py-4 sm:px-8 ${full || (flowOpen && !stage.noCanvas) ? "max-lg:!p-0" : ""} lg:h-dvh lg:flex-row lg:gap-4 lg:transition-[padding] lg:duration-[var(--dur-standard)] lg:ease-[var(--curve-standard)] ${full || (flowOpen && !stage.noCanvas) ? "lg:p-0" : "lg:p-4"}`}
     >
       {!request && columnOpen && !full && !protoShut ? (
         <ColumnHandle
@@ -912,7 +912,7 @@ function Shared({
               }
             : undefined
         }
-        className={`stagger-in ${full || flowOpen ? "max-lg:hidden" : ""} min-w-0 px-5 sm:px-0 lg:flex lg:shrink-0 lg:transition-[width,margin,visibility] lg:duration-[var(--dur-standard)] lg:ease-[var(--curve-standard)] ${
+        className={`stagger-in ${full || (flowOpen && !stage.noCanvas) ? "max-lg:hidden" : ""} min-w-0 px-5 sm:px-0 lg:flex lg:shrink-0 lg:transition-[width,margin,visibility] lg:duration-[var(--dur-standard)] lg:ease-[var(--curve-standard)] ${
           columnOpen
             ? "lg:w-[var(--detail-side-width)] lg:overflow-hidden"
             : full

@@ -1173,7 +1173,7 @@ export function PrototypeFrame({
                   </div>
                 )
               ) : null}
-              {content?.onPicking ? (
+              {content?.onPicking && !showingFlow ? (
                 <span className="max-sm:hidden">
                   <Toggle
                     label="What a click does"
@@ -1227,7 +1227,7 @@ export function PrototypeFrame({
                 </div>
               ) : (
                 <div className="flex items-center gap-4">
-                  {content?.onShow ? (
+                  {content?.onShow && !showingFlow ? (
                     <Toggle
                       label="Version shown"
                       value={content.show ? "after" : "before"}
