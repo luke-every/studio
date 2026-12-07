@@ -271,6 +271,22 @@
 }
 
 /* ---------------------------------------------------------------------------
+ * trail-in — a row that turns up in a list already on screen (a new step in
+ * the process menu) eases in from a little above. `normal` timing; reduced
+ * motion zeroes the travel, leaving the fade.
+ * ------------------------------------------------------------------------- */
+@keyframes trail-in {
+  from {
+    opacity: 0;
+    transform: translateY(calc(var(--motion-travel-sm) * -1));
+  }
+}
+
+@utility trail-in {
+  animation: trail-in var(--dur-standard) var(--curve-entrance) both;
+}
+
+/* ---------------------------------------------------------------------------
  * fade-in — something that has just become ready eases in rather than
  * flashing on. Set `data-ready` when it is. Timing is `--fade-duration` and
  * `--fade-curve`. Animated while MOTION_ENABLED is off, like the others here;

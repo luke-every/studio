@@ -324,8 +324,11 @@ export function FlowCanvas({
   viewOnly = false,
   dev = false,
   viewToggle,
+  onDeletePage,
 }: {
   flow: Flow;
+  /** A page of the prototype (a route of its own) is selected and Delete is pressed: asked to confirm and remove it. Not offered to a share link. */
+  onDeletePage?: (screen: { id: string; name: string }) => void;
   /** Looked at, not worked in (a share link): nothing about how the screens are drawn is shown. */
   viewOnly?: boolean;
   /** Dev: the canvas to look at the code of, as `viewOnly` is, with the layers still there to look through (they can't be changed). */
@@ -1508,6 +1511,9 @@ export function FlowCanvas({
     shapeNow.current = shape;
   });
   const removeFrameNow = useRef<(id: string) => void>(() => {});
+  /** The page screen that is selected, if one is (a route the prototype has), for Delete to ask about. */
+  const deletePageNow = useRef<((screen: { id: string; name: string }) => void) | undefined>(undefined);
+  const pageNow = useRef<(() => { id: string; name: string } | null) | null>(null);
   const deleteGroupNow = useRef<(together: { copies: string[]; frames: string[] }) => void>(() => {});
   const movingShape = useRef<{ id: string; x: number; y: number; from: { x: number; y: number }; scale: number; group?: GroupBase; dup?: Chosen; /** What a copy would be of, kept from the press: Alt pressed later, during the drag, makes it then. */ canDup?: Chosen; copied?: boolean; moved?: boolean } | null>(null);
   useEffect(() => {
@@ -1558,6 +1564,12 @@ export function FlowCanvas({
         const frame = shapeNow.current;
         const piece = selectedNow.current && isPiece(selectedNow.current) ? selectedNow.current : null;
         const together = bunchNow.current;
+        const page = !frame && !piece && !viewOnly ? pageNow.current?.() : null;
+        if (page) {
+          event.preventDefault();
+          deletePageNow.current?.(page);
+          return;
+        }
         if (!frame && !piece && !together.copies.length && !together.frames.length) return;
         event.preventDefault();
         if (!frame && !piece) {
@@ -1575,6 +1587,12 @@ export function FlowCanvas({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
+  deletePageNow.current = onDeletePage;
+  pageNow.current = () => {
+    const keys = bunchNow.current.copies.length ? bunchNow.current.copies : selectedNow.current ? [selectedNow.current] : [];
+    const screen = keys.length === 1 && !isPiece(keys[0]) ? copyOf.get(keys[0])?.screen : undefined;
+    return screen?.params.go && !screen.url ? { id: screen.id, name: screen.name } : null;
+  };
   useEffect(() => {
     removeFrameNow.current = removeFrame;
     deleteGroupNow.current = (together) => {

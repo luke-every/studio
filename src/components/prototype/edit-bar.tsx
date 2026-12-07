@@ -7,6 +7,9 @@ import { IconButton } from "@/components/ui/button";
 import { useStudio } from "@/lib/data/studio-store";
 import { announceWrite } from "@/components/prototype/use-written";
 import { saveEdits, saveLiveEdits } from "@/lib/registry/actions";
+import { useLanguage } from "@/lib/use-language";
+
+import { LanguageToggle } from "./language-menu";
 
 import { useUser } from "@/lib/use-user";
 
@@ -66,6 +69,8 @@ export function EditBar({
   const [variantName, setVariantName] = useState("");
   const [saving, setSaving] = useState(false);
   const count = session.edits.length;
+  // Edits are written into the language on screen: what was written in one is forgotten when the page is drawn again in another.
+  const language = useLanguage();
 
   // On a live version, Save writes the copy into the prototype's own code; what was written is let go of here, the rest stays.
   // `auto` is the save that happens by itself a moment after an edit: quiet unless something couldn't be written.
@@ -75,10 +80,15 @@ export function EditBar({
   useEffect(() => {
     latest.current = session;
   });
+  useEffect(() => {
+    writtenAs.current.clear();
+    lineOf.current.clear();
+  }, [language]);
   const saveToCode = async (auto = false) => {
     setSaving(true);
     const form = new FormData();
     form.set("slug", slug);
+    form.set("lang", language);
     // Once the page has drawn an edit, the words no longer carry the mark that says which line they are; so which line an element is stays as it was first seen.
     const sent = session.edits.map((edit) => {
       if (edit.kind !== "text") return edit;
@@ -175,6 +185,7 @@ export function EditBar({
 
   return (
     <div className="relative flex items-center gap-2">
+      {live ? <LanguageToggle locked={saving || count > 0} /> : null}
       {versionOnly || live ? null : (
         <IconButton onClick={() => setAsking(asking === "variant" ? null : "variant")} disabled={!count || saving} aria-expanded={asking === "variant"}>
           Save as variant

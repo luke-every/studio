@@ -1,3 +1,5 @@
+import { sectionsInOrder } from "@/lib/copy-order";
+import { isLanguage, languageName } from "@/lib/languages";
 import "server-only";
 
 import { spawn } from "node:child_process";
@@ -10,6 +12,7 @@ import {
   cellText,
   copyMarkdown,
   copyParts,
+  type DocLanguage,
   readCopy,
   replaceCopy,
 } from "@/lib/copy-doc-build";
@@ -21,6 +24,7 @@ import { getPrototypeHistory } from "@/lib/registry";
 import { LATEST, mintShareToken } from "@/lib/share";
 
 import { readContent, readCopyFile } from "./content";
+import { getAt, readLanguage } from "./language-files";
 
 import {
   readStudioFile,
@@ -476,6 +480,7 @@ export async function createCopyDoc(
   kind: CopyKind,
   notionUrl?: string,
   keys?: string[],
+  languageIds: string[] = [],
 ) {
   guard();
   const parentUrl = (notionUrl ?? "").trim();
@@ -491,12 +496,15 @@ export async function createCopyDoc(
   // Only the lines that were chosen: a copy file holds the words of every variation, and a document is usually about one.
   const chosen = keys ? new Set(keys) : null;
   const groups = chosen
-    ? all
-        .map((group) => ({
-          ...group,
-          entries: group.entries.filter((entry) => chosen.has(entry.key)),
-        }))
-        .filter((group) => group.entries.length)
+    ? sectionsInOrder(
+        all
+          .map((group) => ({
+            ...group,
+            entries: group.entries.filter((entry) => chosen.has(entry.key)),
+          }))
+          .filter((group) => group.entries.length),
+        keys ?? [],
+      )
     : all;
   if (!groups.length) throw new Error("Choose at least one line.");
   const now = await readCopyDocs(slug);
@@ -516,14 +524,21 @@ export async function createCopyDoc(
     (docs) => (keys ? { ...docs, selection: keys.slice(0, 5000) } : docs),
   );
   const link = await sectionLinks(slug);
-  const markdown = copyMarkdown(groups, kind, name, link);
+  // The languages asked for, with what each file says now; a line it hasn't translated is empty, not English.
+  const folder = workingFolder(slug);
+  const languages: DocLanguage[] = [];
+  for (const id of languageIds.filter(isLanguage).filter((one) => one !== "en")) {
+    const tree = await readLanguage(folder, id);
+    languages.push({ id, name: languageName(id), words: (key) => getAt(tree, key.replace(/\.(\d+)(?=\.|$)/g, "[$1]")) ?? "" });
+  }
+  const markdown = copyMarkdown(groups, kind, name, link, languages);
   const outcome =
     kind === "claude"
       ? run(
           slug,
           binary,
           "claude",
-          claudePrompt(name, copyParts(groups, "claude", name, link)),
+          claudePrompt(name, copyParts(groups, "claude", name, link, languages)),
           CLAUDE_TOOLS,
           CLAUDE_BUDGET_USD,
         )

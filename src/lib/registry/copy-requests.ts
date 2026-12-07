@@ -1,6 +1,7 @@
 import "server-only";
 
 import { copyRequestsFileSchema, type CopyRequest, type CopyRequestView, type CopyStage } from "@/lib/copy-requests";
+import { isLanguage, languageName } from "@/lib/languages";
 import { getPrototype } from "@/lib/registry";
 
 import { chooseCopyLines, readContent } from "./content";
@@ -77,6 +78,7 @@ export async function listCopyRequests(slug: string): Promise<CopyRequestView[]>
       by: request.by,
       at: request.at,
       closedAt: request.closedAt,
+      languages: request.languages,
       lineCount: request.keys.length,
       waiting,
       writers: request.writers.map((writer) => {
@@ -89,7 +91,7 @@ export async function listCopyRequests(slug: string): Promise<CopyRequestView[]>
   });
 }
 
-type Input = { slug: string; keys: string[]; message: string; writers: { name: string; slackId?: string }[]; by?: string; /** Not told on Slack: the person who asked sends the links themselves. */ quiet?: boolean };
+type Input = { slug: string; keys: string[]; /** Languages to translate into, besides English: makes it a request for translations. */ languages?: string[]; message: string; writers: { name: string; slackId?: string }[]; by?: string; /** Not told on Slack: the person who asked sends the links themselves. */ quiet?: boolean };
 
 /** Asks people to write the chosen lines of the latest pushed version. Saved first; Slack tells them after. */
 export async function requestCopy(input: Input) {
@@ -109,11 +111,13 @@ export async function requestCopy(input: Input) {
   });
   if (!people.length) throw new Error("Choose who should write it.");
   const { version, keys } = await chooseCopyLines(input.slug, input.keys);
+  const languages = [...new Set((input.languages ?? []).filter(isLanguage).filter((one) => one !== "en"))];
 
   const request: CopyRequest = {
     id: crypto.randomUUID(),
     version: version.version,
     message: input.message.trim(),
+    ...(languages.length ? { languages } : {}),
     keys,
     by: by.name,
     at: new Date().toISOString(),
@@ -145,7 +149,7 @@ export async function requestCopy(input: Input) {
   await Promise.all(
     request.writers.map((one) => {
       const link = linkLine(`/c/${input.slug}/${request.id}?k=${one.key}&content=1`, "Open the copy");
-      const text = `*${by.name}* asked you to write the copy for *${prototype.name}* ${request.version} (${keys.length} ${keys.length === 1 ? "line" : "lines"}).${request.message ? `\n>${request.message.replace(/\n/g, "\n>")}` : ""}${link}`;
+      const text = `*${by.name}* asked you to ${languages.length ? `translate the copy into ${languages.map(languageName).join(", ")} for` : "write the copy for"} *${prototype.name}* ${request.version} (${keys.length} ${keys.length === 1 ? "line" : "lines"}).${request.message ? `\n>${request.message.replace(/\n/g, "\n>")}` : ""}${link}`;
       return one.slackId ? tellSlackId(one.slackId, text) : tellOnSlack(one.name, text);
     }),
   );

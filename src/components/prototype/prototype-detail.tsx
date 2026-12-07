@@ -6,6 +6,7 @@ import { useEditComponent } from "@/components/prototype/use-fork";
 import { CanvasNameMenu } from "@/components/prototype/canvas-name-menu";
 import { CopyDocsMenu } from "@/components/prototype/copy-docs-menu";
 import { useRouter } from "next/navigation";
+import { DialogForm } from "@/components/ui/dialog-form";
 import { ChevronRightIcon } from "@/components/shell/nav-icons";
 import { ContentPanel } from "@/components/share/content-panel";
 import type { ContentUi } from "@/components/prototype/content-layer";
@@ -14,8 +15,10 @@ import { awaitingReview, keyOf, newContentId, ownOption, type Where } from "@/li
 import { IconButton } from "@/components/ui/button";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
+import { LanguageMenu } from "@/components/prototype/language-menu";
+import { setLanguage } from "@/lib/use-language";
 import { ViewMenu } from "@/components/prototype/view-menu";
-import { ControlsPanel, VariantPicker, VariantsDropdown } from "@/components/prototype/controls-panel";
+import { ControlsPanel, PagePicker, VariantPicker, VariantsDropdown } from "@/components/prototype/controls-panel";
 import { useVersionVariants } from "@/components/prototype/use-version-variants";
 import { usePrototypeControls } from "@/components/prototype/use-prototype-controls";
 import { usePrototypeFlow } from "@/components/prototype/use-prototype-flow";
@@ -34,7 +37,7 @@ import { SelectionPanel } from "@/components/handoff/part-panel";
 import { useHandoffData } from "@/components/handoff/use-handoff-data";
 import { useHandoffStatus } from "@/components/handoff/use-handoff-status";
 import type { Selection } from "@/lib/handoff-selection";
-import { markHandoffComponent, reviewToken, unmarkHandoffComponent } from "@/lib/registry/actions";
+import { markHandoffComponent, removePage, reviewToken, unmarkHandoffComponent } from "@/lib/registry/actions";
 import { useUser } from "@/lib/use-user";
 import type { Prototype, PrototypeVersion } from "@/lib/registry/types";
 import { AskMenu } from "./ask-menu";
@@ -62,6 +65,8 @@ export function PrototypeDetail({ prototype }: { prototype: Prototype }) {
   const [zoom, chooseZoom] = useZoom();
   const [inApp, chooseInApp] = useInApp();
   const [fit, chooseFit] = useFit();
+  // A prototype is opened in English.
+  useEffect(() => setLanguage("en"), [prototype.slug]);
   const fromUrl = useUrlParam("v");
   const variantFromUrl = useUrlParam("variant");
   // Chosen by id, so renaming a version doesn't lose it.
@@ -154,9 +159,9 @@ export function PrototypeDetail({ prototype }: { prototype: Prototype }) {
   const controlled = selected.url ? withParams(applyControls(selected.url, offered, values), extra) : undefined;
   // A project with no prototype yet has nothing to serve: its canvas opens on an address that is never loaded, with no screens.
   const canvasOnly = !!selected.blank;
-  // One template for a project: once it has one, this is a prototype and there is nothing more to add.
   const editComponent = useEditComponent(prototype.slug, canvasOnly, (message) => notify(message, true));
-  const addTemplate = useAddTemplate(prototype.slug, canvasOnly, (message) => notify(message, true));
+  // A project's first template makes it a prototype; after that, a template is another page in the running prototype.
+  const addTemplate = useAddTemplate(prototype.slug, canvasOnly || !!selected.live, !canvasOnly, (message) => notify(message, true));
   const address = controlled ? withVariant(controlled) : canvasOnly ? `/p/${prototype.slug}/v0-0` : undefined;
 
   // Comments are listed for the whole version; choosing one left on another setup puts the prototype in that setup.
@@ -207,9 +212,10 @@ export function PrototypeDetail({ prototype }: { prototype: Prototype }) {
   })();
 
   // The flow, when it has one, is looked at instead of the prototype; like a mode, it takes the side column's room.
-  const fetchedFlow = usePrototypeFlow(canvasOnly ? undefined : address?.split("?")[0]);
+  const fetchedFlow = usePrototypeFlow(canvasOnly ? undefined : address?.split("?")[0], selected.live ? { slug: prototype.slug } : undefined);
   const flow = canvasOnly ? EMPTY_FLOW : fetchedFlow;
   const [flowOpen, setFlowOpen] = useState(canvasOnly);
+  const [deletingPage, setDeletingPage] = useState<{ id: string; name: string } | null>(null);
   // A link into the canvas (`?canvas=1&find=…`, as the copy docs carry): it opens the canvas once, zoomed to the section the lines belong to.
   const canvasParam = useUrlParam("canvas");
   const findParam = useUrlParam("find");
@@ -383,9 +389,19 @@ export function PrototypeDetail({ prototype }: { prototype: Prototype }) {
     : picker
       ? (picker.options.find((option) => option.value === values[picker.id])?.label ?? picker.options[0].label)
       : "Options";
+  // A page added to the prototype is a screen of its flow that opens a route of its own (`go`): it is chosen here, and the frame is loaded on it.
+  const pages = (fetchedFlow?.screens ?? []).filter((screen) => Object.keys(screen.params).every((key) => key === "go"));
+  const pageNow = pages.find((screen) => (screen.params.go ?? "") === (placed.go ?? ""))?.id ?? pages[0]?.id ?? "";
+  const choosePage = (id: string) => {
+    const go = pages.find((screen) => screen.id === id)?.params.go;
+    setPlace({ id: selected.id, params: go ? { ...placed, go } : Object.fromEntries(Object.entries(placed).filter(([key]) => key !== "go")) });
+    // The page it is on is not the address's to change while it is live: it is loaded again on the new one.
+    setReload((count) => count + 1);
+  };
   const options =
-    offered || variants.length ? (
+    offered || variants.length || pages.length > 1 ? (
       <>
+        {pages.length > 1 ? <PagePicker pages={pages.map((screen) => ({ id: screen.id, label: screen.name }))} value={pageNow} onChange={choosePage} /> : null}
         {variants.length ? <VariantPicker variants={variants} value={variant} onChange={chooseVariant} /> : null}
         {offered ? (
           <ControlsPanel controls={offered} values={values} onChange={(id, value) => setPicked({ id: selected.id, values: { ...mine, [id]: value } })} />
@@ -427,7 +443,10 @@ export function PrototypeDetail({ prototype }: { prototype: Prototype }) {
           fit={fit}
           inApp={inApp}
           center={({ scale, device: shown }) => (
-            <ViewMenu device={shown ?? device} zoom={zoom} fit={fit} fitted={scale} inApp={inApp} onInApp={chooseInApp} onDevice={chooseDevice} onZoom={chooseZoom} onFit={chooseFit} />
+            <>
+              <ViewMenu device={shown ?? device} zoom={zoom} fit={fit} fitted={scale} inApp={inApp} onInApp={chooseInApp} onDevice={chooseDevice} onZoom={chooseZoom} onFit={chooseFit} />
+              {selected.live ? <LanguageMenu /> : null}
+            </>
           )}
           // The tile's picture is of the default phone and setup, so it is only
           // the placeholder while the prototype is shown that way.
@@ -475,6 +494,7 @@ export function PrototypeDetail({ prototype }: { prototype: Prototype }) {
             return `${window.location.origin}/api/handoff/element?${new URLSearchParams({ slug: prototype.slug, version: folder, token: minted.value, loc, ...(notes?.length ? { notes: notes.join(",") } : {}), ...(githubUrl ? { github: githubUrl.replace(/\/p\/.*$/, "") } : {}) })}`;
           }}
           addTemplate={addTemplate}
+          onDeletePage={selected.live ? setDeletingPage : undefined}
           editComponent={editComponent}
           focusFind={focusFind}
           focusId={focusId}
@@ -509,6 +529,22 @@ export function PrototypeDetail({ prototype }: { prototype: Prototype }) {
           }
           bottom={options ? <VariantsDropdown label={variantsLabel}>{options}</VariantsDropdown> : undefined}
         />
+        {deletingPage ? (
+          <DialogForm
+            title={`Delete “${deletingPage.name}”?`}
+            description="This page is removed from the prototype. Its folder moves to the Trash."
+            submitLabel="Delete"
+            busyLabel="Deleting…"
+            destructive
+            onClose={() => setDeletingPage(null)}
+            onSubmit={async () => {
+              const result = await removePage({ slug: prototype.slug, screenId: deletingPage.id });
+              if (!result.ok) return result.error;
+              notify(`Deleted ${deletingPage.name}`);
+              return null;
+            }}
+          />
+        ) : null}
       </div>
     </div>
   );

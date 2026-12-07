@@ -14,12 +14,15 @@ import { KIND_LABEL, type Comment } from "@/lib/comments";
 import { listComments, listReviews } from "@/lib/registry/actions";
 import { dueLabel, pastDue, variantOf, type Review } from "@/lib/reviews";
 
+/** What was read last, by prototype: shown at once when the list is opened again, then brought up to date. */
+const last = new Map<string, Review[]>();
+
 /**
  * A prototype's review requests, read from the store: newest first, and, when asked, the comments that were left for each (by
  * review id). Read when it becomes `active` and whenever the window is come back to, which is when somebody has probably finished.
  */
 export function useReviews(slug: string, { active = true, comments = false }: { active?: boolean; comments?: boolean } = {}) {
-  const [reviews, setReviews] = useState<Review[] | null>(null);
+  const [reviews, setReviews] = useState<Review[] | null>(() => last.get(slug) ?? null);
   const [problem, setProblem] = useState<string | null>(null);
   const [left, setLeft] = useState<Record<string, Comment[]>>({});
 
@@ -27,6 +30,7 @@ export function useReviews(slug: string, { active = true, comments = false }: { 
     const result = await listReviews(slug);
     if (!result.ok) return setProblem(result.error);
     setProblem(null);
+    last.set(slug, result.value);
     setReviews(result.value);
     if (!comments) return;
     // The comments live with their version, so each version asked about is read once.

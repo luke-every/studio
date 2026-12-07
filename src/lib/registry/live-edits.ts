@@ -5,7 +5,10 @@ import { extname, join } from "node:path";
 
 import type { Edit } from "@/lib/edits";
 
+import type { LanguageId } from "@/lib/languages";
+
 import { designTokens } from "./design-system";
+import { getAt, languageFile, languageFilePath, printLanguage, readEnglish, readLanguage, setAt } from "./language-files";
 import { workingFolder } from "./local-prototypes";
 import { writeSourceEdits } from "./source-edits";
 import { recordWrite, stepWrite } from "./written-history";
@@ -89,7 +92,7 @@ async function store(folder: string, upload: Upload) {
   return `/img/uploads/${name}`;
 }
 
-export async function saveLiveEdits(slug: string, all: Edit[], uploads: Map<string, Upload> = new Map()): Promise<LiveSave> {
+export async function saveLiveEdits(slug: string, all: Edit[], uploads: Map<string, Upload> = new Map(), language: LanguageId = "en"): Promise<LiveSave> {
   const folder = workingFolder(slug);
   const file = join(folder, "src", "lib", "copy.ts");
   const result: LiveSave = { saved: [], where: [], left: [] };
@@ -124,6 +127,50 @@ export async function saveLiveEdits(slug: string, all: Edit[], uploads: Map<stri
     return finish();
   }
   const leaves = await leavesOf(code);
+
+  // In another language the words and pictures go to that language's file, at the place the English line has (the page numbers its lines by the English file in every language).
+  if (language !== "en") {
+    const tree = await readLanguage(folder, language);
+    const lines: { path: string; text: string }[] = [];
+    const placed = (path: string) => lines.some((line) => line.path === path);
+    for (const edit of texts) {
+      const leaf = edit.copy === undefined ? null : leaves[edit.copy];
+      if (!leaf) skip(edit.selector, "These words aren't one line of the copy file, so there's nowhere certain to write them.");
+      else if (leaf.text === null) skip(edit.selector, `${leaf.path} is built from parts in copy.ts, so it can't be changed here.`);
+      else {
+        // What the page showed: the language's own line, or the English one it falls back to.
+        const shown = getAt(tree, leaf.path) ?? leaf.text;
+        if (edit.text === shown) result.saved.push(edit.selector);
+        else if (edit.was !== shown) skip(edit.selector, `The ${language.toUpperCase()} copy has changed since this page loaded. Reload it and try again.`);
+        else if (placed(leaf.path)) skip(edit.selector, `${leaf.path} was edited twice.`);
+        else {
+          lines.push({ path: leaf.path, text: edit.text });
+          result.saved.push(edit.selector);
+          result.where.push(`${language.toUpperCase()} ${leaf.path}`);
+        }
+      }
+    }
+    for (const edit of pictures) {
+      const leaf = edit.copy === undefined ? null : leaves[edit.copy];
+      const upload = uploads.get(edit.src);
+      if (!leaf || leaf.text === null || !IMAGE.test(leaf.text)) skip(edit.selector, "This picture isn't one of the images in the prototype's copy.ts, so there's nowhere certain to write the new one.");
+      else if (!upload) skip(edit.selector, "The picture didn't arrive. Pick it again.");
+      else if (placed(leaf.path)) skip(edit.selector, `${leaf.path} was replaced twice.`);
+      else {
+        lines.push({ path: leaf.path, text: await store(folder, upload) });
+        result.saved.push(edit.selector);
+        result.where.push(`${language.toUpperCase()} ${leaf.path}`);
+      }
+    }
+    if (!lines.length) return finish();
+    const before = await readFile(languageFile(folder, language), "utf8").catch(() => "");
+    for (const line of lines) setAt(tree, line.path, line.text);
+    const out = printLanguage(language, tree, await readEnglish(folder));
+    await writeFile(`${languageFile(folder, language)}.tmp`, out);
+    await rename(`${languageFile(folder, language)}.tmp`, languageFile(folder, language));
+    touched.push({ path: languageFilePath(language), before, after: out });
+    return finish();
+  }
 
   const changes: { leaf: Leaf; text: string }[] = [];
   const taken = (leaf: Leaf) => changes.some((change) => change.leaf === leaf);

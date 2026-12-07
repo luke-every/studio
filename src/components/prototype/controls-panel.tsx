@@ -176,6 +176,22 @@ export function VariantPicker({
   );
 }
 
+/** The pages of the prototype, from its flow: the first page, and each page added to it as a route of its own. */
+export function PagePicker({ pages, value, onChange }: { pages: { id: string; label: string }[]; value: string; onChange: (id: string) => void }) {
+  return (
+    <div className="flex flex-col gap-2 [&_*:focus-visible]:outline-none">
+      <p className="text-16 text-foreground">Pages</p>
+      <div role="radiogroup" aria-label="Pages" className="flex flex-wrap gap-1.5">
+        {pages.map((page) => (
+          <IconButton key={page.id} size="sm" role="radio" aria-checked={value === page.id} onClick={() => onChange(page.id)} className={`!text-11 ${value === page.id ? controlOn : ""}`}>
+            <OptionName>{page.label}</OptionName>
+          </IconButton>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /** On a phone the variants and controls are one dropdown at the foot of the prototype, opening upward, instead of a block beside it. */
 export function VariantsDropdown({ label, children, above = true }: { label: string; children: ReactNode; /** Opens upward, from a control at the foot of the page; off for one in a bar. */ above?: boolean }) {
   const [open, setOpen] = useState(false);

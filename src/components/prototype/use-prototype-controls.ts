@@ -29,15 +29,18 @@ export function usePrototypeControls(url: string | undefined, live?: { slug: str
         .then((response) => (response.ok ? response.text() : ""))
         .catch(() => "")
         .then((text) => {
-          if (!current || text === last) return;
-          if (last !== null) changed.current?.();
-          last = text;
+          if (!current) return;
           let json: unknown = null;
           try {
             json = text ? JSON.parse(text) : null;
           } catch {
             // A file half written reads as none until the next change.
           }
+          // The file also holds the flow: only a change to the controls is a change here, so adding a screen doesn't reload the prototype.
+          const mine = text ? JSON.stringify((json as { controls?: unknown } | null)?.controls ?? null) : "";
+          if (mine === last) return;
+          if (last !== null) changed.current?.();
+          last = mine;
           const parsed = controlsSchema.safeParse(json);
           setLoaded({ url, controls: parsed.success && parsed.data.controls.length ? parsed.data : null });
         });

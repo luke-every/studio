@@ -36,6 +36,7 @@ const ROOT = PROTOTYPES;
 const QA_ROOT = DESIGN_QA;
 const QA_PREFIX = "qa-";
 const SCAFFOLD = join(homedir(), ".claude", "skills", "newprototype", "scaffold.sh");
+const ADD_PAGE = join(homedir(), ".claude", "skills", "newprototype", "add-page.mjs");
 const KITS = join(CONVENTIONS, "starter", "optional-stubs");
 /** How much of the screen a reconnecting panel gets back. */
 const KEEP = 200_000;
@@ -53,8 +54,8 @@ for (const target of existsSync(prebuilds) ? readdirSync(prebuilds) : []) {
 // opened in the panel think it is that session's child (and stops it saving its transcript). What you set in ~/.zshrc is
 // exported again by the shell itself.
 // What a terminal, a push or a dev server starts with. Not the studio's own `NODE_ENV` and Next variables, which this process inherits when the studio starts it: a prototype's `next build` run
-// with `NODE_ENV=development` fails on `/_global-error`.
-const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(CLAUDE|NEXT_|__NEXT|NODE_ENV$)/i.test(name)));
+// with `NODE_ENV=development` fails on `/_global-error`. Nor its `PORT` (the studio's): a prototype's server given it fails to start, as that port is taken.
+const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(CLAUDE|NEXT_|__NEXT|NODE_ENV$|PORT$)/i.test(name)));
 
 // What the studio selected in the prototype reaches Claude through two hooks (scripts/studio-hook.mjs), which only the sessions
 // started here load, with `claude --settings`: as a prompt is sent, the hook asks this helper what is selected and Claude
@@ -207,6 +208,14 @@ function checkNew(params) {
   const base = slugify(name);
   // A project is a folder with nothing in it yet but a canvas: no template, no install.
   const project = params.get("kind") === "project";
+  // A page added to a prototype that is already running: the template's page becomes a route of its own in it.
+  if (params.get("kind") === "page") {
+    const slug = params.get("slug") ?? "";
+    // Said to the page instead of refused, so it can tell the person what is wrong.
+    if (!SLUG.test(slug) || !existsSync(join(ROOT, slug, "package.json"))) return { page: true, problem: `${slug || "That prototype"} isn't a prototype in ~/Claude/prototypes, so a page can't be added to it.` };
+    if (!templates().templates.some((item) => item.name === template && item.name !== "blank")) return { page: true, problem: `There is no template called ${template || "that"}.` };
+    return { page: true, slug, template };
+  }
   // A template added to a project that has none: the folder is already there, holding only the studio's note.
   if (params.get("kind") === "template") {
     const slug = params.get("slug") ?? "";
@@ -350,9 +359,27 @@ async function createPrototype(ws, { name, template, team, base, project, existi
     try {
       mkdirSync(join(dir, ".studio"), { recursive: true });
       // It is a prototype now: no longer only a canvas.
-      writeFileSync(join(dir, ".studio", "new.json"), JSON.stringify({ name, team: team || undefined, notion: notion || undefined }, null, 2));
+      writeFileSync(join(dir, ".studio", "new.json"), JSON.stringify({ name, team: team || undefined, notion: notion || undefined, template: template && template !== "blank" ? template : undefined }, null, 2));
     } catch {}
     say({ done: { slug } });
+  });
+}
+
+/** Adds a template's page to a prototype in ~/Claude/prototypes as a route of its own (add-page.mjs), and says when it is there: `{ done: { route } }`. */
+function addPage(ws, { slug, template }) {
+  const say = (message) => {
+    if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(message));
+  };
+  const child = run(process.execPath, [ADD_PAGE, template, "--dir", join(ROOT, slug)], { env, stdio: ["ignore", "pipe", "pipe"] });
+  let output = "";
+  child.stdout.on("data", (data) => (output += data));
+  child.stderr.on("data", (data) => (output += data));
+  child.on("error", () => say({ error: "Couldn't add the page." }));
+  child.on("close", (code) => {
+    const lines = output.split("\n").map((line) => line.trim());
+    const route = lines.find((line) => line.startsWith("ROUTE:"))?.slice(6).trim();
+    if (code !== 0 || !route) return say({ error: lines.find((line) => line.startsWith("ERROR:"))?.slice(6).trim() ?? "The page couldn't be added." });
+    say({ done: { slug, route } });
   });
 }
 
@@ -926,7 +953,7 @@ server.on("upgrade", (request, socket, head) => {
   if (url.pathname === "/new") {
     const wanted = checkNew(url.searchParams);
     if (!wanted) return refuse();
-    return wss.handleUpgrade(request, socket, head, (ws) => void createPrototype(ws, wanted));
+    return wss.handleUpgrade(request, socket, head, (ws) => void (wanted.problem ? ws.send(JSON.stringify({ error: wanted.problem })) : wanted.page ? addPage(ws, wanted) : createPrototype(ws, wanted)));
   }
   const slug = url.searchParams.get("slug") ?? "";
   if (!SLUG.test(slug) || !existsSync(folderOf(slug))) return refuse();

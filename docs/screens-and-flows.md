@@ -10,7 +10,7 @@ drawn live from the working pages: never a screenshot, never a thumbnail. Four t
 | **Component** | A reusable piece of the website, with its **states** (each state is a screen of it). |
 | **Note** | Words attached to a screen, a flow or a component, optionally to one breakpoint. |
 
-**Words on the canvas (decided Dec 2026).** The prototype's own pages, which Claude drafts at the first push (`flow.json`),
+**Words on the canvas (decided Dec 2026).** The prototype's own pages, which Claude drafts into the prototype's `public/studio.json` (`flow`),
 are **Screens**: they are what the prototype is, and the canvas labels them so once there are flows beside them. A **Flow**
 is only a short, named path someone recorded in the studio (a section of live screens joined by "Tap …" arrows), most often
 a state the pages can't describe: a modal, an error, the allergen variant. Nothing calls the whole screen map a flow.

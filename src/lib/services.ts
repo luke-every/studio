@@ -113,7 +113,7 @@ export async function listServices(): Promise<Service[]> {
   const [studio, terminal, storybook, prototypes, qa, sessions] = await Promise.all([listener(STUDIO_PORT), listener(TERMINAL_PORT), listener(STORYBOOK_PORT), devServers(), listItems().catch(() => []), claudeSessions()]);
   const fixed: Service[] = [
     { id: "studio", name: "Studio", port: STUDIO_PORT, running: Boolean(studio), actions: ["restart"] },
-    { id: "terminal", name: "Terminal", port: TERMINAL_PORT, running: Boolean(terminal), actions: terminal ? ["stop", "restart"] : ["start"] },
+    { id: "terminal", name: "Local helper", port: TERMINAL_PORT, running: Boolean(terminal), actions: terminal ? ["stop", "restart"] : ["start"] },
     { id: "storybook", name: "Storybook", port: STORYBOOK_PORT, running: Boolean(storybook), actions: storybook ? ["stop", "restart"] : ["start"] },
   ];
   const dev = [...prototypes].filter(([slug]) => !slug.startsWith(QA_PREFIX)).sort(([a], [b]) => a.localeCompare(b)).map(([slug, port]): Service => ({ id: `prototype:${slug}`, name: slug, port, running: true, actions: ["stop", "restart"] }));

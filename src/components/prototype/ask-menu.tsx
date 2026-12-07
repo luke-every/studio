@@ -4,12 +4,13 @@ import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { MotionPopover } from "@/components/motion";
-import { CheckIcon, PencilIcon, PlusIcon, ReviewIcon, UndoIcon } from "@/components/shell/nav-icons";
+import { CheckIcon, GlobeIcon, ImportIcon, PencilIcon, PlusIcon, ReviewIcon, UndoIcon } from "@/components/shell/nav-icons";
 import { UnreadBadge } from "@/components/shell/notifications-menu";
 import { UserAvatar } from "@/components/shell/user-avatar";
-import { Button, IconButton } from "@/components/ui/button";
+import { IconButton } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
 import { Stamp } from "@/components/ui/stamp";
+import { languageName } from "@/lib/languages";
 import type { ProcessStep } from "@/lib/process";
 import { addStep, listSteps, setStepClosed } from "@/lib/registry/actions";
 import { useUser } from "@/lib/use-user";
@@ -21,18 +22,23 @@ import { RequestReviewDialog } from "./request-review-dialog";
 import { RequestsModal, type RequestKind } from "./requests-modal";
 import { useReviews } from "./review-list";
 import { SendCopyDialog } from "./send-copy-dialog";
+import { StoryblokDialog } from "./storyblok-dialog";
 import { useCopyRequests } from "./use-copy-requests";
 import { ReviewState } from "./review-state";
 import { useReviewChoices } from "./use-review-choices";
+
+/** The steps read last, by prototype: shown at once when the menu is opened again, then brought up to date. */
+const lastSteps = new Map<string, ProcessStep[]>();
 
 const rowClass = "flex w-full items-center gap-2.5 rounded-[var(--r-control)] px-2.5 py-1.5 text-left text-14 text-foreground hover:bg-menu-hover";
 
 /** The kinds of step that can be added, and what each starts. */
 const ADD = [
   { id: "copy", label: "Copy", icon: PencilIcon },
+  { id: "translations", label: "Translations", icon: GlobeIcon },
   { id: "review", label: "Review", icon: ReviewIcon },
+  { id: "storyblok", label: "Storyblok", icon: ImportIcon },
   { id: "handoff", label: "Handoff to dev", icon: CheckIcon },
-  { id: "other", label: "Other", icon: PlusIcon },
 ] as const;
 
 /**
@@ -48,18 +54,20 @@ export function AskMenu({ prototype, version }: { prototype: Prototype; version:
   const [requestsOpen, setRequestsOpen] = useState<RequestKind | null>(null);
   // A copy request with words handed in opens on those words, to read.
   const [reading, setReading] = useState<string | null>(null);
+  const [storyblok, setStoryblok] = useState(false);
   const [adding, setAdding] = useState(false);
-  const [naming, setNaming] = useState(false);
-  const [title, setTitle] = useState("");
+  const [translating, setTranslating] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   // Read from the start, not only when the menu is open: the count on the icon says whether something has come back.
   const { reviews } = useReviews(prototype.slug);
   const { requests: copies } = useCopyRequests(prototype.slug);
   const needsYou = (copies?.filter((request) => !request.closedAt && request.waiting).length ?? 0) + (reviews?.filter((review) => !review.closedAt && review.reviewers.some((one) => one.doneAt)).length ?? 0);
-  const [steps, setSteps] = useState<ProcessStep[] | null>(null);
+  const [steps, setSteps] = useState<ProcessStep[] | null>(() => lastSteps.get(prototype.slug) ?? null);
   const loadSteps = useCallback(async () => {
     const result = await listSteps(prototype.slug);
-    if (result.ok) setSteps(result.value);
+    if (!result.ok) return;
+    lastSteps.set(prototype.slug, result.value);
+    setSteps(result.value);
   }, [prototype.slug]);
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- read when the menu opens
@@ -79,19 +87,18 @@ export function AskMenu({ prototype, version }: { prototype: Prototype; version:
     setOpen(false);
     setRequestsOpen(next);
   };
-  const add = async (kind: "handoff" | "other", name: string) => {
+  const add = async (kind: "handoff", name: string) => {
     setProblem(null);
     const result = await addStep(prototype.slug, kind, name, me ?? undefined);
     if (!result.ok) return setProblem(result.error);
     setAdding(false);
-    setNaming(false);
-    setTitle("");
     await loadSteps();
   };
   const pick = (id: (typeof ADD)[number]["id"]) => {
     if (id === "copy" || id === "review") return choose(id);
-    if (id === "handoff") return void add("handoff", "Handoff to dev");
-    setNaming(true);
+    if (id === "storyblok") return void (setOpen(false), setStoryblok(true));
+    if (id === "translations") return void (setOpen(false), setTranslating(true));
+    void add("handoff", "Handoff to dev");
   };
 
   // Every kind of step in one trail, oldest first.
@@ -103,6 +110,17 @@ export function AskMenu({ prototype, version }: { prototype: Prototype; version:
           ...steps.map((step) => ({ kind: "step" as const, at: step.at, step })),
         ].sort((a, b) => a.at.localeCompare(b.at))
       : null;
+
+  // Rows the trail did not have a moment ago ease in; the ones it already showed (and everything the first time) just stand there.
+  const keys = trail?.map((item) => `${item.kind}:${item.kind === "step" ? item.step.id : item.kind === "review" ? item.review.id : item.request.id}`).join("\n") ?? null;
+  const [known, setKnown] = useState<ReadonlySet<string> | null>(null);
+  useEffect(() => {
+    if (keys === null) return;
+    const now = new Set(keys.split("\n").filter(Boolean));
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- remembers what has been shown
+    setKnown((before) => (before ? new Set([...before, ...now]) : now));
+  }, [keys]);
+  const arrived = (id: string) => !!known && !known.has(id);
 
   return (
     <>
@@ -130,7 +148,7 @@ export function AskMenu({ prototype, version }: { prototype: Prototype; version:
                 if (item.kind === "step") {
                   const done = !!item.step.closedAt;
                   return (
-                    <li key={`step:${key}`} className="flex items-start gap-1 pr-1">
+                    <li key={`step:${key}`} className={`flex items-start gap-1 pr-1 ${arrived(`step:${key}`) ? "trail-in" : ""}`}>
                       <div className="flex min-w-0 flex-1 gap-2.5 px-2.5 py-2">
                         <Dot done={done} />
                         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -172,7 +190,7 @@ export function AskMenu({ prototype, version }: { prototype: Prototype; version:
                           ? { label: "Opened", tone: "near" }
                           : { label: "Sent", tone: "quiet" };
                 return (
-                  <li key={`${item.kind}:${key}`}>
+                  <li key={`${item.kind}:${key}`} className={arrived(`${item.kind}:${key}`) ? "trail-in" : undefined}>
                     {/* The step first, then who is in it and where each has got to, then the quiet line: who asked, when, and which version. */}
                     <button
                       type="button"
@@ -184,7 +202,7 @@ export function AskMenu({ prototype, version }: { prototype: Prototype; version:
                       <Dot done={closed} attention={attention} />
                       <span className="flex min-w-0 flex-1 flex-col gap-1.5">
                         <span className="flex items-baseline justify-between gap-3">
-                          <span className="text-14 font-medium text-foreground">{item.kind === "review" ? "Review" : "Copy"}</span>
+                          <span className="text-14 font-medium text-foreground">{item.kind === "review" ? "Review" : item.request.languages?.length ? "Translations" : "Copy"}</span>
                           <Chip tone={status.tone}>{status.label}</Chip>
                         </span>
                         <span className="flex flex-col gap-1">
@@ -199,7 +217,7 @@ export function AskMenu({ prototype, version }: { prototype: Prototype; version:
                           ))}
                         </span>
                         <span className="text-12 text-foreground-subtle">
-                          {item.kind === "review" ? item.review.by : item.request.by} · <Stamp iso={item.at} relative /> · {at}{due ? ` · ${dueLabel(due, item.kind === "review" ? item.review.dueBy : undefined)}` : ""}
+                          {item.kind === "review" ? item.review.by : item.request.by} · <Stamp iso={item.at} relative /> · {at}{item.kind === "copy" && item.request.languages?.length ? ` · ${item.request.languages.map(languageName).join(", ")}` : ""}{due ? ` · ${dueLabel(due, item.kind === "review" ? item.review.dueBy : undefined)}` : ""}
                         </span>
                       </span>
                     </button>
@@ -210,20 +228,7 @@ export function AskMenu({ prototype, version }: { prototype: Prototype; version:
           )}
           {problem ? <p role="alert" className="px-2.5 py-1.5 text-12 text-destructive">{problem}</p> : null}
           <div role="separator" className="my-1 h-px bg-border" />
-          {naming ? (
-            <form
-              className="flex items-center gap-2 px-2.5 py-1.5"
-              onSubmit={(event) => {
-                event.preventDefault();
-                void add("other", title);
-              }}
-            >
-              <input autoFocus value={title} onChange={(event) => setTitle(event.target.value)} maxLength={80} placeholder="Name the step" aria-label="Name the step" className="h-8 min-w-0 flex-1 rounded-[var(--r-control)] border border-border bg-surface px-2 text-14 text-foreground outline-none focus:border-border-strong" />
-              <Button type="submit" variant="primary" disabled={!title.trim()} className="!h-8 !px-3">
-                Add
-              </Button>
-            </form>
-          ) : adding ? (
+          {adding ? (
             ADD.map((option) => (
               <button key={option.id} type="button" role="menuitem" onClick={() => pick(option.id)} className={rowClass}>
                 <option.icon />
@@ -241,7 +246,9 @@ export function AskMenu({ prototype, version }: { prototype: Prototype; version:
 
       {/* Drawn on the body: inside the bar they would sit in the frame's own stacking, under its resize handle. */}
       {dialog === "review" ? createPortal(<RequestReviewDialog prototype={prototype} version={version} onDone={() => setRequestsOpen("review")} onClose={() => setDialog(null)} />, document.body) : null}
+      {translating ? createPortal(<SendCopyDialog slug={prototype.slug} name={prototype.name} translations onDone={() => setRequestsOpen("copy")} onClose={() => setTranslating(false)} />, document.body) : null}
       {dialog === "copy" ? createPortal(<SendCopyDialog slug={prototype.slug} name={prototype.name} onDone={() => setRequestsOpen("copy")} onClose={() => setDialog(null)} />, document.body) : null}
+      {storyblok ? createPortal(<StoryblokDialog slug={prototype.slug} onClose={() => setStoryblok(false)} />, document.body) : null}
       {reading ? createPortal(<CopyReviewModal slug={prototype.slug} version={reading} onClose={() => setReading(null)} />, document.body) : null}
       {requestsOpen ? createPortal(<RequestsModal slug={prototype.slug} start={requestsOpen} onAsk={(kind) => (setRequestsOpen(null), setDialog(kind))} onClose={() => setRequestsOpen(null)} />, document.body) : null}
     </>

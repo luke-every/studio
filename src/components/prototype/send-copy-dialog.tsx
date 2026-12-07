@@ -10,17 +10,18 @@ import { fieldClass } from "@/components/ui/dialog-form";
 import { readSeenLines } from "@/lib/prototype-frame-ref";
 import { copywriterChoices, requestCopy } from "@/lib/registry/actions";
 import { linksText, writeClipboard } from "@/lib/clipboard";
+import { LANGUAGES } from "@/lib/languages";
 import { useStudio } from "@/lib/data/studio-store";
 import { useUser } from "@/lib/use-user";
 
-import { LinePicker, startingChoice, type PickerSections } from "./line-picker";
+import { chosenInOrder, LinePicker, startingChoice, type PickerSections } from "./line-picker";
 import { PeoplePicker, type Picked } from "./people-picker";
 
 /**
  * Sending the latest pushed version for copywriting, in two steps: which lines are written, then who writes them and a message if there is something to
  * say. The request is kept, and they are told on Slack; what was chosen last time is ticked.
  */
-export function SendCopyDialog({ slug, name: prototypeName, onDone, onClose }: { slug: string; name: string; /** What follows a request being made: the page it is listed on when none is given. */ onDone?: () => void; onClose: () => void }) {
+export function SendCopyDialog({ slug, name: prototypeName, translations = false, onDone, onClose }: { slug: string; name: string; /** A request for translations: after the lines, which languages. */ translations?: boolean; /** What follows a request being made: the page it is listed on when none is given. */ onDone?: () => void; onClose: () => void }) {
   const router = useRouter();
   const { name } = useUser();
   const { notify } = useStudio();
@@ -29,6 +30,7 @@ export function SendCopyDialog({ slug, name: prototypeName, onDone, onClose }: {
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
   // The numbers of the lines the page shows now: null where the page can't say.
   const [seen, setSeen] = useState<ReadonlySet<number> | null>(null);
+  const [languages, setLanguages] = useState<ReadonlySet<string>>(new Set());
   const [writers, setWriters] = useState<Picked[]>([]);
   const [message, setMessage] = useState("");
   // The message is there when it is asked for: most requests have nothing to add.
@@ -52,11 +54,11 @@ export function SendCopyDialog({ slug, name: prototypeName, onDone, onClose }: {
 
   // Told on Slack, or (`quiet`) only made, with their links copied to be sent some other way.
   const send = async (quiet: boolean) => {
-    if (busy || !writers.length || !chosen.size) return;
+    if (busy || !writers.length || !chosen.size || (translations && !languages.size)) return;
     if (!name) return setProblem("Choose who you are first, from the menu at the top right.");
     setBusy(true);
     setProblem(null);
-    const made = requestCopy({ slug, keys: [...chosen], message, writers, by: name, quiet });
+    const made = requestCopy({ slug, keys: chosenInOrder(sections, seen, chosen), languages: translations ? [...languages] : undefined, message, writers, by: name, quiet });
     try {
       if (quiet) {
         // Copied from this tap, with the links still being made.
@@ -78,7 +80,7 @@ export function SendCopyDialog({ slug, name: prototypeName, onDone, onClose }: {
 
   const lines = (
     <ModalStep
-      title="Which lines should they write?"
+      title={translations ? "Which lines need translating?" : "Which lines should they write?"}
       subtitle={prototypeName}
       footer={
         <>
@@ -93,15 +95,51 @@ export function SendCopyDialog({ slug, name: prototypeName, onDone, onClose }: {
     </ModalStep>
   );
 
+  const which = (
+    <ModalStep
+      title="Which languages?"
+      subtitle={`${prototypeName} · ${chosen.size} ${chosen.size === 1 ? "line" : "lines"}`}
+      footer={
+        <>
+          <Button onClick={() => setStep(0)}>Back</Button>
+          <Button variant="primary" className="min-w-40" disabled={!languages.size} onClick={() => setStep(2)}>
+            Continue
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-1">
+        {LANGUAGES.filter((one) => one.id !== "en").map((one) => (
+          <label key={one.id} className="flex items-center gap-2.5 rounded-[var(--r-control)] px-2.5 py-2 text-14 text-foreground hover:bg-menu-hover">
+            <input
+              type="checkbox"
+              className="size-4 shrink-0 accent-[var(--selection)]"
+              checked={languages.has(one.id)}
+              onChange={(event) =>
+                setLanguages((now) => {
+                  const next = new Set(now);
+                  if (event.target.checked) next.add(one.id);
+                  else next.delete(one.id);
+                  return next;
+                })
+              }
+            />
+            {one.name}
+          </label>
+        ))}
+      </div>
+    </ModalStep>
+  );
+
   const who = (
     <ModalStep
-      title="Who should write it?"
+      title={translations ? "Who should translate it?" : "Who should write it?"}
       subtitle={`${prototypeName} · ${chosen.size} ${chosen.size === 1 ? "line" : "lines"}`}
       problem={problem}
       onSubmit={(event: FormEvent) => (event.preventDefault(), void send(false))}
       footer={
         <>
-          <Button onClick={() => setStep(0)} disabled={busy}>
+          <Button onClick={() => setStep(translations ? 1 : 0)} disabled={busy}>
             Back
           </Button>
           <Button disabled={!writers.length || busy} onClick={() => void send(true)}>
@@ -131,8 +169,8 @@ export function SendCopyDialog({ slug, name: prototypeName, onDone, onClose }: {
   );
 
   return (
-    <MotionStepModal open onClose={onClose} label="Send for copy" step={step} tallSteps={[0, 1]}>
-      {[lines, who]}
+    <MotionStepModal open onClose={onClose} label={translations ? "Request translations" : "Send for copy"} step={step} tallSteps={translations ? [0, 1, 2] : [0, 1]}>
+      {translations ? [lines, which, who] : [lines, who]}
     </MotionStepModal>
   );
 }

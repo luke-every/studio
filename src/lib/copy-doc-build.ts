@@ -1,6 +1,8 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
+import { componentTitle } from "./component-names.ts";
+
 /**
  * A prototype's copy document, built from its words with no model reading anything (see `registry/copy-docs.ts`): the lines of words in
  * `src/lib/copy.ts`, grouped into sections, as the Markdown of a document with a table for each.
@@ -8,7 +10,12 @@ import { join } from "node:path";
 
 export type Entry = { key: string; value: string; what: string; /** Its number among every string in the copy object (empty ones and the images' too), which is the number its tag in the page spells in development. */ index: number; /** Where the string stands in the file (its quotes included), so it can be replaced. */ at: [number, number] };
 export type Group = {
+  /** What the section is called for people: a Storyblok component's name in plain words (numbered when the page holds it more than once), else the group's name in words. */
   name: string;
+  /** The Storyblok component's own name, when the section is one: shown small beneath `name`. */
+  component?: string;
+  /** How many names of the path, after the group's own, belong to the section's place and not to the line (the number of a block in a list of them). */
+  drop?: number;
   blurb: string;
   entries: Entry[];
   /** A few of the section's lines that are in no other section, spread from its first to its last: a link to the section on the canvas finds the section in the page by them. */
@@ -65,7 +72,7 @@ export async function parseCopy(text: string): Promise<Group[]> {
     const value = stringOf(node);
     if (value !== null) {
       const index = counted++;
-      if (value.trim()) group.entries.push({ key: path.join("."), index, at: [node.getStart(source), node.getEnd()], value, what: what || words(path.slice(1).map((one) => (/^\d+$/.test(one) ? `${Number(one) + 1}` : one)).join(" ") || path[0]) });
+      if (value.trim()) group.entries.push({ key: path.join("."), index, at: [node.getStart(source), node.getEnd()], value, what: what || words(path.slice(1 + (group.drop ?? 0)).map((one) => (/^\d+$/.test(one) ? `${Number(one) + 1}` : one)).join(" ") || path[0]) });
       return;
     }
     if (ts.isAsExpression(node) || ts.isParenthesizedExpression(node) || ts.isSatisfiesExpression(node)) return walk(node.expression, path, what, group);
@@ -113,7 +120,17 @@ export async function parseCopy(text: string): Promise<Group[]> {
           }
           continue;
         }
-        const group: Group = { name: words(name), blurb: commentAbove(property), entries: [], find: [] };
+        const title = componentTitle(name);
+        // A component the page holds more than once is a list of blocks: each is a section of its own, numbered, so the page's order and the file's agree.
+        if (title && !name.startsWith("subcomponent_") && ts.isArrayLiteralExpression(inner) && inner.elements.length > 1 && inner.elements.every((one) => ts.isObjectLiteralExpression(unwrap(one)))) {
+          inner.elements.forEach((element, index) => {
+            const group: Group = { name: `${title} ${index + 1}`, component: name, drop: 1, blurb: commentAbove(element) || commentAbove(property), entries: [], find: [] };
+            walk(element, [name, String(index)], "", group);
+            if (group.entries.length) groups.push(group);
+          });
+          continue;
+        }
+        const group: Group = { name: title ?? words(name), ...(title ? { component: name } : {}), ...(title && ts.isArrayLiteralExpression(inner) ? { drop: 1 } : {}), blurb: commentAbove(property), entries: [], find: [] };
         walk(property.initializer, [name], "", group);
         if (group.entries.length) groups.push(group);
       }
@@ -137,9 +154,12 @@ export const cellText = (value: string) => value.replace(/\r?\n/g, " ").trim();
 const cell = (value: string) => value.replace(/\r?\n/g, " ").replace(/\|/g, "\\|").trim();
 const keyCell = (key: string) => `\`${key}\``;
 
+/** A language chosen for a document: its words, by the key of a line (empty where it has none). */
+export type DocLanguage = { id: string; name: string; words: (key: string) => string };
+
 /** The same sections for both places; only the columns' names differ. In Notion it goes into the page it is given, so it starts with its own heading. */
-export function copyMarkdown(groups: Group[], kind: "claude" | "notion", name: string, link?: (group: Group) => string | null) {
-  const { head, body } = copyParts(groups, kind, name, link);
+export function copyMarkdown(groups: Group[], kind: "claude" | "notion", name: string, link?: (group: Group) => string | null, languages: DocLanguage[] = []) {
+  const { head, body } = copyParts(groups, kind, name, link, languages);
   return `${head}\n${body}`;
 }
 
@@ -150,19 +170,26 @@ export const STATUS_TOKEN = "<?claude block st?>";
  * The document in two parts, the heading lines and the sections, because the Claude doc is made in two steps: its Status dropdown has to exist before
  * the table that holds it. In the Claude doc each Status cell is the dropdown's token; it starts as Draft, and only a line set to Approved is taken back.
  */
-export function copyParts(groups: Group[], kind: "claude" | "notion", name: string, link?: (group: Group) => string | null) {
-  const columns = kind === "claude" ? ["What", "Key", "Current English", "Suggested English", "German", "Status"] : ["Element", "Key", "EN copy", "EN New", "DE"];
-  const blank = columns.slice(3).map((column) => (column === "Status" ? STATUS_TOKEN : ""));
+export function copyParts(groups: Group[], kind: "claude" | "notion", name: string, link?: (group: Group) => string | null, languages: DocLanguage[] = []) {
+  // English first, then a pair of columns for each language chosen (what it says now, what is suggested); the Claude doc ends with Status.
+  const more = languages.flatMap((one) => (kind === "claude" ? [`Current ${one.name}`, `Suggested ${one.name}`] : [`${one.id.toUpperCase()} copy`, `${one.id.toUpperCase()} New`]));
+  const columns = kind === "claude" ? ["What", "Key", "Current English", "Suggested English", ...more, "Status"] : ["Element", "Key", "EN copy", "EN New", ...more];
   const head: string[] = [`# ${name} copy`, ""];
   if (kind === "claude") head.push(new Date().toISOString().slice(0, 10), "", "Leave Suggested English empty, or write /, when a line needs no change. Set Status to Approved when a line is final: only those are taken back into the prototype.", "");
   const body: string[] = [];
   groups.forEach((group, index) => {
     body.push(`## ${index + 1}. ${group.name}`, "");
+    // The component's own name, small: a line of code under the title.
+    if (group.component) body.push(`\`${group.component}\``, "");
     // Where the section is: a link into the studio's canvas, zoomed to it, in place of a description.
     const where = link?.(group);
     if (where) body.push(`[Open on the canvas](${where})`, "");
     body.push(`| ${columns.join(" | ")} |`, `| ${columns.map(() => "---").join(" | ")} |`);
-    for (const entry of group.entries) body.push(`| ${[cell(entry.what), keyCell(entry.key), cell(entry.value), ...blank].join(" | ")} |`);
+    for (const entry of group.entries) {
+      // After the English words: its empty suggestion, then for each language what it says now and an empty suggestion, then Status.
+      const rest = ["", ...languages.flatMap((one) => [cell(one.words(entry.key)), ""]), ...(kind === "claude" ? [STATUS_TOKEN] : [])];
+      body.push(`| ${[cell(entry.what), keyCell(entry.key), cell(entry.value), ...rest].join(" | ")} |`);
+    }
     body.push("");
   });
   return { head: head.join("\n"), body: body.join("\n") };

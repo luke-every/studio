@@ -9,6 +9,9 @@ export const setPrototypeFrame = (element: HTMLIFrameElement | null) => {
   frame = element;
 };
 
+/** The address the prototype is shown at, to draw a part of it somewhere else; null when no frame is showing. */
+export const prototypeFrameSrc = () => frame?.src || null;
+
 export function readSeenLines(): Promise<number[] | null> {
   const page = frame?.contentWindow;
   if (!page) return Promise.resolve(null);

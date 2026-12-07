@@ -11,6 +11,7 @@ import { useCommentFocus } from "@/components/prototype/use-comment-focus";
 import { CLAUDE_AUTHOR, reviewPrompt, setupOf, type Anchor, type Comment, type CommentKind } from "@/lib/comments";
 import { useStudio } from "@/lib/data/studio-store";
 import { setPrototypeFrame } from "@/lib/prototype-frame-ref";
+import { useLanguage } from "@/lib/use-language";
 import { useEditSession } from "@/components/prototype/use-edit-session";
 import type { CommentGroup } from "@/components/prototype/comments-panel";
 import { useComments, useOtherComments, useShowComments } from "@/components/prototype/use-comments";
@@ -134,6 +135,7 @@ export function PrototypeFrame({
   agentLink,
   onFlowOpen,
   addTemplate,
+  onDeletePage,
   editComponent,
   focusFind,
   focusId,
@@ -235,6 +237,8 @@ export function PrototypeFrame({
   onFlowOpen: (open: boolean) => void;
   /** A project with no prototype yet can put a template into its canvas: the plus in the canvas's bar. */
   addTemplate?: AddTemplate | null;
+  /** Delete pressed on a selected page of the prototype's canvas: the screen to remove, once confirmed elsewhere. */
+  onDeletePage?: (screen: { id: string; name: string }) => void;
   /** Edit on a component instance: the project's own copy of it. */
   editComponent?: EditComponent | null;
   /** Lines of one section of the copy: the canvas opens zoomed to where they are (a link from a copy doc). */
@@ -279,7 +283,10 @@ export function PrototypeFrame({
   // Opening a screen from it shows the prototype on that screen; both belong to one address.
   const [opened, setOpened] = useState<{ address?: string; screen: FlowScreen | null }>({ screen: null });
   const screen = opened.address === addressed ? opened.screen : null;
-  const url = addressed && screen ? withParams(addressed, screen.params) : addressed;
+  // The language the page is shown in (English is the page as it is): it is part of the address, so choosing another loads the page again in it.
+  const language = useLanguage();
+  const onScreen = addressed && screen ? withParams(addressed, screen.params) : addressed;
+  const url = onScreen && language !== "en" ? withParams(onScreen, { lang: language }) : onScreen;
   // The canvas: the flow if there is one, the variants if there are, and a switch between them when there are both.
   // The options beside the prototype: open to start with, folded away to a button when they are in the way.
   const [sideOpen, setSideOpen] = useState(true);
@@ -1319,6 +1326,7 @@ export function PrototypeFrame({
         <div ref={canvasBox} inert={!showingFlow} className={`absolute inset-0 transition-[border-radius] duration-[var(--dur-standard)] ease-[var(--curve-standard)] ${showingFlow ? "" : "pointer-events-none invisible opacity-0"} ${terminalShown ? "overflow-hidden rounded-r-[var(--r-tile)]" : ""}`}>
           <FlowCanvas
             viewOnly={minimal || devView}
+            onDeletePage={onDeletePage}
             dev={devView}
             // Design or Dev, at the far right of the bar at the foot, as in Figma: icons. Dev is the canvas for looking at the code: no tools, nothing to change.
             viewToggle={
@@ -1424,7 +1432,7 @@ export function PrototypeFrame({
               </>
             ) : undefined}
             // The comment buttons sit in the canvas's own bar at the foot.
-            loadingFrame={!!addTemplate?.busy}
+            loadingFrame={!!addTemplate?.busy && !addTemplate.page}
             editComponent={editComponent}
             forkBase={forkBase}
             bar={

@@ -25,7 +25,7 @@ const run = promisify(execFile);
  *
  *  - If its dev server is running (found by the folder it was started in), the
  *    studio wraps that: the controls, variants and flow come from the app's own
- *    `studio.json`, `edits.json` and `flow.json`, and the prototype is the live app.
+ *    `studio.json` (which holds the flow too) and `edits.json`, and the prototype is the live app.
  *  - Otherwise, if it has been built, the studio serves its `out/`.
  *
  * The version is always `v0.0`, so it can't be mistaken for one that was pushed.
@@ -179,9 +179,9 @@ export async function endTerminal(slug: string) {
  * isn't possible (macOS won't allow it, the disk is another one, or something of that name is already in the Trash, which
  * can't be listed to check) Finder is asked to do it, and gives it a name of its own.
  */
-export async function moveToTrash(folder: string) {
+export async function moveToTrash(folder: string, name = folder.slice(folder.lastIndexOf("/") + 1)) {
   try {
-    await rename(folder, join(homedir(), ".Trash", folder.slice(folder.lastIndexOf("/") + 1)));
+    await rename(folder, join(homedir(), ".Trash", name));
   } catch {
     await run("osascript", ["-e", 'on run argv\ntell application "Finder" to delete POSIX file (item 1 of argv)\nend run', folder]);
   } finally {

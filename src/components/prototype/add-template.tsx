@@ -6,9 +6,11 @@ import { PlusIcon } from "@/components/shell/nav-icons";
 import { IconButton } from "@/components/ui/button";
 import { TERMINAL_HOST, useStarts, type Starts } from "@/lib/terminal";
 
-/** Putting a template into a project that has none, through the helper on this machine. */
+/** Putting a template into a project that has none, or a page into a prototype that is running, through the helper on this machine. */
 export type AddTemplate = {
   templates: Starts["templates"];
+  /** A page into a running prototype (the screen shows up on its own), not the project's first template. */
+  page: boolean;
   busy: boolean;
   add: (template: string) => void;
 };
@@ -16,20 +18,23 @@ export type AddTemplate = {
 /**
  * What a project can start from, and the making of it: the helper scaffolds the template into the project's own folder
  * (the same script as a new prototype) and the page is loaded again once it is done, on its canvas, as the prototype it has become.
- * Null where it can't be done: not on this machine, or the helper isn't running, or the page already has a prototype.
+ * A prototype that is already running takes a template as another page instead (a route of its own): nothing is loaded again, the flow
+ * it is written into is watched, and the screen turns up on the canvas.
+ * Null where it can't be done: not on this machine, or the helper isn't running.
  */
-export function useAddTemplate(slug: string, enabled: boolean, onProblem: (message: string) => void): AddTemplate | null {
+export function useAddTemplate(slug: string, enabled: boolean, page: boolean, onProblem: (message: string) => void): AddTemplate | null {
   const starts = useStarts();
   const [busy, setBusy] = useState(false);
 
   if (!enabled || !starts) return null;
   return {
-    templates: starts.templates,
+    templates: page ? starts.templates.filter((item) => item.name !== "blank") : starts.templates,
+    page,
     busy,
     add: (template) => {
       if (busy) return;
       setBusy(true);
-      const socket = new WebSocket(`ws://${TERMINAL_HOST}/new?${new URLSearchParams({ kind: "template", slug, template })}`);
+      const socket = new WebSocket(`ws://${TERMINAL_HOST}/new?${new URLSearchParams({ kind: page ? "page" : "template", slug, template })}`);
       let settled = false;
       const fail = (reason: string) => {
         settled = true;
@@ -40,7 +45,11 @@ export function useAddTemplate(slug: string, enabled: boolean, onProblem: (messa
       socket.onmessage = (event) => {
         const message = JSON.parse(String(event.data)) as { error?: string; done?: { slug: string } };
         if (message.error) fail(message.error);
-        if (message.done) {
+        if (message.done && page) {
+          settled = true;
+          socket.close();
+          setBusy(false);
+        } else if (message.done) {
           settled = true;
           // The page is loaded again as the prototype it has become, and the link opens its canvas, where it was.
           window.location.assign(`${window.location.pathname}?canvas=1`);
@@ -96,7 +105,7 @@ export function AddTemplateButton({ addTemplate }: { addTemplate: AddTemplate })
   const [open, setOpen] = useState(false);
   return (
     <div className="relative flex items-center">
-      <IconButton tooltipSide="above" label="Add a template" variant="ghost" aria-haspopup="menu" aria-expanded={open} loading={addTemplate.busy} disabled={addTemplate.busy} onClick={() => setOpen((now) => !now)}>
+      <IconButton tooltipSide="above" label={addTemplate.page ? "Add a page" : "Add a template"} variant="ghost" aria-haspopup="menu" aria-expanded={open} loading={addTemplate.busy} disabled={addTemplate.busy} onClick={() => setOpen((now) => !now)}>
         <PlusIcon className="size-[1.125rem]" />
       </IconButton>
       {open ? <Menu addTemplate={addTemplate} onClose={() => setOpen(false)} /> : null}

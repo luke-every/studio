@@ -1,7 +1,7 @@
 import "server-only";
 
 import { existsSync } from "node:fs";
-import { rm } from "node:fs/promises";
+import { readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { revalidatePath } from "next/cache";
@@ -620,6 +620,35 @@ export async function updatePrototype(input: {
 
     prototypeSchema.parse(prototype);
   });
+}
+
+/**
+ * Removes a page from a running prototype on this machine: its route folder (`src/app/<route>`) goes to the Trash and its
+ * screen leaves the flow, so the canvas and the Pages row follow. Data files the page brought stay, as other pages may use them.
+ */
+export async function removePage(input: { slug: string; screenId: string }) {
+  if (!workingCopiesOn()) throw new StoreError("Pages can only be deleted on the machine that has the prototype.");
+  const root = workingFolder(input.slug);
+  const file = join(root, "public", "studio.json");
+  const studio = JSON.parse(await readFile(file, "utf8").catch(() => "{}")) as { flow?: { screens: { id: string; params?: { go?: string } }[]; edges?: { from: string; to: string }[] } };
+  const screen = studio.flow?.screens.find((item) => item.id === input.screenId);
+  const route = screen?.params?.go?.match(/^\/([a-z0-9]+(?:-[a-z0-9]+)*)$/)?.[1];
+  if (!studio.flow || !screen || !route) throw new StoreError("That isn't a page of this prototype.");
+
+  const folder = join(root, "src", "app", route);
+  if (existsSync(folder)) {
+    try {
+      await moveToTrash(folder, `${input.slug}-${route}-${Date.now()}`);
+    } catch {
+      throw new StoreError("Couldn't move the page to the Trash. Nothing was deleted.");
+    }
+  }
+  const screens = studio.flow.screens.filter((item) => item.id !== input.screenId);
+  const next = { ...studio } as Record<string, unknown>;
+  if (screens.length >= 2) {
+    next.flow = { ...studio.flow, screens, edges: (studio.flow.edges ?? []).filter((edge) => edge.from !== input.screenId && edge.to !== input.screenId) };
+  } else delete next.flow;
+  await writeFile(file, `${JSON.stringify(next, null, 2)}\n`);
 }
 
 /**

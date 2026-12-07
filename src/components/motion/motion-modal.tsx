@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState, type KeyboardEvent, type ReactNode, type Ref } from "react";
+import { useEffect, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode, type Ref } from "react";
+import { createPortal } from "react-dom";
 
 import { layerExit, useOverlayBehaviour } from "@/lib/motion";
 
@@ -68,6 +69,8 @@ export function ModalPanel({
  * window, and all of a phone's, and lays its children out as a column the
  * height of the dialog, which scroll inside themselves.
  */
+const noSubscription = () => () => {};
+
 export function MotionModal({
   open,
   onClose,
@@ -106,10 +109,13 @@ export function MotionModal({
     return () => window.clearTimeout(timer);
   }, [open, mounted]);
 
+  // In the browser a modal is drawn on the page itself, not where it was written: a bar or menu it is written in can clip a fixed layer (a transform, a filter or a backdrop blur makes it the layer's frame).
+  const inBrowser = useSyncExternalStore(noSubscription, () => true, () => false);
+
   if (!open && !mounted) return null;
   const leaving = !open;
 
-  return (
+  const layer = (
     <div
       className={`fixed inset-0 grid grid-cols-[minmax(0,1fr)] place-items-center ${fill ? "sm:p-6" : "p-4"} ${leaving ? "pointer-events-none" : ""}`}
       style={{ zIndex: "var(--z-modal)" }}
@@ -120,4 +126,5 @@ export function MotionModal({
       </ModalPanel>
     </div>
   );
+  return inBrowser ? createPortal(layer, document.body) : layer;
 }

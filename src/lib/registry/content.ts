@@ -1,3 +1,4 @@
+import { sectionsInOrder } from "@/lib/copy-order";
 import "server-only";
 
 import { applyContent, contentFileSchema, opSchema, type ContentLine } from "@/lib/content";
@@ -55,7 +56,7 @@ export async function changeContent(slug: string, version: string, input: unknow
 }
 
 /** A section of a version's copy file: its lines, each with its key in the file, its number (the key Content mode keeps a line under) and the words as the version has them. */
-export type CopySection = { name: string; blurb: string; entries: { key: string; index: number; what: string; value: string }[] };
+export type CopySection = { name: string; /** The Storyblok component the section is, by its own name. */ component?: string; blurb: string; entries: { key: string; index: number; what: string; value: string }[] };
 
 const scopePath = (slug: string, version: string) => pathFor(slug, version).replace(/\.json$/, ".scope.json");
 
@@ -82,7 +83,7 @@ export async function readCopyFile(slug: string, version: string): Promise<CopyS
   const file = await fetchPrototypeFile(slug, versionSegment(version), ["_source", "src", "lib", "copy.ts"], null).catch(() => null);
   if (!file) return null;
   try {
-    return (await parseCopy(await file.text())).map((group) => ({ name: group.name, blurb: group.blurb, entries: group.entries.map(({ key, index, what, value }) => ({ key, index, what, value })) }));
+    return (await parseCopy(await file.text())).map((group) => ({ name: group.name, ...(group.component ? { component: group.component } : {}), blurb: group.blurb, entries: group.entries.map(({ key, index, what, value }) => ({ key, index, what, value })) }));
   } catch {
     return null;
   }
@@ -93,7 +94,7 @@ export async function readCopyLines(slug: string, version: string): Promise<Copy
   const [all, keys] = await Promise.all([readCopyFile(slug, version), readScope(slug, version)]);
   if (!all || !keys?.length) return all;
   const wanted = new Set(keys);
-  return all.map((group) => ({ ...group, entries: group.entries.filter((entry) => wanted.has(entry.key)) })).filter((group) => group.entries.length);
+  return sectionsInOrder(all.map((group) => ({ ...group, entries: group.entries.filter((entry) => wanted.has(entry.key)) })).filter((group) => group.entries.length), keys);
 }
 
 /** The latest pushed version: the one a copywriter writes on. What is suggested is kept for one version, so the link pins it; a link that followed the latest would lose it from sight at the next push. */

@@ -1,5 +1,6 @@
 "use server";
 
+import { isLanguage } from "@/lib/languages";
 import { revalidatePath } from "next/cache";
 
 import { isUnlocked } from "@/lib/gate";
@@ -24,6 +25,7 @@ import * as push from "./push";
 import * as directory from "./directory";
 import * as reviews from "./reviews";
 import * as slack from "./slack";
+import * as storyblok from "./storyblok";
 import * as registry from "./write";
 import { IMAGE_MAX_BYTES } from "@/lib/image";
 import { userMessage } from "./errors";
@@ -82,6 +84,10 @@ export async function updatePrototype(input: Parameters<typeof registry.updatePr
 
 export async function renameVersion(input: Parameters<typeof registry.renameVersion>[0]) {
   return attempt(() => registry.renameVersion(input), ["/"]);
+}
+
+export async function removePage(input: Parameters<typeof registry.removePage>[0]) {
+  return attempt(() => registry.removePage(input), ["/"]);
 }
 
 export async function deletePrototype(input: Parameters<typeof registry.deletePrototype>[0]) {
@@ -441,7 +447,9 @@ export async function saveLiveEdits(form: FormData) {
     if (value.size > IMAGE_MAX_BYTES) return { ok: false as const, error: "Images can be up to 4MB each." };
     uploads.set(key, { name: value.name, bytes: Buffer.from(await value.arrayBuffer()) });
   }
-  return attempt(() => liveEdits.saveLiveEdits(String(form.get("slug") ?? ""), edits, uploads), []);
+  const language = form.get("lang") ?? "en";
+  if (!isLanguage(language)) return { ok: false as const, error: "That isn't a language the studio knows." };
+  return attempt(() => liveEdits.saveLiveEdits(String(form.get("slug") ?? ""), edits, uploads, language), []);
 }
 
 /** Puts back what Claude changed for one of its replies on a live version, or makes the change again. */
@@ -589,8 +597,8 @@ export async function revealQaFolder(id: string) {
 export async function readCopyDocs(slug: string) {
   return attempt(() => copyDocs.readCopyDocs(slug), []);
 }
-export async function createCopyDoc(slug: string, name: string, kind: copyDocs.CopyKind, notionUrl?: string, keys?: string[]) {
-  return attempt(() => copyDocs.createCopyDoc(slug, name, kind, notionUrl, keys), []);
+export async function createCopyDoc(slug: string, name: string, kind: copyDocs.CopyKind, notionUrl?: string, keys?: string[], languages?: string[]) {
+  return attempt(() => copyDocs.createCopyDoc(slug, name, kind, notionUrl, keys, languages), []);
 }
 export async function readCopySections(slug: string) {
   return attempt(() => copyDocs.readCopySections(slug), []);
@@ -647,4 +655,44 @@ export async function addStep(slug: string, kind: "handoff" | "other", name: str
 /** Finishes a step, or takes that back. */
 export async function setStepClosed(slug: string, id: string, closed: boolean) {
   return attempt(() => processSteps.setStepClosed(slug, id, closed), []);
+}
+
+/** The Storyblok story a prototype is linked to, or nothing. */
+export async function readStoryblokLink(slug: string) {
+  return attempt(() => storyblok.linked(slug), []);
+}
+
+/** Which fields of Storyblok's components are copy: the ones waiting for a decision, and the ones taken as settings. */
+export async function readStoryblokFields() {
+  return attempt(() => storyblok.readFields(), []);
+}
+
+/** Says whether a field of a Storyblok component is copy. */
+export async function setStoryblokField(component: string, field: string, flag: "copy" | "skip" | "check") {
+  return attempt(() => storyblok.setFlag(component, field, flag), []);
+}
+
+/** Pulls a section of the copy into the linked story, or puts it back among the other sections, and reads the story again. */
+export async function includeStoryblokSection(slug: string, section: string, on: boolean) {
+  return attempt(() => storyblok.setIncluded(slug, section, on), []);
+}
+
+/** What sending the chosen lines would change in the story, from the story as it is now. Writes nothing. */
+export async function planStoryblokPush(slug: string) {
+  return attempt(() => storyblok.planPush(slug), []);
+}
+
+/** Saves the chosen lines into the story as a draft. Never publishes. */
+export async function sendStoryblokDraft(slug: string) {
+  return attempt(() => storyblok.sendDraft(slug), []);
+}
+
+/** The lines chosen to send to the story. */
+export async function chooseStoryblokLines(slug: string, keys: string[]) {
+  return attempt(() => storyblok.choose(slug, keys), []);
+}
+
+/** Reads a Storyblok story (the one pasted, or the one already linked) and matches its words to the prototype's copy. Writes nothing to Storyblok. */
+export async function pullStoryblok(slug: string, address?: string) {
+  return attempt(() => storyblok.pull(slug, address), []);
 }

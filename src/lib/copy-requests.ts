@@ -10,6 +10,8 @@ export const copyRequestSchema = z.object({
   /** Dotted, as comments are filed: v0.2. */
   version: z.string().regex(/^v\d+\.\d+(?:\.\d+)?$/),
   message: z.string().max(2000),
+  /** The languages asked for besides English, when the request is for translations. */
+  languages: z.array(z.string().max(8)).max(8).optional(),
   /** The lines of the version's copy file the writers write. */
   keys: z.array(z.string().max(500)).max(5000),
   by: z.string().min(1),
@@ -38,7 +40,7 @@ export type CopyStage = "sent" | "opened" | "submitted";
 export type CopyWriter = { name: string; stage: CopyStage; openedAt?: string; submittedAt?: string; lines: number };
 
 /** A request as the studio's pages show it: without anybody's key, and with each writer's stage. */
-export type CopyRequestView = Pick<CopyRequest, "id" | "version" | "message" | "by" | "at" | "closedAt"> & {
+export type CopyRequestView = Pick<CopyRequest, "id" | "version" | "message" | "by" | "at" | "closedAt" | "languages"> & {
   lineCount: number;
   /** Lines the writers handed in with words that nobody has taken yet: what is left to look at. */
   waiting: number;

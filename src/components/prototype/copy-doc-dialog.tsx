@@ -5,9 +5,10 @@ import { useEffect, useState } from "react";
 import { DialogForm, fieldClass } from "@/components/ui/dialog-form";
 import { readSeenLines } from "@/lib/prototype-frame-ref";
 import { createCopyDoc, readCopySections } from "@/lib/registry/actions";
+import { LANGUAGES } from "@/lib/languages";
 import type { CopyKind } from "@/lib/registry/copy-docs";
 
-import { LinePicker, startingChoice, type PickerSections } from "./line-picker";
+import { chosenInOrder, LinePicker, startingChoice, type PickerSections } from "./line-picker";
 
 /**
  * Making a copy document: which lines go in it, and (for Notion) the page they go on. A copy file holds the words of every variation of a
@@ -32,6 +33,7 @@ export function CopyDocDialog({
   const [sections, setSections] = useState<PickerSections | null>(null);
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
   const [address, setAddress] = useState(first);
+  const [languages, setLanguages] = useState<ReadonlySet<string>>(new Set());
   const [problem, setProblem] = useState<string | null>(null);
   // The numbers of the lines the page shows now: null where the page can't say (no dev server running for it, or one that is older than this question).
   const [seen, setSeen] = useState<ReadonlySet<number> | null>(null);
@@ -72,7 +74,8 @@ export function CopyDocDialog({
           name,
           kind,
           kind === "notion" ? address : undefined,
-          [...chosen],
+          chosenInOrder(sections, seen, chosen),
+          [...languages],
         );
         if (!result.ok) return result.error;
         onDone();
@@ -90,6 +93,27 @@ export function CopyDocDialog({
           className={fieldClass}
         />
       ) : null}
+
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-foreground-muted">
+        <span>Also show</span>
+        {LANGUAGES.filter((one) => one.id !== "en").map((one) => (
+          <label key={one.id} className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={languages.has(one.id)}
+              onChange={(event) =>
+                setLanguages((now) => {
+                  const next = new Set(now);
+                  if (event.target.checked) next.add(one.id);
+                  else next.delete(one.id);
+                  return next;
+                })
+              }
+            />
+            {one.name}
+          </label>
+        ))}
+      </div>
 
       <LinePicker sections={sections} chosen={chosen} onChange={setChosen} seen={seen} problem={problem} />
     </DialogForm>
