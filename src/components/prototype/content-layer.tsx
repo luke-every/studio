@@ -35,7 +35,43 @@ export type ContentUi = {
   live?: { where: Where; text: string } | null;
 };
 
-type Known = WeakMap<Element, Set<string>>;
+/**
+ * Follows the documents a page is drawn in: each one that has a body is watched, and `again` is called for it as soon as it has one (a page arriving, or a screen
+ * made new) and soon after its body changes (the page drawing itself, or drawing again), once a frame. Words painted into a page are so put back before they are seen
+ * missing, instead of at the next look. What `again` itself changes isn't counted as a change. Returns the way to stop.
+ */
+export function watchBodies(documents: () => Document[], again: (doc: Document) => void) {
+  const watching = new Map<Document, { observer: MutationObserver; queued: number }>();
+  const call = (doc: Document) => {
+    const one = watching.get(doc);
+    if (!one) return;
+    one.queued = 0;
+    again(doc);
+    one.observer.takeRecords();
+  };
+  let tick = 0;
+  const look = () => {
+    for (const doc of documents()) {
+      if (!doc.body || watching.has(doc)) continue;
+      const one = { observer: new MutationObserver(() => { if (!one.queued) one.queued = window.requestAnimationFrame(() => call(doc)); }), queued: 0 };
+      watching.set(doc, one);
+      one.observer.observe(doc.body, { childList: true, subtree: true, characterData: true });
+      call(doc);
+    }
+    tick = window.requestAnimationFrame(look);
+  };
+  look();
+  return () => {
+    window.cancelAnimationFrame(tick);
+    for (const one of watching.values()) {
+      one.observer.disconnect();
+      window.cancelAnimationFrame(one.queued);
+    }
+    watching.clear();
+  };
+}
+
+export type Known = WeakMap<Element, Set<string>>;
 
 const sameBoxes = (a: Record<string, Part["box"]>, b: Record<string, Part["box"]>) => {
   const keys = Object.keys(b);
@@ -47,7 +83,7 @@ const sameBoxes = (a: Record<string, Part["box"]>, b: Record<string, Part["box"]
  * suggestion is drawn over them the tag is gone, so an element that was once found to be the line is remembered as it. This is what stops
  * the same place on another screen of a flow, with other words in it, from being drawn over or outlined.
  */
-function here(doc: Document, line: ContentLine, known: Known) {
+export function here(doc: Document, line: ContentLine, known: Known) {
   const element = partIn(doc, line.selector);
   if (!element) return null;
   const key = keyOf(line);
@@ -62,11 +98,57 @@ function here(doc: Document, line: ContentLine, known: Known) {
 }
 
 /**
+ * The outlines and fill of the changed words, drawn in the page itself where the page can be read: the browser then moves them with the words as it scrolls, in the
+ * same frame, which an overlay beside the page (measured again after each scroll) never can. Only attributes on the elements, and one style in the head.
+ */
+const MARKS_STYLE = "studio-content-marks";
+const marked = new WeakMap<Document, Set<Element>>();
+
+function ensureMarkStyle(doc: Document) {
+  if (doc.getElementById(MARKS_STYLE)) return;
+  // The page has none of the studio's variables: the colours are carried over as they are here.
+  const css = getComputedStyle(document.documentElement);
+  const edge = css.getPropertyValue("--content").trim() || "#f59e0b";
+  const fill = css.getPropertyValue("--content-muted").trim() || "rgb(245 158 11 / 16%)";
+  const style = doc.createElement("style");
+  style.id = MARKS_STYLE;
+  style.textContent = `[data-studio-fill]{box-shadow:inset 0 0 0 9999px ${fill} !important}[data-studio-edge]{outline:1px solid ${edge} !important;outline-offset:-1px !important}[data-studio-edge="strong"]{outline-width:2px !important;outline-offset:-2px !important}`;
+  (doc.head ?? doc.documentElement).appendChild(style);
+}
+
+type Mark = { element: Element; key: string; fill: boolean; edge: "thin" | "strong" | null };
+
+/** Makes the elements in `marks` the marked ones in `doc` (and no others). */
+function syncMarks(doc: Document, marks: Mark[]) {
+  ensureMarkStyle(doc);
+  const before = marked.get(doc) ?? new Set<Element>();
+  const now = new Set<Element>(marks.map((one) => one.element));
+  for (const element of before) {
+    if (now.has(element)) continue;
+    element.removeAttribute("data-studio-fill");
+    element.removeAttribute("data-studio-edge");
+    element.removeAttribute("data-studio-key");
+  }
+  for (const { element, key, fill, edge } of marks) {
+    element.setAttribute("data-studio-key", key);
+    if (fill) element.setAttribute("data-studio-fill", "");
+    else element.removeAttribute("data-studio-fill");
+    if (edge) element.setAttribute("data-studio-edge", edge === "strong" ? "strong" : "");
+    else element.removeAttribute("data-studio-edge");
+  }
+  marked.set(doc, now);
+}
+
+function clearMarks(doc: Document | null | undefined) {
+  if (doc) syncMarks(doc, []);
+}
+
+/**
  * Content mode over a prototype: the wording suggested for each line is drawn in the page where it goes (it is only drawn, the version's
  * files are never changed), the lines that have suggestions are outlined, and a click on words chooses their line and opens them to type
  * over, as edit mode does. Only a page the studio can read into (a pushed version) works: the words are found by the tag the build keeps.
  */
-export function ContentLayer({ frame, scale, picking, show, by, marks, lines, selected, focus = null, onSelect, onType, live: outside = null }: ContentUi & { frame: RefObject<HTMLIFrameElement | null>; scale: number }) {
+export function ContentLayer({ frame, scale, picking, show, by, marks, lines, selected, focus = null, onSelect, onType, live: outside = null, actions }: ContentUi & { frame: RefObject<HTMLIFrameElement | null>; scale: number; /** What is offered over a line that has been changed while the pointer is on it (the reviewer's approve, comment and suggest). */ actions?: (key: string) => React.ReactNode }) {
   const { target, point, glass } = useGlass(frame, scale, picking);
   const known = useRef<Known>(new WeakMap());
   // Where lines written in the document (which were never pointed at on the page) were last found, by their number in the copy file.
@@ -75,6 +157,30 @@ export function ContentLayer({ frame, scale, picking, show, by, marks, lines, se
   const draw = useRef(painter());
   const [typing, setTyping] = useState<{ part: Part; where: Where } | null>(null);
   const [boxes, setBoxes] = useState<Record<string, Part["box"]>>({});
+  // The changed line the pointer is on, in the page, and what is offered over it: it stays while the pointer is on the offer too, which sits just under the words.
+  const [hovered, setHovered] = useState<{ key: string; box: Part["box"] } | null>(null);
+  // Whether the page can be read, so the marks are in it (and drawn by it) rather than over it.
+  const [readable, setReadable] = useState(false);
+  const tools = useRef<HTMLDivElement>(null);
+  const leaving = useRef(0);
+  const boxesNow = useRef(boxes);
+  const ownNow = useRef<ContentLine[]>([]);
+  const leaveSoon = () => {
+    window.cancelAnimationFrame(leaving.current);
+    // Gone at once, bar the one frame it takes the pointer to arrive on the offer when it has just left the page for it.
+    leaving.current = window.requestAnimationFrame(() => {
+      if (!tools.current?.matches(":hover")) setHovered(null);
+    });
+  };
+  const hoverIn = useRef((now: { key: string; box: Part["box"] } | null) => {
+    if (now) {
+      window.cancelAnimationFrame(leaving.current);
+      setHovered(now);
+    } else leaveSoon();
+  });
+  useEffect(() => {
+    boxesNow.current = boxes;
+  });
   // The words being typed over a line's, before they are finished: kept here (and not as a suggestion, which is saved) so the page can be drawn with them as they are typed.
   const [typedLive, setLive] = useState<{ where: Where; text: string } | null>(null);
   const live = typedLive ?? outside;
@@ -111,7 +217,12 @@ export function ContentLayer({ frame, scale, picking, show, by, marks, lines, se
     };
     run(true);
     const timer = window.setInterval(() => run(false), 500);
-    return () => window.clearInterval(timer);
+    // A page that arrives (another language, a link inside it) or draws itself again has its words put back at once, not at the next look.
+    const stop = watchBodies(() => (frame.current?.contentDocument ? [frame.current.contentDocument] : []), () => run(false));
+    return () => {
+      window.clearInterval(timer);
+      stop();
+    };
   }, [frame, drawn, by]);
 
   // Leaving Content mode puts the page's own words back.
@@ -127,12 +238,26 @@ export function ContentLayer({ frame, scale, picking, show, by, marks, lines, se
   // and, so they stay with the words as the page scrolls, again in the frame after each scroll the page makes (a page on another address can't be listened to).
   const typingAt = typing && typing.part.node === undefined ? typing.where : null;
   useEffect(() => {
-    const element = frame.current;
-    if (!element || (!own.length && focus === null && !typingAt)) return undefined;
+    ownNow.current = own;
+  });
+  useEffect(() => {
+    if (!frame.current || (!own.length && focus === null && !typingAt)) return undefined;
     let heard: Document | null = null;
     let queued = 0;
     let latest = 0;
+    const onMove = (event: PointerEvent) => {
+      const words = (event.target as Element | null)?.closest?.("[data-studio-key]");
+      const key = words?.getAttribute("data-studio-key");
+      if (!words || !key) return hoverIn.current(null);
+      const rect = words.getBoundingClientRect();
+      hoverIn.current({ key, box: { left: rect.left, top: rect.top, width: rect.width, height: rect.height } });
+    };
+    // The pointer out of the page altogether (onto the offer, or away): no more moves arrive to say so.
+    const onOut = () => hoverIn.current(null);
     const onScroll = () => {
+      // What is offered over words would be left behind by the scroll: it goes, and comes back with the pointer.
+      window.cancelAnimationFrame(leaving.current);
+      setHovered(null);
       if (!queued) {
         queued = window.requestAnimationFrame(() => {
           queued = 0;
@@ -143,14 +268,25 @@ export function ContentLayer({ frame, scale, picking, show, by, marks, lines, se
     /** `rescan`: read every tag in the page again; a scroll moves what was found, not what the page says, so it doesn't. */
     function look(rescan: boolean) {
       // A page that can't be read is asked for each line's place and told nothing of which screen it is on.
-      const doc = element!.contentDocument;
+      // The frame's element is looked at afresh each time: another language takes the place of the page shown with a different element.
+      const element = frame.current;
+      if (!element) return;
+      const doc = element.contentDocument;
       // A screen of a flow is a new document, so whichever one the frame holds now is the one listened to.
       if (doc && doc !== heard) {
         heard?.removeEventListener("scroll", onScroll, true);
+        heard?.removeEventListener("pointermove", onMove);
+        heard?.documentElement.removeEventListener("pointerleave", onOut);
         heard = doc;
         doc.addEventListener("scroll", onScroll, { capture: true, passive: true });
+        if (actions) {
+          doc.addEventListener("pointermove", onMove, { passive: true });
+          doc.documentElement.addEventListener("pointerleave", onOut);
+        }
       }
-      const page = pageOf(element!);
+      // A page that can be read has its marks in it, which the browser keeps with the words; nothing to measure again after a scroll.
+      if (doc && !rescan) return;
+      const page = pageOf(element);
       const at = placer(doc, lines, found.current, [focus], rescan);
       const shown = own.flatMap((line) => {
         const place = at(line);
@@ -174,6 +310,21 @@ export function ContentLayer({ frame, scale, picking, show, by, marks, lines, se
           target.scrollIntoView({ block: "center", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
         }
       }
+      if (doc) {
+        const edge = (key: string) => (key === selected || (focus !== null && key === keyOf({ line: focus, selector: "" })) ? ("strong" as const) : marks ? ("thin" as const) : null);
+        const ownKeys = new Set(own.map((one) => keyOf(one)));
+        const marks_: Mark[] = shown.flatMap((one) => {
+          const element = partIn(doc, one.selector);
+          return element ? [{ element, key: one.key, fill: marks && ownKeys.has(one.key), edge: edge(one.key) }] : [];
+        });
+        syncMarks(doc, marks_);
+        setReadable(true);
+        // Where each is, read at once: for typing over a line, and for what is offered over it.
+        const next: Record<string, Part["box"]> = Object.fromEntries(marks_.map((one) => { const r = one.element.getBoundingClientRect(); return [one.key, { left: r.left, top: r.top, width: r.width, height: r.height }]; }));
+        setBoxes((now) => (sameBoxes(now, next) ? now : next));
+        return;
+      }
+      setReadable(false);
       // An answer that comes after a newer question is out of date, and one that says what is already shown changes nothing.
       const asked = ++latest;
       void Promise.all(shown.map((one) => page.boxOf(one.selector))).then((boxed) => {
@@ -188,9 +339,13 @@ export function ContentLayer({ frame, scale, picking, show, by, marks, lines, se
       window.clearInterval(timer);
       window.cancelAnimationFrame(queued);
       heard?.removeEventListener("scroll", onScroll, true);
+      heard?.removeEventListener("pointermove", onMove);
+      heard?.documentElement.removeEventListener("pointerleave", onOut);
+      clearMarks(heard);
     };
     // `drawn` is here so the box is measured again as each word is typed, after the page has been drawn with it.
-  }, [frame, own, lines, focus, typingAt, drawn]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `marks` and `selected` only change what is drawn
+  }, [frame, own, lines, focus, typingAt, drawn, marks, selected]);
 
   const pick = async (event: React.MouseEvent<HTMLDivElement>) => {
     const element = frame.current;
@@ -233,7 +388,7 @@ export function ContentLayer({ frame, scale, picking, show, by, marks, lines, se
           className="pointer-events-auto absolute inset-0"
         />
       ) : null}
-      {Object.entries(boxes).map(([line, box]) => {
+      {(readable ? [] : Object.entries(boxes)).map(([line, box]) => {
         const strong = line === selected || (focus !== null && line === keyOf({ line: focus, selector: "" }));
         return marks || strong ? (
           <span key={line}>
@@ -242,6 +397,19 @@ export function ContentLayer({ frame, scale, picking, show, by, marks, lines, se
           </span>
         ) : null;
       })}
+      {actions && hovered ? (
+        <div
+          key={hovered.key}
+          ref={tools}
+          onPointerEnter={() => window.cancelAnimationFrame(leaving.current)}
+          onPointerLeave={leaveSoon}
+          // Just under the words, touching them, so the pointer can go from one to the other.
+          style={{ left: (hovered.box.left + hovered.box.width / 2) * scale, top: (hovered.box.top + hovered.box.height) * scale }}
+          className="pointer-events-auto absolute -translate-x-1/2 pt-1"
+        >
+          {actions(hovered.key)}
+        </div>
+      ) : null}
       {picking && target ? <PinTarget dashed left={target.left * scale} top={target.top * scale} width={target.width * scale} height={target.height * scale} /> : null}
       {typing && open ? (
         <TextInPlace

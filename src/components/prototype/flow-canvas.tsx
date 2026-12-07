@@ -38,6 +38,9 @@ import { Card, CommentCard, Composer, DraftPin, NOTE_GAP, NOTE_WIDTH, NoteMark, 
 import { editable, type Part } from "@/lib/edit-part";
 
 import { TextInPlace } from "./edit-layer";
+import { useContentOnScreens } from "./content-canvas";
+import type { ContentUi } from "./content-layer";
+import type { Where } from "@/lib/content";
 import type { EditComponent } from "./use-fork";
 import { keepOriginal, originalSwaps } from "@/lib/canvas-originals";
 import { exportLayer } from "@/lib/export-layer";
@@ -325,8 +328,11 @@ export function FlowCanvas({
   dev = false,
   viewToggle,
   onDeletePage,
+  content = null,
 }: {
   flow: Flow;
+  /** Content mode (see `ContentLayer`): with `picking` on, a tap on words on any screen chooses their line and types over it, and suggested wording is drawn in the screens. Nothing else of a view-only canvas changes. */
+  content?: ContentUi | null;
   /** A page of the prototype (a route of its own) is selected and Delete is pressed: asked to confirm and remove it. Not offered to a share link. */
   onDeletePage?: (screen: { id: string; name: string }) => void;
   /** Looked at, not worked in (a share link): nothing about how the screens are drawn is shown. */
@@ -734,7 +740,11 @@ export function FlowCanvas({
   // Where the canvas is in the window, so a card can be drawn outside its clipping and still sit by its pin.
   const [origin, setOrigin] = useState({ left: 0, top: 0 });
   const placing = !!comments?.placing;
-  const selecting = !!picking;
+  // Writing copy: a tap on words chooses their line. Kept apart from `picking`, which is about changing the design.
+  const writeOn = !!content?.picking;
+  const selecting = !!picking || writeOn;
+  useContentOnScreens(content, () => copies.map((copy) => ({ id: copy.id, frame: frames.current.get(copy.id) ?? null, scope: copyPages.current.get(copy.id)?.scope ?? null })));
+  const [writeTyping, setWriteTyping] = useState<{ part: Part; where: Where; copyId: string } | null>(null);
   // The part of a handoff selected on a screen (see `inspect`), and where it is in that screen's pixels.
   const [inspected, setInspected] = useState<{ id: string; copyId: string; box: Box } | null>(null);
   // The same part on the screen's other copies (the same page on the other devices that are on), so it is plain they are one.
@@ -2890,6 +2900,8 @@ export function FlowCanvas({
     setSelected(id);
     // A flow's screen is selected as a whole: no part of it is picked to be changed (a share page's reader still inspects it).
     if (isFlowScreen(id) && !viewOnly) return;
+    // Writing copy: a tap chooses the words under it (and a tap on a bare place lets go), and nothing of the design is picked.
+    if (writeOn) return void writeAt(event.clientX, event.clientY);
     // The first tap selects the part under it as well; a second on the same screen, soon after (a double-click, a
     // double-tap: there is no double-click event on every touch screen), goes a level into what is selected, and types over its words when it can't.
     const now = performance.now();
@@ -4253,6 +4265,21 @@ export function FlowCanvas({
   // A second tap goes a level into what is selected (`into`), or types over its words when there is no level left.
   // A tap on a fork finds the element under it a moment later: until then the fork as a whole is neither outlined nor shown in the panel, as it would flash.
   const [tapping, setTapping] = useState<string | null>(null);
+  // The line under a tap, chosen and opened to type over, as `ContentLayer` does for the one page. A line that already has a suggestion is found by where it is: its words are
+  // drawn over, so the tag is gone.
+  const writeAt = async (clientX: number, clientY: number) => {
+    const found = content && pointIn(clientX, clientY);
+    if (!content || !found) return;
+    const words = editable(await found.page.partAt(found.x, found.y), found.x, found.y);
+    if (!words) {
+      setWriteTyping(null);
+      return content.onSelect(null);
+    }
+    const stored = content.lines.find((line) => line.selector === words.selector && line.node === words.node && (words.copy == null || line.line === words.copy));
+    const where: Where = { line: stored ? stored.line : words.copy, selector: words.selector, node: words.node, was: stored?.was ?? words.text ?? "" };
+    content.onSelect(where);
+    setWriteTyping({ part: words, where, copyId: found.copy.id });
+  };
   const pick = async (clientX: number, clientY: number, deep: boolean, into = false) => {
     const found = picking && pointIn(clientX, clientY);
     if (!picking || !found) return;
@@ -4456,7 +4483,7 @@ export function FlowCanvas({
       // Components are told by where the handoff found them, as a page's React tree can't say for the ones the server draws.
       const wholes = inspect ? componentRoots(inspect.elements) : [];
       // Placing a comment pins to the deepest element, and handoff picks by section, so both reach all the way in; only editing starts at the group.
-      const deep = reaching.current || placing || !!inspect || altNow.current;
+      const deep = reaching.current || placing || !!inspect || altNow.current || writeOn;
       void Promise.all([found.page.boxAt(found.x, found.y, { deep, groups: !placing, from: picked && !deep && picked.copyId === found.copy.id ? { selector: picked.part.selector } : undefined }), wholes.length && found.frame ? handoffSourceAt(found.frame, found.x, found.y, wholes) : null]).then(([box, whole]) => {
         // Gone from the canvas meanwhile. Otherwise it is shown even if the pointer has moved on (a page on another address answers a moment later, and dropping every late answer would leave the outline behind until the pointer stopped), and asked again.
         if (!pointer.current) return;
@@ -5916,7 +5943,32 @@ export function FlowCanvas({
       ) : null}
       {/* Where the version can be edited: the element under the pointer, and the one selected, marked the same way. */}
       {size && selecting ? (
-        <div className="absolute inset-0">
+        // Content has a colour of its own: everything outlined or typed in while writing copy takes it, as Design takes blue.
+        <div className="absolute inset-0" style={writeOn ? ({ "--selection": "var(--content)", "--pin-target-edge": "var(--content)", "--selection-highlight": "var(--content-highlight)" } as React.CSSProperties) : undefined}>
+          {writeOn && content && writeTyping && copyOf.has(writeTyping.copyId)
+            ? (() => {
+                const { box } = writeTyping.part;
+                const corner = onCanvas(writeTyping.copyId, { x: box.left, y: box.top });
+                const scale = SCREEN_SCALE * view.scale;
+                return (
+                  <TextInPlace
+                    part={writeTyping.part}
+                    frame={frames.current.get(writeTyping.copyId)}
+                    scope={copyPages.current.get(writeTyping.copyId)?.scope}
+                    left={corner.x}
+                    top={corner.y}
+                    width={box.width * scale}
+                    height={box.height * scale}
+                    scale={scale}
+                    onDone={(text) => {
+                      const done = writeTyping.where;
+                      setWriteTyping(null);
+                      if (text !== null) content.onType(done, text);
+                    }}
+                  />
+                );
+              })()
+            : null}
           {picked && !writing ? outline("picked", picked.copyId, picked.part.box, !!(picked.part.component || picked.part.inside || isComponentPiece(picked.copyId))) : null}
           {alsoPicked.filter((item) => copyOf.has(item.copyId)).map((item) => outline(`also-${item.key}`, item.copyId, item.box, item.component))}
           {picked ? echoes.filter((item) => item.key === picked.part.selector && copyOf.has(item.copyId)).map((item) => outline(`echo-${item.copyId}`, item.copyId, item.box, !!(picked.part.component || picked.part.inside || isComponentPiece(picked.copyId)))) : null}

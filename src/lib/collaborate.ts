@@ -20,6 +20,8 @@ export type CollaborateRow = {
   href: string;
   /** Copy only: the lines handed in that nobody has taken yet. */
   waiting?: number;
+  /** Copy only: the languages a request for translations asked for. */
+  languages?: string[];
 };
 
 export function fromReview(review: FeedbackReview): CollaborateRow {
@@ -47,6 +49,7 @@ export function fromCopy(request: CopyRequestView & { slug: string }): Collabora
     by: request.by,
     at: request.at,
     closedAt: request.closedAt,
+    languages: request.languages,
     people: request.writers.map((one) => ({ name: one.name, stage: one.stage })),
     overdue: false,
     href: `/prototypes/${request.slug}/copy`,

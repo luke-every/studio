@@ -6,12 +6,15 @@ import { canHover, MotionPopover } from "@/components/motion";
 import { ChevronDownIcon, GlobeIcon } from "@/components/shell/nav-icons";
 import { IconButton } from "@/components/ui/button";
 import { menuItem } from "@/components/ui/menu-item";
-import { LANGUAGES } from "@/lib/languages";
-import { setLanguage, useLanguage } from "@/lib/use-language";
+import { Toggle } from "@/components/ui/toggle";
+import { LANGUAGES, type LanguageId } from "@/lib/languages";
+import { setLanguage as setOwn, useLanguage } from "@/lib/use-language";
 
 /** The language the prototype is shown in: a globe, and the language it is in now. Choosing one loads the page again in it. */
-export function LanguageMenu() {
-  const language = useLanguage();
+export function LanguageMenu({ value, onChange, only }: { value?: LanguageId; onChange?: (language: LanguageId) => void; only?: readonly string[] } = {}) {
+  const own = useLanguage();
+  const language = value ?? own;
+  const choose = onChange ?? setOwn;
   const [open, setOpen] = useState(false);
   return (
     <MotionPopover
@@ -29,14 +32,14 @@ export function LanguageMenu() {
       }
     >
       <div role="menu" className="flex flex-col p-1.5">
-        {LANGUAGES.map((one) => (
+        {LANGUAGES.filter((one) => !only || only.includes(one.id)).map((one) => (
           <button
             key={one.id}
             type="button"
             role="menuitemradio"
             aria-checked={one.id === language}
             onClick={() => {
-              setLanguage(one.id);
+              choose(one.id);
               setOpen(false);
             }}
             className={`${menuItem} justify-between ${one.id === language ? "text-foreground" : "text-foreground-muted"}`}
@@ -54,20 +57,19 @@ export function LanguageMenu() {
  * The language while editing copy: English and German side by side, the two most used, and the others under an ellipsis. Edits are saved into the language
  * shown, so it can't change while there are edits not yet saved (`locked`).
  */
-export function LanguageToggle({ locked }: { locked: boolean }) {
-  const language = useLanguage();
+export function LanguageToggle({ locked, only, value, onChange }: { locked: boolean; /** Only these languages are offered (a request for translations names them). */ only?: readonly string[]; /** Controlled: the language this one chooses, and what to do when another is chosen. Left out, it is the page's own language. */ value?: LanguageId; onChange?: (language: LanguageId) => void }) {
+  const own = useLanguage();
+  const language = value ?? own;
+  const setLanguage = onChange ?? setOwn;
   const [open, setOpen] = useState(false);
-  const other = LANGUAGES.slice(2);
+  const choices = only ? LANGUAGES.filter((one) => only.includes(one.id)) : LANGUAGES;
+  const other = choices.slice(2);
   const inOther = other.some((one) => one.id === language);
-  const segment = (on: boolean) =>
-    `inline-flex h-8 min-w-9 items-center justify-center rounded-[var(--r-full)] px-3 text-12 font-medium uppercase transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] disabled:opacity-40 ${on ? "bg-surface-inset text-foreground ring-1 ring-border-strong" : "text-foreground-muted hover:bg-surface-hover hover:text-foreground"}`;
+  const shown = inOther ? [...choices.slice(0, 2), ...other.filter((one) => one.id === language)] : choices.slice(0, 2);
   return (
-    <div role="radiogroup" aria-label="Language to edit" title={locked ? "Saving first. The language can change once the edits are written." : undefined} className="inline-flex items-center gap-0.5 rounded-[var(--r-full)] border border-border bg-surface p-0.5">
-      {LANGUAGES.slice(0, 2).map((one) => (
-        <button key={one.id} type="button" role="radio" aria-checked={language === one.id} disabled={locked} onClick={() => setLanguage(one.id)} className={segment(language === one.id)}>
-          {one.id}
-        </button>
-      ))}
+    <div title={locked ? "Saving first. The language can change once the edits are written." : undefined} inert={locked} className={`inline-flex items-center gap-2 transition-opacity duration-[var(--dur-standard)] ease-[var(--curve-standard)] ${locked ? "opacity-40" : ""}`}>
+      <Toggle label="Language to edit" value={language} onChange={setLanguage} options={shown.map((one) => ({ id: one.id, label: one.id.toUpperCase(), showLabel: true }))} />
+      {other.length ? (
       <MotionPopover
         open={open}
         onClose={() => setOpen(false)}
@@ -75,9 +77,9 @@ export function LanguageToggle({ locked }: { locked: boolean }) {
         align="end"
         className="w-40"
         trigger={
-          <button type="button" aria-haspopup="menu" aria-expanded={open} aria-label="More languages" disabled={locked} onClick={() => setOpen((value) => canHover() || !value)} className={segment(inOther)}>
-            {inOther ? language : <GlobeIcon className="size-4" />}
-          </button>
+          <IconButton label="More languages" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((value) => canHover() || !value)}>
+            <GlobeIcon className="size-4" />
+          </IconButton>
         }
       >
         <div role="menu" className="flex flex-col p-1.5">
@@ -99,6 +101,7 @@ export function LanguageToggle({ locked }: { locked: boolean }) {
           ))}
         </div>
       </MotionPopover>
+      ) : null}
     </div>
   );
 }

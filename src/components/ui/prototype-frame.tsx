@@ -11,6 +11,7 @@ import { useCommentFocus } from "@/components/prototype/use-comment-focus";
 import { CLAUDE_AUTHOR, reviewPrompt, setupOf, type Anchor, type Comment, type CommentKind } from "@/lib/comments";
 import { useStudio } from "@/lib/data/studio-store";
 import { setPrototypeFrame } from "@/lib/prototype-frame-ref";
+import { syncFrame } from "@/lib/frame-sync";
 import { useLanguage } from "@/lib/use-language";
 import { useEditSession } from "@/components/prototype/use-edit-session";
 import type { CommentGroup } from "@/components/prototype/comments-panel";
@@ -80,6 +81,8 @@ const SIZING_MS = 280;
 /** The stage's left padding in px: the usual `px-8`, and with the options panel open (2rem in, 15rem wide, 1rem clear) 18rem. Keep in step with the classes on the stage. */
 const STAGE_PAD = 32;
 const STAGE_PAD_SIDE = 288;
+/** The room between two prototypes shown side by side. */
+export const SIDE_GAP = 160;
 export const SIZING = "transition-[width,height,transform] duration-[var(--dur-standard)] ease-[var(--curve-spatial)]";
 // Into and out of full screen the frame is sized as a share of the stage, which is itself growing or shrinking: the
 // same duration and curve as the page's own, so the two move as one and arrive together.
@@ -146,6 +149,8 @@ export function PrototypeFrame({
   fullscreen,
   onFullscreen,
   bare = false,
+  alongside = null,
+  afterComments,
   onBare,
   onOpenPrototype,
   docs,
@@ -256,6 +261,10 @@ export function PrototypeFrame({
   onFullscreen: (on: boolean) => void;
   /** Only the prototype is on screen: no toolbar, panels, pins or handles. Command-period turns it on and off. */
   bare?: boolean;
+  /** A second copy of the prototype shown beside it (side by side, for comparing languages): the address it loads. Both are fitted to the room together and centred. */
+  alongside?: { url: string; /** Whether it has its room beside the first; until then it is only loaded. */ open: boolean } | null;
+  /** What follows the comment buttons, at the right of the bar. */
+  afterComments?: ReactNode;
   onBare?: (on: boolean) => void;
   /** A share page's button for the prototype itself: it loads in this tab, as it would opened on its own. */
   onOpenPrototype?: () => void;
@@ -655,7 +664,7 @@ export function PrototypeFrame({
     // A dialog is asking something: its keys are its own.
     if (leaving) return;
     // Writing copy: W makes a click choose words to write over, I makes it the prototype's own.
-    if (content?.onPicking && !showingFlow && !event.repeat && !event.shiftKey && !event.metaKey && !event.ctrlKey && !event.altKey && ["w", "i"].includes(event.key.toLowerCase())) {
+    if (content?.onPicking && !event.repeat && !event.shiftKey && !event.metaKey && !event.ctrlKey && !event.altKey && ["w", "i"].includes(event.key.toLowerCase())) {
       event.preventDefault();
       content.onPicking(event.key.toLowerCase() === "w");
       return;
@@ -884,11 +893,26 @@ export function PrototypeFrame({
   const [scrolledDown, setScrolledDown] = useState(false);
   const drawn = barsOf(inApp, device, scrolledDown);
   const bars = device.kind === "phone" && inApp.id !== "none" && !fill ? { top: drawn.top * barsK, bottom: drawn.bottom * barsK } : null;
+  // A second copy beside the first is loaded while it is closed (out of sight, at no width), so that opening it is only a change of room: it glides in together with whatever else is moving, and nothing has to start up during the movement.
+  const [held, setHeld] = useState(alongside);
+  if (alongside && alongside.url !== held?.url) setHeld(alongside);
+  const wantsSecond = !!alongside && !showingFlow && !bare && !narrow;
+  const [secondMounted, setSecondMounted] = useState(false);
+  useEffect(() => {
+    if (wantsSecond) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- loaded once it is wanted
+      setSecondMounted(true);
+      return undefined;
+    }
+    const gone = window.setTimeout(() => setSecondMounted(false), SIZING_MS + 80);
+    return () => window.clearTimeout(gone);
+  }, [wantsSecond]);
+  const paired = wantsSecond && !!alongside?.open && secondMounted;
   const live = fill
     ? 1
     : space
     ? fit || narrow
-      ? Math.min(fitWidth(space.width, space.left) / device.width, space.height / device.height)
+      ? Math.min((fitWidth(space.width, space.left) - (paired ? SIDE_GAP : 0)) / (paired ? 2 : 1) / device.width, space.height / device.height)
       : zoom
     : null;
 
@@ -896,13 +920,14 @@ export function PrototypeFrame({
   // size jumps between mobile, tablet and desktop rather than following the pointer anywhere. It is drawn as it would be.
   // A change of device, or into or out of full screen, is animated: the frame's box and the prototype in it change size
   // together, so it is seen being resized. Only then; the window being resized, or a zoom step, follows at once.
-  const sized = `${device.id}:${fill}`;
+  const sized = `${device.id}:${fill}:${paired}`;
   const [sizedFor, setSizedFor] = useState(sized);
   const [sizing, setSizing] = useState<Sizing>(false);
   const changing = sizedFor !== sized;
   if (changing) {
     setSizedFor(sized);
-    setSizing(sizedFor.startsWith(`${device.id}:`) ? "fill" : "device");
+    // Only full screen changing is the stage moving under the frame; a new device, or a second prototype arriving, resizes the frame itself.
+    setSizing(sizedFor.startsWith(`${device.id}:`) && sizedFor.endsWith(`:${paired}`) ? "fill" : "device");
   }
   // Leaving full screen, the stage shrinks back over the same moment, and a scale fitted to it would be a different
   // number every frame: the frame would chase it and arrive late, off to one side of its box. So it heads straight for
@@ -1143,7 +1168,7 @@ export function PrototypeFrame({
                   </div>
                 )
               ) : null}
-              {content?.onPicking && !showingFlow ? (
+              {content?.onPicking ? (
                 <span className="max-sm:hidden">
                   <Toggle
                     label="What a click does"
@@ -1204,6 +1229,7 @@ export function PrototypeFrame({
             {url ? (
               <div className={`flex items-center gap-2 [grid-column:3] justify-self-end max-sm:contents ${showingFlow ? "sm:hidden" : ""}`}>
                 {pinButtons && !showingFlow ? <div className="flex items-center gap-2 max-sm:hidden">{pinButtons}</div> : null}
+                {afterComments && !showingFlow ? <div className="max-sm:hidden">{afterComments}</div> : null}
                 {submit && !showingFlow ? <div className="max-sm:hidden">{submit}</div> : null}
                 {minimal && onOpenPrototype && !fullscreen && !writing ? (
                   <span className="hidden lg:block">
@@ -1246,9 +1272,11 @@ export function PrototypeFrame({
         ref={stage}
         className={`flex min-h-0 flex-1 overflow-auto px-0 [scrollbar-width:thin] sm:px-8 sm:pb-10 ${fill ? "!p-0" : bare ? "pt-10" : ""} ${clearOfSide ? "sm:!pl-[288px]" : ""} ${sideMoving ? "transition-[padding] duration-[var(--dur-standard)] ease-[var(--curve-spatial)]" : ""} pb-0 ${showingFlow ? "invisible" : ""}`}>
         {/* Clipped, not hidden: below 100% the frame's full-size layout box sticks out of this one, and a hidden box can still be scrolled by the prototype (a modal taking focus), which slid the whole phone sideways in Safari. A clipped box can't be scrolled at all. */}
+        {/* The prototype, and beside it a second when there is one: together they are what is centred in the room. */}
+        <div className={fill ? "flex size-full" : `m-auto flex shrink-0 items-start ${scale ? "" : "h-full"}`}>
         <div
           style={fill ? { width: "100%", height: "100%" } : scale ? { width: device.width * scale, height: device.height * scale } : { aspectRatio: `${device.width} / ${device.height}` }}
-          className={`relative m-auto shrink-0 ${scale ? "" : "h-full"} ${sizingClass(sizing || (sideMoving ? "device" : false))}`}
+          className={`relative shrink-0 ${scale || fill ? "" : "h-full"} ${sizingClass(sizing || (sideMoving ? "device" : false))}`}
         >
         {onDevice && !narrow && !showingFlow && !bare ? (
           <>
@@ -1272,6 +1300,7 @@ export function PrototypeFrame({
               device={shown}
               inset={bars}
               onScrolled={setScrolledDown}
+              side="a"
               fill={fill}
               sizing={sizing || (sideMoving ? "device" : false)}
               // Behind the canvas nothing is picked in it: the canvas does its own picking.
@@ -1300,6 +1329,36 @@ export function PrototypeFrame({
           ) : null}
         </div>
         </div>
+        {secondMounted && held ? (
+          <div
+            aria-hidden={!paired || undefined}
+            inert={!paired}
+            style={{ marginLeft: paired ? SIDE_GAP : 0, width: paired && scale ? device.width * scale : 0, height: scale ? device.height * scale : undefined, opacity: paired ? 1 : 0 }}
+            className={`relative shrink-0 overflow-clip bg-surface [transform:translateZ(0)] transition-[width,margin-left,opacity] duration-[var(--dur-standard)] ease-[var(--curve-spatial)] motion-reduce:transition-none ${device.kind === "phone" ? "rounded-[var(--r-device)]" : "rounded-[var(--r-lg)]"}`}
+          >
+            <FrameBody
+              // Keyed by path, not query: another language reloads it in place, under the picture that is there.
+              key={held.url.split("?")[0]}
+              url={held.url}
+              title={`${title} (side by side)`}
+              scale={scale}
+              device={shown}
+              inset={null}
+              onScrolled={() => undefined}
+              fill={false}
+              sizing={sizing || (sideMoving ? "device" : false)}
+              inspect={null}
+              across={null}
+              select={null}
+              content={null}
+              comments={null}
+              onKey={() => undefined}
+              registers={false}
+              side="b"
+            />
+          </div>
+        ) : null}
+        </div>
       </div>
 
 
@@ -1327,6 +1386,7 @@ export function PrototypeFrame({
           <FlowCanvas
             viewOnly={minimal || devView}
             onDeletePage={onDeletePage}
+            content={content ?? null}
             dev={devView}
             // Design or Dev, at the far right of the bar at the foot, as in Figma: icons. Dev is the canvas for looking at the code: no tools, nothing to change.
             viewToggle={
@@ -1590,7 +1650,13 @@ function FrameBody({
   onKey,
   comments,
   onPlace,
+  registers = true,
+  side,
 }: {
+  /** Which of two prototypes side by side this is, so that they scroll and tap together. */
+  side?: "a" | "b";
+  /** The page the studio's other parts (the copy document) ask about: only the main prototype is that, not a second one beside it. */
+  registers?: boolean;
   url: string;
   title: string;
   poster?: string;
@@ -1628,15 +1694,76 @@ function FrameBody({
   // Counts every document the frame has loaded, so a link inside the
   // prototype to another page is styled too.
   const [documents, setDocuments] = useState(0);
-  const frame = useRef<HTMLIFrameElement>(null);
+  const frame = useRef<HTMLIFrameElement | null>(null);
+
+  // Another language loads the page again, and a page that is still arriving is blank. So the page on screen stays until the new one has drawn itself, which is
+  // loaded out of sight beside it and then takes its place (the same element, so nothing loads twice). Any other change of address is an ordinary load.
+  const [shown, setShown] = useState({ key: 0, url });
+  const [incoming, setIncoming] = useState<{ key: number; url: string } | null>(null);
+  const [made, setMade] = useState(0);
+  const withoutLanguage = (address: string) => {
+    try {
+      const at = new URL(address, "http://studio.invalid");
+      at.searchParams.delete("lang");
+      return `${at.pathname}${at.search}${at.hash}`;
+    } catch {
+      return address;
+    }
+  };
+  if (url !== shown.url && incoming?.url !== url) {
+    if (loaded && withoutLanguage(url) === withoutLanguage(shown.url)) {
+      setIncoming({ key: made + 1, url });
+      setMade(made + 1);
+    } else {
+      setShown({ key: shown.key, url });
+      setIncoming(null);
+    }
+  } else if (url === shown.url && incoming) setIncoming(null);
+  const waiting = useRef(0);
+  useEffect(() => () => window.clearTimeout(waiting.current), []);
+  /** The incoming page has loaded: it takes the place of the one shown once it has put something on the screen (or a moment has passed, for a page that can't be looked into). */
+  const drawnNow = (entry: { key: number; url: string }, element: HTMLIFrameElement) => {
+    window.clearTimeout(waiting.current);
+    let tries = 0;
+    const check = () => {
+      let drawn = false;
+      try {
+        const doc = element.contentDocument;
+        drawn = doc ? !!doc.body && doc.body.innerText.trim().length > 0 && doc.location.href !== "about:blank" : tries > 8;
+      } catch {
+        drawn = tries > 8;
+      }
+      if (!drawn && tries++ < 80) {
+        waiting.current = window.setTimeout(check, 50);
+        return;
+      }
+      frame.current = element;
+      setShown(entry);
+      setIncoming(null);
+      setElsewhere(!element.contentDocument);
+      setDocuments((count) => count + 1);
+    };
+    check();
+  };
 
   // Whether the page that loaded is on another address (a live version's dev server), which can't be read from here.
   const [elsewhere, setElsewhere] = useState(false);
   // The copy document asks this frame which lines of the copy file the page shows.
   useEffect(() => {
+    if (!registers) return undefined;
     setPrototypeFrame(frame.current);
     return () => setPrototypeFrame(null);
-  }, [loaded]);
+  }, [loaded, documents, registers]);
+  useEffect(() => {
+    if (!side) return undefined;
+    let page: Document | null = null;
+    try {
+      page = frame.current?.contentDocument ?? null;
+    } catch {
+      page = null;
+    }
+    return syncFrame(side, page);
+  }, [side, documents]);
   // A new frame starts as an empty page and Safari calls that complete: it isn't the prototype arriving, and counting it
   // takes the picture away to a blank frame until the real page loads. A page on another address can't be read, and its load is real.
   const empty = () => {
@@ -1652,6 +1779,13 @@ function FrameBody({
     setElsewhere(!frame.current?.contentDocument);
     setDocuments((count) => count + 1);
   };
+
+  // What a frame's load does, the latest of it: the one shown has arrived; the one waiting is let take its place once drawn.
+  const loaded_ = useRef<(element: HTMLIFrameElement) => void>(() => {});
+  useEffect(() => {
+    loaded_.current = (element) => (element.dataset.waiting === undefined ? arrived() : drawnNow({ key: Number(element.dataset.frame), url: element.getAttribute("src") ?? "" }, element));
+  });
+  const onFrameLoad = useCallback((event: React.SyntheticEvent<HTMLIFrameElement>) => loaded_.current(event.currentTarget), []);
 
   // The server-rendered iframe can finish loading before React is listening.
   useEffect(() => {
@@ -1746,25 +1880,35 @@ function FrameBody({
   return (
     // The page's own box: the bars sit above and below it, and pins and the poster are measured from it.
     <div className="absolute inset-x-0 transition-[top,bottom] duration-[var(--dur-standard)] ease-[var(--curve-standard)] motion-reduce:transition-none" style={{ top, bottom }}>
-      {scale ? (
+      {scale
+        ? [{ ...shown, active: true }, ...(incoming ? [{ ...incoming, active: false }] : [])].map((entry) => (
       <iframe
-        ref={frame}
-        src={url}
+        key={entry.key}
+        ref={(element) => {
+          if (entry.active && element) frame.current = element;
+        }}
+        src={entry.url}
         title={title}
-        onLoad={arrived}
+        data-frame={entry.key}
+        data-waiting={entry.active ? undefined : ""}
+        onLoad={onFrameLoad}
+        // Waiting to take its place: not seen, not reachable, and out of the way of the page that is.
+        inert={!entry.active}
+        aria-hidden={!entry.active || undefined}
         style={{
           width: fill ? "100%" : device.width,
           height: fill ? "100%" : device.height - (inset ? inset.top + inset.bottom : 0),
           transform: `scale(${scale})`,
         }}
         // The page's height follows an app bar that grows and shrinks, in step with it.
-        className={`origin-top-left border-0 ${sizing ? sizingClass(sizing) : "transition-[height] duration-[var(--dur-standard)] ease-[var(--curve-standard)] motion-reduce:transition-none"}`}
+        className={`origin-top-left border-0 ${entry.active ? "block" : "pointer-events-none invisible absolute left-0 top-0"} ${sizing ? sizingClass(sizing) : "transition-[height] duration-[var(--dur-standard)] ease-[var(--curve-standard)] motion-reduce:transition-none"}`}
         // Same-origin now that the studio serves these, so the frame is
         // sandboxed: a prototype can do everything it needs and cannot reach
         // out into the page around it.
         sandbox="allow-scripts allow-forms allow-popups allow-modals allow-same-origin"
       />
-      ) : null}
+        ))
+        : null}
       {scale && select ? <SelectLayer frame={frame} scale={scale} {...select} /> : null}
       {scale && content ? <ContentLayer frame={frame} scale={scale} {...content} /> : null}
       {scale && across && elsewhere ? <EditLayer frame={frame} scale={scale} part={across.part} onPick={across.onPick} onText={across.onText} /> : null}

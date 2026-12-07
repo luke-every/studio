@@ -1,8 +1,10 @@
-import { sectionsInOrder } from "@/lib/copy-order";
 import "server-only";
 
+import { keysOnPage, sectionsInOrder } from "@/lib/copy-order";
 import { applyContent, contentFileSchema, opSchema, type ContentLine } from "@/lib/content";
 import { parseCopy } from "@/lib/copy-doc-build";
+import { isLanguage } from "@/lib/languages";
+import { getAt, parseLanguage, placeOfKey } from "./language-files";
 import { getPrototype } from "@/lib/registry";
 
 import { fetchPrototypeFile } from "./github";
@@ -16,10 +18,12 @@ import { named } from "./write";
  * fine for a handful of people suggesting by hand. Only pushed versions have one; nothing here touches a version's own files.
  */
 
-function pathFor(slug: string, version: string) {
+function pathFor(slug: string, version: string, language = "en") {
   // These come from the browser and become a path, so they are checked here.
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || !VERSION_PATTERN.test(version)) throw new Error("That isn't a prototype version.");
-  return `content/${slug}/${versionSegment(version)}.json`;
+  if (!isLanguage(language)) throw new Error("That isn't a language.");
+  // Words suggested for another language are kept in a file of their own, so each language is reviewed and taken on its own.
+  return `content/${slug}/${versionSegment(version)}${language === "en" ? "" : `.${language}`}.json`;
 }
 
 /** A line this copy of the studio can't read is left out of what is shown; saving never does this (see `changeContent`). */
@@ -29,19 +33,20 @@ function readable(text: string | null): ContentLine[] {
 }
 
 /** `fresh` reads what is stored now, not what was shared across tabs a moment ago: for deciding something from it. */
-export async function readContent(slug: string, version: string, fresh = false) {
-  return readable(await (fresh ? readStoreFile(pathFor(slug, version)) : readStoreFileShared(pathFor(slug, version))));
+export async function readContent(slug: string, version: string, fresh = false, language = "en") {
+  const path = pathFor(slug, version, language);
+  return readable(await (fresh ? readStoreFile(path) : readStoreFileShared(path)));
 }
 
 /** Applies one change from whatever the file holds now, retrying on a fresh copy if somebody else saved first (see `updateStoreFile`). Returns the lines as they are kept. */
-export async function changeContent(slug: string, version: string, input: unknown, by: string) {
+export async function changeContent(slug: string, version: string, input: unknown, by: string, language = "en") {
   const op = opSchema.safeParse(input);
   if (!op.success) throw new Error("That suggestion couldn't be kept.");
   if (!isStoreConfigured()) throw new Error("No content repository is connected, so nothing can be saved.");
   const who = named(by).name;
   let result: ContentLine[] = [];
   const at = new Date().toISOString();
-  await updateStoreFile(pathFor(slug, version), (text) => {
+  await updateStoreFile(pathFor(slug, version, language), (text) => {
     // Stops, rather than dropping it, on a line it can't read: so one is never written away.
     const lines = applyContent(text ? contentFileSchema.parse(JSON.parse(text)) : [], op.data, who, at);
     result = lines;
@@ -56,7 +61,7 @@ export async function changeContent(slug: string, version: string, input: unknow
 }
 
 /** A section of a version's copy file: its lines, each with its key in the file, its number (the key Content mode keeps a line under) and the words as the version has them. */
-export type CopySection = { name: string; /** The Storyblok component the section is, by its own name. */ component?: string; blurb: string; entries: { key: string; index: number; what: string; value: string }[] };
+export type CopySection = { name: string; /** A few of the section's lines, which a link to it on the canvas finds it by (see `Group.find`). */ find?: string[]; /** The Storyblok component the section is, by its own name. */ component?: string; blurb: string; entries: { key: string; index: number; what: string; value: string; /** In a request for translations: what the language says now ("" where it has no line yet, so English is what shows). */ other?: string }[] };
 
 const scopePath = (slug: string, version: string) => pathFor(slug, version).replace(/\.json$/, ".scope.json");
 
@@ -83,18 +88,37 @@ export async function readCopyFile(slug: string, version: string): Promise<CopyS
   const file = await fetchPrototypeFile(slug, versionSegment(version), ["_source", "src", "lib", "copy.ts"], null).catch(() => null);
   if (!file) return null;
   try {
-    return (await parseCopy(await file.text())).map((group) => ({ name: group.name, ...(group.component ? { component: group.component } : {}), blurb: group.blurb, entries: group.entries.map(({ key, index, what, value }) => ({ key, index, what, value })) }));
+    return (await parseCopy(await file.text())).map((group) => ({ name: group.name, ...(group.component ? { component: group.component } : {}), blurb: group.blurb, find: group.find, entries: group.entries.map(({ key, index, what, value }) => ({ key, index, what, value })) }));
   } catch {
     return null;
   }
 }
 
-/** The lines a copywriter writes, as the document lists them: those chosen when the link was made (every line when none were), in the file's order, and only the sections that have any. */
-export async function readCopyLines(slug: string, version: string): Promise<CopySection[] | null> {
-  const [all, keys] = await Promise.all([readCopyFile(slug, version), readScope(slug, version)]);
-  if (!all || !keys?.length) return all;
-  const wanted = new Set(keys);
-  return sectionsInOrder(all.map((group) => ({ ...group, entries: group.entries.filter((entry) => wanted.has(entry.key)) })).filter((group) => group.entries.length), keys);
+/** The numbers of the copy lines in the order the page draws them, as the push worked them out and kept with the version; null for a version pushed before it did. */
+async function readPageOrder(slug: string, version: string): Promise<number[] | null> {
+  const file = await fetchPrototypeFile(slug, versionSegment(version), ["copy-order.json"], null).catch(() => null);
+  try {
+    const lines: unknown = file ? ((await file.json()) as { lines?: unknown }).lines : null;
+    return Array.isArray(lines) ? lines.filter((line): line is number => Number.isInteger(line)) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The sections as the page draws them, top to bottom; the file's order when the page's is not known. */
+const onPageOrder = (sections: CopySection[], seen: number[] | null) => (seen?.length ? sectionsInOrder(sections, keysOnPage(sections, seen)) : sections);
+
+/** Every line of the copy, as the document lists them, in the file's order: the document is the one place all the copy is, whichever lines were sent for writing. */
+export async function readCopyLines(slug: string, version: string, language = "en"): Promise<CopySection[] | null> {
+  const english = await readCopyFile(slug, version);
+  // For a language, each line also carries what that language's file says, read from the copy saved with the version.
+  let all = english;
+  if (english && language !== "en" && isLanguage(language)) {
+    const file = await fetchPrototypeFile(slug, versionSegment(version), ["_source", "src", "lib", `copy.${language}.ts`], null).catch(() => null);
+    const tree = file ? await parseLanguage(await file.text(), language) : {};
+    all = english.map((group) => ({ ...group, entries: group.entries.map((entry) => ({ ...entry, other: getAt(tree, placeOfKey(entry.key)) ?? "" })) }));
+  }
+  return all && onPageOrder(all, await readPageOrder(slug, version));
 }
 
 /** The latest pushed version: the one a copywriter writes on. What is suggested is kept for one version, so the link pins it; a link that followed the latest would lose it from sight at the next push. */

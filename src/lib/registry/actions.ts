@@ -222,52 +222,52 @@ export async function likeSharedComment(token: string, input: Omit<Parameters<ty
 }
 
 /** The wording suggested for a version's text (Content mode), by someone with its share link: read it, change it. It is kept beside the version, never in it. */
-export async function listSharedContent(token: string) {
-  return shared(token, (at) => content.readContent(at.slug, at.version));
+export async function listSharedContent(token: string, language = "en") {
+  return shared(token, (at) => content.readContent(at.slug, at.version, false, language));
 }
 
-export async function changeSharedContent(token: string, op: unknown, by: string) {
-  return shared(token, (at) => content.changeContent(at.slug, at.version, op, by));
+export async function changeSharedContent(token: string, op: unknown, by: string, language = "en") {
+  return shared(token, (at) => content.changeContent(at.slug, at.version, op, by, language));
 }
 
 /** The words of the version a share link opens, for the document in Content mode (null when it carries none). */
-export async function listSharedCopy(token: string) {
-  return shared(token, (at) => content.readCopyLines(at.slug, at.version));
+export async function listSharedCopy(token: string, language = "en") {
+  return shared(token, (at) => content.readCopyLines(at.slug, at.version, language));
 }
 
 /** The words writers have handed in for a pushed version, as the rows the copy review takes (see `suggestedCopyRows`), and which suggestion each is. */
-export async function suggestedCopy(slug: string, version: string) {
-  return attempt(() => copyDocs.suggestedCopyRows(slug, version), []);
+export async function suggestedCopy(slug: string, version: string, language = "en") {
+  return attempt(() => copyDocs.suggestedCopyRows(slug, version, language), []);
 }
 
 /** The lines writers handed in for a version, to review: only lines with words that differ from the page's, as the store keeps them. Readable anywhere; taking them into the prototype is a different step. */
-export async function copyToReview(slug: string, version: string) {
+export async function copyToReview(slug: string, version: string, language = "en") {
   return attempt(async () => {
-    const lines = await content.readContent(slug, version, true);
+    const lines = await content.readContent(slug, version, true, language);
     return lines.filter((line) => line.line !== null && line.options.some((option) => option.sent && option.text.trim() && option.text.trim() !== line.was.trim()));
   }, []);
 }
 
 /** A comment on a line of copy from the person looking after it: a note on the line, which the writer sees in their link, and a message on Slack to them. */
-export async function commentOnCopy(slug: string, version: string, where: { line: number | null; selector: string; node?: number; was: string }, text: string, by: string, writer?: string) {
+export async function commentOnCopy(slug: string, version: string, where: { line: number | null; selector: string; node?: number; was: string }, text: string, by: string, writer?: string, language = "en", question = false) {
   return attempt(async () => {
-    await content.changeContent(slug, version, { kind: "note", ...where, id: crypto.randomUUID(), text }, by);
+    await content.changeContent(slug, version, { kind: "note", ...where, id: crypto.randomUUID(), text, question: question || undefined }, by, language);
     // The writer is told on Slack. Never the reason the comment is lost.
     if (writer) await copyRequests.tellWriterOfComment(slug, version, writer, where.was, text.trim(), by).catch((error) => console.error("telling the writer failed", error));
   }, []);
 }
 
 /** Decides on suggestions (or takes the decision back): saved anywhere, written into the prototype's files later from the machine that has them. */
-export async function acceptCopy(slug: string, version: string, ids: string[], by: string, undo = false) {
+export async function acceptCopy(slug: string, version: string, ids: string[], by: string, undo = false, language = "en") {
   return attempt(async () => {
-    await content.changeContent(slug, version, { kind: "accept", ids, undo }, by);
+    await content.changeContent(slug, version, { kind: "accept", ids, undo }, by, language);
   }, []);
 }
 
 /** Marks suggestions as taken into the prototype's words, by the person looking after the copy, so they stop waiting to be looked at. */
-export async function approveSuggestions(slug: string, version: string, ids: string[], by: string) {
+export async function approveSuggestions(slug: string, version: string, ids: string[], by: string, language = "en") {
   return attempt(async () => {
-    await content.changeContent(slug, version, { kind: "approve", ids }, by);
+    await content.changeContent(slug, version, { kind: "approve", ids }, by, language);
   }, []);
 }
 
@@ -615,11 +615,11 @@ export async function forgetCopyDoc(slug: string, kind: copyDocs.CopyKind) {
 export async function clearCopyDocsTask(slug: string, kind: copyDocs.CopyKind) {
   return attempt(() => copyDocs.clearCopyDocsTask(slug, kind), []);
 }
-export async function previewCopyImport(slug: string, rows: Parameters<typeof copyDocs.previewCopyImport>[1]) {
-  return attempt(() => copyDocs.previewCopyImport(slug, rows), []);
+export async function previewCopyImport(slug: string, rows: Parameters<typeof copyDocs.previewCopyImport>[1], language = "en") {
+  return attempt(() => copyDocs.previewCopyImport(slug, rows, language), []);
 }
-export async function applyCopyImport(slug: string, changes: Parameters<typeof copyDocs.applyCopyImport>[1]) {
-  return attempt(() => copyDocs.applyCopyImport(slug, changes), []);
+export async function applyCopyImport(slug: string, changes: Parameters<typeof copyDocs.applyCopyImport>[1], language = "en") {
+  return attempt(() => copyDocs.applyCopyImport(slug, changes, language), []);
 }
 export async function previewClaudeUpdate(slug: string) {
   return attempt(() => copyDocs.previewClaudeUpdate(slug), []);

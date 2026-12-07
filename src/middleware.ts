@@ -71,6 +71,8 @@ export async function middleware(request: NextRequest) {
     pathname.startsWith("/r/") ||
     // So does a copy request's: one person, one request.
     pathname.startsWith("/c/") ||
+    // A copy document to read, by a share link's signed token: one version, no password.
+    pathname.startsWith("/d/") ||
     pathname === "/favicon.ico";
 
   if (exempt) return NextResponse.next();

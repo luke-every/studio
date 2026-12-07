@@ -65,6 +65,12 @@ export async function readEnglish(folder: string): Promise<unknown> {
   return literal(`const ENGLISH = ${(root as import("typescript").Expression).getText(source)};`, "ENGLISH");
 }
 
+/** The words of a language file's code (a pushed version's, read from where it was saved): empty when it holds none. */
+export async function parseLanguage(code: string, language: LanguageId): Promise<Record<string, unknown>> {
+  const value = await literal(code, constFor(language)).catch(() => null);
+  return value && typeof value === "object" ? (value as Record<string, unknown>) : {};
+}
+
 /** A language's file as words; empty when the prototype has none yet. */
 export async function readLanguage(folder: string, language: LanguageId): Promise<Record<string, unknown>> {
   const code = await readFile(fileFor(folder, language), "utf8").catch(() => null);
@@ -75,6 +81,9 @@ export async function readLanguage(folder: string, language: LanguageId): Promis
 
 /** The pieces of a line's place (`faq.items[1].q`): names and list numbers. */
 const steps = (path: string) => [...path.matchAll(/([^.[\]]+)|\[(\d+)\]/g)].map((match) => (match[2] !== undefined ? Number(match[2]) : match[1]));
+
+/** A line's key (`faq.items.0.question`) as its place in a tree (`faq.items[0].question`): a list's numbers are list places. */
+export const placeOfKey = (key: string) => key.replace(/\.(\d+)(?=\.|$)/g, "[$1]");
 
 export function getAt(tree: unknown, path: string): string | undefined {
   let node: unknown = tree;

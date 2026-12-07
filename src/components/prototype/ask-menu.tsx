@@ -53,7 +53,7 @@ export function AskMenu({ prototype, version }: { prototype: Prototype; version:
   // The requests of this prototype, in full, and which kind they open on.
   const [requestsOpen, setRequestsOpen] = useState<RequestKind | null>(null);
   // A copy request with words handed in opens on those words, to read.
-  const [reading, setReading] = useState<string | null>(null);
+  const [reading, setReading] = useState<{ version: string; languages: string[] } | null>(null);
   const [storyblok, setStoryblok] = useState(false);
   const [adding, setAdding] = useState(false);
   const [translating, setTranslating] = useState(false);
@@ -196,7 +196,7 @@ export function AskMenu({ prototype, version }: { prototype: Prototype; version:
                       type="button"
                       role="menuitem"
                       aria-haspopup="dialog"
-                      onClick={() => (item.kind === "copy" && done ? (setOpen(false), setReading(item.request.version)) : see(item.kind))}
+                      onClick={() => (item.kind === "copy" && done ? (setOpen(false), setReading({ version: item.request.version, languages: item.request.languages ?? [] })) : see(item.kind))}
                       className="flex w-full gap-2.5 rounded-[var(--r-control)] px-2.5 py-2 text-left hover:bg-menu-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
                     >
                       <Dot done={closed} attention={attention} />
@@ -249,7 +249,7 @@ export function AskMenu({ prototype, version }: { prototype: Prototype; version:
       {translating ? createPortal(<SendCopyDialog slug={prototype.slug} name={prototype.name} translations onDone={() => setRequestsOpen("copy")} onClose={() => setTranslating(false)} />, document.body) : null}
       {dialog === "copy" ? createPortal(<SendCopyDialog slug={prototype.slug} name={prototype.name} onDone={() => setRequestsOpen("copy")} onClose={() => setDialog(null)} />, document.body) : null}
       {storyblok ? createPortal(<StoryblokDialog slug={prototype.slug} onClose={() => setStoryblok(false)} />, document.body) : null}
-      {reading ? createPortal(<CopyReviewModal slug={prototype.slug} version={reading} onClose={() => setReading(null)} />, document.body) : null}
+      {reading ? createPortal(<CopyReviewModal slug={prototype.slug} version={reading.version} languages={reading.languages} onClose={() => setReading(null)} />, document.body) : null}
       {requestsOpen ? createPortal(<RequestsModal slug={prototype.slug} start={requestsOpen} onAsk={(kind) => (setRequestsOpen(null), setDialog(kind))} onClose={() => setRequestsOpen(null)} />, document.body) : null}
     </>
   );

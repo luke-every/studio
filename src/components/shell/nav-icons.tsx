@@ -197,6 +197,16 @@ export function SlidersIcon(props: IconProps) {
   );
 }
 
+/** Two screens side by side. */
+export function SideBySideIcon(props: IconProps) {
+  return (
+    <Frame {...props}>
+      <rect x="2" y="3" width="5" height="10" rx="1.2" />
+      <rect x="9" y="3" width="5" height="10" rx="1.2" />
+    </Frame>
+  );
+}
+
 export function GlobeIcon(props: IconProps) {
   return (
     <Frame {...props}>

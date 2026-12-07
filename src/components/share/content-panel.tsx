@@ -5,10 +5,13 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { fieldClass } from "@/components/ui/dialog-form";
 import { Stamp } from "@/components/ui/stamp";
+import { languageName } from "@/lib/languages";
 import { Toggle } from "@/components/ui/toggle";
 import { drafted, keyOf, newContentId, ownOption, ownText, type ContentLine, type ContentOp, type Where } from "@/lib/content";
 
 import { CopyDoc, type SharedCopy } from "./copy-doc";
+import type { DocComments } from "./doc-comments";
+import type { CopySection } from "@/lib/registry/content";
 
 /** Which of the panel's two views is open: the version's words as a document, or the lines that have been changed (and one line at a time). */
 export type ContentView = "doc" | "lines";
@@ -39,7 +42,18 @@ export function ContentPanel({
   onFocusLine,
   onText,
   onLive,
+  languages = [],
+  onReveal,
+  language = "en",
+  onShareDoc,
+  docComments,
+  sectionLink,
 }: {
+  sectionLink?: (section: CopySection) => string | null;
+  /** Comments on the document's lines: what there is, and how to add one. */
+  docComments?: DocComments;
+  /** Copies a link to the document on its own, for somebody to read. */
+  onShareDoc?: () => void;
   title: string;
   versionLabel: string;
   lines: ContentLine[];
@@ -69,6 +83,12 @@ export function ContentPanel({
   onText?: (line: number, was: string, text: string) => void;
   /** The words in the cell being typed in, as typed. */
   onLive?: (words: { line: number; was: string; text: string } | null) => void;
+  /** A request for translations: the languages to write in, besides English. They are chosen between here, and the words written go to the one shown. */
+  languages?: string[];
+  /** A line chosen in the list of changes (or let go of: null): the prototype is scrolled to it, as the document does for the line its cursor is in. */
+  onReveal?: (line: number | null) => void;
+  /** The language shown: in a request for translations, the document is written in it. */
+  language?: string;
 }) {
   const line = selected ? lines.find((one) => keyOf(one) === keyOf(selected)) : undefined;
   const waiting = drafted(lines, by).length;
@@ -83,7 +103,7 @@ export function ContentPanel({
       </div>
 
       {/* The choice between the words as they were and as this person has written them (their changed words are marked while After is shown), and the document: one row. */}
-      {onView && (doc || !selected) ? (
+      {onView ? (
         <div className="flex items-center justify-between gap-3">
           <Toggle
             label="Version shown"
@@ -95,7 +115,12 @@ export function ContentPanel({
             ]}
           />
           {/* Writing is in the design, with this panel showing what a line was; the document is the same words all at once, in a wider panel. */}
-          {copy.status !== "none" ? <Button onClick={() => onView(doc ? "lines" : "doc")}>{doc ? "Close doc" : "Open doc"}</Button> : null}
+          {copy.status !== "none" ? (
+            <div className="flex items-center gap-2">
+              {onShareDoc ? <Button onClick={onShareDoc}>Share doc</Button> : null}
+              <Button onClick={() => onView(doc ? "lines" : "doc")}>{doc ? "Close doc" : "Open doc"}</Button>
+            </div>
+          ) : null}
         </div>
       ) : null}
 
@@ -143,7 +168,7 @@ export function ContentPanel({
 
       {doc ? (
         copy.status === "ready" ? (
-          <CopyDoc sections={copy.sections} lines={lines} by={by} focus={selected?.line ?? null} onFocusLine={onFocusLine ?? (() => undefined)} onText={onText ?? (() => undefined)} onLive={onLive ?? (() => undefined)} />
+          <CopyDoc key={language} comments={docComments ?? null} sectionLink={sectionLink} language={languages.length && language !== "en" ? languageName(language) : null} sections={copy.sections} lines={lines} by={by} focus={selected?.line ?? null} onFocusLine={onFocusLine ?? (() => undefined)} onText={onText ?? (() => undefined)} onLive={onLive ?? (() => undefined)} />
         ) : (
           <div aria-busy className="flex flex-col gap-2" role="status" aria-label="Loading the words">
             {[0, 1, 2, 3, 4].map((row) => (
@@ -151,6 +176,8 @@ export function ContentPanel({
             ))}
           </div>
         )
+      ) : onView ? (
+        <ChangeList lines={changed} line={line} selected={selected} by={by} onChange={onChange} onSelect={onSelect} onReveal={onReveal} />
       ) : selected ? (
         <>
           {onView ? null : (
@@ -198,6 +225,151 @@ export function ContentPanel({
         </>
       )}
     </div>
+  );
+}
+
+/**
+ * The writer's changes, one row each: the words they wrote (no need to see the words they replaced). Choosing a row opens it, animated, to what can be added to it,
+ * an alternative or a note, and scrolls the prototype to the line; tapping the words in an open row turns them into a field to change them there.
+ */
+function ChangeList({ lines, line, selected, by, onChange, onSelect, onReveal }: { lines: ContentLine[]; line: ContentLine | undefined; selected: Where | null; by: string; onChange: (op: ContentOp) => void; onSelect: (where: Where | null) => void; onReveal?: (line: number | null) => void }) {
+  // The line chosen in the design that has nothing written yet is a row too, so it has somewhere to open.
+  const pending = selected && !lines.some((one) => keyOf(one) === keyOf(selected)) ? ({ line: selected.line, selector: selected.selector, node: selected.node, was: selected.was, options: [], notes: [], ...(line ?? {}) } as ContentLine) : null;
+  const rows = pending ? [pending, ...lines] : lines;
+  if (!rows.length) return <p className="text-12 text-foreground-muted">Click any text in the design and type the new copy.</p>;
+  return (
+    <div className="flex flex-col gap-3">
+      <h2 className="text-12 font-medium text-foreground-muted">Your changes{lines.length ? ` · ${lines.length}` : ""}</h2>
+      <ul className="flex flex-col divide-y divide-border overflow-hidden rounded-[var(--r-control)] border border-border">
+        {rows.map((one) => {
+          const key = keyOf(one);
+          const open = !!selected && keyOf(selected) === key;
+          const where: Where = { line: one.line, selector: one.selector, node: one.node, was: one.was };
+          return <ChangeRow key={key} line={one} open={open} by={by} onChange={onChange} onToggle={() => (onSelect(open ? null : where), onReveal?.(open ? null : one.line))} where={where} />;
+        })}
+      </ul>
+    </div>
+  );
+}
+
+function ChangeRow({ line, open, by, where, onChange, onToggle }: { line: ContentLine; open: boolean; by: string; where: Where; onChange: (op: ContentOp) => void; onToggle: () => void }) {
+  const mine = line.options.filter((option) => option.by === by);
+  const shown = ownOption(line, by);
+  const others = mine.filter((option) => option !== shown);
+  const [fresh, setFresh] = useState<string | null>(null);
+  const [noting, setNoting] = useState(false);
+  const addAlternative = () => {
+    const id = newContentId();
+    setFresh(id);
+    onChange({ kind: "suggest", ...where, id, text: "" });
+  };
+  const save = (option: { id: string; text: string }) => (text: string) => option.text !== text && onChange({ kind: "suggest", ...where, id: option.id, option: option.id, text });
+  return (
+    <li>
+      <div onClick={onToggle} className={`cursor-pointer flex flex-col gap-1 px-3 py-2.5 transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] ${open ? "bg-surface-hover" : ""}`}>
+        {/* The words as they were, above the new ones: clamped while the row is closed, whole once it is open. */}
+        <span className={`whitespace-pre-wrap text-12 text-foreground-subtle ${open ? "" : "line-clamp-2"}`}>{line.was}</span>
+        {shown ? (
+          // Open, the words are a field when tapped; closed, a tap on them opens the row.
+          <EditableText value={shown.text} editable={open} onCommit={save(shown)} />
+        ) : (
+          <button type="button" aria-expanded={open} className="text-left text-14 text-foreground-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]">
+            {line.notes.length ? "Note only" : "No new copy yet"}
+          </button>
+        )}
+      </div>
+      <div inert={!open} className={`grid transition-[grid-template-rows] duration-[var(--dur-standard)] ease-[var(--curve-standard)] motion-reduce:transition-none ${open ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`}>
+        <div className="min-h-0 overflow-hidden">
+          <div className={`flex flex-col gap-3 bg-surface-hover px-3 pb-3 transition-opacity duration-[var(--dur-standard)] ease-[var(--curve-standard)] motion-reduce:transition-none ${open ? "opacity-100" : "opacity-0"}`}>
+            {others.length || line.notes.length ? (
+              <ul className="flex flex-col gap-3">
+                {others.map((option) => (
+                  <li key={option.id} className="flex items-start gap-2">
+                    <button type="button" role="radio" aria-checked={false} aria-label="Show in the design" onClick={() => onChange({ kind: "show", ...where, option: option.id })} className="mt-1.5 grid size-4 shrink-0 place-items-center rounded-full border border-border-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]" />
+                    <div className="min-w-0 flex-1">
+                      <EditableText value={option.text} editable autoFocus={option.id === fresh} onCommit={save(option)} placeholder="Write an alternative" />
+                    </div>
+                    <button type="button" aria-label="Remove alternative" onClick={() => onChange({ kind: "remove", ...where, option: option.id })} className="grid size-6 shrink-0 place-items-center rounded-[var(--r-control)] text-foreground-subtle hover:bg-surface hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]">
+                      <span aria-hidden>×</span>
+                    </button>
+                  </li>
+                ))}
+                {line.notes.map((note) => (
+                  <li key={note.id} className="flex items-start gap-2">
+                    <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                      <p className="text-12 text-foreground-subtle">
+                        {note.by === by ? "" : `${note.by} · `}
+                        {note.question ? "Question · " : ""}
+                        <Stamp iso={note.at} relative />
+                      </p>
+                      <p className="whitespace-pre-wrap text-14 text-foreground">{note.text}</p>
+                    </div>
+                    {note.by === by ? (
+                      <button type="button" aria-label="Delete note" onClick={() => onChange({ kind: "unnote", ...where, note: note.id })} className="grid size-6 shrink-0 place-items-center rounded-[var(--r-control)] text-foreground-subtle hover:bg-surface hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]">
+                        <span aria-hidden>×</span>
+                      </button>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            {noting ? (
+              <NoteComposer
+                onCancel={() => setNoting(false)}
+                onAdd={(text, question) => {
+                  onChange({ kind: "note", ...where, id: newContentId(), text, question });
+                  setNoting(false);
+                }}
+              />
+            ) : (
+              <div className="flex gap-2">
+                {shown ? <Button onClick={addAlternative}>+ Alternative</Button> : null}
+                <Button onClick={() => setNoting(true)}>+ Note</Button>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </li>
+  );
+}
+
+/** Words shown as text. Where they can be changed (`editable`), a tap turns them into a field, kept when it is let go of; otherwise a tap goes to the row around them, which opens. */
+function EditableText({ value, editable, onCommit, placeholder = "Write the new copy", autoFocus = false }: { value: string; editable: boolean; onCommit: (text: string) => void; placeholder?: string; autoFocus?: boolean }) {
+  const [editing, setEditing] = useState(autoFocus);
+  const [text, setText] = useState(value);
+  if (editing && editable) {
+    return (
+      <textarea
+        value={text}
+        rows={2}
+        maxLength={2000}
+        autoFocus
+        placeholder={placeholder}
+        onChange={(event) => setText(event.target.value)}
+        onClick={(event) => event.stopPropagation()}
+        onBlur={() => {
+          setEditing(false);
+          onCommit(text);
+        }}
+        className={`${fieldClass} !rounded-[var(--r-control)] resize-none`}
+      />
+    );
+  }
+  return (
+    <button
+      type="button"
+      onClick={(event) => {
+        if (!editable) return;
+        event.stopPropagation();
+        setText(value);
+        setEditing(true);
+      }}
+      // Open, the words are drawn as a field, so it is plain they can be changed; closed, they are only words.
+      className={`w-full whitespace-pre-wrap text-left text-14 text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] ${editable ? "rounded-[var(--r-control)] border border-border bg-surface px-3 py-2 transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] hover:border-border-strong" : ""}`}
+    >
+      {value || <span className="text-foreground-muted">{placeholder}</span>}
+    </button>
   );
 }
 

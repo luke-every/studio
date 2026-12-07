@@ -145,6 +145,7 @@ export default function CollaboratePage() {
         <CopyReviewModal
           slug={reviewing.slug}
           version={reviewing.version}
+          languages={reviewing.languages}
           onClose={() => {
             setReviewing(null);
             void reload();

@@ -287,6 +287,32 @@
 }
 
 /* ---------------------------------------------------------------------------
+ * mini-pin-in — the little pin that turns up beside words that have just been
+ * commented on: room opens for it in the line (`--curve-spatial`, standard
+ * timing) and the pin springs into it (the pull's spring). The tokens carry
+ * reduced motion.
+ * ------------------------------------------------------------------------- */
+@keyframes mini-pin-room {
+  from {
+    max-width: 0;
+    margin-left: 0;
+  }
+}
+
+@keyframes mini-pin-pop {
+  from {
+    opacity: 0;
+    transform: scale(0);
+  }
+}
+
+@utility mini-pin-in {
+  animation:
+    mini-pin-room var(--dur-standard) var(--curve-spatial) both,
+    mini-pin-pop var(--dur-deliberate) var(--pull-lift-spring) 80ms both;
+}
+
+/* ---------------------------------------------------------------------------
  * fade-in — something that has just become ready eases in rather than
  * flashing on. Set `data-ready` when it is. Timing is `--fade-duration` and
  * `--fade-curve`. Animated while MOTION_ENABLED is off, like the others here;

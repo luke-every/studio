@@ -8,12 +8,15 @@ import HardBreak from "@tiptap/extension-hard-break";
 import Text from "@tiptap/extension-text";
 import { Fragment, type Node as PMNode, type ResolvedPos } from "@tiptap/pm/model";
 import { Plugin } from "@tiptap/pm/state";
+import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { EditorContent, NodeViewContent, NodeViewWrapper, ReactNodeViewRenderer, useEditor, type Editor, type NodeViewProps } from "@tiptap/react";
 
 import { ownText, type ContentLine } from "@/lib/content";
 import { inlineOf } from "@/lib/copy-text";
 import { listSharedCopy } from "@/lib/registry/actions";
 import type { CopySection } from "@/lib/registry/content";
+
+import { DocCommentsProvider, HoverComment, MARK, Marked, markRanges, miniPinElement, quotesOf, SelectionComment, type DocComments, type Quote } from "./doc-comments";
 
 /**
  * The words of a version as a document laid out as the Claude copy doc is (see `copyParts` in copy-doc-build.ts): a heading for each section of
@@ -24,20 +27,20 @@ import type { CopySection } from "@/lib/registry/content";
 /** The version's words, read once the document is wanted. `none`: the version carries no copy file to list. */
 export type SharedCopy = { status: "idle" | "loading" | "ready" | "none"; sections: CopySection[] };
 
-export function useSharedCopy(token: string, on: boolean): SharedCopy {
-  const [loaded, setLoaded] = useState<{ token: string; sections: CopySection[] | null } | null>(null);
+export function useSharedCopy(token: string, on: boolean, language = "en"): SharedCopy {
+  const [loaded, setLoaded] = useState<{ token: string; language: string; sections: CopySection[] | null } | null>(null);
   useEffect(() => {
     if (!on) return undefined;
     let stale = false;
-    void listSharedCopy(token).then((result) => {
-      if (!stale) setLoaded({ token, sections: result.ok ? result.value : null });
+    void listSharedCopy(token, language).then((result) => {
+      if (!stale) setLoaded({ token, language, sections: result.ok ? result.value : null });
     });
     return () => {
       stale = true;
     };
-  }, [token, on]);
+  }, [token, on, language]);
   if (!on) return { status: "idle", sections: [] };
-  if (loaded?.token !== token) return { status: "loading", sections: [] };
+  if (loaded?.token !== token || loaded.language !== language) return { status: "loading", sections: [] };
   return loaded.sections?.length ? { status: "ready", sections: loaded.sections } : { status: "none", sections: [] };
 }
 
@@ -64,17 +67,28 @@ const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)"
 
 /** A table of three columns, as the Claude doc's: what the line is, the words it has now, and the words suggested for it. Ruled both ways, as a Notion table is. */
 const GRID = "grid grid-cols-[minmax(0,8rem)_minmax(0,1fr)_minmax(0,1fr)]";
+/** In a request for translations: the line, English, what the language says now, and the words suggested for it. */
+const GRID_TRANSLATING = "grid grid-cols-[minmax(0,6rem)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)]";
 /** Each column after the first is ruled off from the one before. */
 const CELL = "border-l border-border px-3 py-2";
 
+/** The words commented on, by line, for each editor: what its plugin marks. */
+const quotesFor = new WeakMap<Editor, Map<number, Quote[]>>();
+
 function Row({ node }: NodeViewProps) {
+  const translating = node.attrs.english !== null;
   return (
-    <NodeViewWrapper data-row={node.attrs.index} className={`group/row ${GRID} border-x border-b border-border transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] data-[lit]:bg-[var(--content-muted)]`}>
-      <span contentEditable={false} className="select-none px-3 py-2 text-12 text-foreground-subtle">
+    <NodeViewWrapper data-row={node.attrs.index} className={`group/row relative ${translating ? GRID_TRANSLATING : GRID} border-x border-b border-border transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] data-[lit]:bg-[var(--content-muted)]`}>
+      <span contentEditable={false} data-static className="select-text px-3 py-2 text-12 text-foreground-subtle">
         {node.attrs.what}
       </span>
-      <span contentEditable={false} className={`select-none whitespace-pre-wrap ${CELL} text-14 text-foreground-muted`}>
-        {node.attrs.was}
+      {translating ? (
+        <span contentEditable={false} data-static className={`select-text whitespace-pre-wrap ${CELL} text-14 text-foreground-muted`}>
+          <Marked text={node.attrs.english as string} index={node.attrs.index as number} />
+        </span>
+      ) : null}
+      <span contentEditable={false} data-static className={`select-text whitespace-pre-wrap ${CELL} text-14 text-foreground-muted`}>
+        <Marked text={(translating ? node.attrs.other : node.attrs.was) as string} index={node.attrs.index as number} />
       </span>
       <NodeViewContent className={`min-h-6 whitespace-pre-wrap ${CELL} text-14 text-foreground outline-none transition-shadow duration-[var(--dur-fast)] ease-[var(--curve-standard)] group-data-[cursor]/row:shadow-[inset_0_0_0_2px_var(--content)]`} />
     </NodeViewWrapper>
@@ -87,12 +101,20 @@ const Section = Node.create({
   group: "block",
   atom: true,
   selectable: false,
-  addAttributes: () => ({ name: { default: "" } }),
+  addAttributes: () => ({ name: { default: "" }, language: { default: "" }, link: { default: "" } }),
   renderHTML: ({ node }) => [
     "div",
     { class: "mt-8 first:mt-0", contenteditable: "false" },
-    ["h2", { class: "pb-3 text-16 font-medium text-foreground" }, node.attrs.name as string],
-    ["div", { class: `${GRID} border border-border text-12 text-foreground-subtle` }, ["span", { class: "px-3 py-2" }, "What"], ["span", { class: "border-l border-border px-3 py-2" }, "Current English"], ["span", { class: "border-l border-border px-3 py-2" }, "Suggested English"]],
+    [
+      "div",
+      { class: "flex items-baseline justify-between gap-3 pb-3" },
+      ["h2", { class: "text-16 font-medium text-foreground" }, node.attrs.name as string],
+      // Where the section is on the canvas, in the design that is shared: opens in another tab, so the document stays where it was.
+      ...(node.attrs.link ? [["a", { href: node.attrs.link as string, target: "_blank", rel: "noreferrer", class: "shrink-0 text-14 text-foreground-muted hover:text-foreground" }, "View on canvas"]] : []),
+    ],
+    node.attrs.language
+      ? ["div", { class: `${GRID_TRANSLATING} border border-border text-12 text-foreground-subtle` }, ["span", { class: "px-3 py-2" }, "What"], ["span", { class: "border-l border-border px-3 py-2" }, "English"], ["span", { class: "border-l border-border px-3 py-2" }, `Current ${node.attrs.language as string}`], ["span", { class: "border-l border-border px-3 py-2" }, `Suggested ${node.attrs.language as string}`]]
+      : ["div", { class: `${GRID} border border-border text-12 text-foreground-subtle` }, ["span", { class: "px-3 py-2" }, "What"], ["span", { class: "border-l border-border px-3 py-2" }, "Current English"], ["span", { class: "border-l border-border px-3 py-2" }, "Suggested English"]],
   ],
 });
 
@@ -111,8 +133,48 @@ const Line = Node.create({
   group: "block",
   content: "inline*",
   isolating: true,
-  addAttributes: () => ({ index: { default: 0 }, what: { default: "" }, was: { default: "" } }),
-  addNodeView: () => ReactNodeViewRenderer(Row),
+  addAttributes: () => ({ index: { default: 0 }, what: { default: "" }, was: { default: "" }, english: { default: null }, other: { default: "" } }),
+  // The editor reads every change of the highlight in a row and puts its own back, which takes away words highlighted in the cells that can't be typed in (to comment on them): a highlight there is left alone.
+  // What has been commented on in the words that can be typed in is marked as it is in the others.
+  addProseMirrorPlugins() {
+    const editor = this.editor;
+    return [
+      new Plugin({
+        props: {
+          decorations: (state) => {
+            const marks: Decoration[] = [];
+            state.doc.descendants((line, at) => {
+              const quotes = line.type.name === "line" ? quotesFor.get(editor)?.get(line.attrs.index as number) : undefined;
+              if (!quotes?.length) return line.type.name === "line" ? false : undefined;
+              line.descendants((child, inside) => {
+                if (!child.isText || !child.text) return;
+                for (const [from, to, quote] of markRanges(child.text, quotes)) {
+                  marks.push(Decoration.inline(at + 1 + inside + from, at + 1 + inside + to, { class: MARK, "data-comment": quote.id }));
+                  // Keyed by the words, so the pin made when the comment was posted is the one kept when it is saved: it springs in once.
+                  marks.push(Decoration.widget(at + 1 + inside + to, () => miniPinElement(quote), { side: 1, key: `pin:${quote.line}:${quote.text}`, stopEvent: () => true, ignoreSelection: true }));
+                }
+              });
+              return false;
+            });
+            return DecorationSet.create(state.doc, marks);
+          },
+        },
+      }),
+    ];
+  },
+  addNodeView: () =>
+    ReactNodeViewRenderer(Row, {
+      // A press on the cells that can't be typed in is not the editor's: left to it, it selects the whole row and takes the highlight away. The browser highlights, as anywhere on a page.
+      stopEvent: ({ event }) => !!(event.target as Element | null)?.closest?.("[data-static], [data-thread]"),
+      ignoreMutation: ({ mutation }) => {
+        const target = mutation.target;
+        const at = target.nodeType === 1 ? (target as Element) : target.parentElement;
+        if (mutation.type === "selection") return !!at?.closest("[data-static], [data-thread]");
+        // As for any row: only what is typed in the words is of interest.
+        const words = at?.closest("[data-node-view-content]");
+        return !words || words === target;
+      },
+    }),
   renderHTML: ({ HTMLAttributes }) => ["div", HTMLAttributes, 0],
   addKeyboardShortcuts() {
     return {
@@ -152,8 +214,20 @@ export function CopyDoc({
   onFocusLine,
   onText,
   onLive,
+  language = null,
+  readOnly = false,
+  comments = null,
+  sectionLink,
 }: {
+  /** The address of a section on the canvas, when there is one to link to. */
+  sectionLink?: (section: CopySection) => string | null;
+  /** Comments on the lines, and the way to leave one by highlighting words. Left out, the document has none. */
+  comments?: DocComments | null;
+  /** Only to read: nothing can be typed. */
+  readOnly?: boolean;
   sections: CopySection[];
+  /** A request for translations: the name of the language written in (the columns are English, what it says now, and the words suggested). Null for English. */
+  language?: string | null;
   lines: ContentLine[];
   by: string;
   /** The line chosen in the design: marked in the document, which is scrolled to it. */
@@ -170,11 +244,13 @@ export function CopyDoc({
       type: "doc",
       // The suggested words start empty, as in the Claude doc: what is written there is what is suggested, and an empty cell means no change.
       content: sections.flatMap((section) => [
-        { type: "section", attrs: { name: section.name } },
-        ...section.entries.map((entry) => ({ type: "line", attrs: { index: entry.index, what: entry.what, was: entry.value } })),
+        { type: "section", attrs: { name: section.name, language: language ?? "", link: sectionLink?.(section) ?? "" } },
+        // In a language the words a line had are what it says in that language, else the English it falls back to: that is what a suggestion is weighed against.
+        ...section.entries.map((entry) => ({ type: "line", attrs: language ? { index: entry.index, what: entry.what, was: entry.other || entry.value, english: entry.value, other: entry.other ?? "" } : { index: entry.index, what: entry.what, was: entry.value } })),
       ]),
     }),
-    [sections],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the link is made from the same token each time
+    [sections, language],
   );
   // What was last handed up (or put in from outside) for each line: only what differs from it is a change. A line not here has nothing suggested.
   const handed = useRef(new Map<number, string>());
@@ -200,6 +276,7 @@ export function CopyDoc({
 
   const editor = useEditor({
     immediatelyRender: false,
+    editable: !readOnly,
     extensions: EXTENSIONS,
     content,
     editorProps: { attributes: { class: "flex flex-col outline-none", "aria-label": "Copy" } },
@@ -266,5 +343,25 @@ export function CopyDoc({
     row.scrollIntoView({ block: "nearest", behavior: reducedMotion() ? "auto" : "smooth" });
   }, [editor, focus]);
 
-  return <EditorContent editor={editor} />;
+  // The words commented on are marked in the cells that are typed in: told to the editor, which draws them.
+  useEffect(() => {
+    if (!editor) return;
+    const quotes = new Map<number, Quote[]>();
+    for (const section of sections) for (const entry of section.entries) {
+      const some = quotesOf(comments, entry.index);
+      if (some.length) quotes.set(entry.index, some);
+    }
+    quotesFor.set(editor, quotes);
+    editor.view.dispatch(editor.state.tr.setMeta("addToHistory", false).setMeta("quotes", true));
+  }, [editor, sections, comments]);
+  const wrap = useRef<HTMLDivElement>(null);
+  return (
+    <DocCommentsProvider value={comments}>
+      <div ref={wrap}>
+        <EditorContent editor={editor} />
+      </div>
+      {comments ? <SelectionComment container={wrap} comments={comments} /> : null}
+      {comments ? <HoverComment container={wrap} comments={comments} /> : null}
+    </DocCommentsProvider>
+  );
 }

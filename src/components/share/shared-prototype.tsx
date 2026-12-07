@@ -10,7 +10,9 @@ import type { Selection } from "@/lib/handoff-selection";
 import { SharedCommentsContext } from "@/components/prototype/shared-comments";
 import { ColumnHandle, RevealTab } from "@/components/prototype/column-handle";
 import { ViewMenu } from "@/components/prototype/view-menu";
-import { PrototypeFrame } from "@/components/ui/prototype-frame";
+import { LanguageMenu, LanguageToggle } from "@/components/prototype/language-menu";
+import { SideBySideIcon } from "@/components/shell/nav-icons";
+import { PrototypeFrame, SIDE_GAP } from "@/components/ui/prototype-frame";
 import { StudioProvider, useStudio } from "@/lib/data/studio-store";
 import { hintFullscreen } from "@/lib/fullscreen-hint";
 import { useDevice, useFit, useInApp, useZoom } from "@/lib/use-device";
@@ -19,6 +21,8 @@ import { useUser } from "@/lib/use-user";
 import { AboutSheet } from "./about-sheet";
 import { FindYourself } from "./find-yourself";
 import { ContentPanel, type ContentView } from "./content-panel";
+import { useDocComments } from "./doc-comments";
+import { sectionLink } from "@/lib/section-link";
 import { ThanksDialog } from "./thanks";
 import { useSharedCopy } from "./copy-doc";
 import { ShareQr } from "./share-qr";
@@ -34,8 +38,10 @@ import { useVersionVariants } from "@/components/prototype/use-version-variants"
 import { usePrototypeFlow } from "@/components/prototype/use-prototype-flow";
 import { usePrototypeControls } from "@/components/prototype/use-prototype-controls";
 import { AvatarStack } from "@/components/shell/user-avatar";
-import { Button } from "@/components/ui/button";
+import { Button, controlOn, IconButton } from "@/components/ui/button";
 import type { ContentUi } from "@/components/prototype/content-layer";
+import { isLanguage, type LanguageId } from "@/lib/languages";
+import { setLanguage, useLanguage } from "@/lib/use-language";
 import { sharedContent, useContent } from "@/components/prototype/use-content";
 import { drafted, keyOf, newContentId, ownOption, ownText, type Where } from "@/lib/content";
 import { Stamp } from "@/components/ui/stamp";
@@ -88,6 +94,7 @@ function Shared({
   dev = false,
   request,
   reviewer,
+  languages = [],
   start,
 }: {
   name: string;
@@ -110,6 +117,8 @@ function Shared({
   request?: ReviewRequest;
   /** On a review link: who it is for, and the key that is theirs alone. They are that person here whoever this browser has chosen to be. */
   reviewer?: { name: string; key: string };
+  /** The languages a request for translations asks for, besides English: what the writer chooses between. None for an ordinary request. */
+  languages?: string[];
   /** On a review link opened from the QR code: the screen to open on (the prototype's own query), instead of the first variation asked about. */
   start?: string;
 }) {
@@ -296,13 +305,21 @@ function Shared({
   // The version's words are a document beside the prototype, and the line its cursor is in is the one the prototype shows.
   const [view, setView] = useState<ContentView>("lines");
   const [docFocus, setDocFocus] = useState<number | null>(null);
+  // The line chosen in the list of changes: the prototype is scrolled to it, as it is for the line the document's cursor is in.
+  const [revealed, setRevealed] = useState<number | null>(null);
   // The words being typed in a cell of the document, drawn in the prototype as they are typed.
   const [docLive, setDocLive] = useState<{ where: Where; text: string } | null>(null);
   const author = reviewer?.name ?? user.name;
   const contentOn = wantContent && !!author && !request;
   // Whoever has said who they are sees their own version of the prototype, in Content mode or out of it.
   const mine = !!author && !request;
-  const contentApi = useMemo(() => sharedContent(token), [token]);
+  // A request for translations opens on the first language asked for; the words suggested go to the language shown.
+  const language = useLanguage();
+  const asked = languages.join(",");
+  useEffect(() => {
+    if (asked && isLanguage(asked.split(",")[0])) setLanguage(asked.split(",")[0] as LanguageId);
+  }, [asked]);
+  const contentApi = useMemo(() => sharedContent(token, language), [token, language]);
   const content = useContent(contentApi, author ?? "", mine);
   // Command Z takes back the last words suggested, Command Y (or Shift Command Z) puts them again. A field being typed in has its own, so it is left to.
   const { undo, redo } = content;
@@ -344,7 +361,7 @@ function Shared({
     setSubmitting(false);
     if (!problem) setThanked(true);
   };
-  const copy = useSharedCopy(token, contentOn);
+  const copy = useSharedCopy(token, contentOn, languages.length ? language : "en");
   const docOpen = contentOn && view === "doc" && copy.status !== "none";
   /** Words typed into a line of the document: a suggestion for it, the same as words typed over it in the design (a line nobody has touched has no place on the page yet, which the page finds by its tag). */
   const writeLine = (line: number, was: string, text: string) => {
@@ -365,10 +382,10 @@ function Shared({
         marks: contentOn && show,
         lines: content.lines,
         selected: contentOn && where ? keyOf(where) : null,
-        focus: docOpen ? docFocus : null,
+        focus: docOpen ? docFocus : revealed,
         live: docOpen ? docLive : null,
         // Choosing words in the design hands the document's mark to them.
-        onSelect: (next) => (setWhere(next), setDocFocus(null), next && setShow(true)),
+        onSelect: (next) => (setWhere(next), setDocFocus(null), setRevealed(null), next && setShow(true)),
         onType: typeOver,
       }
     : null;
@@ -388,9 +405,35 @@ function Shared({
   // The column can be dragged or clicked out of the way, and full screen takes it too.
   const [hidden, setHidden] = useState(false);
   const [drag, setDrag] = useState(0);
+  // Translations: a second copy beside the first, in its own language. The column goes while it is open, and comes back as it was.
+  const [split, setSplit] = useState(false);
+  const [second, setSecond] = useState<LanguageId>("en");
+  const hiddenBefore = useRef(false);
+  const toggleSplit = () => {
+    if (!split) {
+      hiddenBefore.current = hidden;
+      setHidden(true);
+    } else setHidden(hiddenBefore.current);
+    setSplit(!split);
+  };
+  const sideUrl = useMemo(() => {
+    if (!frameUrl) return null;
+    const url = new URL(frameUrl, "http://studio.local");
+    if (second === "en") url.searchParams.delete("lang");
+    else url.searchParams.set("lang", second);
+    return frameUrl.startsWith("http") ? url.toString() : `${url.pathname}${url.search}${url.hash}`;
+  }, [frameUrl, second]);
   const [full, setFull] = useState(false);
   // Full screen is the prototype alone: nothing of the studio comes back over it.
   const { notify } = useStudio();
+  const docComments = useDocComments({ slug, version: versionKey, by: author ?? "", language, active: docOpen && contentOn, onName: () => undefined });
+  const shareDoc = () => {
+    const link = `${window.location.origin}/d/${token}${languages.length ? `?l=${languages.join(",")}` : ""}`;
+    void navigator.clipboard.writeText(link).then(
+      () => notify("Link to the doc copied"),
+      () => notify("Couldn't copy the link. Try again.", true),
+    );
+  };
   const columnOpen = !((hidden || full || flowOpen) && wide);
   // Somebody has to say who they are before commenting, once, on this browser.
   const changeMode = (next: "view" | "dev" | "edit" | "comment") => {
@@ -432,7 +475,7 @@ function Shared({
   );
 
   const info = contentOn ? (
-    <ContentPanel title={name} versionLabel={version.label} lines={content.lines} selected={where} by={author ?? ""} show={show} onShow={setShow} onChange={content.change} onSelect={(next) => setWhere(next)} error={content.error} view={view} onView={setView} copy={copy} onFocusLine={(line) => (setDocFocus(line), line !== null && setWhere(null))} onText={writeLine} onLive={(words) => setDocLive(words && { where: { line: words.line, selector: "", was: words.was }, text: words.text })} />
+    <ContentPanel sectionLink={(section) => sectionLink(token, section.find)} docComments={docComments} onShareDoc={shareDoc} title={name} versionLabel={version.label} languages={languages} language={language} lines={content.lines} selected={where} by={author ?? ""} show={show} onShow={setShow} onChange={content.change} onSelect={(next) => setWhere(next)} onReveal={setRevealed} error={content.error} view={view} onView={setView} copy={copy} onFocusLine={(line) => (setDocFocus(line), line !== null && setWhere(null))} onText={writeLine} onLive={(words) => setDocLive(words && { where: { line: words.line, selector: "", was: words.was }, text: words.text })} />
   ) : request && reviewer ? (
     <ReviewPanel slug={slug} title={name} versionLabel={version.label} request={request} reviewer={reviewer} current={chosenAddress.split("?")[1] ?? ""} onSetup={showSetup} />
   ) : (
@@ -538,9 +581,42 @@ function Shared({
           url={frameUrl}
           title={`${name} ${version.label}`}
           leading={null}
-          center={({ scale, device: shown }) => (
-            <ViewMenu device={shown ?? device} zoom={zoom} fit={fit} fitted={scale} inApp={inApp} onInApp={chooseInApp} onDevice={chooseDevice} onZoom={chooseZoom} onFit={chooseFit} compact={docOpen} />
-          )}
+          center={
+            languages.length && wide
+              ? ({ scale, device: shown }) => {
+                  const choices = ["en", ...languages];
+                  const apart = split && scale ? (shown ?? device).width * scale : 0;
+                  const sideBySide = (
+                    <IconButton label="Side by side" aria-pressed={split} onClick={toggleSplit} className={split ? controlOn : undefined}>
+                      <SideBySideIcon className="size-4" />
+                    </IconButton>
+                  );
+                  return apart ? (
+                    // Each prototype has its own dropdown, centred over it; the button sits between them. The row takes no room of its own, so the bar's sides keep theirs.
+                    <div className="relative h-9 w-0">
+                      <div className="absolute left-1/2 top-0 flex -translate-x-1/2 items-center" style={{ gap: SIDE_GAP }}>
+                        <div className="flex justify-center transition-[width] duration-[var(--dur-standard)] ease-[var(--curve-spatial)]" style={{ width: apart }}>
+                          <LanguageMenu only={choices} />
+                        </div>
+                        <div className="flex justify-center transition-[width] duration-[var(--dur-standard)] ease-[var(--curve-spatial)]" style={{ width: apart }}>
+                          <LanguageMenu value={second} onChange={setSecond} only={choices} />
+                        </div>
+                      </div>
+                      <div className="absolute left-1/2 top-0 -translate-x-1/2">{sideBySide}</div>
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-3">
+                      <LanguageToggle locked={false} only={choices} />
+                      {sideBySide}
+                    </div>
+                  );
+                }
+              : undefined
+          }
+          afterComments={
+            <ViewMenu icon device={device} zoom={zoom} fit={fit} fitted={null} inApp={inApp} onInApp={chooseInApp} onDevice={chooseDevice} onZoom={chooseZoom} onFit={chooseFit} compact={docOpen} />
+          }
+          alongside={languages.length && wide && sideUrl ? { url: sideUrl, open: split } : null}
           device={device}
           onDevice={chooseDevice}
           zoom={zoom}

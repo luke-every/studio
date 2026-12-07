@@ -36,6 +36,8 @@ export function copyDocument(shadow: ShadowRoot): Document {
     body: shadow.host,
     head: shadow,
     createElement: (tag: string) => document.createElement(tag),
+    // Reading the words of the copy (to find a line by its tag): from `body`, which is the host, it goes into the copy itself, not the host's own (empty) children.
+    createTreeWalker: (root: Node, what?: number, filter?: NodeFilter | null) => document.createTreeWalker(root === shadow.host ? shadow : root, what, filter),
   } as unknown as Document;
 }
 

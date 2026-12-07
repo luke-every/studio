@@ -34,6 +34,7 @@ export function ViewMenu({
   onZoom,
   onFit,
   compact = false,
+  icon = false,
 }: {
   device: Device;
   zoom: number;
@@ -48,6 +49,8 @@ export function ViewMenu({
   onFit: (fit: boolean) => void;
   /** Just the word View on the button: where the room beside the prototype is narrow. */
   compact?: boolean;
+  /** Only the device's picture on the button, and the menu opens from the right edge: where the choice is rarely changed. */
+  icon?: boolean;
 }) {
   const [open, setOpen] = useState(false);
 
@@ -66,10 +69,16 @@ export function ViewMenu({
       open={open}
       onClose={() => setOpen(false)}
       onOpen={() => setOpen(true)}
-      align="center"
+      align={icon ? "end" : "center"}
       className="w-72"
       trigger={
-        <IconButton onClick={() => setOpen((value) => canHover() || !value)} aria-haspopup="menu" aria-expanded={open}>
+        <IconButton label={icon ? "View" : undefined} tooltipAlign={icon ? "end" : undefined} onClick={() => setOpen((value) => canHover() || !value)} aria-haspopup="menu" aria-expanded={open}>
+          {icon ? (
+            (() => {
+              const Icon = deviceIcons[device.id] ?? DesktopIcon;
+              return <Icon />;
+            })()
+          ) : (
           <span>
             {compact ? (
               "View"
@@ -80,7 +89,8 @@ export function ViewMenu({
               </>
             )}
           </span>
-          <ChevronDownIcon className="size-3.5 text-foreground-subtle" />
+          )}
+          {icon ? null : <ChevronDownIcon className="size-3.5 text-foreground-subtle" />}
         </IconButton>
       }
     >

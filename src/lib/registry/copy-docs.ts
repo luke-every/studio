@@ -4,7 +4,7 @@ import "server-only";
 
 import { spawn } from "node:child_process";
 import { readFileSync, statSync } from "node:fs";
-import { readFile, writeFile } from "node:fs/promises";
+import { readFile, rename, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, resolve, sep } from "node:path";
 
@@ -24,7 +24,7 @@ import { getPrototypeHistory } from "@/lib/registry";
 import { LATEST, mintShareToken } from "@/lib/share";
 
 import { readContent, readCopyFile } from "./content";
-import { getAt, readLanguage } from "./language-files";
+import { getAt, languageFile, placeOfKey, printLanguage, readEnglish, readLanguage, setAt } from "./language-files";
 
 import {
   readStudioFile,
@@ -529,7 +529,7 @@ export async function createCopyDoc(
   const languages: DocLanguage[] = [];
   for (const id of languageIds.filter(isLanguage).filter((one) => one !== "en")) {
     const tree = await readLanguage(folder, id);
-    languages.push({ id, name: languageName(id), words: (key) => getAt(tree, key.replace(/\.(\d+)(?=\.|$)/g, "[$1]")) ?? "" });
+    languages.push({ id, name: languageName(id), words: (key) => getAt(tree, placeOfKey(key)) ?? "" });
   }
   const markdown = copyMarkdown(groups, kind, name, link, languages);
   const outcome =
@@ -740,9 +740,9 @@ const clean = (rows: PastedRow[]) =>
  * so only so the review lists the row as one that can be taken, and what is taken is the person's choice, by ticking. Where several people suggested for a
  * line, the one shown (else the latest) is offered. `options` says which suggestion each row is, so the ones taken can be marked.
  */
-export async function suggestedCopyRows(slug: string, version: string) {
+export async function suggestedCopyRows(slug: string, version: string, language = "en") {
   guard();
-  const [lines, sections] = await Promise.all([readContent(slug, version, true), readCopyFile(slug, version)]);
+  const [lines, sections] = await Promise.all([readContent(slug, version, true, language), readCopyFile(slug, version)]);
   if (!sections) throw new Error("This version was pushed without its source, so its lines can't be matched to the prototype's words.");
   const keyOfLine = new Map(sections.flatMap((section) => section.entries.map((entry) => [entry.index, { key: entry.key, section: section.name }] as const)));
   const rows: PastedRow[] = [];
@@ -759,12 +759,14 @@ export async function suggestedCopyRows(slug: string, version: string) {
 }
 
 /** What a paste of a copy document would change in the prototype's words, row by row, without changing anything. */
-export async function previewCopyImport(slug: string, rows: PastedRow[]) {
+export async function previewCopyImport(slug: string, rows: PastedRow[], language = "en") {
   guard();
   const groups = await readCopy(workingFolder(slug));
+  // In another language a line says what that language's file says, else the English it falls back to.
+  const tree = language !== "en" && isLanguage(language) ? await readLanguage(workingFolder(slug), language) : null;
   const words = new Map(
     groups.flatMap((group) =>
-      group.entries.map((entry) => [entry.key, entry.value] as const),
+      group.entries.map((entry) => [entry.key, (tree && getAt(tree, placeOfKey(entry.key))) ?? entry.value] as const),
     ),
   );
   return reviewCopy(clean(rows), words);
@@ -774,10 +776,36 @@ export async function previewCopyImport(slug: string, rows: PastedRow[]) {
 export async function applyCopyImport(
   slug: string,
   changes: { key: string; before: string; after: string }[],
+  language = "en",
 ) {
   guard();
   if (!Array.isArray(changes) || !changes.length || changes.length > 1000)
     throw new Error("There is nothing to apply.");
+  if (language !== "en") {
+    if (!isLanguage(language)) throw new Error("That isn't a language.");
+    // Into the language's own file, each line only if it still says what it was weighed against (its own words, or the English it falls back to).
+    const folder = workingFolder(slug);
+    const [english, tree] = await Promise.all([readEnglish(folder), readLanguage(folder, language)]);
+    const applied: string[] = [];
+    const skipped: { key: string; why: string }[] = [];
+    for (const change of changes) {
+      const key = String(change.key).slice(0, 200);
+      const place = placeOfKey(key);
+      const shown = getAt(tree, place) ?? getAt(english, place);
+      if (shown === undefined) skipped.push({ key, why: "It isn't in the file any more." });
+      else if (shown !== String(change.before)) skipped.push({ key, why: "It was changed in the file meanwhile." });
+      else {
+        setAt(tree, place, String(change.after).slice(0, 2000));
+        applied.push(key);
+      }
+    }
+    if (applied.length) {
+      const file = languageFile(folder, language);
+      await writeFile(`${file}.tmp`, printLanguage(language, tree, english));
+      await rename(`${file}.tmp`, file);
+    }
+    return { applied, skipped };
+  }
   const file = join(workingFolder(slug), "src", "lib", "copy.ts");
   const text = await readFile(file, "utf8");
   const result = await replaceCopy(

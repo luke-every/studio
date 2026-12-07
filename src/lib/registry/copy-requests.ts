@@ -64,10 +64,15 @@ const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLow
  */
 export async function listCopyRequests(slug: string): Promise<CopyRequestView[]> {
   const requests = await readRequests(slug);
+  // What was written for a request is read from the language it asked for: the words of a request for translations are kept apart from the English ones.
   const content = new Map<string, Awaited<ReturnType<typeof readContent>>>();
-  for (const version of new Set(requests.map((request) => request.version))) content.set(version, await readContent(slug, version));
+  const wanted = (request: CopyRequest) => (request.languages?.length ? request.languages : ["en"]);
+  for (const request of requests) {
+    const key = `${request.version}|${wanted(request).join(",")}`;
+    if (!content.has(key)) content.set(key, (await Promise.all(wanted(request).map((language) => readContent(slug, request.version, false, language)))).flat());
+  }
   return requests.map((request) => {
-    const lines = content.get(request.version) ?? [];
+    const lines = content.get(`${request.version}|${wanted(request).join(",")}`) ?? [];
     const writing = (name: string) => request.writers.some((writer) => same(writer.name, name));
     // As `awaitingReview` says it (submitted, not taken, different from what the line says), for the words of these writers.
     const waiting = lines.filter((line) => line.line !== null && line.options.some((option) => writing(option.by) && option.sent && !option.approved && option.text.trim() && option.text.trim() !== line.was.trim())).length;

@@ -251,11 +251,19 @@ if (appMode) {
   const out = join(root, "out");
   rmSync(out, { recursive: true, force: true });
   console.log(`Building for /p/${start.slug}/${segment} ...`);
+  // The words of a pushed version keep their invisible line tags (see the starter's studio-copy.ts), so that clicking a line in the studio finds
+  // its place in copy.ts. Prototypes made before that carry the old one-line guard: it is brought up to date here, and nothing else in the file is touched.
+  const copyTags = join(root, "src", "lib", "studio-copy.ts");
+  if (existsSync(copyTags)) {
+    const source = readFileSync(copyTags, "utf8");
+    const guard = 'if (process.env.NODE_ENV === "production") return copy;';
+    if (source.includes(guard)) writeFileSync(copyTags, source.replace(guard, 'if (process.env.NODE_ENV === "production" && !process.env.NEXT_PUBLIC_STUDIO_TAGS) return copy;'));
+  }
   const config = studioConfig(root);
   config.apply();
   let built;
   try {
-    built = run(usesPnpm ? `${pnpm} run build` : "npm run build", { ...process.env, STUDIO_BASE_PATH: `/p/${start.slug}/${segment}` });
+    built = run(usesPnpm ? `${pnpm} run build` : "npm run build", { ...process.env, STUDIO_BASE_PATH: `/p/${start.slug}/${segment}`, NEXT_PUBLIC_STUDIO_TAGS: "1" });
   } finally {
     config.restore();
   }
@@ -319,6 +327,19 @@ if (appMode) {
     }
   }
   entryPath = join(out, "index.html");
+  // The order the page draws its copy in, kept with the version for the copy document to list its sections by. The build carries each line's tag (see above), so
+  // the page's own text, in the order it is written, says it: only the text, not the scripts and styles Next puts in the file as well. Nothing here stops a push.
+  try {
+    const html = readFileSync(entryPath, "utf8");
+    const text = (html.match(/<body\b[^>]*>([\s\S]*)<\/body>/i)?.[1] ?? html)
+      .replace(/<(script|style|noscript|template)\b[^>]*>[\s\S]*?<\/\1>/gi, "")
+      .replace(/<!--[\s\S]*?-->/g, "")
+      .replace(/<[^>]+>/g, "");
+    const lines = [...new Set([...text.matchAll(/\u2060([\u200c\u200d]{16})\u2060/g)].map((found) => parseInt([...found[1]].map((bit) => (bit === "\u200d" ? "1" : "0")).join(""), 2)))];
+    if (lines.length) writeFileSync(join(out, "copy-order.json"), JSON.stringify({ lines }));
+  } catch {
+    // The document keeps the copy file's order for this version.
+  }
   // The built site is the version; the app's own source rides along in _source/ so engineers can read it all.
   const site = walk(out, new Set()).map((filePath) => ({ filePath, path: relative(out, filePath).split(sep).join("/"), size: statSync(filePath).size }));
   // `src/app/studio-stage/` is the page the studio draws a copy with: not the designer's code, and nothing in the app uses it, so engineers don't need to read it.
