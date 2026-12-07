@@ -31,6 +31,8 @@ export type ContentUi = {
   onShow?: (on: boolean) => void;
   /** The line of the copy file the document's cursor is in: outlined in the page, which is scrolled to it, whether or not it has a suggestion. */
   focus?: number | null;
+  /** A section of the page (the lines in it) to show the writer: scrolled to, outlined and tinted whole, then let go of. A new `nonce` shows it again. */
+  section?: { lines: number[]; nonce: number } | null;
   onSelect: (where: Where | null) => void;
   onType: (where: Where, text: string) => void;
   /** Words being typed somewhere else (a cell of the document), drawn in the page as they are typed, before they are kept. */
@@ -150,7 +152,7 @@ function clearMarks(doc: Document | null | undefined) {
  * files are never changed), the lines that have suggestions are outlined, and a click on words chooses their line and opens them to type
  * over, as edit mode does. Only a page the studio can read into (a pushed version) works: the words are found by the tag the build keeps.
  */
-export function ContentLayer({ frame, scale, picking, show, by, marks, lines, selected, focus = null, onSelect, onType, live: outside = null, actions }: ContentUi & { frame: RefObject<HTMLIFrameElement | null>; scale: number; /** What is offered over a line that has been changed while the pointer is on it (the reviewer's approve, comment and suggest). */ actions?: (key: string) => React.ReactNode }) {
+export function ContentLayer({ frame, scale, picking, show, by, marks, lines, selected, focus = null, section = null, onSelect, onType, live: outside = null, actions }: ContentUi & { frame: RefObject<HTMLIFrameElement | null>; scale: number; /** What is offered over a line that has been changed while the pointer is on it (the reviewer's approve, comment and suggest). */ actions?: (key: string) => React.ReactNode }) {
   const { target, point, glass } = useGlass(frame, scale, picking);
   const known = useRef<Known>(new WeakMap());
   // Where lines written in the document (which were never pointed at on the page) were last found, by their number in the copy file.
@@ -167,6 +169,47 @@ export function ContentLayer({ frame, scale, picking, show, by, marks, lines, se
   const leaving = useRef(0);
   const boxesNow = useRef(boxes);
   const ownNow = useRef<ContentLine[]>([]);
+  // The section being shown, as a box in the page (kept up with as the page scrolls to it), and whether it is on its way out.
+  const [flash, setFlash] = useState<{ box: Part["box"]; out: boolean } | null>(null);
+  const nonce = section?.nonce;
+  useEffect(() => {
+    const doc = frame.current?.contentDocument;
+    if (!section || !doc?.body) return undefined;
+    const at = placer(doc, [], found.current, section.lines, true);
+    const parts = section.lines.flatMap((line) => {
+      const place = at({ line, selector: "" });
+      const element = place ? partIn(doc, place.selector) : null;
+      return element ? [element] : [];
+    });
+    if (!parts.length) return undefined;
+    const union = () => {
+      const rects = parts.map((one) => one.getBoundingClientRect());
+      const left = Math.min(...rects.map((r) => r.left));
+      const top = Math.min(...rects.map((r) => r.top));
+      return { left, top, width: Math.max(...rects.map((r) => r.right)) - left, height: Math.max(...rects.map((r) => r.bottom)) - top };
+    };
+    const view = doc.defaultView;
+    const first = union();
+    const room = view?.innerHeight ?? 0;
+    // The middle of the section in the middle of the page; a section taller than the page is shown from its top.
+    view?.scrollBy({ top: first.height > room ? first.top - 16 : first.top - (room - first.height) / 2, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    let frameId = 0;
+    const follow = () => {
+      const now = union();
+      setFlash((was) => (was && was.box.left === now.left && was.box.top === now.top && was.box.width === now.width && was.box.height === now.height ? was : { box: now, out: was?.out ?? false }));
+      frameId = window.requestAnimationFrame(follow);
+    };
+    follow();
+    const fade = window.setTimeout(() => setFlash((was) => (was ? { ...was, out: true } : was)), 1400);
+    const gone = window.setTimeout(() => (window.cancelAnimationFrame(frameId), setFlash(null)), 1900);
+    return () => {
+      window.cancelAnimationFrame(frameId);
+      window.clearTimeout(fade);
+      window.clearTimeout(gone);
+      setFlash(null);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- shown again only when asked again
+  }, [nonce, frame]);
   const leaveSoon = () => {
     window.cancelAnimationFrame(leaving.current);
     // Gone at once, bar the one frame it takes the pointer to arrive on the offer when it has just left the page for it.
@@ -399,6 +442,12 @@ export function ContentLayer({ frame, scale, picking, show, by, marks, lines, se
           </span>
         ) : null;
       })}
+      {flash ? (
+        <div className="transition-opacity duration-[400ms] ease-out" style={{ opacity: flash.out ? 0 : 1 }}>
+          <span aria-hidden style={{ left: flash.box.left * scale, top: flash.box.top * scale, width: flash.box.width * scale, height: flash.box.height * scale }} className="pointer-events-none absolute bg-[var(--content-highlight)]" />
+          <PinTarget strong left={flash.box.left * scale} top={flash.box.top * scale} width={flash.box.width * scale} height={flash.box.height * scale} />
+        </div>
+      ) : null}
       {actions && hovered ? (
         <div
           key={hovered.key}

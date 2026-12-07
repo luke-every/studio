@@ -32,10 +32,8 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" suppressHydrationWarning className="h-full antialiased">
-      <head>
-        <ThemeScript />
-      </head>
       <body className="min-h-full">
+        <ThemeScript />
         <NoPageZoom />
         <ThemeProvider>{children}</ThemeProvider>
       </body>

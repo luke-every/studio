@@ -1,3 +1,5 @@
+import Script from "next/script";
+
 import { THEME_STORAGE_KEY } from "./constants";
 
 /**
@@ -16,5 +18,7 @@ e.style.colorScheme=r;
 }catch(_){}})();`;
 
 export function ThemeScript() {
-  return <script dangerouslySetInnerHTML={{ __html: script }} suppressHydrationWarning />;
+  // `beforeInteractive` keeps it running before first paint; Next places it in the document itself, so React never renders a bare <script>.
+  // eslint-disable-next-line @next/next/no-before-interactive-script-outside-document -- supported in the App Router's root layout; the rule only knows pages/_document
+  return <Script id="theme-script" strategy="beforeInteractive" dangerouslySetInnerHTML={{ __html: script }} />;
 }

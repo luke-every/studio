@@ -432,6 +432,7 @@ function Shared({
   const [docFocus, setDocFocus] = useState<number | null>(null);
   // The line chosen in the list of changes: the prototype is scrolled to it, as it is for the line the document's cursor is in.
   const [revealed, setRevealed] = useState<number | null>(null);
+  const [shownSection, setShownSection] = useState<{ lines: number[]; nonce: number } | null>(null);
   // The words being typed in a cell of the document, drawn in the prototype as they are typed.
   const [docLive, setDocLive] = useState<{ where: Where; text: string } | null>(
     null,
@@ -517,9 +518,9 @@ function Shared({
     setSubmitting(false);
     if (!problem) setThanked(true);
   };
-  // The document is drawn in the column (`docShown`); the column is the wide one, and the prototype is set up beside it, whenever the page is a document (`docOpen`).
+  // The document is drawn in the column (`docShown`); the column is the wide one, and the prototype is set up beside it, only while the document is open (`docOpen`); a viewer opens it with See copy doc.
   const docShown = contentOn && view === "doc" && copy.status !== "none";
-  const docOpen = contentOn && copy.status !== "none" && (docShown || role === "viewer");
+  const docOpen = docShown;
   // A language column for each language the document has, unless the document is being translated (then it is written in one language at a time).
   const docColumns = useDocColumns(token, docShown && !languages.length);
   // The prototype beside the document shows what a section's heading asks for: its first line in the prototype, or its lines on the canvas.
@@ -566,6 +567,7 @@ function Shared({
         lines: content.lines,
         selected: contentOn && where ? keyOf(where) : null,
         focus: docOpen ? docFocus : revealed,
+        section: shownSection,
         live: docOpen ? docLive : null,
         // Choosing words in the design hands the document's mark to them.
         onSelect: (next) => (
@@ -702,6 +704,7 @@ function Shared({
       onChange={content.change}
       onSelect={(next) => setWhere(next)}
       onReveal={setRevealed}
+      onShowSection={(lines) => setShownSection((was) => ({ lines, nonce: (was?.nonce ?? 0) + 1 }))}
       error={content.error}
       view={view}
       onView={setView}
@@ -1153,6 +1156,8 @@ function Shared({
               contentOn && allowed.submit ? (
                 <Button
                   variant="primary"
+                  // The bar's height (the icon buttons beside it), not a page button's.
+                  className="!h-9 !px-3"
                   disabled={!waiting && !submitting}
                   loading={submitting}
                   onClick={() => void submitCopy()}

@@ -37,10 +37,13 @@ export function readShareToken(token: string): { slug: string; key: string; dev:
   return slug && key ? { slug, key, dev: flag === "dev" } : null;
 }
 
-/** The token's prototype and the version it opens now: `latest` becomes the current version's key. */
+/** The token's prototype and the version it opens now: `latest` becomes the current version's key (on a machine running the dev server, the newest pushed version). */
 export async function resolveShareToken(token: string): Promise<{ slug: string; key: string; dev: boolean } | null> {
   const named = readShareToken(token);
   if (!named || named.key !== LATEST) return named;
   const prototype = await getPrototype(named.slug);
-  return prototype ? { slug: named.slug, key: prototype.current.key, dev: named.dev } : null;
+  if (!prototype) return null;
+  // On a machine the current version is the dev server running in the folder, which nobody else can see: a link follows the newest version that was pushed.
+  const pushed = prototype.current.live ? prototype.versions.filter((version) => !version.live).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0] : undefined;
+  return { slug: named.slug, key: (pushed ?? prototype.current).key, dev: named.dev };
 }

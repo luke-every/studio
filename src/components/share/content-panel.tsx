@@ -48,6 +48,7 @@ export function ContentPanel({
   onLive,
   languages = [],
   onReveal,
+  onShowSection,
   language = "en",
   onShareDoc,
   docComments,
@@ -113,6 +114,8 @@ export function ContentPanel({
   languages?: string[];
   /** A line chosen in the list of changes (or let go of: null): the prototype is scrolled to it, as the document does for the line its cursor is in. */
   onReveal?: (line: number | null) => void;
+  /** Shows a section of the page: every line in it, scrolled to and outlined whole for a moment. */
+  onShowSection?: (lines: number[]) => void;
   /** The language shown: in a request for translations, the document is written in it. */
   language?: string;
 }) {
@@ -231,7 +234,7 @@ export function ContentPanel({
                 ))}
               </div>
             ) : null}
-            {asked && copy.status === "ready" ? <AskedSections sections={copy.sections} lines={lines} by={by} message={asked.message} onReveal={onReveal} /> : null}
+            {asked && copy.status === "ready" ? <AskedSections sections={copy.sections} lines={lines} by={by} message={asked.message} onShowSection={onShowSection} /> : null}
             <ChangeList lines={changed} line={line} selected={selected} by={by} onChange={onChange} onSelect={onSelect} onReveal={onReveal} />
           </>
         )
@@ -290,7 +293,7 @@ export function ContentPanel({
  * an alternative or a note, and scrolls the prototype to the line; tapping the words in an open row turns them into a field to change them there.
  */
 /** The sections a copywriter was asked for, each with how much of it they have written; tapping one takes the prototype to its first line. */
-function AskedSections({ sections, lines, by, message, onReveal }: { sections: CopySection[]; lines: ContentLine[]; by: string; message: string; onReveal?: (line: number | null) => void }) {
+function AskedSections({ sections, lines, by, message, onShowSection }: { sections: CopySection[]; lines: ContentLine[]; by: string; message: string; onShowSection?: (lines: number[]) => void }) {
   return (
     <div className="flex flex-col gap-3">
       {message ? <p className="whitespace-pre-line text-14 text-foreground-muted">{message}</p> : null}
@@ -300,7 +303,7 @@ function AskedSections({ sections, lines, by, message, onReveal }: { sections: C
           const written = section.entries.filter((entry) => lines.some((one) => one.line === entry.index && ownText(one, by) !== null)).length;
           return (
             <li key={section.name}>
-              <button type="button" onClick={() => onReveal?.(section.entries[0]?.index ?? null)} className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-14 text-foreground hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]">
+              <button type="button" onClick={() => onShowSection?.(section.entries.map((entry) => entry.index))} className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-14 text-foreground hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]">
                 <span className="min-w-0 truncate">{section.name}</span>
                 <span className="shrink-0 text-12 tabular-nums text-foreground-subtle">
                   {written} of {section.entries.length}
