@@ -5339,9 +5339,13 @@ export function FlowCanvas({
         })}
         {standIn ? (
           <div aria-hidden className="pointer-events-none absolute grid place-items-center rounded-[var(--r-device)] border border-border bg-surface-inset pulse-soft" style={{ left: standIn.x, top: standIn.y, width: standIn.width, height: standIn.height }}>
-            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" className="spin size-6 text-foreground-subtle" style={{ scale: 1 / view.scale }}>
-              <path d="M8 2.5a5.5 5.5 0 1 0 5.5 5.5" />
-            </svg>
+            <span className="block size-6" style={{ scale: 1 / view.scale }}>
+              <span className="spin block size-full text-foreground-subtle">
+                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" className="block size-full">
+                  <path d="M8 2.5a5.5 5.5 0 1 0 5.5 5.5" />
+                </svg>
+              </span>
+            </span>
           </div>
         ) : null}
         {oneApp && !oneAppDone ? (
@@ -5655,10 +5659,12 @@ export function FlowCanvas({
       >
         <div className="flex flex-col items-center gap-3">
           {/* Turns; with reduced motion it breathes instead, so it still says something is happening. */}
-          <svg aria-hidden viewBox="0 0 24 24" className="spin size-7 text-foreground-muted">
-            <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" strokeOpacity="0.2" strokeWidth="2.5" />
-            <path d="M12 3a9 9 0 0 1 9 9" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
-          </svg>
+          <span aria-hidden className="spin size-7 text-foreground-muted">
+            <svg viewBox="0 0 24 24" className="block size-full">
+              <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" strokeOpacity="0.2" strokeWidth="2.5" />
+              <path d="M12 3a9 9 0 0 1 9 9" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
+            </svg>
+          </span>
           <span className="text-14 text-foreground-muted">{saying}</span>
         </div>
       </div>

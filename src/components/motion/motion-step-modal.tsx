@@ -149,9 +149,11 @@ export function StatusStep({
           }`}
         >
           {state === "working" ? (
-            <svg viewBox="0 0 64 64" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden className="spin absolute inset-0 size-full text-foreground-muted">
-              <path d="M32 1a31 31 0 1 0 31 31" />
-            </svg>
+            <span aria-hidden className="spin absolute inset-0 size-full text-foreground-muted">
+              <svg viewBox="0 0 64 64" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" className="block size-full">
+                <path d="M32 1a31 31 0 1 0 31 31" />
+              </svg>
+            </span>
           ) : null}
           <span key={state} className="fade-enter grid size-6 place-items-center [&>svg]:size-6">
             {state === "done" ? <CheckIcon /> : state === "failed" ? <CloseIcon /> : icon}

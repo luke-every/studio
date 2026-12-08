@@ -51,9 +51,11 @@ export const controlOn = "!border-transparent !bg-accent !text-accent-foreground
 /** A loading button keeps its label's room, invisible, with a spinner turning over it, so it never changes size. */
 function Spinner() {
   return (
-    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden className="spin absolute left-1/2 top-1/2 -ml-2 -mt-2 size-4">
-      <path d="M8 2.5a5.5 5.5 0 1 0 5.5 5.5" />
-    </svg>
+    <span aria-hidden className="spin absolute left-1/2 top-1/2 -ml-2 -mt-2 size-4">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" className="block size-full">
+        <path d="M8 2.5a5.5 5.5 0 1 0 5.5 5.5" />
+      </svg>
+    </span>
   );
 }
 

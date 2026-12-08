@@ -936,7 +936,12 @@
   }
 }
 
+/* On an HTML element (a span round the drawing), never on the <svg> itself: Chrome runs a turn of an
+ * HTML element on the compositor, so it keeps turning smoothly while the page is busy (a canvas being
+ * built), and `will-change` gives it its own layer before it starts. */
 @utility spin {
+  display: block;
+  will-change: transform;
   animation: spin var(--spin-duration) linear infinite;
 
   @media (prefers-reduced-motion: reduce) {
