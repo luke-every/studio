@@ -11,7 +11,7 @@ import { copiedFill } from "@/lib/canvas-clipboard";
 import { formatFilters, formatGradient, formatShadows } from "@/lib/css-look";
 import { fillsOf, readCanvas, STICKY_COLORS, writeCanvas, type CanvasFrame, type CanvasPage, type CanvasShape, type ExportSetting, type FillLayer, type Offsets, type Piece } from "@/lib/canvas-saved";
 import { COMPONENT_DRAG_TYPE } from "./components-panel";
-import { donate, expectCopy, giveUpCopy, hasStyledCopy, readThroughBridge, seedCopy, useCopiesChoice, useScreenCopy } from "@/lib/screen-copies";
+import { donate, expectCopy, giveUpCopy, hasStyledCopy, readThroughBridge, seedCopy, useCopiesChoice, useLoadTurn, useScreenCopy } from "@/lib/screen-copies";
 import type { Snapshot } from "@/lib/dom-snapshot";
 import { ScreenCopy } from "./screen-copy";
 import { FlowsButton } from "./flow-routes";
@@ -7296,11 +7296,26 @@ function ScreenSurface({ asCopies, copyHeight = 0, live, interactive, onLeave, k
   useEffect(() => {
     if (reached !== undefined) told?.(reached);
   }, [reached, told]);
-  if (wantsCopy && copy?.state === "ready" && copy.snapshot) {
+  // Its page is loaded to be copied only when it is its turn (see `useLoadTurn`): one screen of each address, a few at a time, nearest first.
+  const hasCopy = copy?.state === "ready" && !!copy.snapshot;
+  const waits = wantsCopy && !held && !hasCopy && copy?.state !== "unavailable";
+  const turn = useLoadTurn(src, waits, () => rank?.() ?? 0);
+  // Waiting doesn't hold the canvas up: after as long as a page that never loads is given, it is there as its placeholder, and its copy fades in when it comes.
+  const readyNow = useRef(frame.onReady);
+  useEffect(() => {
+    readyNow.current = frame.onReady;
+  });
+  const queued = waits && !turn;
+  useEffect(() => {
+    if (!queued) return undefined;
+    const timer = window.setTimeout(() => readyNow.current(), GIVE_UP_MS);
+    return () => window.clearTimeout(timer);
+  }, [queued]);
+  if (wantsCopy && hasCopy && copy?.snapshot) {
     return <ScreenCopy snapshot={copy.snapshot} device={device} pageHeight={frame.pageHeight} scale={SCREEN_SCALE} known={known} onReady={frame.onReady} onMeasured={frame.onMeasured} register={registerCopy} />;
   }
   // Its copy is on its way from the one app: no page of its own is loaded meanwhile, and the screen breathes as a frame's placeholder does.
-  if (held && wantsCopy && copy?.state !== "unavailable") return <span aria-hidden className="pointer-events-none absolute inset-0 rounded-[inherit] border border-border bg-surface-hover pulse-soft" />;
+  if ((held && wantsCopy && copy?.state !== "unavailable") || queued) return <span aria-hidden className="pointer-events-none absolute inset-0 rounded-[inherit] border border-border bg-surface-hover pulse-soft" />;
   return <ScreenFrame {...frame} interactive={interactive} onLeave={onLeave} donate={wantsCopy && copy?.state !== "unavailable" ? offer : undefined} />;
 }
 

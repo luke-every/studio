@@ -1,10 +1,11 @@
 "use client";
 
-import { useCallback, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { askOf, bridgeOf, designSystemNames } from "@/components/prototype/frame-page";
 import { snapshotOf, type Snapshot } from "@/lib/dom-snapshot";
 import type { Step } from "@/lib/state-replay";
+import { loadQueue } from "@/lib/load-queue";
 
 /**
  * Static copies of the canvas's screens (see dom-snapshot.ts).
@@ -243,6 +244,33 @@ export function useScreenCopy(src: string, width: number, wanted: boolean, heigh
     () => null,
   );
   return wanted ? copy : null;
+}
+
+/**
+ * Which screens may load their page to be copied, and when. Without this every screen without a copy loaded its own page at once, a whole app each,
+ * duplicates too (ten screens of one page loaded it ten times, for one copy). Now one screen of each address loads it, a few addresses at a time, nearest
+ * the view first (see lib/load-queue.ts); the others wait, and take the copy it makes (a styled copy serves every width). A screen whose page was loaded
+ * but couldn't give a copy is drawn from its own page, as before.
+ */
+const joinLoadQueue = loadQueue(4, 20000);
+
+/** Whether a screen that wants a copy may load its page now (`wants` false: it has its copy, or isn't waiting for one, and gives up any turn). */
+export function useLoadTurn(src: string, wants: boolean, rank: () => number) {
+  const [turn, setTurn] = useState(false);
+  const rankNow = useRef(rank);
+  useEffect(() => {
+    rankNow.current = rank;
+  });
+  useEffect(() => {
+    if (!wants) return undefined;
+    const leave = joinLoadQueue(src, () => rankNow.current(), () => setTurn(true));
+    return () => {
+      leave();
+      // Wanting a copy again later (it was forgotten) is a new place in the queue, not the old turn.
+      setTurn(false);
+    };
+  }, [src, wants]);
+  return wants && turn;
 }
 
 /**
