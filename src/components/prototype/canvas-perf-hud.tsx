@@ -106,6 +106,19 @@ const alone = (camera: CanvasCamera, world: HTMLDivElement) => {
   return { set: (view: View) => camera.set(view), end: () => hidden.forEach(({ element, was }) => (element.style.visibility = was)) };
 };
 RUNS.push({ label: "canvas alone, nothing over it", start: alone });
+// The pictures run differs from the rest in three ways: it moves the world itself (so the dot grid, the canvas's own background, isn't repainted, and no copy
+// is culled or comes back), as well as skipping the copies' insides. These two take those apart: the copies as they are, moved the same way; then the camera
+// as usual, with every copy left drawn, so none is ever hidden or brought back.
+RUNS.push({ label: "copies as they are, grid still, no culling", start: raw((v) => `translate3d(${v.x}px, ${v.y}px, 0) scale(${v.scale})`) });
+RUNS.push({
+  label: "camera as usual, no culling",
+  start: (camera, world) => {
+    const copies = [...world.querySelectorAll<HTMLElement>("[data-copy]")];
+    const show = () => copies.forEach((one) => one.style.visibility === "hidden" && ((one.style.visibility = ""), (one.style.contentVisibility = "")));
+    show();
+    return { set: (view: View) => (camera.set(view), show()), end: () => {} };
+  },
+});
 const pause = (ms: number) => new Promise((done) => window.setTimeout(done, ms));
 
 /** A screen for the live-world experiment: where it is on the canvas at its page's own size, and the query that places it. */
