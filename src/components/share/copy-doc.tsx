@@ -7,7 +7,6 @@ import {
   useEffect,
   useMemo,
   useRef,
-  useState,
 } from "react";
 import { Extension, Node } from "@tiptap/core";
 import UndoRedo from "@tiptap/extension-history";
@@ -32,8 +31,8 @@ import {
 } from "@tiptap/react";
 
 import { ownText, type ContentLine } from "@/lib/content";
+import type { LanguageColumn } from "./shared-copy";
 import { inlineOf } from "@/lib/copy-text";
-import { listSharedCopy } from "@/lib/registry/actions";
 import type { CopySection } from "@/lib/registry/content";
 
 import {
@@ -54,62 +53,6 @@ import {
  * its copy file, and under it a table with a row for each line: what it is, the words it has, and the words suggested, which are typed into like any other text. What is typed is handed up a moment later as that line's suggestion, so the design shows it as it is written; nothing here
  * changes the version (see `src/lib/content.ts`). The shape of the document is fixed: only the words in a line can change, never which lines there are.
  */
-
-/** The version's words, read once the document is wanted. `none`: the version carries no copy file to list. `refreshing`: what is shown is what this browser kept from last time, and the words are being read again. */
-export type SharedCopy = {
-  status: "idle" | "loading" | "ready" | "none";
-  sections: CopySection[];
-  refreshing?: boolean;
-};
-
-export { kept, keep } from "@/lib/kept";
-import { kept, keep } from "@/lib/kept";
-
-export function useSharedCopy(
-  token: string,
-  on: boolean,
-  language = "en",
-  /** Only the lines a copywriter was asked for, not every line of the copy. */
-  scoped = false,
-): SharedCopy {
-  const key = `copy-doc:${token}:${language}${scoped ? ":asked" : ""}`;
-  const [loaded, setLoaded] = useState<{
-    key: string;
-    sections: CopySection[] | null;
-    fresh: boolean;
-  } | null>(null);
-  useEffect(() => {
-    if (!on) return undefined;
-    let stale = false;
-    // What was kept is of every line, or of the lines asked for at the time: a copywriter's list is read fresh, or it shows sections they were never asked for until the read comes back.
-    const before = scoped ? null : kept<CopySection[]>(key);
-    if (before?.length)
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- what was kept is read in the browser, after the page is there
-      setLoaded((now) =>
-        now?.key === key ? now : { key, sections: before, fresh: false },
-      );
-    void listSharedCopy(token, language, scoped).then((result) => {
-      if (stale) return;
-      const sections = result.ok ? result.value : null;
-      if (sections?.length && !scoped) keep(key, sections);
-      // The same words as are shown change nothing, so the document is not drawn again.
-      setLoaded((now) =>
-        now?.key === key &&
-        JSON.stringify(now.sections) === JSON.stringify(sections)
-          ? { ...now, fresh: true }
-          : { key, sections, fresh: true },
-      );
-    });
-    return () => {
-      stale = true;
-    };
-  }, [token, on, language, key, scoped]);
-  if (!on) return { status: "idle", sections: [] };
-  if (loaded?.key !== key) return { status: "loading", sections: [] };
-  return loaded.sections?.length
-    ? { status: "ready", sections: loaded.sections, refreshing: !loaded.fresh }
-    : { status: "none", sections: [] };
-}
 
 /** The words a line holds as the editor has them: breaks as new lines, a placeholder as its token. */
 function wordsOf(node: PMNode) {
@@ -150,12 +93,6 @@ const GRID_TRANSLATING =
 const CELL =
   "border-l border-border px-3 py-2 transition-shadow duration-[var(--dur-fast)] ease-[var(--curve-standard)] data-[on]:shadow-[inset_0_0_0_2px_var(--content)]";
 
-/** The languages shown as columns after English's: one column each, headed with its name and code, holding its words for each line (by the line's number). */
-export type LanguageColumn = {
-  id: string;
-  label: string;
-  words: ReadonlyMap<number, string>;
-};
 const NO_COLUMNS: readonly LanguageColumn[] = [];
 const ColumnsContext = createContext<readonly LanguageColumn[]>(NO_COLUMNS);
 

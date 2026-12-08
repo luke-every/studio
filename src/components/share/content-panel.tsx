@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -11,13 +12,22 @@ import { drafted, keyOf, newContentId, ownOption, ownText, type ContentLine, typ
 
 import type { Person } from "@/lib/registry/types";
 
-import { CopyDoc, type LanguageColumn, type SharedCopy } from "./copy-doc";
+import type { LanguageColumn, SharedCopy } from "./shared-copy";
 import { DocLanguageColumns } from "./doc-language-columns";
 import { PageHeading } from "./page-heading";
 import type { DocComments } from "./doc-comments";
 import type { CopySection } from "@/lib/registry/content";
 
 /** Which of the panel's two views is open: the version's words as a document, or the lines that have been changed (and one line at a time). */
+/**
+ * The document's editor is big, and most people who open a prototype or a share link never open the document: it is
+ * downloaded the first time the document is shown, with the page's quiet placeholder in its place until then.
+ */
+const CopyDoc = dynamic(() => import("./copy-doc").then((module) => module.CopyDoc), {
+  ssr: false,
+  loading: () => <span role="status" aria-label="Opening the document" className="pulse-soft block h-64 w-full rounded-[var(--r-lg)] bg-surface-hover" />,
+});
+
 export type ContentView = "doc" | "lines";
 const NO_DOC: SharedCopy = { status: "none", sections: [] };
 

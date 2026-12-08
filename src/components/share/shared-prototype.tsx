@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 
 import { SelectionPanel } from "@/components/handoff/part-panel";
-import { useUrlParam } from "@/components/prototype/prototype-detail";
+import { useUrlParam } from "@/lib/use-url-param";
 import { useSharedHandoff } from "@/components/handoff/use-shared-handoff";
 import type { Selection } from "@/lib/handoff-selection";
 
@@ -32,7 +32,7 @@ import { useDocStage } from "./doc-stage";
 import { can, roleOf } from "./role";
 import type { CopySection } from "@/lib/registry/content";
 
-import { useSharedCopy } from "./copy-doc";
+import { useSharedCopy } from "./shared-copy";
 import { useDocColumns } from "./use-doc-columns";
 import { findScreen } from "@/lib/find-screen";
 import { OpenMenu } from "./open-menu";

@@ -6,7 +6,7 @@ import { listSharedCopy } from "@/lib/registry/actions";
 import { languageName } from "@/lib/languages";
 import { useSwitch } from "@/lib/use-flag";
 
-import type { LanguageColumn } from "./copy-doc";
+import type { LanguageColumn } from "./shared-copy";
 
 /**
  * The languages the document has a column for: each is on until it is turned off (remembered), and each on holds that language's words for every line, read while

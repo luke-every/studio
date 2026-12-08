@@ -1,6 +1,7 @@
 "use client";
 
 import { cameFrom } from "@/lib/came-from";
+import { useUrlParam } from "@/lib/use-url-param";
 import { useAddTemplate } from "@/components/prototype/add-template";
 import { useEditComponent } from "@/components/prototype/use-fork";
 import { CanvasNameMenu } from "@/components/prototype/canvas-name-menu";
@@ -13,7 +14,7 @@ import type { ContentUi } from "@/components/prototype/content-layer";
 import { studioContent, useContent } from "@/components/prototype/use-content";
 import { awaitingReview, keyOf, newContentId, ownOption, type Where } from "@/lib/content";
 import { IconButton } from "@/components/ui/button";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 
 import { LanguageMenu } from "@/components/prototype/language-menu";
 import { setLanguage } from "@/lib/use-language";
@@ -584,24 +585,3 @@ export function setUrlHash(hash: string) {
   window.dispatchEvent(new HashChangeEvent("hashchange"));
 }
 
-/**
- * Which version (or variant) the address bar is asking for.
- *
- * Read as an external store rather than with useSearchParams, which would
- * force this page out of prerendering and put a server round trip in front
- * of every prototype. The server snapshot is null, so the page ships showing
- * the current version and corrects itself on hydration if a link asked for
- * another one.
- */
-export function useUrlParam(name: string) {
-  const subscribe = useCallback((listener: () => void) => {
-    window.addEventListener("popstate", listener);
-    return () => window.removeEventListener("popstate", listener);
-  }, []);
-
-  return useSyncExternalStore(
-    subscribe,
-    () => new URLSearchParams(window.location.search).get(name),
-    () => null,
-  );
-}
