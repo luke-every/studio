@@ -1,6 +1,9 @@
 import "server-only";
 
-import { isStoreConfigured, readRegistryDocument, type RegistryDocument } from "./store";
+import { createHash } from "node:crypto";
+import { unstable_cache } from "next/cache";
+
+import { isStoreConfigured, readRegistryDocument, REGISTRY_TAG, type RegistryDocument } from "./store";
 import { contentRepoUrl, isContentRepoConfigured } from "./github";
 import { versionSegment } from "./version";
 import { linkProblem } from "@/lib/links";
@@ -61,7 +64,8 @@ export async function readSeed(): Promise<RegistryDocument> {
   return document;
 }
 
-export async function loadRegistry(): Promise<RegistryDocument> {
+/** The registry, and a short fingerprint of what is saved in it (working copies left out: they are this machine's, not a change anyone made). */
+export async function loadRegistry(): Promise<{ document: RegistryDocument; stamp: string }> {
   // An empty studio and a broken one look identical to somebody using it,
   // so a read that fails is thrown rather than quietly returning nothing.
   const raw = isStoreConfigured() ? ((await readRegistryDocument()) ?? (await readSeed())) : await readSeed();
@@ -75,6 +79,7 @@ export async function loadRegistry(): Promise<RegistryDocument> {
     versions: raw.versions.map((version) => versionSchema.parse(version)),
   };
 
+  const stamp = createHash("sha1").update(JSON.stringify(document)).digest("base64url").slice(0, 12);
   await addWorkingCopies(document);
 
   const problems = checkRelationships(document);
@@ -84,7 +89,7 @@ export async function loadRegistry(): Promise<RegistryDocument> {
     );
   }
 
-  return document;
+  return { document, stamp };
 }
 
 /** The name and team chosen in the studio's New prototype dialog (`.studio/new.json`), and whether it has been archived (`.studio/archived.json`: a prototype never pushed has no registry entry to say so). */
@@ -208,7 +213,7 @@ export function checkRelationships(data: RegistryDocument): string[] {
 }
 
 async function buildRegistry(): Promise<RegistrySnapshot> {
-  const data = await loadRegistry();
+  const { document: data, stamp } = await loadRegistry();
 
   const teams: Team[] = data.teams.map((team) => ({
     slug: team.slug,
@@ -291,6 +296,7 @@ async function buildRegistry(): Promise<RegistrySnapshot> {
   });
 
   return {
+    stamp,
     repoUrl: contentRepoUrl(),
     people: [...seen.values()].sort((a, b) => a.name.localeCompare(b.name)),
     teams,
@@ -298,6 +304,13 @@ async function buildRegistry(): Promise<RegistrySnapshot> {
     prototypes,
   };
 }
+
+/**
+ * In production, one read shared by every page that is made and every check for changes, until the registry is written
+ * (a write clears the tag) — so a save costs one GitHub read, not one per page. The five minutes only matter if
+ * registry.json is ever changed on GitHub by hand.
+ */
+const sharedRegistry = unstable_cache(buildRegistry, ["registry-snapshot"], { tags: [REGISTRY_TAG], revalidate: 300 });
 
 /** How long, on this machine, a read of the registry is used as it is before the next one is started behind it. */
 const STALE_MS = 5_000;
@@ -309,7 +322,7 @@ const STALE_MS = 5_000;
  * read last, and the one after it what has changed since. Anything that changes the registry forgets it (`forgetRegistry`).
  */
 export async function readRegistry(): Promise<RegistrySnapshot> {
-  if (process.env.NODE_ENV === "production") return buildRegistry();
+  if (process.env.NODE_ENV === "production") return sharedRegistry();
 
   const refresh = () => {
     const generation = registryCache.generation;

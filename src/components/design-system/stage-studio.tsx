@@ -57,7 +57,7 @@ const PROTOTYPE: Prototype = {
   archived: false,
 };
 const TEAM: Team = { slug: "design", name: "Design", remit: "", description: "", lead: luke, members: [luke], createdBy: luke, createdAt: "2026-11-01T09:30:00Z", archived: false };
-const SNAPSHOT: RegistrySnapshot = { repoUrl: null, people: [luke], teams: [TEAM], projects: [], prototypes: [PROTOTYPE] };
+const SNAPSHOT: RegistrySnapshot = { stamp: "", repoUrl: null, people: [luke], teams: [TEAM], projects: [], prototypes: [PROTOTYPE] };
 
 function Studio({ children }: { children: ReactNode }) {
   return (

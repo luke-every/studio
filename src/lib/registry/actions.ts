@@ -27,6 +27,7 @@ import * as reviews from "./reviews";
 import * as slack from "./slack";
 import * as storyblok from "./storyblok";
 import * as registry from "./write";
+import { getRegistrySnapshot } from "./index";
 import { IMAGE_MAX_BYTES } from "@/lib/image";
 import { userMessage } from "./errors";
 import * as imageExport from "./export-images";
@@ -538,6 +539,11 @@ export async function disablePush(endpoint: string) {
 }
 
 /** The latest comments across the studio, for the bell. */
+/** The registry's fingerprint, for an open tab to ask whether it is behind (see `RegistrySnapshot.stamp`). */
+export async function registryStamp() {
+  return attempt(async () => (await getRegistrySnapshot()).stamp, []);
+}
+
 export async function listActivity() {
   return attempt(() => activity.readActivity(), []);
 }

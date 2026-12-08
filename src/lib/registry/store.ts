@@ -82,6 +82,9 @@ export async function readStoreFile(path: string): Promise<string | null> {
 
 const tagOf = (path: string) => `store:${path}`;
 
+/** Cleared by every write to the registry (`updateStoreFile`), so what is cached under it is never older than the last save. */
+export const REGISTRY_TAG = tagOf(REGISTRY_PATH);
+
 /**
  * `readStoreFile` for the polled files (comments, the bell's feed), shared
  * across every tab for a few seconds so N people watching cost one GitHub

@@ -95,6 +95,8 @@ type Held = {
 };
 
 const NOTHING = {
+  // Empty: a share page never checks the registry for changes.
+  stamp: "",
   repoUrl: null,
   people: [],
   teams: [],

@@ -86,6 +86,8 @@ export type Project = {
 };
 
 export type RegistrySnapshot = {
+  /** Changes whenever what is saved in the registry does: how an open tab knows it is behind. */
+  stamp: string;
   /** The content repository on GitHub, for "Open in GitHub". Null when none is connected. */
   repoUrl: string | null;
   /** Everyone who appears anywhere in the registry. Derived, never managed. */

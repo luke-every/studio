@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import {
   createContext,
+  startTransition as startBackgroundTransition,
   useCallback,
   useContext,
   useEffect,
@@ -22,11 +23,13 @@ import {
   renameVersion as renameVersionAction,
   setReadyForDev as setReadyForDevAction,
   updatePrototype as updatePrototypeAction,
+  registryStamp,
   type WriteResult,
 } from "@/lib/registry/actions";
 import { Toast, useToast, type ToastAction } from "@/components/ui/toast";
 import { summariseTeam, type OpenTimes, type TeamSummary } from "@/lib/registry/select";
 import type { Project, Prototype, RegistrySnapshot } from "@/lib/registry/types";
+import { onPrototype, onVersion, whatChanged } from "./snapshot-changes";
 
 /**
  * The studio's working set.
@@ -72,6 +75,15 @@ type StudioContextValue = {
 
 const StudioContext = createContext<StudioContextValue | null>(null);
 
+/** How often an open, visible tab asks whether somebody else has changed the registry. It also asks whenever it comes back into view. */
+const CHECK_EVERY_MS = 60_000;
+
+/**
+ * A save shown before it lands. It applies to the snapshot until the save is done and a newer snapshot has replaced
+ * the one on screen then (`done`), which is the server's own copy of the change; a save that fails takes it away.
+ */
+type Patch = { id: number; change: (prototypes: Prototype[]) => Prototype[]; done?: RegistrySnapshot };
+
 function today() {
   return new Date().toISOString().slice(0, 10);
 }
@@ -101,6 +113,8 @@ export function StudioProvider({
   const [toastError, setToastError] = useState(false);
   const [toastAction, setToastAction] = useState<ToastAction>();
   const [opened, setOpened] = useState<OpenTimes>({});
+  const [patches, setPatches] = useState<Patch[]>([]);
+  const patchId = useRef(0);
 
   // A save is live for everyone as soon as it lands, so all that is left is
   // to fetch the new snapshot for this screen.
@@ -136,20 +150,6 @@ export function StudioProvider({
     [after],
   );
 
-  const filePrototype = useCallback<StudioContextValue["filePrototype"]>(
-    (prototypeSlug, projectSlug) => {
-      void (async () => {
-        const result = await filePrototypeAction({ prototypeSlug, projectSlug });
-        if (!result.ok) {
-          setError(result.error);
-          return;
-        }
-        after();
-      })();
-    },
-    [after],
-  );
-
   // `show` is stable; `toast` is a new object each time one appears, which would change `notify` and the whole context with it.
   const showToast = toast.show;
   const notify = useCallback(
@@ -165,8 +165,12 @@ export function StudioProvider({
   // A save that runs in the background: nothing waits for it. Its keys are
   // marked while it runs so the buttons that caused it can show it, and the
   // toast says when it is done. A failure goes to the banner.
+  // `change` is how the save looks on screen: shown at once, taken away again if the save fails.
   const background = useCallback(
-    (work: () => Promise<WriteResult>, keys: string[], message: string) => {
+    (work: () => Promise<WriteResult>, keys: string[], message: string | null, change: Patch["change"]) => {
+      const id = ++patchId.current;
+      // Patches whose snapshot has been replaced are spent: dropped here rather than in an effect.
+      setPatches((current) => [...current.filter((patch) => !patch.done || patch.done === shown.current), { id, change }]);
       setInFlight((current) => [...current, ...keys]);
       void work().then((result) => {
         setInFlight((current) => {
@@ -174,27 +178,51 @@ export function StudioProvider({
           keys.forEach((key) => next.splice(next.indexOf(key), 1));
           return next;
         });
-        if (!result.ok) return setError(result.error);
+        if (!result.ok) {
+          setPatches((current) => current.filter((patch) => patch.id !== id));
+          return setError(result.error);
+        }
+        setPatches((current) => current.map((patch) => (patch.id === id ? { ...patch, done: shown.current } : patch)));
         setSettling({ keys, before: shown.current });
         after();
-        notify(message);
+        if (message) notify(message);
       });
     },
     [after, notify],
   );
 
+  const filePrototype = useCallback<StudioContextValue["filePrototype"]>(
+    (prototypeSlug, projectSlug) =>
+      background(() => filePrototypeAction({ prototypeSlug, projectSlug }), [], null, onPrototype(prototypeSlug, (prototype) => ({ ...prototype, projectSlug }))),
+    [background],
+  );
+
   const updatePrototype = useCallback<StudioContextValue["updatePrototype"]>(
-    (input, keys, message = "Saved") => background(() => updatePrototypeAction(input), keys, message),
+    (input, keys, message = "Saved") =>
+      background(() => updatePrototypeAction(input), keys, message, onPrototype(input.slug, (prototype) => ({
+        ...prototype,
+        ...(input.name !== undefined ? { name: input.name.trim() || prototype.name } : {}),
+        ...(input.teamSlug !== undefined ? { teamSlug: input.teamSlug } : {}),
+        ...(input.projectSlug !== undefined ? { projectSlug: input.projectSlug } : {}),
+        ...(input.figmaUrl !== undefined ? { figmaUrl: input.figmaUrl.trim() || undefined } : {}),
+        ...(input.notionUrl !== undefined ? { notionUrl: input.notionUrl.trim() || undefined } : {}),
+        ...(input.archived !== undefined ? { archived: input.archived } : {}),
+      }))),
     [background],
   );
 
   const renameVersion = useCallback<StudioContextValue["renameVersion"]>(
-    (input, keys, message = "Saved") => background(() => renameVersionAction(input), keys, message),
+    (input, keys, message = "Saved") =>
+      background(() => renameVersionAction(input), keys, message, onVersion(input.slug, input.versionId, (version) => ({ ...version, version: input.label.trim() }))),
     [background],
   );
 
   const setReadyForDev = useCallback<StudioContextValue["setReadyForDev"]>(
-    (input, keys, message = "Saved") => background(() => setReadyForDevAction(input), keys, message),
+    (input, keys, message = "Saved") =>
+      background(() => setReadyForDevAction(input), keys, message, onVersion(input.slug, input.versionId, (version) => ({
+        ...version,
+        readyForDev: input.ready ? { by: input.by.trim() || "Someone", at: new Date().toISOString() } : undefined,
+      }))),
     [background],
   );
 
@@ -236,11 +264,60 @@ export function StudioProvider({
     );
   }, []);
 
+  // The snapshot, with any save that hasn't come back from the server yet already in it.
+  const prototypes = useMemo(
+    () => patches.filter((patch) => !patch.done || patch.done === snapshot).reduce((list, patch) => patch.change(list), snapshot.prototypes),
+    [patches, snapshot],
+  );
+
+  // Somebody else's change: a tab that is open asks now and then whether the registry has moved on, and if it has,
+  // fetches the new snapshot behind what is on screen and says what came in. Not while a save of its own is going,
+  // which brings the new snapshot anyway.
+  const busy = useRef(false);
+  useEffect(() => {
+    busy.current = inFlight.length > 0 || pending;
+  }, [inFlight, pending]);
+  const behind = useRef<RegistrySnapshot | null>(null);
+  const watching = snapshot.stamp !== "";
+  useEffect(() => {
+    if (!watching) return;
+    let asking = false;
+    let asked = "";
+    const check = async () => {
+      if (asking || busy.current || document.visibilityState !== "visible") return;
+      asking = true;
+      const result = await registryStamp().catch(() => null);
+      asking = false;
+      if (!result?.ok || busy.current) return;
+      // Asked for once: if the refresh brings an older copy, the same stamp doesn't send it round again.
+      if (result.value === shown.current.stamp || result.value === asked) return;
+      asked = result.value;
+      behind.current = shown.current;
+      startBackgroundTransition(() => router.refresh());
+    };
+    const every = window.setInterval(check, CHECK_EVERY_MS);
+    const onShow = () => void check();
+    document.addEventListener("visibilitychange", onShow);
+    window.addEventListener("focus", onShow);
+    return () => {
+      window.clearInterval(every);
+      document.removeEventListener("visibilitychange", onShow);
+      window.removeEventListener("focus", onShow);
+    };
+  }, [watching, router]);
+  useEffect(() => {
+    const before = behind.current;
+    if (!before || before === snapshot) return;
+    behind.current = null;
+    const { message, slug } = whatChanged(before.prototypes, snapshot.prototypes);
+    notify(message, false, slug ? { label: "Open", onPress: () => router.push(`/prototypes/${slug}`) } : undefined);
+  }, [snapshot, notify, router]);
+
   const value = useMemo<StudioContextValue>(
     () => ({
-      teams: snapshot.teams.map((team) => summariseTeam(team, snapshot.prototypes)),
+      teams: snapshot.teams.map((team) => summariseTeam(team, prototypes)),
       projects: snapshot.projects,
-      prototypes: snapshot.prototypes,
+      prototypes,
       repoUrl: snapshot.repoUrl,
       addTeam,
       addProject,
@@ -258,7 +335,7 @@ export function StudioProvider({
       error,
       dismissError,
     }),
-    [snapshot, addTeam, addProject, filePrototype, updatePrototype, renameVersion, setReadyForDev, deleteVersion, deletePrototype, isSaving, notify, markOpened, opened, saving, pending, error, dismissError],
+    [snapshot, prototypes, addTeam, addProject, filePrototype, updatePrototype, renameVersion, setReadyForDev, deleteVersion, deletePrototype, isSaving, notify, markOpened, opened, saving, pending, error, dismissError],
   );
 
   return (
