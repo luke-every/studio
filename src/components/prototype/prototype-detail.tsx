@@ -443,7 +443,7 @@ export function PrototypeDetail({ prototype }: { prototype: Prototype }) {
           docs={!prototype.slug.startsWith("qa-") ? <CopyDocsMenu slug={prototype.slug} name={prototype.name} githubUrl={githubUrl} notionUrl={prototype.notionUrl} content={docsContent} /> : undefined}
           canvasDocs={!prototype.slug.startsWith("qa-") ? (docs) => <CopyDocsMenu slug={prototype.slug} name={prototype.name} githubUrl={githubUrl} notionUrl={prototype.notionUrl} variant="ghost" content={docsContent} {...docs} /> : undefined}
           // The same menu, its links and its documents, in the canvas bar.
-          canvasName={<CanvasNameMenu prototype={prototype} selected={selected} onSelect={choose} />}
+          canvasName={<CanvasNameMenu prototype={prototype} selected={selected} onSelect={choose} onCanvas />}
           device={device}
           onDevice={chooseDevice}
           zoom={zoom}

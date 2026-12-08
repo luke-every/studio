@@ -12,7 +12,7 @@ import { formatFilters, formatGradient, formatShadows } from "@/lib/css-look";
 import { fillsOf, readCanvas, STICKY_COLORS, writeCanvas, type CanvasFrame, type CanvasPage, type CanvasShape, type ExportSetting, type FillLayer, type Offsets, type Piece } from "@/lib/canvas-saved";
 import { COMPONENT_DRAG_TYPE } from "./components-panel";
 import { useVersionFile } from "@/lib/version-files";
-import { donate, expectCopy, giveUpCopy, hasStyledCopy, readThroughBridge, seedCopy, useCopiesChoice, useLoadTurn, useScreenCopy } from "@/lib/screen-copies";
+import { donate, expectCopy, giveUpCopy, hasStyledCopy, readThroughBridge, seedCopy, useCopiesChoice, useLoadTurn, useScreenCopy, useScreenKindLabels } from "@/lib/screen-copies";
 import type { Snapshot } from "@/lib/dom-snapshot";
 import { ScreenCopy } from "./screen-copy";
 import { FlowsButton } from "./flow-routes";
@@ -678,6 +678,7 @@ export function FlowCanvas({
   const worldEl = useRef<HTMLDivElement>(null);
   // Whether screens are drawn as static copies of their pages (lib/screen-copies.ts) instead of the pages running. Only while developing, for now.
   const [copiesChosen] = useCopiesChoice();
+  const [kindLabels] = useScreenKindLabels();
   useLayoutEffect(() => {
     camera.attach({ world: worldEl.current, grid: box.current, gridStep: 24 }, Math.max(window.innerWidth, window.innerHeight));
     return () => camera.detach();
@@ -6017,8 +6018,8 @@ export function FlowCanvas({
               >
                 {/* With several devices on, each copy says which it is. */}
                 <span className="truncate">{devices.length > 1 && !stateScreen ? `${screen.name} · ${on.name}` : screen.name}</span>
-                {/* Which a screen is while copies are being worked on: green is a copy (nothing running), red a page that is running. */}
-                {!isComponentPiece(id) && pieceByKey(id)?.kind !== "text" ? (
+                {/* Which a screen is, when switched on in the prototype's name menu (a debugging aid): green is a copy (nothing running), red a page that is running. */}
+                {kindLabels && !isComponentPiece(id) && pieceByKey(id)?.kind !== "text" ? (
                   <span className={`shrink-0 rounded-[var(--r-xs)] px-1 text-11 font-medium leading-4 ${copyPages.current.has(id) ? "bg-success text-success-foreground" : "bg-destructive text-destructive-foreground"}`}>
                     {copyPages.current.has(id) ? "Copy" : "Live"}
                   </span>

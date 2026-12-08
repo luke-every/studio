@@ -3,10 +3,11 @@
 import { useState } from "react";
 
 import { MotionPopover } from "@/components/motion";
-import { ArchiveIcon, ChevronDownIcon, PencilIcon, SendIcon, TrashIcon, UndoIcon } from "@/components/shell/nav-icons";
+import { ArchiveIcon, CheckIcon, ChevronDownIcon, PencilIcon, SendIcon, TrashIcon, UndoIcon } from "@/components/shell/nav-icons";
 import { IconButton } from "@/components/ui/button";
 import { menuItem } from "@/components/ui/menu-item";
 import { useStudioStatus, useStudioActions } from "@/lib/data/studio-store";
+import { useScreenKindLabels } from "@/lib/screen-copies";
 import type { Prototype, PrototypeVersion } from "@/lib/registry/types";
 
 import { ArchiveDialog, DeletePrototypeDialog, DeleteVersionDialog, MoveDialog, ReadyForDevItem, RenameDialog } from "./prototype-menu";
@@ -21,13 +22,14 @@ const item = `${menuItem} text-foreground`;
  * (a row that opens the list in place of the menu, with a way back), rename, move, delete the version, archive, delete the
  * prototype. The dialogs are the detail page's menu's own.
  */
-export function CanvasNameMenu({ prototype, selected, onSelect, variant = "ghost" }: { prototype: Prototype; selected: PrototypeVersion; onSelect: (version: PrototypeVersion) => void; /** The canvas bar's quiet button, or (`secondary`) the outlined one of the prototype page's bar. */ variant?: "ghost" | "secondary" }) {
+export function CanvasNameMenu({ prototype, selected, onSelect, variant = "ghost", onCanvas = false }: { prototype: Prototype; selected: PrototypeVersion; onSelect: (version: PrototypeVersion) => void; /** The canvas bar's quiet button, or (`secondary`) the outlined one of the prototype page's bar. */ variant?: "ghost" | "secondary"; /** In the canvas's bar: it offers what only the canvas shows. */ onCanvas?: boolean }) {
   const { isSaving } = useStudioStatus();
   const { updatePrototype } = useStudioActions();
   const [open, setOpen] = useState(false);
   const [view, setView] = useState<"menu" | "versions">("menu");
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [server, setServer] = useState<Server>("running");
+  const [kindLabels, setKindLabels] = useScreenKindLabels();
   const version = selected.live ? "Live" : selected.version;
   // A design QA is managed from Design QA, not here.
   const deletable = !prototype.slug.startsWith("qa-");
@@ -109,6 +111,16 @@ export function CanvasNameMenu({ prototype, selected, onSelect, variant = "ghost
                   Move to…
                 </button>
                 <ReadyForDevItem prototype={prototype} version={selected} className={item} onDone={() => setOpen(false)} />
+                {onCanvas ? (
+                  <>
+                    <div role="separator" className="my-1 h-px bg-border" />
+                    {/* A debugging aid: beside each screen's name, whether it is a copy or its page running. */}
+                    <button type="button" role="menuitemcheckbox" aria-checked={kindLabels} onClick={() => setKindLabels(!kindLabels)} className={`${item} justify-between`}>
+                      Show Live or Copy on screens
+                      {kindLabels ? <CheckIcon className="text-foreground" /> : null}
+                    </button>
+                  </>
+                ) : null}
                 <div role="separator" className="my-1 h-px bg-border" />
                 {prototype.versions.length > 1 ? (
                   <button type="button" role="menuitem" onClick={() => choose("delete")} className={`${menuItem} text-destructive`}>

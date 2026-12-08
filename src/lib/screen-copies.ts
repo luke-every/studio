@@ -279,36 +279,50 @@ export function useLoadTurn(src: string, wants: boolean, rank: () => number) {
  */
 export const COPIES_ENABLED = true;
 export const COPIES_OFFERED = COPIES_ENABLED && process.env.NODE_ENV === "development";
-const FLAG = "proto:canvas-copies";
-const CHANGED = "proto:canvas-copies:changed";
-
-export function useCopiesChoice(): [boolean, (on: boolean) => void] {
-  const subscribe = useCallback((listener: () => void) => {
-    window.addEventListener("storage", listener);
-    window.addEventListener(CHANGED, listener);
-    return () => {
-      window.removeEventListener("storage", listener);
-      window.removeEventListener(CHANGED, listener);
-    };
-  }, []);
+/** A switch remembered for this person in this browser (`localStorage`), the same in every tab and every part of the page that reads it. */
+function useRememberedSwitch(flag: string, fallback: boolean): [boolean, (on: boolean) => void] {
+  const changed = `${flag}:changed`;
+  const subscribe = useCallback(
+    (listener: () => void) => {
+      window.addEventListener("storage", listener);
+      window.addEventListener(changed, listener);
+      return () => {
+        window.removeEventListener("storage", listener);
+        window.removeEventListener(changed, listener);
+      };
+    },
+    [changed],
+  );
   const on = useSyncExternalStore(
     subscribe,
     () => {
       try {
-        return localStorage.getItem(FLAG) !== "0";
+        const kept = localStorage.getItem(flag);
+        return kept === null ? fallback : kept === "1";
       } catch {
-        return true;
+        return fallback;
       }
     },
-    () => true,
+    () => fallback,
   );
-  const set = useCallback((next: boolean) => {
-    try {
-      localStorage.setItem(FLAG, next ? "1" : "0");
-    } catch {
-      // Blocked storage: it lasts until the page is closed.
-    }
-    window.dispatchEvent(new Event(CHANGED));
-  }, []);
+  const set = useCallback(
+    (next: boolean) => {
+      try {
+        localStorage.setItem(flag, next ? "1" : "0");
+      } catch {
+        // Blocked storage: it lasts until the page is closed.
+      }
+      window.dispatchEvent(new Event(changed));
+    },
+    [flag, changed],
+  );
+  return [on, set];
+}
+
+export function useCopiesChoice(): [boolean, (on: boolean) => void] {
+  const [on, set] = useRememberedSwitch("proto:canvas-copies", true);
   return [COPIES_ENABLED && on, set];
 }
+
+/** Whether each screen's name on the canvas says if it is a copy or its page running: a debugging aid, off until switched on (the prototype's name menu). */
+export const useScreenKindLabels = () => useRememberedSwitch("proto:canvas-kind-labels", false);
