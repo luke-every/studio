@@ -56,6 +56,7 @@ import { designSystemOf, sharedDesignSystem } from "@/lib/registry/actions";
 import { inspectDocument, type MotionSeen, type Picked } from "@/lib/inspect";
 import { watchTaps } from "@/lib/anchor";
 import { applyEmbed } from "@/lib/embed";
+import { CanvasProfiler } from "@/components/prototype/canvas-perf-hud";
 import { useWriteMoves } from "@/components/prototype/use-write-moves";
 
 // Loaded when their mode is opened, not with the page. Until then (or while the chunk arrives) they render nothing.
@@ -1400,6 +1401,7 @@ export function PrototypeFrame({
 
       {(showingFlow || (canvasKey && warmKey === canvasKey)) && canvas && addressed ? (
         <div ref={canvasBox} inert={!showingFlow} className={`absolute inset-0 transition-[border-radius] duration-[var(--dur-standard)] ease-[var(--curve-standard)] ${showingFlow ? "" : "pointer-events-none invisible opacity-0"} ${noCanvas ? "overflow-hidden rounded-[var(--r-tile)]" : terminalShown ? "overflow-hidden rounded-r-[var(--r-tile)]" : ""}`}>
+          <CanvasProfiler>
           <FlowCanvas
             viewOnly={minimal || devView}
             onDeletePage={onDeletePage}
@@ -1541,6 +1543,7 @@ export function PrototypeFrame({
             // Wherever the version can be edited, and nothing else is going on: not on a share page or a phone, nor on a live version (no `edit`).
             picking={showingFlow && (edit || devView) && (!minimal || devLink) && !narrow && !bare && (mode === "view" || editing || devView) ? { target: part, onPick: pickPart, onText: session.setText, onRemove: session.remove, onMove: session.move, onRefuse: (why: string) => notify(why, true), busy: (editing && (session.edits.length > 0 || session.canUndo || session.canRedo)) || written.canUndo || written.canRedo, onPage: session.redraw } : undefined}
           />
+          </CanvasProfiler>
         </div>
       ) : null}
       {showingFlow && inspectPanel && !inspectInPanel ? <div className="absolute bottom-4 right-4 top-26 z-[var(--z-raised)] hidden w-[var(--dev-panel-width)] sm:block">{inspectPanel}</div> : null}
