@@ -92,6 +92,20 @@ RUNS.push({
     };
   },
 });
+// The canvas alone: everything on the page that isn't the world or on the way to it (the app's bars and panels, the canvas's overlays, this readout) is
+// hidden while it pans, to see whether what is drawn over the moving world is what has Chrome lay out its layers again every frame.
+const alone = (camera: CanvasCamera, world: HTMLDivElement) => {
+  const hidden: { element: HTMLElement; was: string }[] = [];
+  for (let node: HTMLElement | null = world; node && node !== document.body; node = node.parentElement) {
+    for (const other of node.parentElement?.children ?? []) {
+      if (other === node || !(other instanceof HTMLElement)) continue;
+      hidden.push({ element: other, was: other.style.visibility });
+      other.style.visibility = "hidden";
+    }
+  }
+  return { set: (view: View) => camera.set(view), end: () => hidden.forEach(({ element, was }) => (element.style.visibility = was)) };
+};
+RUNS.push({ label: "canvas alone, nothing over it", start: alone });
 const pause = (ms: number) => new Promise((done) => window.setTimeout(done, ms));
 
 /** A screen for the live-world experiment: where it is on the canvas at its page's own size, and the query that places it. */
