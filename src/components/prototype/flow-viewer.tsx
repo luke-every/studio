@@ -13,8 +13,9 @@ import { withParams } from "@/lib/flow";
 import type { Device } from "@/lib/phone";
 import { PREVIEW_QUERY } from "@/lib/preview-query";
 import type { RecordedFlow, RecordedScreen } from "@/lib/recorded-flows";
-import { MOST_SCREENS, recordFrame, type Captured } from "@/lib/record-page";
-import { recordAcross } from "./frame-page";
+import { MOST_SCREENS, recordFrame, type Captured, type Seen } from "@/lib/record-page";
+import { playAcross, recordAcross } from "./frame-page";
+import { ScreenCopy } from "./screen-copy";
 import { findStep, replaySteps } from "@/lib/state-replay";
 
 /**
@@ -28,6 +29,21 @@ const newId = () => `flow-${Math.random().toString(36).slice(2, 8)}`;
 const withPreview = (address: string) => `${address}${address.includes("?") ? "&" : "?"}${PREVIEW_QUERY}`;
 const sameScreen = (one: Pick<RecordedScreen, "url" | "params" | "steps">, other: Pick<Captured, "url" | "params" | "steps">) =>
   JSON.stringify([one.url, one.params, one.steps.map((step) => step.click)]) === JSON.stringify([other.url, other.params, other.steps.map((step) => step.click)]);
+
+/** A screen as it was when it was recorded: drawn from what was read of it then, so it is there at once in its final state, with nothing loaded and nothing replayed. Scrolls down to the rest of it. */
+function SeenScreen({ screen, seen, device, scale }: { screen: RecordedScreen; seen: Seen; device: Device; scale: number }) {
+  // A dialog is seen where it was in the window, and scrolls inside itself as it did; a page is seen whole, and the window scrolls down it.
+  const dialog = screen.steps.length > 0;
+  const high = dialog ? device.height : Math.max(device.height, screen.height);
+  const stop = (event: { preventDefault: () => void }) => event.preventDefault();
+  return (
+    <div className="absolute inset-0 overflow-y-auto overflow-x-hidden rounded-[calc(var(--r-device)*0.5)] border border-border bg-surface">
+      <div style={{ width: device.width * scale, height: high * scale }} onClickCapture={stop} onSubmitCapture={stop}>
+        <ScreenCopy snapshot={seen.snapshot} device={device} pageHeight={high} scale={scale} known onReady={() => {}} scrolls={dialog} />
+      </div>
+    </div>
+  );
+}
 
 /** One screen of the flow: the prototype at its address, with the presses that open its dialog played, and the control that leaves it outlined where it is. */
 function LiveScreen({ screen, next, device, scale }: { screen: RecordedScreen; next: RecordedScreen | null; device: Device; scale: number }) {
@@ -85,7 +101,7 @@ function LiveScreen({ screen, next, device, scale }: { screen: RecordedScreen; n
     };
     void (async () => {
       await Promise.resolve();
-      if (screen.steps.length) await replaySteps(element, screen.steps);
+      if (screen.steps.length) await (element.contentDocument ? replaySteps(element, screen.steps) : playAcross(element, screen.steps));
       if (stale) return;
       place();
       // A page is still arriving (a dialog sliding up, fonts, images): it is looked for again as things move and settle, and where it is when scrolled.
@@ -197,8 +213,12 @@ export function FlowViewer({ open, flow, prototype, device: start, devices, onSa
   }, [open, mode]);
 
   // The screens come in as the prototype makes them. What was pressed to come to one is kept with it, with the screen it was pressed on.
+  // What each screen looked like when it was taken: held here, not kept with the flow.
+  const [seenOf, setSeenOf] = useState<Record<string, Seen>>({});
   const arrived = (state: Captured) => {
     setSilent(false);
+    const made = `${state.id}-${Date.now().toString(36)}`;
+    if (state.seen) setSeenOf((now) => ({ ...now, [made]: state.seen! }));
     setScreens((now) => {
       const before = now[now.length - 1];
       // Recording more starts on the screen the last one ended on.
@@ -207,7 +227,7 @@ export function FlowViewer({ open, flow, prototype, device: start, devices, onSa
       return [
         ...now,
         {
-          id: `${state.id}-${Date.now().toString(36)}`,
+          id: made,
           label,
           note: "",
           url: state.url,
@@ -330,7 +350,7 @@ export function FlowViewer({ open, flow, prototype, device: start, devices, onSa
                 {screens.map((screen, at) => (
                   <li key={screen.id} className="group flex shrink-0 flex-col gap-3" style={{ width: device.width * scale }}>
                     <div className="relative" style={{ width: device.width * scale, height: device.height * scale }}>
-                      <LiveScreen screen={screen} next={screens[at + 1] ?? null} device={device} scale={scale} />
+                      {seenOf[screen.id] ? <SeenScreen screen={screen} seen={seenOf[screen.id]} device={device} scale={scale} /> : <LiveScreen screen={screen} next={screens[at + 1] ?? null} device={device} scale={scale} />}
                       <div className="absolute right-2 top-2 flex items-center gap-1 opacity-0 transition-opacity duration-[var(--dur-fast)] ease-[var(--curve-standard)] focus-within:opacity-100 group-hover:opacity-100">
                         <IconButton tooltip={false} label="Move earlier" variant="secondary" size="sm" disabled={at === 0} onClick={() => move(at, -1)}>
                           <ChevronDownIcon className="size-3.5 rotate-90" />

@@ -34,6 +34,7 @@ export function ScreenCopy({
   onReady,
   onMeasured,
   register,
+  scrolls = false,
 }: {
   snapshot: Snapshot;
   device: Device;
@@ -46,6 +47,8 @@ export function ScreenCopy({
   onMeasured?: (height: number) => void;
   /** Offers the copy as a page the canvas can ask what is where (see `copy-page.ts`); told null when it goes. */
   register?: (page: FramePage | null) => void;
+  /** Takes the wheel, so what scrolls inside the page (a dialog) can be scrolled. Nothing else is live: a press on it does nothing. */
+  scrolls?: boolean;
 }) {
   const template = useMemo(() => {
     const made = document.createElement("template");
@@ -84,7 +87,7 @@ export function ScreenCopy({
       ref={attach}
       style={{ width: device.width, height: pageHeight, background: device.id === "stage" ? "transparent" : snapshot.background, transform: `scale(${scale})`, transformOrigin: "top left", overflow: "clip", contain: "content", containerType: snapshot.css ? "size" : undefined, ...(snapshot.css ? { "--dvh": `${pageHeight / 100}px` } : {}) } as CSSProperties}
       data-copy=""
-      className="pointer-events-none block"
+      className={scrolls ? "block" : "pointer-events-none block"}
     />
   );
 }

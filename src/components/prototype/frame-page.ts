@@ -307,7 +307,7 @@ function near(frame: HTMLIFrameElement): FramePage {
 /** How long a question is waited for before the page is taken not to know (it may not have the helper). */
 const ASK_MS = 1500;
 
-type Ask = { id: number; what: "snapshot" | "tree" | "partOf" | "capture" | "anchor" | "box" | "fonts" | "reveal" | "part" | "anchorOf" | "clip" | "mark" | "sourceAt" | "handoffPartBox" | "selectorBox" | "editTarget" | "raster" | "drag" | "detach"; phase?: "start" | "end"; ratio?: number; x?: number; y?: number; deep?: boolean; groups?: boolean; from?: From; owns?: string[]; anchor?: Anchor; selector?: string; components?: string[]; css?: Record<string, string>; find?: Find; finds?: Find[]; colour?: string | null; elements?: SourceEl[]; part?: Find; index?: number; hint?: EditHint };
+type Ask = { id: number; /** For a snapshot of a state of a screen: what is pressed in the page before it is read. */ steps?: { click: string; words?: string }[]; what: "snapshot" | "tree" | "partOf" | "capture" | "anchor" | "box" | "fonts" | "reveal" | "part" | "anchorOf" | "clip" | "mark" | "sourceAt" | "handoffPartBox" | "selectorBox" | "editTarget" | "raster" | "drag" | "detach" | "play"; phase?: "start" | "end"; ratio?: number; x?: number; y?: number; deep?: boolean; groups?: boolean; from?: From; owns?: string[]; anchor?: Anchor; selector?: string; components?: string[]; css?: Record<string, string>; find?: Find; finds?: Find[]; colour?: string | null; elements?: SourceEl[]; part?: Find; index?: number; hint?: EditHint };
 type Link = {
   /** The page's own address, once it has said hello; questions wait until then. */
   origin: string | null;
@@ -428,6 +428,13 @@ export function recordAcross(frame: HTMLIFrameElement, emit: (state: Captured) =
     },
     capture: async () => send(win, link, { type: "studio:record:capture" }),
   };
+}
+
+/** Plays a state's presses in a page on another address, from inside it through its bridge. Says whether they were all played. */
+export async function playAcross(frame: HTMLIFrameElement, steps: { click: string; words?: string }[]) {
+  if (!(await bridgeOf(frame.contentWindow, 4000))) return false;
+  const answer = await askOf<{ reached: boolean } | null>(frame.contentWindow, { what: "play", steps }, 40000, null);
+  return !!answer?.reached;
 }
 
 /** Told whether a page on another address (a dev server) is scrolled down, through its bridge. */

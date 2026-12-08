@@ -29,7 +29,7 @@ import { setupOf, type Anchor } from "@/lib/comments";
 import { copyKey, fitView, followShift, layoutFlow, screenOfCopy, spreadCopies, withParams, type Flow, type FlowScreen } from "@/lib/flow";
 import { barsOf, DEVICES, type Device, type InApp } from "@/lib/phone";
 
-import { watchScrolled } from "./frame-page";
+import { playAcross, watchScrolled } from "./frame-page";
 import { InAppChrome } from "./in-app-chrome";
 import { applyEmbed, freezeMotion } from "@/lib/embed";
 import { controlParams, describeValues, embedded, PREVIEW_QUERY, variantControl, type ControlValues, type Controls } from "@/lib/controls";
@@ -4658,10 +4658,9 @@ export function FlowCanvas({
   const [oneAppDone, setOneAppDone] = useState(false);
   const srcOfScreen = (screen: FlowScreen) => `${withParams(screen.url ?? base, screen.params)}${Object.keys(screen.params).length ? "&" : "?"}${PREVIEW_QUERY}`;
   const onOneApp = (id: string, screen: FlowScreen) => oneApp && !screen.url && !isPiece(id) && copyOf.has(id) && inIsolation(id);
-  // A recorded screen with nothing pressed is only an address, so it is read like any other; one with presses to replay stays a page until they can be played inside it.
-  const addressOnly = (id: string) => { const piece = pieceByKey(id); return piece?.kind === "state" && !!piece.state && !piece.state.steps?.length; };
-  const onBridge = (id: string, screen: FlowScreen) => bridgeOn && asCopies && (isPiece(id) ? addressOnly(id) : !oneApp && !screen.url) && copyOf.has(id) && inIsolation(id);
-  const bridgeScreens = kept.filter(({ id, screen }) => onBridge(id, screen)).map(({ id, screen, device: on }) => ({ id, src: srcOfScreen(screen), width: on.width, viewport: on.height, height: pieceByKey(id)?.kind === "state" ? pageHeight(id) : 0 }));
+  // A kept or recorded state of a screen is read like any other, its presses (if it has any) played inside the page by its own bridge.
+  const onBridge = (id: string, screen: FlowScreen) => bridgeOn && asCopies && (isPiece(id) ? pieceByKey(id)?.kind === "state" : !oneApp && !screen.url) && copyOf.has(id) && inIsolation(id);
+  const bridgeScreens = kept.filter(({ id, screen }) => onBridge(id, screen)).map(({ id, screen, device: on }) => ({ id, src: srcOfScreen(screen), width: on.width, viewport: on.height, height: pieceByKey(id)?.kind === "state" ? pageHeight(id) : 0, steps: pieceByKey(id)?.state?.steps }));
   const bridgeSet = JSON.stringify(bridgeScreens.map((one) => [one.id, one.src, one.width, one.height]));
   const bridgeLatest = useRef(bridgeScreens);
   useEffect(() => {
@@ -4695,7 +4694,7 @@ export function FlowCanvas({
   const sized = !!size;
   useEffect(() => {
     if (!sized) return;
-    for (const one of bridgeLatest.current) readThroughBridge({ src: one.src, width: one.width, height: one.height, viewport: one.viewport, to: base.replace(/\/$/, ""), rank: nearView.current(one.id) });
+    for (const one of bridgeLatest.current) readThroughBridge({ src: one.src, width: one.width, height: one.height, steps: one.steps, viewport: one.viewport, to: base.replace(/\/$/, ""), rank: nearView.current(one.id) });
   }, [bridgeSet, base, sized]);
   const oneAppSet = JSON.stringify(oneAppScreens.map((one) => [one.id, one.src, one.width]));
   const oneAppSize = { width: Math.max(1, ...oneAppScreens.map((one) => one.x + one.width)), height: Math.max(1, ...oneAppScreens.map((one) => one.y + one.height)) };
@@ -7263,6 +7262,12 @@ function ScreenSurface({ asCopies, copyHeight = 0, live, interactive, onLeave, k
   const names = components?.join("\u0000");
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const offer = useCallback((element: HTMLIFrameElement) => donate(src, device.width, element, components, copyHeight, rank?.() ?? 0), [src, device.width, names, copyHeight]);
+  // A state read inside its page says whether its presses were all played, as a frame that replays them does.
+  const reached = copy?.reached;
+  const told = frame.onReplayed;
+  useEffect(() => {
+    if (reached !== undefined) told?.(reached);
+  }, [reached, told]);
   if (wantsCopy && copy?.state === "ready" && copy.snapshot) {
     return <ScreenCopy snapshot={copy.snapshot} device={device} pageHeight={frame.pageHeight} scale={SCREEN_SCALE} known={known} onReady={frame.onReady} onMeasured={frame.onMeasured} register={registerCopy} />;
   }
@@ -7383,7 +7388,7 @@ function ScreenFrame({
       const element = frame.current;
       if (!element) return;
       if (replay?.length) {
-        replaying.current ??= replaySteps(element, replay).then((reached) => {
+        replaying.current ??= (element.contentDocument ? replaySteps(element, replay) : playAcross(element, replay)).then((reached) => {
           onReplayed?.(reached);
           return reached;
         });

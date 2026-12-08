@@ -185,7 +185,7 @@ function serialize(element: Element, context: Context): string {
     // Not `instanceof`: these elements belong to the frame's window, which has its own HTMLImageElement and the rest.
     if (tag === "img") {
       const image = element as HTMLImageElement;
-      attributes += ` src="${escapeAttribute(image.currentSrc || image.src)}" alt="${escapeAttribute(image.alt)}"`;
+      attributes += ` src="${escapeAttribute(imageAddress(image))}" alt="${escapeAttribute(image.alt)}"`;
     }
     if (tag === "input") {
       const input = element as HTMLInputElement;
@@ -251,7 +251,7 @@ function serializeStyled(element: Element, context: Context): string {
   if (carried && !classed) attributes += ` class="${escapeAttribute(carried)}"`;
   if (tag === "img") {
     const image = element as HTMLImageElement;
-    attributes += ` src="${escapeAttribute(image.currentSrc || image.src)}"`;
+    attributes += ` src="${escapeAttribute(imageAddress(image))}"`;
   }
   if (tag === "input") {
     const input = element as HTMLInputElement;
@@ -269,6 +269,26 @@ function serializeStyled(element: Element, context: Context): string {
     else if (child.nodeType === 1) inner += serializeStyled(child as Element, context);
   }
   return `${open}${inner}</${out}>`;
+}
+
+/**
+ * The address a copy draws an image from: what the page chose for it. An image the page hasn't loaded yet (it is lazy, below the fold) has chosen nothing, and its `src` is
+ * the biggest of its sizes (a 3840px original for a 390px box), so the nearest size to the box that is drawn is taken from its `srcset` instead.
+ */
+function imageAddress(image: HTMLImageElement) {
+  if (image.currentSrc) return image.currentSrc;
+  const candidates = (image.getAttribute("srcset") ?? "")
+    .split(",")
+    .map((part) => part.trim().split(/\s+/))
+    .map(([address, size]) => ({ address, width: size?.endsWith("w") ? parseFloat(size) : NaN }))
+    .filter((one) => one.address && one.width > 0);
+  const box = (image.clientWidth || 390) * 2;
+  const fit = candidates.sort((one, other) => one.width - other.width).find((one) => one.width >= box) ?? candidates[candidates.length - 1];
+  try {
+    return fit ? new URL(fit.address, image.ownerDocument.baseURI).href : image.src;
+  } catch {
+    return image.src;
+  }
 }
 
 const absolute = (css: string, base: string) =>

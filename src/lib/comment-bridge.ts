@@ -11,6 +11,7 @@ import { readPage } from "@/lib/export-images";
 import { rasterise } from "@/lib/raster";
 import { settlePage, snapshotOfDocument } from "@/lib/dom-snapshot";
 import { recordPage } from "@/lib/record-page";
+import { playSteps, type Step } from "@/lib/state-replay";
 
 /**
  * Comments on, and edits to, a prototype the studio can't see into: a live version, running on its own dev server at
@@ -131,7 +132,7 @@ const ANYWAY_MS = 1000;
         return;
       case "studio:record:start":
         // Said again when the studio hears the bridge again, with the page still the same: the recording going is left as it is, or its first screen would be taken twice.
-        recorder ??= recordPage({ doc: () => document, win: () => window }, (state) => tell({ type: "studio:record:state", state }));
+        recorder ??= recordPage({ doc: () => document, win: () => window, host: document }, (state) => tell({ type: "studio:record:state", state }));
         return;
       case "studio:record:capture":
         void recorder?.capture();
@@ -224,10 +225,15 @@ const ANYWAY_MS = 1000;
         // The page as a copy, for a canvas that draws screens it can't look into: read once the page has settled, with the address it is on so its fonts can be asked for through the studio.
         if (data.what === "snapshot") {
           const components = Array.isArray(data.components) ? data.components : null;
-          return void settlePage(document, window)
-            .then(() => snapshotOfDocument(document, window, document, { components, width: window.innerWidth }))
-            .then((snapshot) => answer({ snapshot, origin: window.location.origin }), () => answer(null));
+          // A state of a screen (a modal): its presses are played in this page first, which a studio on another address can't do for it, and it says whether they were all played.
+          const steps = Array.isArray(data.steps) ? (data.steps as Step[]) : [];
+          const played = steps.length ? playSteps(() => document, steps) : Promise.resolve(undefined);
+          return void played
+            .then((reached) => settlePage(document, window).then(() => snapshotOfDocument(document, window, document, { components, width: window.innerWidth })).then((snapshot) => answer({ snapshot, origin: window.location.origin, reached })))
+            .catch(() => answer(null));
         }
+        // The presses of a state played in this page, for a studio that can't play them from outside (see `playAcross`).
+        if (data.what === "play") return void playSteps(() => document, Array.isArray(data.steps) ? (data.steps as Step[]) : []).then((reached) => answer({ reached }), () => answer(null));
         if (data.what === "detach") {
           const element = typeof data.selector === "string" && document.body ? partIn(document, data.selector) : null;
           return void (element instanceof HTMLElement ? readInstance(element).then(answer, () => answer(null)) : answer(null));

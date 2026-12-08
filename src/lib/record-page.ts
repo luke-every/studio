@@ -1,4 +1,5 @@
 import { selectorFor } from "@/lib/edit-dom";
+import { snapshotOfDocument, type Snapshot } from "@/lib/dom-snapshot";
 import { pressedOf, settle, wordsOf, type Step } from "@/lib/state-replay";
 
 /**
@@ -20,7 +21,11 @@ export type Captured = {
   /** For a dialog: the presses since the address was reached that open it. A page has none. */
   steps: Step[];
   via: Via | null;
+  /** The screen as it was when taken, so the studio shows it as it was at once, with nothing to load or replay. Not kept: a flow that is opened again reads its screens as it does any. */
+  seen?: Seen;
 };
+/** A page read as a copy, with the address it was on (its fonts are asked for through the studio). */
+export type Seen = { snapshot: Snapshot; origin: string };
 
 /** The most screens one recording keeps: past that, a person has forgotten to stop. */
 export const MOST_SCREENS = 40;
@@ -55,7 +60,8 @@ function overlaysOf(doc: Document) {
 /** How tall the page needs to be to show all of it: its own scrolling, and a dialog's (which scrolls inside itself and adds nothing to the page's). */
 function heightOf(doc: Document, overlays: Element[]) {
   const win = doc.defaultView;
-  let height = Math.max(doc.documentElement.scrollHeight, doc.body?.scrollHeight ?? 0);
+  // With a dialog open the page behind it is out of reach (the dialog holds the scroll), so the screen is the window, and a dialog fixed to its bottom edge is at the bottom of what is seen.
+  let height = overlays.length && win ? win.innerHeight : Math.max(doc.documentElement.scrollHeight, doc.body?.scrollHeight ?? 0);
   if (win) {
     for (const overlay of overlays) {
       for (const one of [overlay, ...overlay.querySelectorAll("*")]) {
@@ -95,7 +101,7 @@ const wordsIn = (roots: Element[]) =>
     .join("||");
 
 /** The page being recorded, as the recorder asks for it: its document and window now (they change when it loads again), whoever holds them. */
-export type RecordHost = { doc: () => Document | null; win: () => (Window & typeof globalThis) | null };
+export type RecordHost = { doc: () => Document | null; win: () => (Window & typeof globalThis) | null; /** Where the page is read as a copy, when it can be: the studio's own document for a frame it can see, the page's own inside a page on another address. */ host?: Document };
 
 /**
  * Records what is done in a page until `stop` is called, from the studio into a page it can see (`recordFrame`) or from inside a page on another address,
@@ -107,6 +113,14 @@ export function recordPage(host: RecordHost, emit: (state: Captured) => void, on
   let count = 0;
   let live = true;
   let busy = false;
+  const seenOf = async (doc: Document, win: Window & typeof globalThis): Promise<Seen | undefined> => {
+    if (!host.host) return undefined;
+    try {
+      return { snapshot: await snapshotOfDocument(doc, win, host.host, { width: win.innerWidth }), origin: win.location.origin };
+    } catch {
+      return undefined;
+    }
+  };
   // Where the prototype is, and which dialog is open on it, as last told.
   let here = "";
   let open = "";
@@ -154,13 +168,13 @@ export function recordPage(host: RecordHost, emit: (state: Captured) => void, on
         openWords = said;
         since = [];
         pressed = null;
-        emit({ id: `state-${++count}`, kind: "page", ...where, height: heightOf(doc, overlays), steps: [], via });
+        emit({ id: `state-${++count}`, kind: "page", ...where, height: heightOf(doc, overlays), steps: [], via, seen: await seenOf(doc, win) });
       } else if ((shown && (shown !== open || (how === "press" && said !== openWords))) || how === "force") {
         // A dialog opened on the same address (or went on to its next step): the address, and the presses that reach it.
         open = shown;
         openWords = said;
         pressed = null;
-        emit({ id: `state-${++count}`, kind: "overlay", ...where, height: heightOf(doc, overlays), steps: [...since], via });
+        emit({ id: `state-${++count}`, kind: "overlay", ...where, height: heightOf(doc, overlays), steps: [...since], via, seen: await seenOf(doc, win) });
       } else open = shown;
     } catch (error) {
       console.warn("[studio] A screen couldn't be recorded:", error);
@@ -215,7 +229,7 @@ export function recordPage(host: RecordHost, emit: (state: Captured) => void, on
 /** Records what is done in a frame on the studio's own address, until `stop` is called. */
 export function recordFrame(frame: HTMLIFrameElement, emit: (state: Captured) => void) {
   return recordPage(
-    { doc: () => frame.contentDocument, win: () => frame.contentWindow as (Window & typeof globalThis) | null },
+    { doc: () => frame.contentDocument, win: () => frame.contentWindow as (Window & typeof globalThis) | null, host: document },
     emit,
     (loaded) => {
       frame.addEventListener("load", loaded);
