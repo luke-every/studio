@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { TilePicture } from "@/components/home/tile-picture";
-import { useStudio } from "@/lib/data/studio-store";
+import { useStudioData } from "@/lib/data/studio-store";
 import { latestPrototypes } from "@/lib/registry/select";
 import { matchesPrototype } from "@/lib/search-store";
 import type { Prototype } from "@/lib/registry/types";
@@ -21,7 +21,7 @@ const MOST_SHOWN = 12;
  */
 export function SearchPanel({ onPick, listClassName }: { onPick: () => void; listClassName: string }) {
   const router = useRouter();
-  const { prototypes } = useStudio();
+  const { prototypes } = useStudioData();
   const [query, setQuery] = useState("");
 
   const results: Prototype[] = query.trim()

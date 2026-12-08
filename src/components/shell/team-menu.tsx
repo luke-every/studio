@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 
 import { MotionPopover } from "@/components/motion";
 import { controlOn, IconButton } from "@/components/ui/button";
-import { useStudio } from "@/lib/data/studio-store";
+import { useStudioData } from "@/lib/data/studio-store";
 import { useHoverOpen } from "@/lib/use-hover-open";
 
 import { CheckIcon, ChevronDownIcon } from "./nav-icons";
@@ -16,7 +16,7 @@ const item =
 /** Home and the teams, and which of them you are in. */
 function useEntries() {
   const pathname = usePathname();
-  const { teams } = useStudio();
+  const { teams } = useStudioData();
 
   const visible = teams.filter((team) => !team.archived);
   const current = visible.find(

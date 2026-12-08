@@ -7,12 +7,12 @@ import { CopyCards } from "@/components/prototype/copy-cards";
 import { SendCopyDialog } from "@/components/prototype/send-copy-dialog";
 import { useCopyRequests } from "@/components/prototype/use-copy-requests";
 import { Button } from "@/components/ui/button";
-import { useStudio } from "@/lib/data/studio-store";
+import { useStudioData } from "@/lib/data/studio-store";
 
 /** One prototype's copy requests, newest first: which lines, of whom, and when each person was sent it, opened it and handed words in. */
 export function CopyView() {
   const { slug } = useParams<{ slug: string }>();
-  const { prototypes } = useStudio();
+  const { prototypes } = useStudioData();
   const prototype = prototypes.find((one) => one.slug === slug);
   const [asking, setAsking] = useState(false);
   const { requests, problem, reload } = useCopyRequests(slug);

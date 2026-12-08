@@ -7,7 +7,7 @@ import { ModalStep, MotionStepModal, StatusStep } from "@/components/motion";
 import { UploadIcon } from "@/components/shell/nav-icons";
 import { Button } from "@/components/ui/button";
 import { fieldClass } from "@/components/ui/dialog-form";
-import { useStudio } from "@/lib/data/studio-store";
+import { useStudioData } from "@/lib/data/studio-store";
 import type { PrototypeVersion } from "@/lib/registry/types";
 import { TERMINAL_HOST } from "@/lib/terminal";
 
@@ -28,7 +28,7 @@ function nextVersion(versions: PrototypeVersion[]) {
  * (`scripts/terminal-server.mjs`, `/push`) with the /push skill's script, which says which step it is on.
  */
 export function PushDialog({ slug, onClose }: { slug: string; onClose: () => void }) {
-  const { prototypes } = useStudio();
+  const { prototypes } = useStudioData();
   const prototype = prototypes.find((item) => item.slug === slug);
   const taken = prototype?.versions.flatMap((one) => [one.version, one.key]) ?? [];
 

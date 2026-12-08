@@ -6,7 +6,7 @@ import { notFound, useParams } from "next/navigation";
 import { FeedGrid } from "@/components/home/feed-grid";
 import { FeedTile } from "@/components/home/feed-tile";
 import { AddPrototype } from "@/components/prototype/add-prototype";
-import { useStudio } from "@/lib/data/studio-store";
+import { useStudioData, useOpened } from "@/lib/data/studio-store";
 import { prototypesInProject } from "@/lib/registry/select";
 import { formatUpdated } from "@/lib/format";
 
@@ -16,7 +16,8 @@ import { formatUpdated } from "@/lib/format";
  */
 export function ProjectView() {
   const params = useParams<{ slug: string; projectSlug: string }>();
-  const { teams, projects, prototypes, opened } = useStudio();
+  const { teams, projects, prototypes } = useStudioData();
+  const opened = useOpened();
 
   const team = teams.find((candidate) => candidate.slug === params.slug);
   const project = projects.find(

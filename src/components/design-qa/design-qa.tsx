@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 
-import { useStudio } from "@/lib/data/studio-store";
+import { useStudioData } from "@/lib/data/studio-store";
 import { LivePreview } from "@/components/home/live-preview";
 import { PlusIcon } from "@/components/shell/nav-icons";
 import { ModalStep, MotionStepModal } from "@/components/motion";
@@ -27,7 +27,7 @@ export function DesignQa() {
   const error = doneError ?? listError;
   const [adding, setAdding] = useState(false);
   const router = useRouter();
-  const { prototypes } = useStudio();
+  const { prototypes } = useStudioData();
   // Into the studio's own view of it. Within the studio when the studio already knows it, with nothing to load again; one pulled since the page was opened takes a whole load, so it is read.
   const open = (item: QaItem) => (prototypes.some((one) => one.slug === item.slug) ? router.push(`/prototypes/${item.slug}`) : window.location.assign(`/prototypes/${item.slug}`));
   const [showArchived, setShowArchived] = useState(false);

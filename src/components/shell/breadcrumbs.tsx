@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-import { useStudio } from "@/lib/data/studio-store";
+import { useStudioData } from "@/lib/data/studio-store";
 
 import { ChevronDownIcon } from "./nav-icons";
 
@@ -14,7 +14,7 @@ import { ChevronDownIcon } from "./nav-icons";
  */
 export function Breadcrumbs() {
   const pathname = usePathname();
-  const { teams, projects, prototypes } = useStudio();
+  const { teams, projects, prototypes } = useStudioData();
   const [section, slug, page, projectSlug] = pathname.split("/").filter(Boolean);
 
   const trail: { label: string; href?: string }[] = [];

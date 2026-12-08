@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 
 import { RouteTransition } from "@/components/motion";
-import { useStudio } from "@/lib/data/studio-store";
+import { useStudioData, useStudioStatus, useStudioActions } from "@/lib/data/studio-store";
 import { useActivity } from "@/lib/use-activity";
 import { useUser } from "@/lib/use-user";
 
@@ -21,7 +21,9 @@ import { UserPicker } from "./user-picker";
  * that changes.
  */
 export function AppShell({ children }: { children: ReactNode }) {
-  const { error, dismissError, teams } = useStudio();
+  const { teams } = useStudioData();
+  const { error } = useStudioStatus();
+  const { dismissError } = useStudioActions();
   const { ready, current } = useUser();
   const [switching, setSwitching] = useState(false);
   const feed = useActivity();

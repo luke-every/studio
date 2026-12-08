@@ -11,7 +11,7 @@ import { readSeenLines } from "@/lib/prototype-frame-ref";
 import { copywriterChoices, requestCopy } from "@/lib/registry/actions";
 import { linksText, writeClipboard } from "@/lib/clipboard";
 import { LANGUAGES } from "@/lib/languages";
-import { useStudio } from "@/lib/data/studio-store";
+import { useStudioActions } from "@/lib/data/studio-store";
 import { useUser } from "@/lib/use-user";
 
 import { chosenInOrder, LinePicker, startingChoice, type PickerSections } from "./line-picker";
@@ -24,7 +24,7 @@ import { PeoplePicker, rememberSent, type Picked } from "./people-picker";
 export function SendCopyDialog({ slug, name: prototypeName, translations = false, onDone, onClose }: { slug: string; name: string; /** A request for translations: after the lines, which languages. */ translations?: boolean; /** What follows a request being made: the page it is listed on when none is given. */ onDone?: () => void; onClose: () => void }) {
   const router = useRouter();
   const { name } = useUser();
-  const { notify } = useStudio();
+  const { notify } = useStudioActions();
   const [step, setStep] = useState(0);
   const [sections, setSections] = useState<PickerSections | null>(null);
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());

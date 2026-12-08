@@ -73,7 +73,7 @@ import { usePinWatch } from "./use-pin-watch";
 import { useCloudCanvas } from "./use-cloud-canvas";
 import { useSharedComments } from "./shared-comments";
 import type { Comment } from "@/lib/comments";
-import { useStudio } from "@/lib/data/studio-store";
+import { useStudioActions } from "@/lib/data/studio-store";
 import { useUser } from "@/lib/use-user";
 
 /** A pointer from a drawing, its point at `x y`; the usual crosshair where drawings aren't used. */
@@ -3311,7 +3311,7 @@ export function FlowCanvas({
   }, []);
   // The menu under the right button: on what is pressed, which is selected first unless it is already part of the selection.
   const [menu, setMenu] = useState<{ x: number; y: number; client: { x: number; y: number }; paste: boolean; bare: boolean } | null>(null);
-  const { notify } = useStudio();
+  const { notify } = useStudioActions();
   // A link copied for an engineer's agent: made while the tap is still the tap (Safari only lets a page write the clipboard straight from one), so the clipboard is handed a promise of it.
   // The menu stays in view: where it was opened unless that would take it past an edge of what can be seen of the canvas (the window, and the part of it the canvas has), and as tall as the
   // room there is, scrolling when its sections are taller. Placed after it is drawn, and again as its size changes (what is picked arrives a moment later and adds to it).

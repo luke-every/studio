@@ -14,7 +14,7 @@ import { requestReview } from "@/lib/registry/actions";
 import { dueOptions, type DueBy } from "@/lib/reviews";
 import type { Prototype } from "@/lib/registry/types";
 import { linksText, writeClipboard } from "@/lib/clipboard";
-import { useStudio } from "@/lib/data/studio-store";
+import { useStudioActions } from "@/lib/data/studio-store";
 import { useUser } from "@/lib/use-user";
 
 import { PeoplePicker, rememberSent, type Picked } from "./people-picker";
@@ -28,7 +28,7 @@ import { useReviewChoices } from "./use-review-choices";
 export function RequestReviewDialog({ prototype, version, onDone, onClose }: { prototype: Prototype; version: string; /** What follows a request being made: the page it is listed on when none is given. */ onDone?: () => void; onClose: () => void }) {
   const router = useRouter();
   const { name } = useUser();
-  const { notify } = useStudio();
+  const { notify } = useStudioActions();
   const versions = prototype.versions.filter((one) => !one.live && !one.blank);
   const [step, setStep] = useState(0);
   const [picked, setPicked] = useState(versions.some((one) => one.version === version) ? version : (versions[0]?.version ?? ""));

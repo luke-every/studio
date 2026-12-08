@@ -5,7 +5,7 @@ import { useRef, useState, type PointerEvent } from "react";
 import { MotionPopover } from "@/components/motion";
 import { CodeIcon, ExternalIcon, LinkIcon, ShareIcon, UploadIcon } from "@/components/shell/nav-icons";
 import { IconButton } from "@/components/ui/button";
-import { useStudio } from "@/lib/data/studio-store";
+import { useStudioActions } from "@/lib/data/studio-store";
 import { shareLink } from "@/lib/registry/actions";
 
 import { menuItem } from "@/components/ui/menu-item";
@@ -52,7 +52,7 @@ export function ShareMenu({
   /** Opens it another way, where a plain link won't do (a phone, which carries the comment link along). */
   onOpenNew?: () => void;
 }) {
-  const { notify } = useStudio();
+  const { notify } = useStudioActions();
   const [open, setOpen] = useState(false);
   const leaving = useRef<number>(undefined);
 

@@ -30,7 +30,7 @@ import { useLiveControls } from "@/components/prototype/use-live-controls";
 import { applyControls, controlParams, controlsInWords, defaultValues, keepValid, splitQuery, variantControl, type ControlValues } from "@/lib/controls";
 import { withParams, type Flow } from "@/lib/flow";
 import { VARIANT_PARAM } from "@/lib/edits";
-import { useStudio } from "@/lib/data/studio-store";
+import { useStudioData, useStudioActions } from "@/lib/data/studio-store";
 import { DEFAULT_DEVICE } from "@/lib/phone";
 import { useDevice, useFit, useInApp, useZoom } from "@/lib/use-device";
 import { SelectionPanel } from "@/components/handoff/part-panel";
@@ -63,7 +63,8 @@ export function PrototypeDetail({ prototype }: { prototype: Prototype }) {
   // The workflow beside Share, drawn in the frame's side panel; a QA prototype has none.
   const [workflowOpen, setWorkflowOpen] = useState(false);
   const hasWorkflow = !prototype.slug.startsWith("qa-");
-  const { markOpened, repoUrl, notify } = useStudio();
+  const { repoUrl } = useStudioData();
+  const { markOpened, notify } = useStudioActions();
   const [device, chooseDevice] = useDevice();
   const [zoom, chooseZoom] = useZoom();
   const [inApp, chooseInApp] = useInApp();

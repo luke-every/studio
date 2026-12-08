@@ -2,7 +2,7 @@
 
 import { FeedGrid } from "@/components/home/feed-grid";
 import { FeedTile } from "@/components/home/feed-tile";
-import { useStudio } from "@/lib/data/studio-store";
+import { useStudioData } from "@/lib/data/studio-store";
 import { latestPrototypes } from "@/lib/registry/select";
 
 /**
@@ -11,7 +11,7 @@ import { latestPrototypes } from "@/lib/registry/select";
  * its tab bar has no Live tab.
  */
 export default function LivePage() {
-  const { prototypes } = useStudio();
+  const { prototypes } = useStudioData();
   const running = latestPrototypes(prototypes.length, prototypes).filter((prototype) => prototype.current.live);
 
   return (

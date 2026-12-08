@@ -7,7 +7,7 @@ import { CloseIcon, MenuIcon } from "@/components/shell/nav-icons";
 import { Chip, Dot } from "@/components/ui/chip";
 import { Button, IconButton } from "@/components/ui/button";
 import { applyControls, defaultValues, embedded, PREVIEW_QUERY, variantControl, type Controls } from "@/lib/controls";
-import { useStudio } from "@/lib/data/studio-store";
+import { useStudioActions } from "@/lib/data/studio-store";
 import { withParams } from "@/lib/flow";
 import { undecided, type Finding, type Handoff } from "@/lib/handoff";
 import { applyHandoffDecisions, decideFinding, readHandoff, signOffHandoff, undoHandoffDecisions } from "@/lib/registry/actions";
@@ -34,7 +34,7 @@ const LOOKAHEAD = 3;
 const KEEP = 4;
 
 export function HandoffModal({ prototype, version, controls, onClose }: { prototype: Prototype; version: PrototypeVersion; controls: Controls | null; onClose: () => void }) {
-  const { notify } = useStudio();
+  const { notify } = useStudioActions();
   const { name } = useUser();
   const key = version.key;
   const label = `${prototype.name} ${version.live ? "Live" : version.version}`;

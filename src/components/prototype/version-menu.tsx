@@ -10,7 +10,7 @@ import { copyShareLink } from "@/components/prototype/share-menu";
 import { menuItem } from "@/components/ui/menu-item";
 import { QaPageRow, type QaPage } from "@/components/prototype/qa-address";
 import { Stamp } from "@/components/ui/stamp";
-import { useStudio } from "@/lib/data/studio-store";
+import { useStudioActions } from "@/lib/data/studio-store";
 import type { PrototypeVersion } from "@/lib/registry/types";
 
 /** A dev server is running: the version on screen is the app as it is now. */
@@ -117,7 +117,7 @@ export function VersionList({
   /** A design QA's page to open on, set from the Live row. */
   page?: QaPage;
 }) {
-  const { notify } = useStudio();
+  const { notify } = useStudioActions();
   return (
     <ul role="listbox" aria-label="Versions" className="flex max-h-96 flex-col overflow-y-auto">
       {versions.map((version) => {

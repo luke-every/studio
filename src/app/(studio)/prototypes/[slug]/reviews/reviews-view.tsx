@@ -6,12 +6,12 @@ import { useState } from "react";
 import { RequestReviewDialog } from "@/components/prototype/request-review-dialog";
 import { ReviewCards, useReviews } from "@/components/prototype/review-list";
 import { Button } from "@/components/ui/button";
-import { useStudio } from "@/lib/data/studio-store";
+import { useStudioData } from "@/lib/data/studio-store";
 
 /** One prototype's review requests, newest first: what was asked, of whom, and where each person has got to. */
 export function ReviewsView() {
   const { slug } = useParams<{ slug: string }>();
-  const { prototypes } = useStudio();
+  const { prototypes } = useStudioData();
   const prototype = prototypes.find((one) => one.slug === slug);
   const [asking, setAsking] = useState(false);
   const { reviews, left, problem, reload } = useReviews(slug, { comments: true });

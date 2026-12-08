@@ -4,7 +4,7 @@ import { useState } from "react";
 
 import { CheckIcon, LinkIcon } from "@/components/shell/nav-icons";
 import { IconButton } from "@/components/ui/button";
-import { useStudio } from "@/lib/data/studio-store";
+import { useStudioActions } from "@/lib/data/studio-store";
 import { writeClipboard } from "@/lib/clipboard";
 import { requestLink } from "@/lib/registry/actions";
 
@@ -13,7 +13,7 @@ import { requestLink } from "@/lib/registry/actions";
  * The link is made on the server, so the clipboard is handed a promise of it: Safari only lets a page write it straight from a tap.
  */
 export function RequestLinkButton({ kind, slug, id, name }: { kind: "review" | "copy"; slug: string; id: string; name: string }) {
-  const { notify } = useStudio();
+  const { notify } = useStudioActions();
   const [copied, setCopied] = useState(false);
 
   const copy = () => {

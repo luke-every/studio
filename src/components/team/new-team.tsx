@@ -5,7 +5,7 @@ import { useState, type FormEvent } from "react";
 
 import { MotionModal } from "@/components/motion";
 import { Button } from "@/components/ui/button";
-import { useStudio } from "@/lib/data/studio-store";
+import { useStudioStatus, useStudioActions } from "@/lib/data/studio-store";
 import type { ViewMode } from "@/lib/use-view-mode";
 
 /**
@@ -60,7 +60,8 @@ export function NewTeamTile({ mode }: { mode: ViewMode }) {
 }
 
 function NewTeamDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { addTeam, saving } = useStudio();
+  const { saving } = useStudioStatus();
+  const { addTeam } = useStudioActions();
   const router = useRouter();
   const [name, setName] = useState("");
   const [remit, setRemit] = useState("");

@@ -1,7 +1,7 @@
 "use client";
 
 import { IconButton } from "@/components/ui/button";
-import { useStudio } from "@/lib/data/studio-store";
+import { useStudioActions } from "@/lib/data/studio-store";
 import type { MotionSeen, Picked } from "@/lib/inspect";
 
 const section = "flex flex-col gap-2 border-t border-divider pt-4";
@@ -19,7 +19,7 @@ export function DevPanel({
   picked: Picked | null;
   motion: MotionSeen[];
 }) {
-  const { notify } = useStudio();
+  const { notify } = useStudioActions();
 
   const copy = async (text: string, said: string) => {
     try {

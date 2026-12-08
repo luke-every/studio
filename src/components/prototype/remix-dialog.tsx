@@ -4,7 +4,7 @@ import { useSyncExternalStore } from "react";
 
 import { MotionModal } from "@/components/motion";
 import { Button } from "@/components/ui/button";
-import { useStudio } from "@/lib/data/studio-store";
+import { useStudioActions } from "@/lib/data/studio-store";
 
 const subscribe = () => () => {};
 
@@ -28,7 +28,7 @@ export function RemixDialog({
   onClose: () => void;
 }) {
   const origin = useSyncExternalStore(subscribe, () => window.location.origin, () => "");
-  const { notify } = useStudio();
+  const { notify } = useStudioActions();
   const command = `curl -fsSL ${origin || "https://…"}/remix/${slug}/${version} | sh`;
 
   const copy = async () => {

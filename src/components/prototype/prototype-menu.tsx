@@ -7,7 +7,7 @@ import { MotionPopover } from "@/components/motion";
 import { ArchiveIcon, CheckIcon, EllipsisIcon, PencilIcon, SendIcon, TrashIcon, UndoIcon } from "@/components/shell/nav-icons";
 import { IconButton } from "@/components/ui/button";
 import { DialogForm, fieldClass } from "@/components/ui/dialog-form";
-import { useStudio } from "@/lib/data/studio-store";
+import { useStudioData, useStudioStatus, useStudioActions } from "@/lib/data/studio-store";
 import type { Prototype, PrototypeVersion } from "@/lib/registry/types";
 import { useUser } from "@/lib/use-user";
 
@@ -20,7 +20,7 @@ const item = menuItem;
 /** The ellipsis beside a prototype's title: remix the version on screen, rename it, move it, open its files on GitHub, hand it off, archive it. Edit and Remix, the two ways of making something from it, sit together. */
 /** Marks a version as ready for engineering, or takes the mark back. A version running on this machine isn't one yet: it has to be pushed first. */
 export function ReadyForDevItem({ prototype, version, className, onDone }: { prototype: Prototype; version: PrototypeVersion | undefined; className: string; onDone: () => void }) {
-  const { setReadyForDev } = useStudio();
+  const { setReadyForDev } = useStudioActions();
   const { name } = useUser();
   if (!version || version.live || version.blank) return null;
   const ready = !!version.readyForDev;
@@ -41,7 +41,8 @@ export function ReadyForDevItem({ prototype, version, className, onDone }: { pro
 }
 
 export function PrototypeMenu({ prototype, version }: { prototype: Prototype; version: string }) {
-  const { isSaving, updatePrototype } = useStudio();
+  const { isSaving } = useStudioStatus();
+  const { updatePrototype } = useStudioActions();
   const [open, setOpen] = useState(false);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   // A design QA is managed from Design QA, not here.
@@ -131,7 +132,7 @@ export function PrototypeMenu({ prototype, version }: { prototype: Prototype; ve
 }
 
 export function RenameDialog({ prototype, onClose }: { prototype: Prototype; onClose: () => void }) {
-  const { updatePrototype } = useStudio();
+  const { updatePrototype } = useStudioActions();
   const [name, setName] = useState(prototype.name);
 
   return (
@@ -155,7 +156,8 @@ export function RenameDialog({ prototype, onClose }: { prototype: Prototype; onC
 }
 
 export function MoveDialog({ prototype, onClose }: { prototype: Prototype; onClose: () => void }) {
-  const { teams, projects, updatePrototype } = useStudio();
+  const { teams, projects } = useStudioData();
+  const { updatePrototype } = useStudioActions();
   const [teamSlug, setTeamSlug] = useState(prototype.teamSlug);
   const [projectSlug, setProjectSlug] = useState(prototype.projectSlug ?? "");
 
@@ -207,7 +209,7 @@ export function MoveDialog({ prototype, onClose }: { prototype: Prototype; onClo
 }
 
 export function DeleteVersionDialog({ prototype, version, onClose }: { prototype: Prototype; version: string; onClose: () => void }) {
-  const { deleteVersion } = useStudio();
+  const { deleteVersion } = useStudioActions();
   const target = prototype.versions.find((item) => item.version === version);
   if (!target) return null;
   const next = prototype.current.id === target.id ? prototype.versions.find((item) => item.id !== target.id) : null;
@@ -234,7 +236,7 @@ const WORKING_COPY = "v0.0";
  */
 export function DeletePrototypeDialog({ prototype, onClose }: { prototype: Prototype; onClose: () => void }) {
   const router = useRouter();
-  const { deletePrototype } = useStudio();
+  const { deletePrototype } = useStudioActions();
   const pushed = prototype.versions.filter((item) => item.version !== WORKING_COPY).length;
   const onDisk = prototype.versions.some((item) => item.version === WORKING_COPY);
   const goes = [
@@ -262,7 +264,7 @@ export function DeletePrototypeDialog({ prototype, onClose }: { prototype: Proto
 
 export function ArchiveDialog({ prototype, onClose }: { prototype: Prototype; onClose: () => void }) {
   const router = useRouter();
-  const { updatePrototype } = useStudio();
+  const { updatePrototype } = useStudioActions();
 
   return (
     <DialogForm

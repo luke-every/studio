@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 
 import type { EditSession } from "@/components/prototype/use-edit-session";
 import { IconButton } from "@/components/ui/button";
-import { useStudio } from "@/lib/data/studio-store";
+import { useStudioActions } from "@/lib/data/studio-store";
 import { announceWrite } from "@/components/prototype/use-written";
 import { saveEdits, saveLiveEdits } from "@/lib/registry/actions";
 import { useLanguage } from "@/lib/use-language";
@@ -59,7 +59,7 @@ export function EditBar({
   /** A live version: Save writes into its code. */
   live?: boolean;
 }) {
-  const { notify } = useStudio();
+  const { notify } = useStudioActions();
   const user = useUser();
   const [typed, setTyped] = useState(rememberedName);
   // Who you chose at the door is who the edits are credited to; a guest says their name once.

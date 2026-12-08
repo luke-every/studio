@@ -6,7 +6,7 @@ import { createPortal } from "react-dom";
 import { MotionModal } from "@/components/motion";
 import { ChevronDownIcon, ImageIcon } from "@/components/shell/nav-icons";
 import { Button, IconButton } from "@/components/ui/button";
-import { useStudio } from "@/lib/data/studio-store";
+import { useStudioActions } from "@/lib/data/studio-store";
 import { findAllImages, folderOf, makeImage, type FoundImage, type Format, type Made, type Scale, type ScreenToRead } from "@/lib/export-images";
 import { listCopySections } from "@/lib/registry/actions";
 
@@ -38,7 +38,7 @@ const field = "h-8 rounded-[var(--r-control)] bg-surface-inset px-2 text-12 text
  * section open or folded. Only on this machine, where that folder is.
  */
 export function ExportImagesMenu({ slug, screens: screensOf, device, variant, tooltipAlign = "end", button = true, ref }: { slug: string; /** Without its own button: something else (the Docs menu) opens it through `ref`. */ button?: boolean; ref?: Ref<{ show: () => void }>; /** Which side of the button its label lines up with. */ tooltipAlign?: "start" | "end"; /** Every screen of the prototype, in the flow and in the variants, whichever the page is showing. */ screens: () => ScreenToRead[]; /** The device the screens are opened at. */ device: { width: number; height: number }; variant?: "ghost" }) {
-  const { notify } = useStudio();
+  const { notify } = useStudioActions();
   const [open, setOpen] = useState(false);
   const [found, setFound] = useState<FoundImage[]>([]);
   const [off, setOff] = useState<Set<string>>(new Set());

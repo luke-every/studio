@@ -8,7 +8,7 @@ import { FlowIcon, LargePhoneIcon } from "@/components/shell/nav-icons";
 import { Button } from "@/components/ui/button";
 import { ChoiceCards } from "@/components/ui/choice-cards";
 import { fieldClass } from "@/components/ui/dialog-form";
-import { useStudio } from "@/lib/data/studio-store";
+import { useStudioData } from "@/lib/data/studio-store";
 import { linkProblem } from "@/lib/links";
 import { openTerminalOnArrival, TERMINAL_HOST, type Starts } from "@/lib/terminal";
 
@@ -24,7 +24,7 @@ const STEPS = ["Getting started", "Setting up your prototype", "Getting everythi
  * running in its folder.
  */
 export function NewPrototypeDialog({ starts, onClose }: { starts: Starts; onClose: () => void }) {
-  const { teams } = useStudio();
+  const { teams } = useStudioData();
   const pathname = usePathname();
   const onTeam = /^\/teams\/([a-z0-9-]+)/.exec(pathname)?.[1];
   // The step showing (0 project or prototype, 1 the templates, 2 the name and team, 3 the making of it), and what was chosen: going back keeps it.

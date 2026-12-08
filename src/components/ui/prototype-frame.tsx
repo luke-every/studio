@@ -9,7 +9,7 @@ import { AddTemplateButton, type AddTemplate } from "@/components/prototype/add-
 import type { CommentsUi } from "@/components/prototype/comment-parts";
 import { useCommentFocus } from "@/components/prototype/use-comment-focus";
 import { CLAUDE_AUTHOR, reviewPrompt, setupOf, type Anchor, type Comment, type CommentKind } from "@/lib/comments";
-import { useStudio } from "@/lib/data/studio-store";
+import { useStudioActions } from "@/lib/data/studio-store";
 import { setPrototypeFrame } from "@/lib/prototype-frame-ref";
 import { syncFrame } from "@/lib/frame-sync";
 import { useLanguage } from "@/lib/use-language";
@@ -426,7 +426,7 @@ export function PrototypeFrame({
   }));
   const allReplies = { ...replies };
   for (const list of Object.values(others)) for (const item of list) if (item.parentId) (allReplies[item.parentId] ??= []).push(item);
-  const { notify } = useStudio();
+  const { notify } = useStudioActions();
   // Claude's change put back by the studio itself, or made again; said in a toast, as is why when it couldn't be.
   const undoClaude = async (reply: Comment, redo = false) => {
     const stopped = await undoChange(reply, redo);

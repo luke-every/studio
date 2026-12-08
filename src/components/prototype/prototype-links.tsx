@@ -3,7 +3,7 @@
 import { useState } from "react";
 
 import { DialogForm, fieldClass } from "@/components/ui/dialog-form";
-import { useStudio } from "@/lib/data/studio-store";
+import { useStudioActions } from "@/lib/data/studio-store";
 import { linkProblem, type LinkKind } from "@/lib/links";
 import type { Prototype } from "@/lib/registry/types";
 
@@ -22,7 +22,7 @@ export function LinksDialog({
   kinds: LinkKind[];
   onClose: () => void;
 }) {
-  const { updatePrototype } = useStudio();
+  const { updatePrototype } = useStudioActions();
   const [values, setValues] = useState<Record<LinkKind, string>>({
     figma: prototype.figmaUrl ?? "",
     notion: prototype.notionUrl ?? "",

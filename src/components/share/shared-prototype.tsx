@@ -16,7 +16,7 @@ import {
 } from "@/components/prototype/language-menu";
 import { SideBySideIcon } from "@/components/shell/nav-icons";
 import { PrototypeFrame, SIDE_GAP } from "@/components/ui/prototype-frame";
-import { StudioProvider, useStudio } from "@/lib/data/studio-store";
+import { StudioProvider, useStudioActions } from "@/lib/data/studio-store";
 import { hintFullscreen } from "@/lib/fullscreen-hint";
 import { useDevice, useFit, useInApp, useZoom } from "@/lib/use-device";
 import { useUser } from "@/lib/use-user";
@@ -694,7 +694,7 @@ function Shared({
   }, [frameUrl, second]);
   const [full, setFull] = useState(false);
   // Full screen is the prototype alone: nothing of the studio comes back over it.
-  const { notify } = useStudio();
+  const { notify } = useStudioActions();
   const docComments = useDocComments({
     slug,
     version: versionKey,

@@ -7,7 +7,7 @@ import { FeedTile } from "@/components/home/feed-tile";
 import { ProjectStrip } from "@/components/project/project-strip";
 import { AddPrototype } from "@/components/prototype/add-prototype";
 import { prototypesInTeam } from "@/lib/registry/select";
-import { useStudio } from "@/lib/data/studio-store";
+import { useStudioData, useOpened } from "@/lib/data/studio-store";
 
 /**
  * A team, and the prototypes inside it.
@@ -17,7 +17,8 @@ import { useStudio } from "@/lib/data/studio-store";
  */
 export function TeamView() {
   const params = useParams<{ slug: string }>();
-  const { teams, prototypes, opened } = useStudio();
+  const { teams, prototypes } = useStudioData();
+  const opened = useOpened();
 
   const team = teams.find((candidate) => candidate.slug === params.slug);
   if (!team) notFound();

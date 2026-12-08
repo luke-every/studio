@@ -5,7 +5,7 @@ import { useState, type FormEvent } from "react";
 import { MotionModal } from "@/components/motion";
 import { ProjectTile } from "@/components/project/project-tile";
 import { Button } from "@/components/ui/button";
-import { useStudio } from "@/lib/data/studio-store";
+import { useStudioData, useStudioStatus, useStudioActions } from "@/lib/data/studio-store";
 import { prototypesInProject } from "@/lib/registry/select";
 
 /**
@@ -17,7 +17,7 @@ import { prototypesInProject } from "@/lib/registry/select";
  * partition of it.
  */
 export function ProjectStrip({ teamSlug }: { teamSlug: string }) {
-  const { projects, prototypes } = useStudio();
+  const { projects, prototypes } = useStudioData();
   const [creating, setCreating] = useState(false);
 
   const teamProjects = projects.filter((project) => project.teamSlug === teamSlug);
@@ -86,7 +86,8 @@ function NewProjectDialog({
   open: boolean;
   onClose: () => void;
 }) {
-  const { addProject, saving } = useStudio();
+  const { saving } = useStudioStatus();
+  const { addProject } = useStudioActions();
   const [name, setName] = useState("");
 
   const submit = async (event: FormEvent) => {

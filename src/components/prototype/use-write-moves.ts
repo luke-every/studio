@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 
 import type { EditSession } from "@/components/prototype/use-edit-session";
 import { announceWrite } from "@/components/prototype/use-written";
-import { useStudio } from "@/lib/data/studio-store";
+import { useStudioActions } from "@/lib/data/studio-store";
 import { saveLiveEdits } from "@/lib/registry/actions";
 import { useLanguage } from "@/lib/use-language";
 
@@ -16,7 +16,7 @@ import { useLanguage } from "@/lib/use-language";
 const WRITE_MS = 500;
 
 export function useWriteMoves(session: EditSession, slug: string | undefined, enabled: boolean) {
-  const { notify } = useStudio();
+  const { notify } = useStudioActions();
   const language = useLanguage();
   const moves = session.edits.filter((edit) => edit.kind === "move");
   const wanted = JSON.stringify(moves);

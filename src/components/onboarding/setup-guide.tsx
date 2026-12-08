@@ -4,14 +4,14 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 
 import { PlusIcon, UploadIcon } from "@/components/shell/nav-icons";
 import { Button } from "@/components/ui/button";
-import { useStudio } from "@/lib/data/studio-store";
+import { useStudioActions } from "@/lib/data/studio-store";
 import { studioPassword } from "@/lib/registry/actions";
 
 const subscribe = () => () => {};
 
 /** Something to paste, with a button that copies it. */
 function CodeField({ code, label, empty }: { code: string; label?: string; empty?: string }) {
-  const { notify } = useStudio();
+  const { notify } = useStudioActions();
 
   const copy = async () => {
     try {

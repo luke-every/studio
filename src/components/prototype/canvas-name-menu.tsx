@@ -6,7 +6,7 @@ import { MotionPopover } from "@/components/motion";
 import { ArchiveIcon, ChevronDownIcon, PencilIcon, SendIcon, TrashIcon, UndoIcon } from "@/components/shell/nav-icons";
 import { IconButton } from "@/components/ui/button";
 import { menuItem } from "@/components/ui/menu-item";
-import { useStudio } from "@/lib/data/studio-store";
+import { useStudioStatus, useStudioActions } from "@/lib/data/studio-store";
 import type { Prototype, PrototypeVersion } from "@/lib/registry/types";
 
 import { ArchiveDialog, DeletePrototypeDialog, DeleteVersionDialog, MoveDialog, ReadyForDevItem, RenameDialog } from "./prototype-menu";
@@ -22,7 +22,8 @@ const item = `${menuItem} text-foreground`;
  * prototype. The dialogs are the detail page's menu's own.
  */
 export function CanvasNameMenu({ prototype, selected, onSelect, variant = "ghost" }: { prototype: Prototype; selected: PrototypeVersion; onSelect: (version: PrototypeVersion) => void; /** The canvas bar's quiet button, or (`secondary`) the outlined one of the prototype page's bar. */ variant?: "ghost" | "secondary" }) {
-  const { isSaving, updatePrototype } = useStudio();
+  const { isSaving } = useStudioStatus();
+  const { updatePrototype } = useStudioActions();
   const [open, setOpen] = useState(false);
   const [view, setView] = useState<"menu" | "versions">("menu");
   const [dialog, setDialog] = useState<Dialog | null>(null);

@@ -2,7 +2,7 @@
 
 import { useCallback, useSyncExternalStore } from "react";
 
-import { useStudio } from "@/lib/data/studio-store";
+import { useStudioActions } from "@/lib/data/studio-store";
 import { stepWritten } from "@/lib/registry/actions";
 
 /**
@@ -22,7 +22,7 @@ export function announceWrite(slug: string) {
 }
 
 export function useWritten(slug: string | undefined) {
-  const { notify } = useStudio();
+  const { notify } = useStudioActions();
   const state = useSyncExternalStore(
     (listener) => {
       listeners.add(listener);

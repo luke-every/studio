@@ -5,7 +5,7 @@ import { useState, type FormEvent } from "react";
 
 import { MotionModal } from "@/components/motion";
 import { Button } from "@/components/ui/button";
-import { useStudio } from "@/lib/data/studio-store";
+import { useStudioData } from "@/lib/data/studio-store";
 import { createPrototype } from "@/lib/registry/actions";
 import { useUser } from "@/lib/use-user";
 
@@ -88,7 +88,7 @@ function AddPrototypeDialog({
   teamSlug?: string;
   projectSlug?: string | null;
 }) {
-  const { teams, projects } = useStudio();
+  const { teams, projects } = useStudioData();
   const router = useRouter();
 
   const [teamSlug, setTeamSlug] = useState(initialTeam ?? teams[0]?.slug ?? "");

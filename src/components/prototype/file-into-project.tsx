@@ -3,7 +3,7 @@
 import { useState } from "react";
 
 import { MotionPopover } from "@/components/motion";
-import { useStudio } from "@/lib/data/studio-store";
+import { useStudioData, useStudioActions } from "@/lib/data/studio-store";
 import { menuItem } from "@/components/ui/menu-item";
 
 /**
@@ -23,7 +23,8 @@ export function FileIntoProject({
   teamSlug: string;
   currentProjectSlug?: string | null;
 }) {
-  const { projects, filePrototype } = useStudio();
+  const { projects } = useStudioData();
+  const { filePrototype } = useStudioActions();
   const [open, setOpen] = useState(false);
 
   const options = projects.filter((project) => project.teamSlug === teamSlug);

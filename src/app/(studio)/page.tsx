@@ -3,7 +3,7 @@
 import { FeedGrid } from "@/components/home/feed-grid";
 import { FeedTile } from "@/components/home/feed-tile";
 import { latestPrototypes } from "@/lib/registry/select";
-import { useStudio } from "@/lib/data/studio-store";
+import { useStudioData } from "@/lib/data/studio-store";
 
 /**
  * Home.
@@ -12,7 +12,7 @@ import { useStudio } from "@/lib/data/studio-store";
 
  */
 export default function HomePage() {
-  const { prototypes } = useStudio();
+  const { prototypes } = useStudioData();
 
   const feed = latestPrototypes(prototypes.length, prototypes);
 

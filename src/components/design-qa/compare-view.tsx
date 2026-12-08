@@ -15,7 +15,7 @@ import { ChevronDownIcon } from "@/components/shell/nav-icons";
 import { barControl, IconButton } from "@/components/ui/button";
 import { menuItem } from "@/components/ui/menu-item";
 import { SIZING } from "@/components/ui/prototype-frame";
-import { useStudio } from "@/lib/data/studio-store";
+import { useStudioData } from "@/lib/data/studio-store";
 import type { Device } from "@/lib/phone";
 import { applyControls, defaultValues, keepValid, type ControlValues } from "@/lib/controls";
 import { VARIANT_PARAM } from "@/lib/edits";
@@ -27,7 +27,7 @@ import type { QaItem } from "@/lib/registry/design-qa";
 /** A Design QA build on the left and any prototype's version on the right, framed at the same width. */
 export function CompareView() {
   const { id } = useParams<{ id: string }>();
-  const { prototypes } = useStudio();
+  const { prototypes } = useStudioData();
   const [item, setItem] = useState<QaItem | null | undefined>(undefined);
   // The view controls are the detail page's own, kept in the same place, and drawn the same on both sides.
   const [device, chooseDevice] = useDevice();

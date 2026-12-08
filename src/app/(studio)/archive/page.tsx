@@ -3,11 +3,13 @@
 import { FeedGrid } from "@/components/home/feed-grid";
 import { FeedTile } from "@/components/home/feed-tile";
 import { PageFrame } from "@/components/shell/page-frame";
-import { useStudio } from "@/lib/data/studio-store";
+import { useStudioData, useStudioStatus, useStudioActions } from "@/lib/data/studio-store";
 
 /** Every archived prototype, most recently updated first. Built from the snapshot, so it stays prerendered. */
 export default function ArchivePage() {
-  const { prototypes, updatePrototype, isSaving } = useStudio();
+  const { prototypes } = useStudioData();
+  const { isSaving } = useStudioStatus();
+  const { updatePrototype } = useStudioActions();
   const archived = prototypes.filter((prototype) => prototype.archived && !prototype.slug.startsWith("qa-")).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 
   return (

@@ -11,7 +11,7 @@ import { ConfirmPopover } from "@/components/ui/confirm-popover";
 import { Stamp } from "@/components/ui/stamp";
 import { CheckIcon, UndoIcon } from "@/components/shell/nav-icons";
 import { groupRows, type CollaborateRow } from "@/lib/collaborate";
-import { useStudio } from "@/lib/data/studio-store";
+import { useStudioData } from "@/lib/data/studio-store";
 import { useCollaborate } from "@/lib/use-collaborate";
 
 const KIND = { review: "Review", copy: "Copy" } as const;
@@ -55,7 +55,7 @@ function CloseButton({ row, onClose }: { row: CollaborateRow; onClose: () => voi
  * A request is put away by the person who asked, once they have read what came back.
  */
 export default function CollaboratePage() {
-  const { prototypes, teams, projects } = useStudio();
+  const { prototypes, teams, projects } = useStudioData();
   const { rows: all, problem, close, reload } = useCollaborate();
   const [failed, setFailed] = useState<string | null>(null);
   // The copy handed in, looked at in the dialog that takes it into the prototype's words: only where the prototype's files are (the dev machine).

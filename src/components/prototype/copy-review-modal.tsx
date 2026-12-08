@@ -14,7 +14,7 @@ import { keyOf, type ContentLine } from "@/lib/content";
 import { syncFrame } from "@/lib/frame-sync";
 import { announceCopyChanged } from "@/lib/copy-events";
 import { acceptCopy, applyCopyImport, approveSuggestions, commentOnCopy, copyToReview, previewCopyImport, suggestedCopy } from "@/lib/registry/actions";
-import { useStudio } from "@/lib/data/studio-store";
+import { useStudioData } from "@/lib/data/studio-store";
 import { useUser } from "@/lib/use-user";
 import { useDevice, useFit, useZoom } from "@/lib/use-device";
 
@@ -67,7 +67,7 @@ const inLanguage = (url: string, language: string) => {
 export function CopyReviewModal({ slug, version, languages = [], onClose }: { slug: string; version: string; /** A request for translations: the languages it asked for. The words handed in are read, discussed and taken one language at a time. */ languages?: string[]; onClose: () => void }) {
   const [language, setLanguage] = useState(languages[0] ?? "en");
   const { name: me } = useUser();
-  const { prototypes } = useStudio();
+  const { prototypes } = useStudioData();
   const url = prototypes.find((one) => one.slug === slug)?.versions.find((one) => one.version === version)?.url;
   const [lines, setLines] = useState<ContentLine[] | null>(null);
   const [problem, setProblem] = useState<string | null>(null);

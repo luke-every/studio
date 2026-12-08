@@ -73,7 +73,19 @@ type StudioContextValue = {
   dismissError: () => void;
 };
 
-const StudioContext = createContext<StudioContextValue | null>(null);
+/**
+ * Four parts, so a component is drawn again only when what it reads changes: the registry (a new snapshot, or a save shown
+ * before it lands), when each prototype was opened (every time one is), the state of saves (as each starts and settles), and
+ * what can be done, which never changes. The canvas and the frame only say things (`notify`), so none of this redraws them.
+ */
+type StudioData = Pick<StudioContextValue, "teams" | "projects" | "prototypes" | "repoUrl">;
+type StudioStatus = Pick<StudioContextValue, "isSaving" | "saving" | "error">;
+type StudioActions = Omit<StudioContextValue, keyof StudioData | keyof StudioStatus | "opened">;
+
+const DataContext = createContext<StudioData | null>(null);
+const OpenedContext = createContext<OpenTimes | null>(null);
+const StatusContext = createContext<StudioStatus | null>(null);
+const ActionsContext = createContext<StudioActions | null>(null);
 
 /** How often an open, visible tab asks whether somebody else has changed the registry. It also asks whenever it comes back into view. */
 const CHECK_EVERY_MS = 60_000;
@@ -313,34 +325,28 @@ export function StudioProvider({
     notify(message, false, slug ? { label: "Open", onPress: () => router.push(`/prototypes/${slug}`) } : undefined);
   }, [snapshot, notify, router]);
 
-  const value = useMemo<StudioContextValue>(
+  const data = useMemo<StudioData>(
     () => ({
       teams: snapshot.teams.map((team) => summariseTeam(team, prototypes)),
       projects: snapshot.projects,
       prototypes,
       repoUrl: snapshot.repoUrl,
-      addTeam,
-      addProject,
-      filePrototype,
-      updatePrototype,
-      renameVersion,
-      setReadyForDev,
-      deleteVersion,
-      deletePrototype,
-      isSaving,
-      notify,
-      markOpened,
-      opened,
-      saving: saving || pending,
-      error,
-      dismissError,
     }),
-    [snapshot, prototypes, addTeam, addProject, filePrototype, updatePrototype, renameVersion, setReadyForDev, deleteVersion, deletePrototype, isSaving, notify, markOpened, opened, saving, pending, error, dismissError],
+    [snapshot, prototypes],
+  );
+  const status = useMemo<StudioStatus>(() => ({ isSaving, saving: saving || pending, error }), [isSaving, saving, pending, error]);
+  const actions = useMemo<StudioActions>(
+    () => ({ addTeam, addProject, filePrototype, updatePrototype, renameVersion, setReadyForDev, deleteVersion, deletePrototype, notify, markOpened, dismissError }),
+    [addTeam, addProject, filePrototype, updatePrototype, renameVersion, setReadyForDev, deleteVersion, deletePrototype, notify, markOpened, dismissError],
   );
 
   return (
-    <StudioContext.Provider value={value}>
-      {children}
+    <ActionsContext.Provider value={actions}>
+      <DataContext.Provider value={data}>
+        <OpenedContext.Provider value={opened}>
+          <StatusContext.Provider value={status}>{children}</StatusContext.Provider>
+        </OpenedContext.Provider>
+      </DataContext.Provider>
       <Toast
         state={toast.state}
         onDone={toast.done}
@@ -350,12 +356,20 @@ export function StudioProvider({
       >
         {toastText}
       </Toast>
-    </StudioContext.Provider>
+    </ActionsContext.Provider>
   );
 }
 
-export function useStudio() {
-  const context = useContext(StudioContext);
-  if (!context) throw new Error("useStudio must be used inside StudioProvider");
-  return context;
+function need<T>(value: T | null): T {
+  if (value === null) throw new Error("This must be used inside StudioProvider");
+  return value;
 }
+
+/** The registry: teams, projects, prototypes. */
+export const useStudioData = () => need(useContext(DataContext));
+/** When each prototype was opened, in this browser. */
+export const useOpened = () => need(useContext(OpenedContext));
+/** Which saves are going, and the last one that failed. */
+export const useStudioStatus = () => need(useContext(StatusContext));
+/** What can be done: saves, toasts. These never change, so reading them never redraws anything. */
+export const useStudioActions = () => need(useContext(ActionsContext));
