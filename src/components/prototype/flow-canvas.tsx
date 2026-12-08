@@ -4943,6 +4943,20 @@ export function FlowCanvas({
           setBunch((now) => (now.copies.length || now.frames.length ? { copies: [], frames: [] } : now));
         }
         drag.current = { x: event.clientX, y: event.clientY, from: camera.target, moved: false, pan, spaced, lasso: !pan && event.button === 0 };
+        // A drag on the canvas draws a box or pans; it never selects the screens' words. Only while pressed: Safari won't type into a field under `user-select: none`.
+        if (!(event.target as Element).closest("input, textarea, [contenteditable]")) {
+          const canvas = event.currentTarget;
+          canvas.setAttribute("data-pressed", "");
+          window.getSelection()?.removeAllRanges();
+          // Let go of wherever it ends, in the canvas or not.
+          const release = () => {
+            canvas.removeAttribute("data-pressed");
+            window.removeEventListener("pointerup", release);
+            window.removeEventListener("pointercancel", release);
+          };
+          window.addEventListener("pointerup", release);
+          window.addEventListener("pointercancel", release);
+        }
       }}
       onPointerMove={(event) => {
         lastPointer.current = { x: event.clientX, y: event.clientY };
@@ -5154,7 +5168,7 @@ export function FlowCanvas({
       }}
       // Placing a comment or a note: the pointer says so, over everything, as it does while panning.
       style={{ ...(placing && !panning ? { cursor: comments?.noting ? NOTE_CURSOR : COMMENT_CURSOR } : {}), background: page && !page.hidden ? `color-mix(in srgb, ${page.color} ${Math.round((page.opacity ?? 1) * 100)}%, transparent)` : undefined }}
-      className={`absolute inset-0 touch-none overflow-hidden ${panning ? "cursor-grab active:cursor-grabbing [&_*]:!cursor-[inherit]" : placing ? "[&_*:not([data-ui],[data-ui]_*)]:!cursor-[inherit]" : ""}`}
+      className={`absolute inset-0 touch-none overflow-hidden data-[pressed]:select-none ${panning ? "cursor-grab active:cursor-grabbing [&_*]:!cursor-[inherit]" : placing ? "[&_*:not([data-ui],[data-ui]_*)]:!cursor-[inherit]" : ""}`}
     >
       {perfOn() ? (
         <CanvasPerfHud
