@@ -341,11 +341,13 @@ export function ContentLayer({ frame, scale, picking, show, by, marks, lines, se
       const element = frame.current;
       if (!element) return;
       const doc = element.contentDocument;
+      // A frame just made holds a document with nothing in it yet (not even its root): there is nothing to look at until the page starts, at the next look.
+      if (doc && !doc.documentElement) return;
       // A screen of a flow is a new document, so whichever one the frame holds now is the one listened to.
       if (doc && doc !== heard) {
         heard?.removeEventListener("scroll", onScroll, true);
         heard?.removeEventListener("pointermove", onMove);
-        heard?.documentElement.removeEventListener("pointerleave", onOut);
+        heard?.documentElement?.removeEventListener("pointerleave", onOut);
         heard = doc;
         doc.addEventListener("scroll", onScroll, { capture: true, passive: true });
         if (actions) {
@@ -409,7 +411,7 @@ export function ContentLayer({ frame, scale, picking, show, by, marks, lines, se
       window.cancelAnimationFrame(queued);
       heard?.removeEventListener("scroll", onScroll, true);
       heard?.removeEventListener("pointermove", onMove);
-      heard?.documentElement.removeEventListener("pointerleave", onOut);
+      heard?.documentElement?.removeEventListener("pointerleave", onOut);
       clearMarks(heard);
     };
     // `drawn` is here so the box is measured again as each word is typed, after the page has been drawn with it.
