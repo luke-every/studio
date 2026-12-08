@@ -484,11 +484,17 @@ export function FlowCanvas({
   // The canvas is on show once it has measured its room and been fitted: each screen is there from then, as its placeholder, and gives way to its page as that arrives.
   const [laidOut, setLaidOut] = useState(false);
   // The loader is there for REVEAL_AT_MOST_MS at most: then the canvas is shown as it is, a screen still on its way as its breathing placeholder, its copy fading in when it comes.
+  // Counted from when the loader appears (the canvas mounting), not from when it has measured itself.
+  const [loaderFrom] = useState(() => performance.now());
+  const [waited, setWaited] = useState(false);
   useEffect(() => {
-    if (revealed || !laidOut) return undefined;
-    const timer = window.setTimeout(() => setRevealed(true), REVEAL_AT_MOST_MS);
+    const timer = window.setTimeout(() => setWaited(true), Math.max(0, REVEAL_AT_MOST_MS - (performance.now() - loaderFrom)));
     return () => window.clearTimeout(timer);
-  }, [revealed, laidOut]);
+  }, [loaderFrom]);
+  if (!revealed && waited && laidOut) {
+    setRevealed(true);
+    if (perfOn()) console.info(`[canvas] loader shown ${Math.round(performance.now() - loaderFrom)}ms`);
+  }
   // A canvas with screens always gives its loader the whole REVEAL_AT_MOST_MS, however soon they are in, so it reads as taking its time to load; one of frames, words and components only (nothing to wait for) is shown at once.
   if (!revealed && copies.every((copy) => isPiece(copy.id))) {
     setRevealed(true);
