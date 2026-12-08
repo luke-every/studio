@@ -11,6 +11,7 @@ import { copiedFill } from "@/lib/canvas-clipboard";
 import { formatFilters, formatGradient, formatShadows } from "@/lib/css-look";
 import { fillsOf, readCanvas, STICKY_COLORS, writeCanvas, type CanvasFrame, type CanvasPage, type CanvasShape, type ExportSetting, type FillLayer, type Offsets, type Piece } from "@/lib/canvas-saved";
 import { COMPONENT_DRAG_TYPE } from "./components-panel";
+import { useVersionFile } from "@/lib/version-files";
 import { donate, expectCopy, giveUpCopy, hasStyledCopy, readThroughBridge, seedCopy, useCopiesChoice, useLoadTurn, useScreenCopy } from "@/lib/screen-copies";
 import type { Snapshot } from "@/lib/dom-snapshot";
 import { ScreenCopy } from "./screen-copy";
@@ -4654,12 +4655,28 @@ export function FlowCanvas({
   const [oneApp, setOneApp] = useState(false);
   // Known once it has been looked at which kind of working copy this is (see below).
   const [probed, setProbed] = useState(false);
+  // A prototype says it has the page (`"screensPage": true` in its studio.json), for a working copy and a pushed version alike: a pushed one is a static
+  // export, its /screens page a file of its own. Nothing is loaded for its screens until its studio.json has been read, so none starts down the slower way first.
+  const working = base.endsWith("/v0-0");
+  const studioText = useVersionFile(base, "studio.json");
+  const screensPage = useMemo(() => {
+    try {
+      return (JSON.parse(studioText ?? "null") as { screensPage?: unknown } | null)?.screensPage === true;
+    } catch {
+      return false;
+    }
+  }, [studioText]);
+  const studioRead = studioText !== undefined;
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setOneApp(base.endsWith("/v0-0") && (base.includes("/quiz-screens-spike/") || window.localStorage.getItem("proto:canvas-one-app") === "1"));
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setProbed(true);
-  }, [base]);
+    setOneApp(screensPage || (working && (base.includes("/quiz-screens-spike/") || window.localStorage.getItem("proto:canvas-one-app") === "1")));
+    setProbed(studioRead);
+  }, [base, working, screensPage, studioRead]);
+  // Where the one app is: a working copy's dev server, reached through the studio (`go`), or the pushed version's own file.
+  const snapshotScript = `${typeof window === "undefined" ? "" : window.location.origin}/studio-snapshot.js`;
+  const screensAddress = working ? `${base}?go=${encodeURIComponent(`/screens?studio&snapshot=${snapshotScript}`)}` : `${base.replace(/\/$/, "")}/screens?studio&snapshot=${encodeURIComponent(snapshotScript)}`;
+  // Where a copy's fonts are asked for: a dev server's through the studio, which says they may be used; a pushed version's are on the studio's own address already.
+  const screensTo = (origin: string) => (working ? base.replace(/\/$/, "") : origin);
   // Any other working copy runs on a dev server the studio can't look into: a few hidden frames read its screens through the prototype's bridge, in turn, instead of every screen being a live app at once.
   // The one-app page makes the screens of the flow; recorded screens (addresses of their own) are still read through the bridge.
   const bridgeOn = probed && base.endsWith("/v0-0");
@@ -4762,7 +4779,7 @@ export function FlowCanvas({
           win.postMessage({ type: "studio:snapshot:ask", id: one.id }, "*");
         });
         oneAppAsked.current.add(askedKey(one));
-        if (data.snapshot) seedCopy(one.src, one.width, data.snapshot, { from: origin, to: base.replace(/\/$/, "") });
+        if (data.snapshot) seedCopy(one.src, one.width, data.snapshot, { from: origin, to: screensTo(origin) });
         else giveUpCopy(one.src, one.width, data.error ?? "Couldn't read the screen.");
         // The studio is left to breathe between screens.
         await new Promise((done) => setTimeout(done, 0));
@@ -4779,7 +4796,7 @@ export function FlowCanvas({
         else if (event.data.snapshot && late.has(id)) {
           const one = late.get(id)!;
           late.delete(id);
-          seedCopy(one.src, one.width, event.data.snapshot, { from: event.origin, to: base.replace(/\/$/, "") });
+          seedCopy(one.src, one.width, event.data.snapshot, { from: event.origin, to: screensTo(event.origin) });
         }
       }
       if (event.data?.type !== "studio:screens:ready") return;
@@ -5325,7 +5342,7 @@ export function FlowCanvas({
             title="Screens"
             aria-hidden
             tabIndex={-1}
-            src={`${base}?go=${encodeURIComponent(`/screens?studio&snapshot=${window.location.origin}/studio-snapshot.js`)}`}
+            src={screensAddress}
             // Inside the window, behind everything, and clear: a page out of the window is held still by the browser (its animations never play, so what comes in with one never does), and one that is hidden is too.
             style={{ left: 0, top: 0, width: oneAppSize.width, height: oneAppSize.height, opacity: 0, zIndex: -1 }}
             className="pointer-events-none fixed border-0"
@@ -5431,7 +5448,7 @@ export function FlowCanvas({
               className={`absolute block text-left outline-none ${isPiece(id) ? "[&>span[aria-hidden]]:border-0 [&>span[aria-hidden]]:bg-transparent" : "overflow-hidden rounded-[calc(var(--r-device)*0.5)] bg-surface"} ${arrived(id) ? "" : "pointer-events-none"}`}
             >
               <ScreenSurface
-                held={onOneApp(id, screen) || onBridge(id, screen)}
+                held={!probed || onOneApp(id, screen) || onBridge(id, screen)}
                 rank={() => nearView.current(id)}
                 components={pieceComponent(id)}
                 asCopies={asCopies}
