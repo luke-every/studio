@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, Profiler, useEffect, useState, type ReactNode, type RefObject } from "react";
+import { Fragment, Profiler, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 
 import type { CanvasCamera, View } from "@/lib/canvas-camera";
@@ -94,7 +94,10 @@ RUNS.push({
 });
 const pause = (ms: number) => new Promise((done) => window.setTimeout(done, ms));
 
-type Counts ={ screens: number; drawn: number; live: number; elements: number };
+/** A screen for the live-world experiment: where it is on the canvas at its page's own size, and the query that places it. */
+export type LiveScreen = { id: string; x: number; y: number; width: number; height: number; search: string };
+
+type Counts = { screens: number; drawn: number; live: number; elements: number };
 
 const round = (value: number) => Math.round(value * 10) / 10;
 
@@ -105,12 +108,57 @@ const lineOf = (one: Result) =>
  * The canvas's own numbers, for `?perf` (see lib/canvas-perf.ts): the frame rate as it is now, a test that pans or zooms
  * from where the view is for six seconds, what is on the canvas, and a line to copy that says it all.
  */
-export function CanvasPerfHud({ camera, world, limits }: { camera: CanvasCamera; world: RefObject<HTMLDivElement | null>; limits: { min: number; max: number } }) {
+export function CanvasPerfHud({ camera, world, limits, base, screenScale, liveScreens }: { camera: CanvasCamera; world: RefObject<HTMLDivElement | null>; limits: { min: number; max: number }; base: string; screenScale: number; liveScreens: () => LiveScreen[] }) {
   const [now, setNow] = useState({ fps: 0, worst: 0, redraws: 0 });
   const [counts, setCounts] = useState<Counts | null>(null);
   const [results, setResults] = useState<Result[]>([]);
   const [testing, setTesting] = useState<Result["kind"] | "all" | null>(null);
   const [copied, setCopied] = useState(false);
+
+  /**
+   * The live-world experiment: the prototype's own /screens page (one app running every screen) is put in the world as one frame, each screen
+   * where it is on the canvas, and the copies are taken out, so the tests measure screens that are live instead of copied. It is loaded through
+   * another host than the studio's (`?livehost=`, default 127.0.0.1): to Chrome that is another site, so the frame runs in a process of its own and
+   * is one layer to the studio's page, however much is in it. Only for a working copy whose prototype has a /screens page (the spike).
+   */
+  const [live, setLive] = useState<{ state: "off" | "loading" | "on" | "failed"; count?: number; why?: string }>({ state: "off" });
+  const liveEnd = useRef<(() => void) | null>(null);
+  useEffect(() => () => liveEnd.current?.(), []);
+  const startLive = () => {
+    const root = world.current;
+    if (!root || liveEnd.current) return;
+    const screens = liveScreens();
+    const right = Math.max(1, ...screens.map((one) => one.x + one.width));
+    const bottom = Math.max(1, ...screens.map((one) => one.y + one.height));
+    const address = new URL(base, window.location.origin);
+    address.hostname = new URLSearchParams(window.location.search).get("livehost") ?? (window.location.hostname === "127.0.0.1" ? "localhost" : "127.0.0.1");
+    address.searchParams.set("go", "/screens?studio");
+    const frame = document.createElement("iframe");
+    frame.title = "Live screens";
+    frame.style.cssText = `position:absolute;left:0;top:0;width:${right}px;height:${bottom}px;border:0;background:transparent;pointer-events:none;transform:scale(${screenScale});transform-origin:0 0`;
+    frame.src = address.href;
+    root.prepend(frame);
+    const copies = [...root.querySelectorAll<HTMLElement>("[data-copy]")];
+    const shown = copies.map((one) => one.style.display);
+    for (const one of copies) one.style.display = "none";
+    const onMessage = (event: MessageEvent) => {
+      if (event.source !== frame.contentWindow || event.data?.type !== "studio:screens:ready") return;
+      window.clearTimeout(never);
+      frame.contentWindow?.postMessage({ type: "studio:screens", screens }, "*");
+      setLive({ state: "on", count: screens.length });
+    };
+    window.addEventListener("message", onMessage);
+    const never = window.setTimeout(() => setLive({ state: "failed", why: `${address.host} didn't answer. Is the prototype's dev server running, and does it have a /screens page?` }), 60000);
+    liveEnd.current = () => {
+      window.clearTimeout(never);
+      window.removeEventListener("message", onMessage);
+      frame.remove();
+      copies.forEach((one, index) => (one.style.display = shown[index]));
+      liveEnd.current = null;
+      setLive({ state: "off" });
+    };
+    setLive({ state: "loading", count: screens.length });
+  };
 
   // The last second's frames, said twice a second.
   useEffect(() => {
@@ -149,7 +197,7 @@ export function CanvasPerfHud({ camera, world, limits }: { camera: CanvasCamera;
     setTesting(kind);
     const result = await runTest((view) => camera.set(view), camera.target, kind, limits);
     setTesting(null);
-    setResults((before) => [result, ...before].slice(0, 6));
+    setResults((before) => [{ ...result, label: live.state === "on" ? `live world, ${live.count} screens` : undefined }, ...before].slice(0, 6));
     count();
   };
 
@@ -213,7 +261,13 @@ export function CanvasPerfHud({ camera, world, limits }: { camera: CanvasCamera;
         <button type="button" className={button} disabled={!results.length} onClick={report}>
           {copied ? "Copied" : "Copy results"}
         </button>
+        <button type="button" className={button} disabled={!!testing} onClick={() => (live.state === "off" ? startLive() : liveEnd.current?.())}>
+          {live.state === "off" ? "Show live world" : "Back to copies"}
+        </button>
       </div>
+      {live.state === "loading" ? <p>Loading {live.count} live screens…</p> : null}
+      {live.state === "on" ? <p className="text-foreground">Live world: {live.count} screens in one frame. Test once they have all drawn.</p> : null}
+      {live.state === "failed" ? <p className="text-foreground">{live.why}</p> : null}
       {results.map((one, index) => (
         <p key={index} className="leading-snug">
           {lineOf(one)}

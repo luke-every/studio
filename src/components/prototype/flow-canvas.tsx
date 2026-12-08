@@ -5288,7 +5288,25 @@ export function FlowCanvas({
       style={{ ...(placing && !panning ? { cursor: comments?.noting ? NOTE_CURSOR : COMMENT_CURSOR } : {}), background: page && !page.hidden ? `color-mix(in srgb, ${page.color} ${Math.round((page.opacity ?? 1) * 100)}%, transparent)` : undefined }}
       className={`absolute inset-0 touch-none overflow-hidden ${panning ? "cursor-grab active:cursor-grabbing [&_*]:!cursor-[inherit]" : placing ? "[&_*:not([data-ui],[data-ui]_*)]:!cursor-[inherit]" : ""}`}
     >
-      {perfOn() ? <CanvasPerfHud camera={camera} world={worldEl} limits={{ min: MIN_ZOOM, max: MAX_ZOOM }} /> : null}
+      {perfOn() ? (
+        <CanvasPerfHud
+          camera={camera}
+          world={worldEl}
+          limits={{ min: MIN_ZOOM, max: MAX_ZOOM }}
+          base={base}
+          screenScale={SCREEN_SCALE}
+          // Every flow screen on a device that is on, where it is on the canvas at its page's own size: for the live-world experiment (see canvas-perf-hud.tsx).
+          liveScreens={() =>
+            kept
+              .filter(({ id, screen, device: on }) => !screen.url && !isPiece(id) && devices.some((one) => one.id === on.id))
+              .map(({ id, screen }) => {
+                const spot = at(id);
+                const query = new URLSearchParams(Object.fromEntries(Object.entries(screen.params).filter((entry): entry is [string, string] => typeof entry[1] === "string"))).toString();
+                return { id, x: spot.x / SCREEN_SCALE, y: spot.y / SCREEN_SCALE, width: widthOf(id) / SCREEN_SCALE, height: heightOf(id) / SCREEN_SCALE, search: query ? `?${query}` : "" };
+              })
+          }
+        />
+      ) : null}
       <div ref={worldEl} className="absolute left-0 top-0 origin-top-left" style={{ visibility: size ? undefined : "hidden" }}>
         {(isolated ? [] : worldFrames).map(({ one, clip, hidden, locked }) => {
           const outline = dropInto === one.id ? "drop" : shape === one.id || bunch.frames.includes(one.id) ? "selected" : undefined;
