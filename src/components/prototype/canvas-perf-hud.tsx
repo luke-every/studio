@@ -141,6 +141,8 @@ export function CanvasPerfHud({ camera, world, limits, base, screenScale, liveSc
   const [results, setResults] = useState<Result[]>([]);
   const [testing, setTesting] = useState<Result["kind"] | "all" | null>(null);
   const [copied, setCopied] = useState(false);
+  const [watched, setWatched] = useState<string[]>([]);
+  const [watching, setWatching] = useState(false);
 
   /**
    * The live-world experiment: the prototype's own /screens page (one app running every screen) is put in the world as one frame, each screen
@@ -253,11 +255,56 @@ export function CanvasPerfHud({ camera, world, limits, base, screenScale, liveSc
     count();
   };
 
+  // Ten seconds of the page left to the person (hover, tap, nothing moving): every frame Chrome took over 50ms on, and what in it took the time.
+  const watch = () => {
+    type Script = { duration: number; invoker: string; sourceURL: string; sourceFunctionName: string };
+    type Long = PerformanceEntry & { renderStart: number; styleAndLayoutStart: number; blockingDuration: number; scripts: Script[] };
+    const frames: Long[] = [];
+    const from = performance.now();
+    const observer = new PerformanceObserver((list) => frames.push(...(list.getEntries() as Long[])));
+    try {
+      observer.observe({ type: "long-animation-frame" });
+    } catch {
+      setWatched(["This browser can't report slow frames: try Chrome."]);
+      return;
+    }
+    setWatching(true);
+    setWatched([]);
+    window.setTimeout(() => {
+      observer.disconnect();
+      setWatching(false);
+      const drawn = renders.filter((one) => one.at >= from);
+      const ms = (n: number) => `${Math.round(n)}ms`;
+      const lines = [
+        `Watch: ${frames.length} frames over 50ms in 10s, longest ${ms(Math.max(0, ...frames.map((one) => one.duration)))} · React redrew the canvas ${drawn.length} times (${ms(drawn.reduce((sum, one) => sum + one.ms, 0))}, longest ${ms(Math.max(0, ...drawn.map((one) => one.ms)))})`,
+      ];
+      const scripts = new Map<string, number>();
+      let script = 0;
+      let styleLayout = 0;
+      for (const one of frames) {
+        const end = one.startTime + one.duration;
+        for (const run of one.scripts) {
+          script += run.duration;
+          const name = `${run.invoker} · ${run.sourceFunctionName || "?"} · ${run.sourceURL.split("/").pop()?.slice(0, 40) ?? ""}`;
+          scripts.set(name, (scripts.get(name) ?? 0) + run.duration);
+        }
+        if (one.renderStart) {
+          styleLayout += one.styleAndLayoutStart ? end - one.styleAndLayoutStart : 0;
+        }
+      }
+      const total = frames.reduce((sum, one) => sum + one.duration, 0);
+      lines.push(`In them: ${ms(total)} in all · scripts ${ms(script)} · style, layout and drawing ${ms(styleLayout)} · other ${ms(Math.max(0, total - script - styleLayout))}`);
+      for (const [name, time] of [...scripts].sort((a, b) => b[1] - a[1]).slice(0, 5)) lines.push(`  ${ms(time)} ${name}`);
+      setWatched(lines);
+    }, 10_000);
+  };
+
   const report = () => {
     const lines = [
       `Canvas: ${stressCount() || "own"} screens · ${navigator.userAgent.includes("Safari") && !navigator.userAgent.includes("Chrome") ? "Safari" : navigator.userAgent.includes("Chrome") ? "Chrome" : "other"} · ${process.env.NODE_ENV} build · zoom ${round(camera.target.scale)}`,
       counts ? `On canvas: ${counts.screens} screens, ${counts.drawn} drawn, ${counts.live} live pages, ${counts.elements} elements` : "",
       ...results.map(lineOf),
+      ...watched,
     ].filter(Boolean);
     void navigator.clipboard.writeText(lines.join("\n")).then(() => {
       setCopied(true);
@@ -290,7 +337,10 @@ export function CanvasPerfHud({ camera, world, limits, base, screenScale, liveSc
         <button type="button" className={button} onClick={count}>
           Count
         </button>
-        <button type="button" className={button} disabled={!results.length} onClick={report}>
+        <button type="button" className={button} disabled={!!testing || watching} onClick={watch}>
+          {watching ? "Watching for 10s, hover and tap…" : "Watch"}
+        </button>
+        <button type="button" className={button} disabled={!results.length && !watched.length} onClick={report}>
           {copied ? "Copied" : "Copy results"}
         </button>
         <button type="button" className={button} disabled={!!testing} onClick={() => (live.state === "off" ? startLive() : liveEnd.current?.())}>
@@ -300,6 +350,11 @@ export function CanvasPerfHud({ camera, world, limits, base, screenScale, liveSc
       {live.state === "loading" ? <p>Loading {live.count} live screens…</p> : null}
       {live.state === "on" ? <p className="text-foreground">Live world: {live.count} screens in one frame. Test once they have all drawn.</p> : null}
       {live.state === "failed" ? <p className="text-foreground">{live.why}</p> : null}
+      {watched.map((line, index) => (
+        <p key={`w${index}`} className="leading-snug">
+          {line}
+        </p>
+      ))}
       {results.map((one, index) => (
         <p key={index} className="leading-snug">
           {lineOf(one)}
