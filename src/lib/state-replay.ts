@@ -123,3 +123,15 @@ export async function playSteps(current: () => Document | null, steps: Step[]) {
     return true;
   }
 }
+
+/** Where a screen's page is: its path and its query. */
+export type Address = { path: string; query: URLSearchParams };
+
+/** What a page wrote into its query between two readings (null: a key it took out); nothing when either can't be read or it went to another page. */
+export function writtenBetween(before: Address | null, now: Address | null) {
+  const written: Record<string, string | null> = {};
+  if (!before || !now || before.path !== now.path) return written;
+  for (const [key, value] of now.query) if (before.query.get(key) !== value) written[key] = value;
+  for (const key of before.query.keys()) if (!now.query.has(key)) written[key] = null;
+  return written;
+}

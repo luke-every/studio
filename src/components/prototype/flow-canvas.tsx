@@ -52,7 +52,7 @@ import { exportLayer } from "@/lib/export-layer";
 import { BunchPanel, FramePanel, MultiPanel, PiecePanel, type AlignMode, type MultiPatch, type MultiTarget, type TextStyle } from "./frame-panel";
 import { LayersPanel, type LayerRow } from "./layers-panel";
 import { selectorFor } from "@/lib/edit-dom";
-import { pressedOf, replaySteps, wordsOf, type Step } from "@/lib/state-replay";
+import { pressedOf, replaySteps, wordsOf, writtenBetween, type Address, type Step } from "@/lib/state-replay";
 import { StickyNote } from "./sticky-note";
 import { PagePanel } from "./page-panel";
 import { STAGE as STAGE_ENTRIES, type StageEntry } from "@/components/design-system/stage-components";
@@ -248,6 +248,15 @@ const DOUBLE_TAP_MS = 320;
 const READY_AFTER_LOAD_MS = 700;
 /** Below this zoom the copies are drawn without their blurs: see where `flat` is set. */
 const FLAT_BELOW = 1;
+/** Where a screen's page is now; null when it can't be read (a page on another address, as a working copy's dev server is). */
+const addressOf = (frame: HTMLIFrameElement | undefined): Address | null => {
+  try {
+    const where = frame?.contentWindow?.location;
+    return where ? { path: where.pathname, query: new URLSearchParams(where.search) } : null;
+  } catch {
+    return null;
+  }
+};
 /** The longest the canvas waits behind its loader for its screens: after it, it is shown with whatever has arrived. */
 const REVEAL_AT_MOST_MS = 2000;
 /** What the loader says while the pages load; one is picked each time the canvas opens. */
@@ -3953,6 +3962,8 @@ export function FlowCanvas({
   // What each press was on, in words (a button's label), so a kept state can be named after what led to it.
   const recordedWords = useRef<string[]>([]);
   const [recordedCount, setRecordedCount] = useState(0);
+  // Where the used screen's page was when using it began: Keep state compares it with where the presses left it.
+  const addressBefore = useRef<Address | null>(null);
   // Each screen used starts a record of its own.
   const [recordedFor, setRecordedFor] = useState<string | null>(null);
   if (recordedFor !== usingId) {
@@ -3963,6 +3974,7 @@ export function FlowCanvas({
     recorded.current = [];
     recordedWords.current = [];
     const frame = usingId ? frames.current.get(usingId) : undefined;
+    addressBefore.current = addressOf(frame);
     if (!frame) return undefined;
     let watched: Document | null = null;
     const pressed = (event: MouseEvent) => {
@@ -3998,6 +4010,14 @@ export function FlowCanvas({
     const mine = pieceByKey(id);
     if (!copy || !recorded.current.length) return;
     const began = mine?.kind === "state" && mine.state ? mine.state : null;
+    // A page that keeps what is open in its address (`useStudioState`, team-conventions) has written it there: the state is then those settings, a declared
+    // screen, with nothing pressed to reach it, so it is drawn like any other screen (the screens page included) and a link opens it. A page that wrote
+    // nothing, or went to another page, is kept as before: its presses, played again each time.
+    const before = addressBefore.current;
+    const now = addressOf(frames.current.get(id));
+    const written = writtenBetween(before, now);
+    const declared = Object.keys(written).length > 0;
+    const settings = Object.fromEntries(Object.entries({ ...(began?.params ?? copy.screen.params), ...written }).filter((entry): entry is [string, string] => entry[1] !== null));
     const origin = began?.origin ?? id;
     const beside = pieces.filter((piece) => piece.kind === "state" && piece.state?.origin === origin).length;
     // Named after the last thing pressed that has words ("Payment · Add card"), and numbered only when it has none or the name is taken.
@@ -4014,7 +4034,7 @@ export function FlowCanvas({
       props: {},
       width: copy.device.width,
       height: Math.round(pageHeight(origin)),
-      state: { url: began?.url ?? copy.screen.url ?? base, params: began?.params ?? copy.screen.params, steps: [...(began?.steps ?? []), ...recorded.current], origin },
+      state: declared ? { url: began?.url ?? copy.screen.url ?? base, params: settings, steps: began?.steps ?? [], origin } : { url: began?.url ?? copy.screen.url ?? base, params: began?.params ?? copy.screen.params, steps: [...(began?.steps ?? []), ...recorded.current], origin },
     };
     setUsing(null);
     const world = { x: at(origin).x + (beside + 1) * (widthOf(origin) + DEVICE_GAP), y: at(origin).y };
