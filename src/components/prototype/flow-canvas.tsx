@@ -103,12 +103,6 @@ const MENU_MARGIN = 8;
 const DUPLICATE_GAP = 16;
 /** The nearest whole pixel as the panel shows it (the canvas draws at half size, so that is a multiple of half a unit): what a drag lands on, as Figma does. Typing a number in the panel is not rounded. */
 const whole = (value: number) => Math.round(value / SCREEN_SCALE) * SCREEN_SCALE;
-/**
- * Using a selected screen where it stands ("Use here"), off for now: with this false the button isn't there and nothing
- * about it acts, and each screen is a plain button as it always was. Turning it on makes each screen a div instead, since a
- * page that takes the pointer can't sit inside a button in every browser.
- */
-const USE_IN_PLACE = false;
 /** How near, in screen pixels, a moved thing has to be to line up with another before it snaps. */
 const SNAP_PX = 4;
 /** Resizing snaps from a little further off than moving does: an edge is hard to put exactly on another's. */
@@ -190,7 +184,6 @@ const backgroundOf = (frame: CanvasFrame) => {
   return layers.length ? layers.join(", ") : "transparent";
 };
 const FILL_MODES = { fill: "center / cover no-repeat", fit: "center / contain no-repeat", tile: "0 0 / auto repeat", stretch: "0 0 / 100% 100% no-repeat" } as const;
-const Screen = (USE_IN_PLACE ? "div" : "button") as React.ElementType;
 const GAP = { x: 140, y: 90 };
 const LABEL_HEIGHT = 26;
 /** The least a frame or image is resized to, in the canvas's own units. */
@@ -4698,10 +4691,6 @@ export function FlowCanvas({
   const asCopies = copiesChosen;
   // A working copy's screens are made by ONE running app (the prototype's own /screens page, out of sight) instead of an app each: it reads each screen into a
   // copy, and is let go of when they are all in. The screens are drawn from the copies, as everywhere else on the canvas.
-  // On for the quiz-screens-spike copy, and for any working copy with `localStorage["proto:canvas-one-app"] = "1"`.
-  const [oneApp, setOneApp] = useState(false);
-  // Known once it has been looked at which kind of working copy this is (see below).
-  const [probed, setProbed] = useState(false);
   // A prototype says it has the page (`"screensPage": true` in its studio.json), for a working copy and a pushed version alike: a pushed one is a static
   // export, its /screens page a file of its own. Nothing is loaded for its screens until its studio.json has been read, so none starts down the slower way first.
   const working = base.endsWith("/v0-0");
@@ -4713,12 +4702,9 @@ export function FlowCanvas({
       return false;
     }
   }, [studioText]);
-  const studioRead = studioText !== undefined;
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setOneApp(screensPage || (working && (base.includes("/quiz-screens-spike/") || window.localStorage.getItem("proto:canvas-one-app") === "1")));
-    setProbed(studioRead);
-  }, [base, working, screensPage, studioRead]);
+  const oneApp = screensPage;
+  // Known once its studio.json has been read: until then no screen starts loading, in case it is to come from the one app.
+  const probed = studioText !== undefined;
   // Where the one app is: a working copy's dev server, reached through the studio (`go`), or the pushed version's own file.
   const snapshotScript = `${typeof window === "undefined" ? "" : window.location.origin}/studio-snapshot.js`;
   const screensAddress = working ? `${base}?go=${encodeURIComponent(`/screens?studio&snapshot=${snapshotScript}`)}` : `${base.replace(/\/$/, "")}/screens?studio&snapshot=${encodeURIComponent(snapshotScript)}`;
@@ -5357,18 +5343,6 @@ export function FlowCanvas({
           camera={camera}
           world={worldEl}
           limits={{ min: MIN_ZOOM, max: MAX_ZOOM }}
-          base={base}
-          screenScale={SCREEN_SCALE}
-          // Every flow screen on a device that is on, where it is on the canvas at its page's own size: for the live-world experiment (see canvas-perf-hud.tsx).
-          liveScreens={() =>
-            kept
-              .filter(({ id, screen, device: on }) => !screen.url && !isPiece(id) && devices.some((one) => one.id === on.id))
-              .map(({ id, screen }) => {
-                const spot = at(id);
-                const query = new URLSearchParams(Object.fromEntries(Object.entries(screen.params).filter((entry): entry is [string, string] => typeof entry[1] === "string"))).toString();
-                return { id, x: spot.x / SCREEN_SCALE, y: spot.y / SCREEN_SCALE, width: widthOf(id) / SCREEN_SCALE, height: heightOf(id) / SCREEN_SCALE, search: query ? `?${query}` : "" };
-              })
-          }
         />
       ) : null}
       {/* Nothing of the canvas (screens, their placeholders, frames, words) shows behind the loader: it all fades in together when it gives way. */}
@@ -5463,12 +5437,12 @@ export function FlowCanvas({
             );
           }
           return (
-            <Screen
+            <button
               key={id}
               data-screen=""
               // What the export names this screen's folder after (see `exportRoots`).
               data-screen-label={devices.length > 1 ? `${screen.name} · ${on.name}` : screen.name}
-              {...(USE_IN_PLACE ? { role: "button", tabIndex: 0 } : { type: "button" })}
+              type="button"
               onPointerDown={(event: React.PointerEvent) => grab(event, id)}
               onContextMenu={(event: React.MouseEvent) => openMenu(event, { copy: id })}
               // The element a tap would select is outlined under the pointer; not while anything is pressed (a screen being moved, the canvas panned).
@@ -5564,7 +5538,7 @@ export function FlowCanvas({
               {/* A layer of the canvas's own over the page, so a swipe lands on the canvas and never on something that scrolls inside the screen, whatever address the page is on. */}
               {/* Not over the screen that is being used: that one takes the pointer itself. */}
               {usingId === id ? null : <span aria-hidden className="absolute inset-0" />}
-            </Screen>
+            </button>
           );
         }) : null}
         {/* A flow screen's note, under it, at the size of the screen's own text: written on the canvas, read there. */}
@@ -6051,25 +6025,6 @@ export function FlowCanvas({
               </span>
             );
           })}
-          {/* A tap on a screen offers to use it here, above its name (off; Interact is in the bar at the foot). */}
-          {USE_IN_PLACE && selected && placed.has(selected) && !placing && !interact ? (
-            <div
-              style={{ left: toScreen(at(selected).x, at(selected).y).x + (widthOf(selected) * view.scale) / 2, top: toScreen(at(selected).x, at(selected).y).y - 30 }}
-              className="pointer-events-auto absolute -translate-x-1/2 flex -translate-y-full items-center gap-2"
-            >
-              {USE_IN_PLACE ? (
-              <button
-                type="button"
-                onPointerDown={(event) => event.stopPropagation()}
-                onPointerUp={(event) => event.stopPropagation()}
-                onClick={() => setUsing(usingId ? null : selected)}
-                className={`flex items-center gap-1.5 whitespace-nowrap rounded-[var(--r-full)] py-1.5 pl-2.5 pr-3 text-11 font-medium shadow-floating ${usingId ? "bg-accent text-accent-foreground hover:bg-accent-hover" : "border border-border bg-surface text-foreground hover:bg-surface-hover"}`}
-              >
-                {usingId ? "Done" : "Use here"}
-              </button>
-              ) : null}
-            </div>
-          ) : null}
         </>
       ) : null}
 
