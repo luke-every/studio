@@ -246,6 +246,8 @@ const MEASURE_AT_MS = [600, 1800];
 const DOUBLE_TAP_MS = 320;
 /** A page counts as ready this long after it loads: measured, and its own entrance animations played out of sight. */
 const READY_AFTER_LOAD_MS = 700;
+/** The longest the canvas waits behind its loader for its screens: after it, it is shown with whatever has arrived. */
+const REVEAL_AT_MOST_MS = 2000;
 /** What the loader says while the pages load; one is picked each time the canvas opens. */
 const LOADING_LINES = ["Making magic…", "Abracadabra…", "Conjuring your screens…", "A little bit of magic…"];
 /** A screen counts as ready after this long even if its page is still loading, so one slow page can't hold the canvas back. */
@@ -481,6 +483,12 @@ export function FlowCanvas({
   const [revealed, setRevealed] = useState(false);
   // The canvas is on show once it has measured its room and been fitted: each screen is there from then, as its placeholder, and gives way to its page as that arrives.
   const [laidOut, setLaidOut] = useState(false);
+  // The loader is there for REVEAL_AT_MOST_MS at most: then the canvas is shown as it is, a screen still on its way as its breathing placeholder, its copy fading in when it comes.
+  useEffect(() => {
+    if (revealed || !laidOut) return undefined;
+    const timer = window.setTimeout(() => setRevealed(true), REVEAL_AT_MOST_MS);
+    return () => window.clearTimeout(timer);
+  }, [revealed, laidOut]);
   // A flow's screens don't hold it up: each has its breathing placeholder, and its page fades in over it when it has loaded. Waiting for them too made a canvas with flows wait for the slowest of all of them.
   if (!revealed && copies.every((copy) => readyIds.has(copy.id) || isDrawn(copy.id) || pieceByKey(copy.id)?.kind === "state")) {
     setRevealed(true);
