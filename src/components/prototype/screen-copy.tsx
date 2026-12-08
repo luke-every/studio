@@ -84,7 +84,7 @@ export function ScreenCopy({
       ref={attach}
       style={{ width: device.width, height: pageHeight, background: device.id === "stage" ? "transparent" : snapshot.background, transform: `scale(${scale})`, transformOrigin: "top left", overflow: "clip", contain: "content", containerType: snapshot.css ? "size" : undefined, ...(snapshot.css ? { "--dvh": `${pageHeight / 100}px` } : {}) } as CSSProperties}
       data-copy=""
-      className="stagger-in pointer-events-none block"
+      className="pointer-events-none block"
     />
   );
 }

@@ -102,8 +102,13 @@ export function EditBar({
     for (const [path, file] of session.imagesInUse()) form.set(path, file);
     const result = await saveLiveEdits(form);
     setSaving(false);
-    if (!result.ok) return notify(result.error, true);
+    const moves = sent.filter((edit) => edit.kind === "move");
+    if (!result.ok) {
+      if (moves.length) session.finishMoves(false);
+      return notify(result.error, true);
+    }
     const { saved, where, left } = result.value;
+    if (moves.length) session.finishMoves(moves.every((edit) => saved.includes(edit.selector)));
     if (saved.length) announceWrite(slug);
     // Only what was sent is let go of: letters typed while it was being written stay, and go in the next save.
     for (const edit of sent) {
@@ -116,7 +121,7 @@ export function EditBar({
     // (on every reload, by where it was) without being in the code. It is put back, and the toast says why. (A part that is not in the project's files at all, such
     // as production's, stays a preview.)
     for (const edit of sent) {
-      if (saved.includes(edit.selector) || !edit.loc || (edit.kind !== "style" && edit.kind !== "text")) continue;
+      if (saved.includes(edit.selector) || !edit.loc || (edit.kind !== "style" && edit.kind !== "text" && edit.kind !== "move")) continue;
       if (left.some((item) => item.selector === edit.selector)) session.reset(edit.selector, edit.page ?? null);
     }
     // All of it is in the code now: ⌘Z is for the code, and the history of what was only a preview would bring it back.

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type RefObject } from "react";
 
+import type { DragMove } from "@/lib/drag-move";
 import { editable, hideWords, type Part } from "@/lib/edit-part";
 
 import { PinTarget } from "./comment-parts";
@@ -134,6 +135,8 @@ export function EditLayer({
   part,
   onPick,
   onText,
+  onMove,
+  onRefuse,
 }: {
   frame: RefObject<HTMLIFrameElement | null>;
   scale: number;
@@ -141,8 +144,35 @@ export function EditLayer({
   part: Part | null;
   onPick: (frame: HTMLIFrameElement, part: Part | null) => void;
   onText: (part: Part, text: string) => void;
+  /** The picked part was dragged to a new place among its siblings. */
+  onMove: (move: DragMove) => void;
+  /** It can't be dragged, and why. */
+  onRefuse: (why: string) => void;
 }) {
   const { target, point, glass } = useGlass(frame, scale, true);
+  // A press on the picked part that has not yet moved far enough to be a drag; then the drag itself, which the page draws.
+  const press = useRef<{ x: number; y: number; id: number } | null>(null);
+  const dragging = useRef(false);
+  const starting = useRef(false);
+  const latest = useRef({ x: 0, y: 0 });
+  // The click that ends a drag is not a pick.
+  const justDragged = useRef(false);
+  const inPage = (event: React.PointerEvent<HTMLDivElement>) => {
+    const box = event.currentTarget.getBoundingClientRect();
+    return { x: (event.clientX - box.left) / scale, y: (event.clientY - box.top) / scale };
+  };
+  const finish = async () => {
+    const element = frame.current;
+    press.current = null;
+    if (!dragging.current || !element) return;
+    dragging.current = false;
+    justDragged.current = true;
+    window.setTimeout(() => (justDragged.current = false), 100);
+    const dropped = await pageOf(element).dragEnd();
+    if (!dropped) return;
+    if ("why" in dropped) onRefuse(dropped.why);
+    else onMove(dropped);
+  };
   const [typing, setTyping] = useState<Part | null>(null);
 
   const pick = async (event: React.MouseEvent<HTMLDivElement>, type: boolean) => {
@@ -165,10 +195,46 @@ export function EditLayer({
       <div
         ref={glass}
         // A click on the glass never reaches the tile around the prototype, which would let go of the part again.
-        onClick={(event) => (event.stopPropagation(), void pick(event, false))}
+        onClick={(event) => (event.stopPropagation(), justDragged.current ? undefined : void pick(event, false))}
+        onPointerDown={(event) => {
+          if (event.button !== 0 || !part) return;
+          const at = inPage(event);
+          const { left, top, width, height } = part.box;
+          if (at.x < left || at.x > left + width || at.y < top || at.y > top + height) return;
+          press.current = { x: event.clientX, y: event.clientY, id: event.pointerId };
+        }}
+        onPointerUp={() => void finish()}
+        onPointerCancel={() => void finish()}
         onDoubleClick={(event) => void pick(event, true)}
         onPointerMove={(event) => {
           const box = event.currentTarget.getBoundingClientRect();
+          const element = frame.current;
+          if (press.current && part && element && !dragging.current && !starting.current && Math.hypot(event.clientX - press.current.x, event.clientY - press.current.y) > 4) {
+            starting.current = true;
+            const { id } = press.current;
+            const at = inPage(event);
+            const target = event.currentTarget;
+            point(null);
+            void pageOf(element).dragStart(part.selector, at.x, at.y).then((why) => {
+              starting.current = false;
+              if (why) {
+                press.current = null;
+                justDragged.current = true;
+                window.setTimeout(() => (justDragged.current = false), 100);
+                return onRefuse(why);
+              }
+              dragging.current = true;
+              // Let go of before the page had answered: it is dropped where it began.
+              if (!press.current) return void finish();
+              target.setPointerCapture(id);
+              pageOf(element).dragMove(latest.current.x, latest.current.y);
+            });
+          }
+          if (press.current) latest.current = inPage(event);
+          if (dragging.current && element) {
+            pageOf(element).dragMove(latest.current.x, latest.current.y);
+            return;
+          }
           point(event.clientX - box.left, event.clientY - box.top);
         }}
         onPointerLeave={() => point(null)}

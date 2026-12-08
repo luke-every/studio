@@ -34,6 +34,7 @@ import { useFlag, useSwitch } from "@/lib/use-flag";
 import { useMediaQuery } from "@/lib/use-media-query";
 import { useUser } from "@/lib/use-user";
 import { editInPlace } from "@/lib/edit-dom";
+import type { DragMove } from "@/lib/drag-move";
 import { describePart, partIn, type Part, type Tokens } from "@/lib/edit-part";
 import { copyDocument } from "@/components/prototype/copy-page";
 import { NotesPanel } from "@/components/prototype/notes-panel";
@@ -55,6 +56,7 @@ import { designSystemOf, sharedDesignSystem } from "@/lib/registry/actions";
 import { inspectDocument, type MotionSeen, type Picked } from "@/lib/inspect";
 import { watchTaps } from "@/lib/anchor";
 import { applyEmbed } from "@/lib/embed";
+import { useWriteMoves } from "@/components/prototype/use-write-moves";
 
 // Loaded when their mode is opened, not with the page. Until then (or while the chunk arrives) they render nothing.
 const DevPanel = dynamic(() => import("@/components/prototype/dev-panel").then((m) => m.DevPanel), { ssr: false });
@@ -533,6 +535,8 @@ export function PrototypeFrame({
   // The screens drawn as copies are painted too, each through its own scoped document (see `copyDocument`).
   const editCopies = () => [...((showingFlow ? canvasBox.current : null)?.querySelectorAll<HTMLElement>("[data-copy]") ?? [])].flatMap((host) => (host.shadowRoot ? [copyDocument(host.shadowRoot)] : []));
   const session = useEditSession(url, editFrames, editCopies);
+  // On the canvas the edit bar (which writes everything else) isn't there: a move is written to the code from here.
+  useWriteMoves(session, edit?.slug, editing && showingFlow && !!edit?.live);
   // What was written into the code from here, which ⌘Z puts back once it is no longer a preview (see `use-written.ts`).
   const written = useWritten(edit?.slug);
   // The pictures of the whole prototype, to export (see `ExportImagesMenu`): every screen of its flow and its variants, whichever the page shows; on this machine only, where the prototype's folder is.
@@ -1330,7 +1334,7 @@ export function PrototypeFrame({
               // Behind the canvas nothing is picked in it: the canvas does its own picking.
               inspect={dev && !showingFlow ? { ...inspect, picking: !interacting } : null}
               // A page on another address (a live version) can't be picked from inside: it is asked, through the studio's own layer over it.
-              across={editing && !interacting && !showingFlow ? { part, onPick: pickPart, onText: session.setText } : null}
+              across={editing && !interacting && !showingFlow ? { part, onPick: pickPart, onText: session.setText, onMove: session.move, onRefuse: (why: string) => notify(why, true) } : null}
               content={showingFlow ? null : (content ?? null)}
               select={canSelect ? { picking: selecting, selected, pulse: claudeWorking, editing: claudeEditing, onSelect: setSelected, onExit: () => setSelecting(false) } : null}
               onKey={(event) => hotkeyRef.current(event)}
@@ -1522,7 +1526,7 @@ export function PrototypeFrame({
             flow={canvas.flow}
             setups={canvas.setups}
             base={addressed.split("?")[0]}
-            recordable={!!edit && !edit.live}
+            recordable={!!edit}
             cloud={commentsOf ? { slug: commentsOf.slug, version: commentsOf.version } : undefined}
             device={device}
             devices={canvasDevices}
@@ -1535,7 +1539,7 @@ export function PrototypeFrame({
             // The pins are on the canvas whenever it is open, not only while commenting: the eye switch is for the prototype itself.
             comments={showingFlow && commentsUi ? { ...commentsUi, visible: true, list: commentsShown || commenting ? (canvas.setups ? everything : withAsked) : [], notes: notesShown || commenting ? commentsUi.notes : [] } : undefined}
             // Wherever the version can be edited, and nothing else is going on: not on a share page or a phone, nor on a live version (no `edit`).
-            picking={showingFlow && (edit || devView) && (!minimal || devLink) && !narrow && !bare && (mode === "view" || editing || devView) ? { target: part, onPick: pickPart, onText: session.setText, onRemove: session.remove, busy: (editing && (session.edits.length > 0 || session.canUndo || session.canRedo)) || written.canUndo || written.canRedo, onPage: session.redraw } : undefined}
+            picking={showingFlow && (edit || devView) && (!minimal || devLink) && !narrow && !bare && (mode === "view" || editing || devView) ? { target: part, onPick: pickPart, onText: session.setText, onRemove: session.remove, onMove: session.move, onRefuse: (why: string) => notify(why, true), busy: (editing && (session.edits.length > 0 || session.canUndo || session.canRedo)) || written.canUndo || written.canRedo, onPage: session.redraw } : undefined}
           />
         </div>
       ) : null}
@@ -1687,7 +1691,7 @@ function FrameBody({
   sizing: Sizing;
   inspect: { picking: boolean; onPick: (picked: Picked, element: Element) => void; onMotion: (seen: MotionSeen) => void; onEdit: (element: Element) => void; onKey: (event: KeyboardEvent) => void } | null;
   /** Edit mode on a page on another address (a live version), which `inspect` can't reach into: the part picked, and what to tell (see `EditLayer`). */
-  across: { part: Part | null; onPick: (frame: HTMLIFrameElement, part: Part | null) => void; onText: (part: Part, text: string) => void } | null;
+  across: { part: Part | null; onPick: (frame: HTMLIFrameElement, part: Part | null) => void; onText: (part: Part, text: string) => void; onMove: (move: DragMove) => void; onRefuse: (why: string) => void } | null;
   /** Choosing an element for Claude (see `SelectLayer`). */
   select: { picking: boolean; selected: Selected | null; pulse: boolean; /** What Claude is about to change (see `Editing`). */ editing: Editing | null; onSelect: (selected: Selected) => void; onExit: () => void } | null;
   /** Content mode (see `ContentLayer`). */
@@ -1926,7 +1930,7 @@ function FrameBody({
         : null}
       {scale && select ? <SelectLayer frame={frame} scale={scale} {...select} /> : null}
       {scale && content ? <ContentLayer frame={frame} scale={scale} {...content} /> : null}
-      {scale && across && elsewhere ? <EditLayer frame={frame} scale={scale} part={across.part} onPick={across.onPick} onText={across.onText} /> : null}
+      {scale && across && elsewhere ? <EditLayer frame={frame} scale={scale} part={across.part} onPick={across.onPick} onText={across.onText} onMove={across.onMove} onRefuse={across.onRefuse} /> : null}
       {scale && comments ? <CommentLayer key={comments.placing ? "placing" : "looking"} frame={frame} scale={scale} comments={comments} /> : null}
       {/* Eases away when the prototype has loaded, not cut: a page that is still painting is never seen as a blank frame. */}
       <div aria-hidden data-ready={loaded ? undefined : ""} className={`fade-in pointer-events-none absolute inset-0 bg-surface ${posterReady || loaded ? "" : "pulse-soft"}`} />

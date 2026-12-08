@@ -2,8 +2,11 @@ import { anchorAt, anchorOf, elementAt, ownedBy, revealAnchor, scrollAt, spotOf,
 import type { Anchor } from "@/lib/comments";
 import { describePart, facesFor, hideWords, hoverBox, partIn, reachFrom, type From, type Face, type painter, type Part, captureOf, type Capture } from "@/lib/edit-part";
 import type { Edit } from "@/lib/edits";
+import { readInstance, type Detached } from "@/lib/detach-instance";
+import { dragEnd, dragMove, dragNote, dragStart, type DragEnd } from "@/lib/drag-move";
 import { showsFrom } from "@/lib/tailwind-classes";
 import { treeOf, type PageTree } from "@/lib/page-tree";
+import type { Captured } from "@/lib/record-page";
 import { targetOf, type EditHint } from "@/lib/edit-target";
 import { findClip, partBox, setMarks, sourceAt, type Clip, type Find, type SourceEl, type SourceHit } from "@/lib/handoff-clip";
 
@@ -52,6 +55,14 @@ export type FramePage = {
   boxOf(selector: string): Promise<Box | null>;
   /** Where the element Claude is about to change is, in the page's own pixels (see `targetOf`). Null when it can't be told which. */
   editTarget(hint: EditHint): Promise<Box | null>;
+  /** The element a selector names, read as it looks into a tree of layers (see `readInstance`): its frames, words and pictures. Null when it isn't there. */
+  snapshot(selector: string): Promise<{ tree: Detached; theme?: "light" | "dark" } | null>;
+  /** Starts dragging the element a selector names, the pointer at (x, y) in the page's own pixels: why it can't be moved, or null when it is being dragged (see `drag-move.ts`). */
+  dragStart(selector: string, x: number, y: number): Promise<string | null>;
+  /** The pointer is at (x, y): the element goes with it and the others make room. */
+  dragMove(x: number, y: number): void;
+  /** The pointer is let go: the move it makes, or null when it ended where it began. */
+  dragEnd(): Promise<DragEnd>;
 };
 
 /**
@@ -128,6 +139,7 @@ export function paintFrames(frames: HTMLIFrameElement[], edits: Edit[], brush: R
     const mine = forPage(scope, frame.clientWidth || Infinity);
     const doc = frame.contentDocument;
     if (doc) {
+      if (doc.body) dragNote(doc, mine.some((edit) => edit.kind === "move"));
       if (doc.body && !scope) docs.push(doc);
       else if (doc.body) brush.paint([doc], mine);
     } else if (frame.contentWindow) {
@@ -216,6 +228,23 @@ function near(frame: HTMLIFrameElement): FramePage {
       const rect = (page ? partIn(page, selector) : null)?.getBoundingClientRect();
       return rect ? { left: rect.left, top: rect.top, width: rect.width, height: rect.height } : null;
     },
+    snapshot: async (selector) => {
+      const page = doc();
+      const element = page ? partIn(page, selector) : null;
+      return element ? hitting(frame, () => readInstance(element as HTMLElement)) : null;
+    },
+    dragStart: async (selector, x, y) => {
+      const page = doc();
+      return page ? hitting(frame, () => dragStart(page, selector, x, y)) : "The page can't be reached.";
+    },
+    dragMove: (x, y) => {
+      const page = doc();
+      if (page) dragMove(page, x, y);
+    },
+    dragEnd: async () => {
+      const page = doc();
+      return page ? dragEnd(page) : null;
+    },
     editTarget: async (hint) => {
       const page = doc();
       const rect = (page ? targetOf(page, hint) : null)?.getBoundingClientRect();
@@ -278,7 +307,7 @@ function near(frame: HTMLIFrameElement): FramePage {
 /** How long a question is waited for before the page is taken not to know (it may not have the helper). */
 const ASK_MS = 1500;
 
-type Ask = { id: number; what: "snapshot" | "tree" | "partOf" | "capture" | "anchor" | "box" | "fonts" | "reveal" | "part" | "anchorOf" | "clip" | "mark" | "sourceAt" | "handoffPartBox" | "selectorBox" | "editTarget" | "raster"; ratio?: number; x?: number; y?: number; deep?: boolean; groups?: boolean; from?: From; owns?: string[]; anchor?: Anchor; selector?: string; components?: string[]; css?: Record<string, string>; find?: Find; finds?: Find[]; colour?: string | null; elements?: SourceEl[]; part?: Find; index?: number; hint?: EditHint };
+type Ask = { id: number; what: "snapshot" | "tree" | "partOf" | "capture" | "anchor" | "box" | "fonts" | "reveal" | "part" | "anchorOf" | "clip" | "mark" | "sourceAt" | "handoffPartBox" | "selectorBox" | "editTarget" | "raster" | "drag" | "detach"; phase?: "start" | "end"; ratio?: number; x?: number; y?: number; deep?: boolean; groups?: boolean; from?: From; owns?: string[]; anchor?: Anchor; selector?: string; components?: string[]; css?: Record<string, string>; find?: Find; finds?: Find[]; colour?: string | null; elements?: SourceEl[]; part?: Find; index?: number; hint?: EditHint };
 type Link = {
   /** The page's own address, once it has said hello; questions wait until then. */
   origin: string | null;
@@ -296,6 +325,8 @@ type Link = {
   hiding: string | null;
   /** Told when the page is scrolled down or back up. */
   scrolled: ((down: boolean) => void) | null;
+  /** Told each screen a flow being recorded in the page reaches. The page is asked to start again when it loads again. */
+  recording: ((state: Captured) => void) | null;
 };
 
 const links = new WeakMap<Window, Link>();
@@ -320,7 +351,7 @@ function listen() {
     const data = event.data;
     const win = event.source as Window | null;
     const link = win ? links.get(win) : undefined;
-    if (!win || !link || typeof data?.type !== "string" || !/^studio:(comments|edits):/.test(data.type)) return;
+    if (!win || !link || typeof data?.type !== "string" || !/^studio:(comments|edits|record):/.test(data.type)) return;
     switch (data.type) {
       // A new page in the frame, with the helper but not yet the bridge: it is asked to load it.
       case "studio:comments:here":
@@ -336,6 +367,7 @@ function listen() {
         follow(win, link);
         if (link.edits.length) send(win, link, { type: "studio:edits:paint", edits: link.edits, pictures: link.pictures });
         if (link.part) send(win, link, { type: "studio:edits:follow", selector: link.part.selector, components: link.part.plain ? [] : designSystem });
+        if (link.recording) send(win, link, { type: "studio:record:start" });
         readyListeners.forEach((listener) => listener(win));
         if (link.hiding) send(win, link, { type: "studio:edits:hide", selector: link.hiding });
         for (const { ask } of link.waiting.values()) send(win, link, { type: "studio:comments:ask", ...ask });
@@ -357,6 +389,9 @@ function listen() {
       case "studio:edits:part":
         if (event.origin === link.origin) link.part?.heard(heardPart(data.part ?? null));
         return;
+      case "studio:record:state":
+        if (event.origin === link.origin && data.state) link.recording?.(data.state as Captured);
+        return;
     }
   });
 }
@@ -365,13 +400,34 @@ function linkOf(win: Window) {
   listen();
   let link = links.get(win);
   if (!link) {
-    link = { origin: null, sent: "", wanted: {}, spots: {}, waiting: new Map(), edits: [], pictures: {}, part: null, hiding: null, scrolled: null };
+    link = { origin: null, sent: "", wanted: {}, spots: {}, waiting: new Map(), edits: [], pictures: {}, part: null, hiding: null, scrolled: null, recording: null };
     links.set(win, link);
     // "*": the page's address isn't known until it answers, and this carries nothing. A page whose helper has already
     // said hello (before comments were wanted here) loads the bridge on this; one still loading says hello itself.
     win.postMessage({ type: "studio:comments:load" }, "*");
   }
   return link;
+}
+
+/**
+ * Records a flow in a page on another address (a dev server), from inside it: the page watches itself and tells each screen it reaches. Started when the
+ * page's bridge is there (it is asked to load it), and again if the page loads afresh. Same shape as `recordFrame`.
+ */
+export function recordAcross(frame: HTMLIFrameElement, emit: (state: Captured) => void) {
+  const win = frame.contentWindow;
+  if (!win) return { stop: () => {}, capture: async () => {} };
+  const link = linkOf(win);
+  link.recording = emit;
+  // Said now if the page is ready, else when it says so (see `studio:comments:ready`).
+  send(win, link, { type: "studio:record:start" });
+  return {
+    stop: () => {
+      if (link.recording !== emit) return;
+      link.recording = null;
+      send(win, link, { type: "studio:record:stop" });
+    },
+    capture: async () => send(win, link, { type: "studio:record:capture" }),
+  };
 }
 
 /** Told whether a page on another address (a dev server) is scrolled down, through its bridge. */
@@ -514,6 +570,12 @@ function across(frame: HTMLIFrameElement, plain = false): FramePage {
     tree: () => ask<PageTree | null>({ what: "tree", components: names }, 5000, null),
     boxOf: (selector) => ask<Box | null>({ what: "selectorBox", selector }, ASK_MS, null),
     editTarget: (hint) => ask<Box | null>({ what: "editTarget", hint }, ASK_MS, null),
+    snapshot: (selector) => ask<{ tree: Detached; theme?: "light" | "dark" } | null>({ what: "detach", selector }, 20_000, null),
+    dragStart: (selector, x, y) => ask<{ why: string | null }>({ what: "drag", phase: "start", selector, x, y }, ASK_MS, { why: "The page didn't answer." }).then((answer) => answer.why),
+    dragMove: (x, y) => {
+      if (win) send(win, linkOf(win), { type: "studio:edits:dragmove", x, y });
+    },
+    dragEnd: () => ask<{ end: DragEnd }>({ what: "drag", phase: "end" }, ASK_MS, { end: null }).then((answer) => answer.end),
     capture: (selector) => ask<Capture | null>({ what: "capture", selector }, ASK_MS * 2, null),
     partOf: (selector, components) => ask<Part | null>({ what: "partOf", selector, components: plain ? [] : [...(designSystem ?? []), ...(components ?? [])] }, ASK_MS, null).then(heardPart),
     anchorOf: (selector) => ask<Anchor | null>({ what: "anchorOf", selector, owns: [...new URL(frame.src, window.location.href).searchParams.keys()] }, ASK_MS, null),

@@ -8,6 +8,7 @@ import { CanvasCamera, zoomAbout, type View as CameraView } from "@/lib/canvas-c
 import { dataUrlOf, encodeImage } from "@/lib/image";
 import { detectLayout, flow as flowLayout, paddingOf, type Layout } from "@/lib/canvas-layout";
 import { copiedFill } from "@/lib/canvas-clipboard";
+import { formatFilters, formatGradient, formatShadows } from "@/lib/css-look";
 import { fillsOf, readCanvas, STICKY_COLORS, writeCanvas, type CanvasFrame, type CanvasPage, type CanvasShape, type ExportSetting, type FillLayer, type Offsets, type Piece } from "@/lib/canvas-saved";
 import { COMPONENT_DRAG_TYPE } from "./components-panel";
 import { donate, expectCopy, giveUpCopy, hasStyledCopy, readThroughBridge, seedCopy, useCopiesChoice, useScreenCopy } from "@/lib/screen-copies";
@@ -35,6 +36,7 @@ import { controlParams, describeValues, embedded, PREVIEW_QUERY, variantControl,
 
 import { ComponentsFrame } from "./components-frame";
 import { Card, CommentCard, Composer, DraftPin, NOTE_GAP, NOTE_WIDTH, NoteMark, noteHeight, noteScale, Pin, PinTarget, type CommentsUi } from "./comment-parts";
+import type { DragMove } from "@/lib/drag-move";
 import { editable, type Part } from "@/lib/edit-part";
 
 import { TextInPlace } from "./edit-layer";
@@ -52,7 +54,7 @@ import { StickyNote } from "./sticky-note";
 import { PagePanel } from "./page-panel";
 import { STAGE as STAGE_ENTRIES, type StageEntry } from "@/components/design-system/stage-components";
 import { STUDIO_CANVAS, STUDIO_COMPONENTS, stageOf } from "@/lib/design-system/components";
-import { readInstance, toLayers } from "@/lib/detach-instance";
+import { readInstance, settleLinks, toLayers } from "@/lib/detach-instance";
 import { TYPE_SIZES } from "@/lib/design-system/type-scale";
 import { typeStylesNow } from "@/lib/design-system/type-styles";
 import { designSystemOf } from "@/lib/registry/actions";
@@ -127,7 +129,7 @@ const directOf = (piece: Piece | undefined, slug?: string): StageEntry | undefin
  * copy (`v0-0`), which is a dev server on another address: its pages can't be read as copies or have their presses played, so what was recorded stays on the pushed version it came from.
  */
 const onVersion = (url: string, base: string) => (base.startsWith("/p/") && !base.endsWith("/v0-0") && /^\/p\/[^/]+\/[^/]+/.test(url) ? url.replace(/^\/p\/[^/]+\/[^/]+/, base) : url);
-const pieceScreen = (piece: Piece, forkBase?: string, stage = STAGE_URL, base = ""): FlowScreen => piece.kind === "state" && piece.state ? { id: piece.id, name: piece.label, url: onVersion(piece.state.url, base), params: { ...piece.state.params, "studio-state": piece.id } } : piece.kind ? { id: piece.id, name: piece.label, url: LAYER, params: { kind: piece.kind, ...Object.fromEntries(Object.entries(piece.props).filter(([key]) => !(piece.kind === "text" && key === "w")).map(([key, value]) => [key, String(value)])) } } : ({ id: piece.id, name: piece.label, url: piece.fork && forkBase ? `${forkBase}/studio-stage` : stage, params: { id: piece.story, ...(Object.keys(piece.props).length ? { props: JSON.stringify(piece.props) } : {}), ...(piece.texts && Object.keys(piece.texts).length ? { texts: JSON.stringify(piece.texts) } : {}) } });
+const pieceScreen = (piece: Piece, forkBase?: string, stage = STAGE_URL, base = ""): FlowScreen => piece.kind === "state" && piece.state ? { id: piece.id, name: piece.label, url: onVersion(piece.state.url, base), params: { ...piece.state.params, ...(piece.state.steps?.length ? { "studio-state": piece.id } : {}) } } : piece.kind ? { id: piece.id, name: piece.label, url: LAYER, params: { kind: piece.kind, ...Object.fromEntries(Object.entries(piece.props).filter(([key]) => !(piece.kind === "text" && key === "w")).map(([key, value]) => [key, String(value)])) } } : ({ id: piece.id, name: piece.label, url: piece.fork && forkBase ? `${forkBase}/studio-stage` : stage, params: { id: piece.story, ...(Object.keys(piece.props).length ? { props: JSON.stringify(piece.props) } : {}), ...(piece.texts && Object.keys(piece.texts).length ? { texts: JSON.stringify(piece.texts) } : {}) } });
 /** The bar's frame menu: a frame to start from, or a section to hold frames. */
 const FRAME_OPTIONS: ToolOption[] = [
   { id: "frame", label: "Frame", icon: <FrameIcon className="size-4" />, shortcut: "F" },
@@ -176,8 +178,10 @@ const pictureOf = (name: string) => {
 const backgroundOf = (frame: CanvasFrame) => {
   const layers = fillsOf(frame)
     .filter((fill) => !fill.hidden)
-    .map((fill) => (fill.kind === "solid" ? `linear-gradient(${fill.color}, ${fill.color})` : pictureOf(fill.name) ? `url("${pictureOf(fill.name)}") ${FILL_MODES[fill.mode]}` : ""))
+    .map((fill) => (fill.kind === "solid" ? `linear-gradient(${fill.color}, ${fill.color})` : fill.kind === "gradient" ? formatGradient(fill) : pictureOf(fill.name) ? `url("${pictureOf(fill.name)}") ${FILL_MODES[fill.mode]}` : ""))
     .filter(Boolean);
+  // A snapshot's gradients are over everything else the frame has, as the page had them over its colour.
+  if (frame.extras?.gradient) layers.unshift(frame.extras.gradient);
   // A section with no fill of its own is tinted from the text colour, so it reads a little off the canvas in light and dark alike.
   if (frame.section && !frame.fills && !frame.fill && !frame.fillImage) return "linear-gradient(color-mix(in srgb, var(--foreground) var(--section-tint), transparent), color-mix(in srgb, var(--foreground) var(--section-tint), transparent))";
   return layers.length ? layers.join(", ") : "transparent";
@@ -240,6 +244,7 @@ const DOUBLE_TAP_MS = 320;
 /** A page counts as ready this long after it loads: measured, and its own entrance animations played out of sight. */
 const READY_AFTER_LOAD_MS = 700;
 /** What the loader says while the pages load; one is picked each time the canvas opens. */
+const LOADING_LINES = ["Making magic…", "Abracadabra…", "Conjuring your screens…", "A little bit of magic…"];
 /** A screen counts as ready after this long even if its page is still loading, so one slow page can't hold the canvas back. */
 const GIVE_UP_MS = 6000;
 /** The tallest a page is drawn, so one that grows with its window can't grow without end. */
@@ -423,6 +428,9 @@ export function FlowCanvas({
     onText: (part: Part, text: string) => void;
     /** An element picked, taken out (Delete): hidden at once, and removed from the code where it is written. */
     onRemove?: (part: Part) => void;
+    /** The picked element was dragged to a new place among its siblings, and why one can't be. */
+    onMove?: (move: DragMove) => void;
+    onRefuse?: (why: string) => void;
     busy: boolean;
     onPage: () => void;
   };
@@ -464,6 +472,7 @@ export function FlowCanvas({
   // That is once. A device switched on later has its screens put in place at once, each a breathing placeholder that
   // its page fades in over when it has loaded, so the room made for it is never blank; the rest stay as they are.
   const [readyIds, setReadyIds] = useState<ReadonlySet<string>>(new Set());
+  const [saying] = useState(() => LOADING_LINES[Math.floor(Math.random() * LOADING_LINES.length)]);
   const [revealed, setRevealed] = useState(false);
   // The canvas is on show once it has measured its room and been fitted: each screen is there from then, as its placeholder, and gives way to its page as that arrives.
   const [laidOut, setLaidOut] = useState(false);
@@ -473,6 +482,8 @@ export function FlowCanvas({
   }
   // A text is there as soon as it is drawn. Everything else is a page: it is there once it has loaded.
   const arrived = (id: string) => isDrawn(id) || readyIds.has(id);
+  // The loader is for a prototype's screens, which are placeholders until their pages are in. A canvas of frames, words and components has nothing to wait for.
+  const loadingScreens = !revealed && copies.some((copy) => !isPiece(copy.id));
   const without = (ids: ReadonlySet<string>, id: string) => {
     if (!ids.has(id)) return ids;
     const next = new Set(ids);
@@ -1310,7 +1321,7 @@ export function FlowCanvas({
   // A press on a screen or its name moves that screen (`screen`, from where it was: `origin`), and only that screen (or all that are
   // selected together, if it is one of them). One on the canvas around them draws a box that selects what it touches; with Space
   // held, a press anywhere pans instead, as in Figma.
-  const drag = useRef<{ x: number; y: number; from: View; moved: boolean; pan: boolean; /** Pressed with Space (or the middle button): only moves the view, and leaves the selection as it is. */ spaced?: boolean; lasso?: boolean; screen?: string; origin?: { x: number; y: number }; group?: GroupBase; /** Pressed with Alt: a copy is left behind once it is dragged. */ dup?: Chosen; /** What a copy would be of, kept from the press: Alt pressed later, during the drag, makes it then. */ canDup?: Chosen; /** The copy has been left: how far this goes is what ⌘D then repeats. */ copied?: boolean; /** Pressed with Alt on an element of a screen: it is being pulled out onto the canvas. */ pull?: { copyId: string } } | null>(null);
+  const drag = useRef<{ x: number; y: number; from: View; moved: boolean; pan: boolean; /** Pressed with Space (or the middle button): only moves the view, and leaves the selection as it is. */ spaced?: boolean; lasso?: boolean; screen?: string; origin?: { x: number; y: number }; group?: GroupBase; /** Pressed with Alt: a copy is left behind once it is dragged. */ dup?: Chosen; /** What a copy would be of, kept from the press: Alt pressed later, during the drag, makes it then. */ canDup?: Chosen; /** The copy has been left: how far this goes is what ⌘D then repeats. */ copied?: boolean; /** Pressed with Alt on an element of a screen: it is being pulled out onto the canvas. */ pull?: { copyId: string; /** Alt and Shift: made into a component of the project (a fork), not a snapshot. */ fork?: boolean }; /** Pressed on the picked element of a screen: it is being dragged among its siblings (the page draws it, see `drag-move.ts`). */ lift?: { copyId: string; selector: string; page: FramePage; state: "idle" | "starting" | "live" | "refused"; released: boolean; last: { x: number; y: number } | null } } | null>(null);
   const space = useRef(false);
   const [panning, setPanning] = useState(false);
   useEffect(() => {
@@ -2195,6 +2206,9 @@ export function FlowCanvas({
         // Changing any one thing about the type is no longer the style; choosing a style (`typeStyle` comes with it) is.
         if (!("typeStyle" in patch) && ("size" in patch || "weight" in patch || "lineHeight" in patch || "letterSpacing" in patch)) delete props.typeStyle;
         if ("typeStyle" in patch && !patch.typeStyle) delete props.typeStyle;
+        // Off is not kept: the text is as it was before.
+        for (const key of ["decoration", "textShadow"] as const) if (key in patch && !patch[key]) delete props[key];
+        if ("italic" in patch && !patch.italic) delete props.italic;
         return { ...piece, props };
       }),
     );
@@ -2520,7 +2534,7 @@ export function FlowCanvas({
   const heldPart = useRef<{ copyId: string; part: Part } | null>(null);
   const lastCopied = useRef<"layers" | "part">("layers");
   const copyChosen = (): Chosen | null => {
-    if (picked && editComponent && !viewOnly) {
+    if (picked && !viewOnly) {
       heldPart.current = { copyId: picked.copyId, part: picked.part };
       lastCopied.current = "part";
       pastes.current = 0;
@@ -2569,7 +2583,7 @@ export function FlowCanvas({
   // The element copied, pulled out as if it had been dragged: taken from its screen's page as it is now and put down in the middle of the view, each paste a little further along.
   const pastePart = () => {
     const taken = heldPart.current;
-    if (!taken || !editComponent || !box.current || !copyOf.has(taken.copyId)) return false;
+    if (!taken || !box.current || !copyOf.has(taken.copyId)) return false;
     const rect = box.current.getBoundingClientRect();
     pastes.current += 1;
     const step = 24 * (pastes.current - 1);
@@ -2583,7 +2597,7 @@ export function FlowCanvas({
   const pasteAt = (client: { x: number; y: number }) => {
     if (lastCopied.current === "part" && heldPart.current) {
       const taken = heldPart.current;
-      if (!editComponent || !copyOf.has(taken.copyId)) return false;
+      if (!copyOf.has(taken.copyId)) return false;
       pullFind.current = Promise.resolve({ part: taken.part, copyId: taken.copyId, page: pageFor(taken.copyId) ?? undefined });
       ghostAt.current = { x: client.x, y: client.y, grip: { x: 0, y: 0 } };
       void finishPull(client.x, client.y);
@@ -2833,11 +2847,36 @@ export function FlowCanvas({
     const chosen = inside && found.x >= inside.left && found.x <= inside.left + inside.width && found.y >= inside.top && found.y <= inside.top + inside.height ? picked!.part : null;
     return { part: chosen ?? (await found.page.partAt(found.x, found.y, false)), copyId, page: found.page };
   };
+  /**
+   * Let go of a pull, by default: the element is taken as it looks (see `readInstance`) and put on the canvas as layers of its own: a frame for each element, its words as
+   * text, its pictures kept with the canvas. No code is written and nothing is forked, so it works for anything on the page, production's own parts too; it is a picture of
+   * the element to work on here, not a link back to its code. The top left goes where the element was held (or the middle of it, where it was pasted).
+   */
+  const snapshotPulled = async (part: Part, page: FramePage | undefined, clientX: number, clientY: number) => {
+    const held = ghostAt.current;
+    const [width, height] = [Math.max(part.box.width, 8) * SCREEN_SCALE, Math.max(part.box.height, 8) * SCREEN_SCALE];
+    const size = { width: width * camera.target.scale, height: height * camera.target.scale };
+    setPulling({ x: held?.x ?? clientX - size.width / 2, y: held?.y ?? clientY - size.height / 2, ...size, grip: held?.grip ?? { x: 0.5, y: 0.5 }, busy: true });
+    const read = page ? await page.snapshot(part.selector).catch(() => null) : null;
+    setPulling(null);
+    if (!read) return picking?.onRefuse?.("That part couldn't be read off the page. Restart the project's server if it is a live one, then try again.");
+    const where = held ? worldAt(held.x, held.y) : worldAt(clientX - size.width / 2, clientY - size.height / 2);
+    const name = part.tag === "svg" || !part.tag ? "Element" : part.tag.toLowerCase();
+    const made = toLayers(settleLinks(read.tree), where, { scale: SCREEN_SCALE, parent: frameAt(where.x + width / 2, where.y + height / 2), name, id: rand, picture: storeDataUrl });
+    setShapes((was) => [...was, ...made.frames]);
+    setPieces((was) => [...was, ...made.pieces.map((one) => one.piece)]);
+    setOffsets((was) => ({ ...was, ...Object.fromEntries(made.pieces.map((one) => [copyKey("stage", one.piece.id), { x: one.x, y: one.y - LABEL_HEIGHT }])) }));
+    setBunch({ copies: [], frames: [] });
+    setSelected(null);
+    setShape(made.root);
+  };
   /** Let go of a pull: the element is taken out (a moment, with the place it will be pulsing), and put down where the pointer is, as a fork. */
-  const finishPull = async (clientX: number, clientY: number) => {
+  const finishPull = async (clientX: number, clientY: number, fork = false) => {
     const found = await pullFind.current;
     pullFind.current = null;
-    if (!found || !editComponent) return;
+    if (!found?.part) return;
+    if (!fork) return void snapshotPulled(found.part, found.page, clientX, clientY);
+    if (!editComponent) return;
     const part = found.part;
     // What the page has it as now: the component it is the top of, if it is, and the ones that drew it, each with what it was given.
     const captured = part && found.page ? await found.page.capture(part.selector) : null;
@@ -2858,18 +2897,34 @@ export function FlowCanvas({
     piece.dropped = { width, height };
     putDown(piece, held ? worldAt(held.x, held.y) : worldAt(clientX, clientY), !held);
   };
+  /** Let go of an element being dragged among its siblings: the move it makes goes to the edits, or why it can't be made. */
+  const endLift = async (lift: NonNullable<NonNullable<typeof drag.current>["lift"]>) => {
+    const dropped = await lift.page.dragEnd();
+    if (!dropped) return;
+    if ("why" in dropped) picking?.onRefuse?.(dropped.why);
+    else picking?.onMove?.(dropped);
+  };
   const grab = (event: React.PointerEvent, id: string) => {
     // With Space held, a press on a screen pans like anywhere else.
     if (placing || space.current) return;
     event.stopPropagation();
     // Alt on a screen of the prototype (a piece is copied, as it always was): the element under the pointer is pulled out, to be a component of its own on the canvas.
-    if (event.altKey && !viewOnly && (!isPiece(id) || pieceByKey(id)?.kind === "state") && editComponent && picking) {
-      drag.current = { x: event.clientX, y: event.clientY, from: camera.target, moved: false, pan: false, pull: { copyId: id } };
+    if (event.altKey && !viewOnly && (!isPiece(id) || pieceByKey(id)?.kind === "state") && picking) {
+      drag.current = { x: event.clientX, y: event.clientY, from: camera.target, moved: false, pan: false, pull: { copyId: id, fork: event.shiftKey } };
       pullPicked.current = null;
       ghostAt.current = null;
       pullFind.current = findPulled(id, event.clientX, event.clientY);
       void pullFind.current.then((found) => (pullPicked.current = found.part ? { left: found.part.box.left, top: found.part.box.top, width: found.part.box.width, height: found.part.box.height } : null));
       return;
+    }
+    // A press on the element that is picked in this screen drags that element among its siblings, not the screen.
+    if (!event.altKey && !viewOnly && picking?.onMove && picked && picked.copyId === id) {
+      const found = pointIn(event.clientX, event.clientY);
+      const { left, top, width, height } = picked.part.box;
+      if (found && found.copy.id === id && found.x >= left && found.x <= left + width && found.y >= top && found.y <= top + height) {
+        drag.current = { x: event.clientX, y: event.clientY, from: camera.target, moved: false, pan: false, lift: { copyId: id, selector: picked.part.selector, page: found.page, state: "idle", released: false, last: { x: found.x, y: found.y } } };
+        return;
+      }
     }
     const alone = !bunch.copies.includes(id);
     // What a copy would be of is kept even without Alt: pressed during the drag, it is made then, as if it had been held from the start.
@@ -3322,7 +3377,7 @@ export function FlowCanvas({
     }
     const rect = box.current!.getBoundingClientRect();
     // On the bare canvas there is nothing selected to act on: the menu is only for putting down what was copied.
-    const paste = lastCopied.current === "part" ? !!heldPart.current && !!editComponent : !!held.current;
+    const paste = lastCopied.current === "part" ? !!heldPart.current : !!held.current;
     setMenu({ x: event.clientX - rect.left, y: event.clientY - rect.top, client: { x: event.clientX, y: event.clientY }, paste, bare: !on.copy && !on.frame });
   };
   useEffect(() => {
@@ -4597,14 +4652,17 @@ export function FlowCanvas({
     setProbed(true);
   }, [base]);
   // Any other working copy runs on a dev server the studio can't look into: a few hidden frames read its screens through the prototype's bridge, in turn, instead of every screen being a live app at once.
-  const bridgeOn = probed && !oneApp && base.endsWith("/v0-0");
+  // The one-app page makes the screens of the flow; recorded screens (addresses of their own) are still read through the bridge.
+  const bridgeOn = probed && base.endsWith("/v0-0");
   const oneAppLayer = useRef<HTMLIFrameElement>(null);
   const [oneAppDone, setOneAppDone] = useState(false);
   const srcOfScreen = (screen: FlowScreen) => `${withParams(screen.url ?? base, screen.params)}${Object.keys(screen.params).length ? "&" : "?"}${PREVIEW_QUERY}`;
   const onOneApp = (id: string, screen: FlowScreen) => oneApp && !screen.url && !isPiece(id) && copyOf.has(id) && inIsolation(id);
-  const onBridge = (id: string, screen: FlowScreen) => bridgeOn && asCopies && !screen.url && !isPiece(id) && copyOf.has(id) && inIsolation(id);
-  const bridgeScreens = kept.filter(({ id, screen }) => onBridge(id, screen)).map(({ id, screen, device: on }) => ({ id, src: srcOfScreen(screen), width: on.width, viewport: on.height }));
-  const bridgeSet = JSON.stringify(bridgeScreens.map((one) => [one.id, one.src, one.width]));
+  // A recorded screen with nothing pressed is only an address, so it is read like any other; one with presses to replay stays a page until they can be played inside it.
+  const addressOnly = (id: string) => { const piece = pieceByKey(id); return piece?.kind === "state" && !!piece.state && !piece.state.steps?.length; };
+  const onBridge = (id: string, screen: FlowScreen) => bridgeOn && asCopies && (isPiece(id) ? addressOnly(id) : !oneApp && !screen.url) && copyOf.has(id) && inIsolation(id);
+  const bridgeScreens = kept.filter(({ id, screen }) => onBridge(id, screen)).map(({ id, screen, device: on }) => ({ id, src: srcOfScreen(screen), width: on.width, viewport: on.height, height: pieceByKey(id)?.kind === "state" ? pageHeight(id) : 0 }));
+  const bridgeSet = JSON.stringify(bridgeScreens.map((one) => [one.id, one.src, one.width, one.height]));
   const bridgeLatest = useRef(bridgeScreens);
   useEffect(() => {
     bridgeLatest.current = bridgeScreens;
@@ -4637,7 +4695,7 @@ export function FlowCanvas({
   const sized = !!size;
   useEffect(() => {
     if (!sized) return;
-    for (const one of bridgeLatest.current) readThroughBridge({ src: one.src, width: one.width, viewport: one.viewport, to: base.replace(/\/$/, ""), rank: nearView.current(one.id) });
+    for (const one of bridgeLatest.current) readThroughBridge({ src: one.src, width: one.width, height: one.height, viewport: one.viewport, to: base.replace(/\/$/, ""), rank: nearView.current(one.id) });
   }, [bridgeSet, base, sized]);
   const oneAppSet = JSON.stringify(oneAppScreens.map((one) => [one.id, one.src, one.width]));
   const oneAppSize = { width: Math.max(1, ...oneAppScreens.map((one) => one.x + one.width)), height: Math.max(1, ...oneAppScreens.map((one) => one.y + one.height)) };
@@ -4886,7 +4944,7 @@ export function FlowCanvas({
     } else if (menu.bare) {
       sections.push([{ label: "Paste here", run: () => pasteAt(menu.client), off: !menu.paste }, { label: "Select all", keys: "⌘A", run: () => void clipNow.current.selectAll() }], view);
     } else {
-      const canCopy = anySelected || !!(picked && editComponent);
+      const canCopy = anySelected || !!picked;
       sections.push(
         link,
         [
@@ -5021,6 +5079,26 @@ export function FlowCanvas({
         const dy = event.clientY - start.y;
         if (!start.moved && Math.hypot(dx, dy) < 4) return;
         start.moved = true;
+        if (start.lift) {
+          const lift = start.lift;
+          // Where the pointer is in the screen's own pixels, also when it has left the screen.
+          const rect = box.current?.getBoundingClientRect();
+          const spot = at(lift.copyId);
+          if (rect) lift.last = { x: (event.clientX - rect.left - camera.target.x) / camera.target.scale / SCREEN_SCALE - spot.x / SCREEN_SCALE, y: (event.clientY - rect.top - camera.target.y) / camera.target.scale / SCREEN_SCALE - spot.y / SCREEN_SCALE };
+          if (lift.state === "idle" && lift.last) {
+            lift.state = "starting";
+            void lift.page.dragStart(lift.selector, lift.last.x, lift.last.y).then((why) => {
+              lift.state = why ? "refused" : "live";
+              if (why) {
+                picking?.onRefuse?.(why);
+                return;
+              }
+              if (lift.last) lift.page.dragMove(lift.last.x, lift.last.y);
+              if (lift.released) void endLift(lift);
+            });
+          } else if (lift.state === "live" && lift.last) lift.page.dragMove(lift.last.x, lift.last.y);
+          return;
+        }
         if (start.pull) {
           // The outline is the element, held where it was pressed: the pointer keeps the same place on it as it moves.
           const picked = pullPicked.current;
@@ -5105,9 +5183,17 @@ export function FlowCanvas({
       onPointerUp={(event) => {
         const done = drag.current;
         clearGuides();
+        if (done?.lift) {
+          window.setTimeout(() => (drag.current = null), 0);
+          if (done.moved) {
+            done.lift.released = true;
+            if (done.lift.state === "live") void endLift(done.lift);
+          }
+          return;
+        }
         if (done?.pull) {
           window.setTimeout(() => (drag.current = null), 0);
-          if (done.moved) void finishPull(event.clientX, event.clientY);
+          if (done.moved) void finishPull(event.clientX, event.clientY, done.pull.fork);
           else setPulling(null);
           return;
         }
@@ -5441,7 +5527,7 @@ export function FlowCanvas({
               }
             }}
             onPointerDown={(event) => event.stopPropagation()}
-            style={{ left: at(writing).x, top: at(writing).y, fontSize: Number(pieceByKey(writing)?.props.size) || 24, fontWeight: Number(pieceByKey(writing)?.props.weight) || 400, color: String(pieceByKey(writing)?.props.color ?? "#111111"), textAlign: (pieceByKey(writing)?.props.align as React.CSSProperties["textAlign"]) ?? "left", fontFamily: pieceByKey(writing)?.props.family === "diatype" ? "var(--font-diatype), \"ABC Diatype\", system-ui, sans-serif" : undefined, lineHeight: (Number(pieceByKey(writing)?.props.lineHeight) || 130) / 100, letterSpacing: Number(pieceByKey(writing)?.props.letterSpacing) ? `${Number(pieceByKey(writing)?.props.letterSpacing) / 100}em` : 0, transform: `scale(${SCREEN_SCALE})`, transformOrigin: "top left", outline: `${2 / view.scale / SCREEN_SCALE}px solid var(--selection)`, borderRadius: 0 } as React.CSSProperties}
+            style={{ left: at(writing).x, top: at(writing).y, fontSize: Number(pieceByKey(writing)?.props.size) || 24, fontWeight: Number(pieceByKey(writing)?.props.weight) || 400, color: String(pieceByKey(writing)?.props.color ?? "#111111"), textAlign: (pieceByKey(writing)?.props.align as React.CSSProperties["textAlign"]) ?? "left", fontFamily: typeof pieceByKey(writing)?.props.fontFace === "string" && pieceByKey(writing)?.props.fontFace ? String(pieceByKey(writing)?.props.fontFace) : pieceByKey(writing)?.props.family === "diatype" ? "var(--font-diatype), \"ABC Diatype\", system-ui, sans-serif" : undefined, fontStyle: pieceByKey(writing)?.props.italic ? "italic" : undefined, lineHeight: (Number(pieceByKey(writing)?.props.lineHeight) || 130) / 100, letterSpacing: Number(pieceByKey(writing)?.props.letterSpacing) ? `${Number(pieceByKey(writing)?.props.letterSpacing) / 100}em` : 0, transform: `scale(${SCREEN_SCALE})`, transformOrigin: "top left", outline: `${2 / view.scale / SCREEN_SCALE}px solid var(--selection)`, borderRadius: 0 } as React.CSSProperties}
             className="absolute m-0 box-content block resize-none overflow-hidden whitespace-pre border-0 bg-transparent p-0 subpixel-antialiased font-[-apple-system,BlinkMacSystemFont,'Segoe_UI',system-ui,sans-serif] font-normal text-[#111]"
           />
         ) : null}
@@ -5510,6 +5596,21 @@ export function FlowCanvas({
           />
         </span>
       ) : null}
+      {/* While the pages load: a quiet loader in the middle, which gives way as they arrive. */}
+      <div
+        aria-live="polite"
+        className={`pointer-events-none absolute inset-0 z-[var(--z-raised)] grid place-items-center transition-opacity duration-[var(--dur-standard)] ease-[var(--curve-standard)] ${loadingScreens ? "" : "opacity-0"}`}
+      >
+        <div className="flex flex-col items-center gap-3">
+          {/* Turns; with reduced motion it breathes instead, so it still says something is happening. */}
+          <svg aria-hidden viewBox="0 0 24 24" className="spin size-7 text-foreground-muted">
+            <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" strokeOpacity="0.2" strokeWidth="2.5" />
+            <path d="M12 3a9 9 0 0 1 9 9" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
+          </svg>
+          <span className="text-14 text-foreground-muted">{saying}</span>
+        </div>
+      </div>
+
       {placing ? (
         <div
           onClick={(event) => void place(event)}
@@ -6145,7 +6246,7 @@ export function FlowCanvas({
               instance={!!piece.instance}
               component={!piece.kind && !isMaster(piece) ? { onFork: editComponent && !piece.fork && !directOf(piece, cloud?.slug) ? () => forkPiece(piece) : undefined, onDetach: directOf(piece, cloud?.slug) ? () => void detachInstance(selected) : undefined, forking: editComponent?.busy, props: propsShown?.id === selected ? Object.entries(propsShown.values).map(([key, value]) => ({ key, value, changed: key in piece.props, options: optionsOf(key) })) : [], onProp: (key, value) => setPieces((all) => all.map((one) => (copyKey("stage", one.id) === selected ? { ...one, props: { ...one.props, [key]: value } } : one))), variants: variants.map((one) => ({ id: one.id, label: variantLabel(one.name) })), current: piece.story, changed: Object.keys(piece.props).length > 0, onVariant: (story) => showVariant(selected, story), onReset: () => showVariant(selected, piece.story) } : undefined}
               image={piece.kind === "image" ? { fit: piece.props.fit === "fit" || piece.props.fit === "stretch" ? piece.props.fit : "fill", onFit: (fit) => setPieces((all) => all.map((one) => (copyKey("stage", one.id) === selected ? { ...one, props: { ...one.props, fit } } : one))), onReplace: (file) => replaceImage(selected, file) } : undefined}
-              text={piece.kind === "text" ? { size: Number(piece.props.size) || 24, typeStyle: typeof piece.props.typeStyle === "string" ? piece.props.typeStyle : undefined, sizeVar: typeof piece.props.sizeVar === "string" ? piece.props.sizeVar : undefined, weight: Number(piece.props.weight) || 400, color: String(piece.props.color ?? "#111111"), align: (piece.props.align as TextStyle["align"]) ?? "left", family: piece.props.family ? String(piece.props.family) : undefined, lineHeight: Number(piece.props.lineHeight) || undefined, letterSpacing: Number(piece.props.letterSpacing) || undefined } : undefined}
+              text={piece.kind === "text" ? { size: Number(piece.props.size) || 24, typeStyle: typeof piece.props.typeStyle === "string" ? piece.props.typeStyle : undefined, sizeVar: typeof piece.props.sizeVar === "string" ? piece.props.sizeVar : undefined, weight: Number(piece.props.weight) || 400, color: String(piece.props.color ?? "#111111"), align: (piece.props.align as TextStyle["align"]) ?? "left", italic: !!piece.props.italic, decoration: typeof piece.props.decoration === "string" && piece.props.decoration ? piece.props.decoration : undefined, textShadow: typeof piece.props.textShadow === "string" && piece.props.textShadow ? piece.props.textShadow : undefined, family: piece.props.family ? String(piece.props.family) : undefined, lineHeight: Number(piece.props.lineHeight) || undefined, letterSpacing: Number(piece.props.letterSpacing) || undefined } : undefined}
               onText={(patch) => styleText(selected, patch)}
               typeStyles={cloud?.slug === STUDIO_CANVAS ? typeStylesNow() : undefined}
               sizeTokens={cloud?.slug === STUDIO_CANVAS ? TYPE_SIZES.map((px) => ({ name: `text-${px}`, value: `--fs-${px}`, px })) : undefined}
@@ -6834,10 +6935,14 @@ const FrameBox = memo(function FrameBox({ one, clip, hidden, locked, outline, sc
         opacity: one.opacity,
         clipPath: clip,
         background: drawnAsLines(one.shape) ? "transparent" : backgroundOf(one),
-        borderRadius: one.shape === "ellipse" ? "50%" : one.radius,
+        borderRadius: one.shape === "ellipse" ? "50%" : one.extras?.corners ? one.extras.corners.map((corner) => `${corner}px`).join(" ") : one.radius,
         display: hidden ? "none" : undefined,
         pointerEvents: locked ? "none" : undefined,
-        boxShadow: one.shape === "sticky" ? "var(--elev-floating)" : one.stroke ? `inset 0 0 0 ${one.strokeWidth ?? 1}px ${one.stroke}` : undefined,
+        boxShadow: one.shape === "sticky" ? "var(--elev-floating)" : [one.stroke ? `inset 0 0 0 ${one.strokeWidth ?? 1}px ${one.stroke}` : "", formatShadows(one.extras?.shadows)].filter(Boolean).join(", ") || undefined,
+        filter: formatFilters(one.extras?.filter) || undefined,
+        backdropFilter: formatFilters(one.extras?.backdrop) || undefined,
+        mixBlendMode: one.extras?.blend as React.CSSProperties["mixBlendMode"],
+        transform: [one.extras?.rotation ? `rotate(${one.extras.rotation}deg)` : "", one.extras?.matrix ? `matrix(${one.extras.matrix.join(", ")}, 0, 0)` : ""].filter(Boolean).join(" ") || undefined,
         outline: outline === "drop" ? `${3 / scale}px solid var(--selection)` : outline === "selected" ? `${2 / scale}px solid var(--selection)` : undefined,
         outlineOffset: 0,
         transition: popping ? "width var(--dur-fast) var(--curve-spatial)" : undefined,
@@ -6857,6 +6962,9 @@ const FrameBox = memo(function FrameBox({ one, clip, hidden, locked, outline, sc
             <polyline points={(one.points ?? []).map(([x, y]) => `${x * one.width},${y * one.height}`).join(" ")} fill="none" stroke={one.stroke ?? "#111111"} strokeWidth={one.strokeWidth ?? 1} strokeLinejoin="round" strokeLinecap="round" />
           )}
         </svg>
+      ) : null}
+      {one.extras?.border ? (
+        <div aria-hidden className="pointer-events-none absolute inset-0" style={{ borderStyle: one.extras.border.style, borderColor: one.extras.border.color, borderWidth: one.extras.border.widths.map((width) => `${width}px`).join(" "), borderRadius: "inherit" }} />
       ) : null}
       {hovered && !outline ? <HoverRing radius={one.shape === "ellipse" ? "50%" : one.radius} camera={camera} /> : null}
     </div>
@@ -6902,6 +7010,10 @@ const NO_PAGE: FramePage = {
   tree: async () => null,
   partOf: async () => null,
   editTarget: async () => null,
+  snapshot: async () => null,
+  dragStart: async () => "Dragging in place works on a live prototype for now.",
+  dragMove: () => {},
+  dragEnd: async () => null,
   boxOf: async () => null,
 };
 
@@ -6966,7 +7078,11 @@ const TextBox = memo(function TextBox({ id, piece, label, index, left, top, widt
           data-theme={props.theme === "dark" || props.theme === "light" ? props.theme : undefined}
           style={{
             display: "inline-block",
-            fontFamily: props.family === "diatype" ? '"ABC Diatype", -apple-system, BlinkMacSystemFont, system-ui, sans-serif' : TEXT_FACE,
+            // The face a snapshot was taken in, by its own stack (a copy brings the page's `@font-face` rules, so the studio has it), else the studio's own.
+            fontFamily: typeof props.fontFace === "string" && props.fontFace ? props.fontFace : props.family === "diatype" ? '"ABC Diatype", -apple-system, BlinkMacSystemFont, system-ui, sans-serif' : TEXT_FACE,
+            fontStyle: props.italic ? "italic" : undefined,
+            textDecoration: typeof props.decoration === "string" ? props.decoration : undefined,
+            textShadow: typeof props.textShadow === "string" ? props.textShadow : undefined,
             fontSize: style ? `var(--type-${style}-size)` : (linked(props.sizeVar) ?? size),
             fontWeight: style ? `var(--type-${style}-weight)` : weight,
             lineHeight: style ? `var(--type-${style}-leading)` : (linked(props.leadingVar) ?? (lineHeight ? lineHeight / 100 : 1.3)),

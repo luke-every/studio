@@ -11,7 +11,9 @@ import { copiedFill } from "@/lib/canvas-clipboard";
 import { toHex } from "@/lib/edit-dom";
 import type { TypeStyle } from "@/lib/design-system/type-styles";
 import { ExportSection } from "@/components/prototype/export-section";
-import { fillsOf, type CanvasFrame, type ExportSetting, type FillLayer } from "@/lib/canvas-saved";
+import { fillsOf, type CanvasFrame, type ExportSetting, type FillLayer, type FrameExtras } from "@/lib/canvas-saved";
+import { formatGradient } from "@/lib/css-look";
+import { asRgb, BlendRow, TextShadowSection, CornerFields, EffectsSection, GradientEditor, newGradient, number, px, StrokeSides, withExtras, type Border } from "@/components/prototype/frame-effects";
 
 type Mode = "fixed" | "hug" | "fill";
 /** How a frame lays out what is in it: nothing (freeform: things stay where they were put), or a row or a column. */
@@ -298,7 +300,19 @@ function FillsSection({ frame, surface, pictures, onChange, onPick }: { frame: C
               }}
               className={`-mx-2 rounded-[var(--r-md)] px-2 py-1 outline-none focus:bg-[var(--selection-muted)] ${layer.hidden ? "opacity-50" : ""}`}
             >
-              {layer.kind === "image" ? (
+              {layer.kind === "gradient" ? (
+                <div className="flex h-7 items-center gap-2 rounded-[var(--r-md)] bg-surface-inset pl-1.5 pr-1 text-11">
+                  <button
+                    type="button"
+                    aria-label="Fill, gradient"
+                    onClick={() => setOpen((now) => (now === at ? null : at))}
+                    style={{ background: formatGradient(layer) }}
+                    className="size-4 shrink-0 cursor-pointer overflow-hidden rounded-[var(--r-sm)] border border-border"
+                  />
+                  <span className="flex-1 text-foreground">{{ linear: "Linear gradient", radial: "Radial gradient", conic: "Angular gradient" }[layer.shape]}</span>
+                  {trailing}
+                </div>
+              ) : layer.kind === "image" ? (
                 <div className="flex h-7 items-center gap-2 rounded-[var(--r-md)] bg-surface-inset pl-1.5 pr-1 text-11">
                   <button
                     type="button"
@@ -331,20 +345,30 @@ function FillsSection({ frame, surface, pictures, onChange, onPick }: { frame: C
               <div className="flex flex-col gap-2 rounded-[var(--r-md)] border border-border p-2">
                 <Choice
                   label="Fill type"
-                  value={layer.kind}
+                  value={layer.kind === "gradient" ? layer.shape : layer.kind}
                   options={[
                     { value: "solid", title: "Solid", icon: <span className="text-11">Solid</span> },
+                    { value: "linear", title: "Linear gradient", icon: <span className="text-11">Linear</span> },
+                    { value: "radial", title: "Radial gradient", icon: <span className="text-11">Radial</span> },
+                    { value: "conic", title: "Angular gradient", icon: <span className="text-11">Angular</span> },
                     { value: "image", title: "Image", icon: <span className="text-11">Image</span> },
                   ]}
                   onChange={(kind) => {
-                    if (kind === "solid" && layer.kind !== "solid") replace(at, { kind: "solid", color: "#d9d9d9" });
+                    // A gradient begins from the colour it replaces, fading out.
+                    const from = layer.kind === "solid" ? layer.color : layer.kind === "gradient" ? layer.stops[0].color : "#d9d9d9";
+                    if (kind === "linear" || kind === "radial" || kind === "conic") {
+                      if (layer.kind === "gradient") replace(at, { ...layer, shape: kind, at: kind === "linear" ? undefined : (layer.at ?? { x: 50, y: 50 }) });
+                      else replace(at, newGradient(kind, from));
+                    } else if (kind === "solid" && layer.kind !== "solid") replace(at, { kind: "solid", color: from });
                     else if (kind === "image" && layer.kind !== "image") {
                       picking.current = at;
                       input.current?.click();
                     }
                   }}
                 />
-                {layer.kind === "image" ? (
+                {layer.kind === "gradient" ? (
+                  <GradientEditor layer={layer} onChange={(next) => replace(at, next)} />
+                ) : layer.kind === "image" ? (
                   <>
                     {preview ? (
                       // eslint-disable-next-line @next/next/no-img-element
@@ -401,17 +425,6 @@ function FillsSection({ frame, surface, pictures, onChange, onPick }: { frame: C
     </Section>
   );
 }
-
-const px = (n: number) => `${Math.round(n * 100) / 100}px`;
-
-const number = (css: string) => parseFloat(css) || 0;
-/** The colour field reads colours as the browser reports them (`rgb(...)`), and a frame's fill is kept as it was typed (`#fff`), so it is put the same way. */
-const asRgb = (css: string) => {
-  const hex = css.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i)?.[1];
-  if (!hex) return css;
-  const full = hex.length === 3 ? hex.replace(/./g, "$&$&") : hex;
-  return `rgb(${parseInt(full.slice(0, 2), 16)}, ${parseInt(full.slice(2, 4), 16)}, ${parseInt(full.slice(4, 6), 16)})`;
-};
 
 /**
  * A frame drawn on the canvas, as things to change: what it is called, where it is and how big, and how it looks. Changes
@@ -487,38 +500,84 @@ function ConstraintsField({ pin }: { pin: PinPanel }) {
 }
 
 /** How it looks, the same for every layer: how see-through it is, and (where it has corners to round) how round. */
-function AppearanceSection({ canRound, radius, opacity, unit, onRadius, onOpacity }: { canRound: boolean; radius?: number; opacity?: number; unit: number; onRadius: (radius: number) => void; onOpacity: (opacity: number) => void }) {
+function AppearanceSection({ canRound, radius, opacity, unit, onRadius, onOpacity, extras, onFrame }: { canRound: boolean; radius?: number; opacity?: number; unit: number; onRadius: (radius: number) => void; onOpacity: (opacity: number) => void; /** For a frame: its looks beyond the fields here (corners that differ, turn, blend), and how a change to them is put to the frame. */ extras?: FrameExtras; onFrame?: (patch: Partial<CanvasFrame>) => void }) {
+  const corners = extras?.corners;
+  const roundGlyph = <Glyph><path d="M2.5 6V4.5a2 2 0 0 1 2-2H6M10 2.5h1.5a2 2 0 0 1 2 2V6M13.5 10v1.5a2 2 0 0 1-2 2H10M6 13.5H4.5a2 2 0 0 1-2-2V10" /></Glyph>;
   return (
     <Section title="Appearance">
       <Row>
         <NumberField unit="opacity" glyph={<Glyph><rect x="2.5" y="2.5" width="11" height="11" rx="2" /><path d="M2.5 9 9 2.5M2.5 13.5 13.5 2.5M7 13.5l6.5-6.5" /></Glyph>} label="Opacity" caption="Opacity" value={String(opacity ?? 1)} onCommit={(css) => onOpacity(Number(css))} />
-        {canRound ? <NumberField glyph={<Glyph><path d="M2.5 6V4.5a2 2 0 0 1 2-2H6M10 2.5h1.5a2 2 0 0 1 2 2V6M13.5 10v1.5a2 2 0 0 1-2 2H10M6 13.5H4.5a2 2 0 0 1-2-2V10" /></Glyph>} label="Corner radius" caption="Corner radius" value={px((radius ?? 0) * unit)} onCommit={(css) => onRadius(Math.max(0, number(css)) / unit)} /> : null}
+        {canRound ? (
+          <NumberField
+            glyph={roundGlyph}
+            label="Corner radius"
+            caption="Corner radius"
+            mixed={!!corners && corners.some((one) => one !== corners[0])}
+            value={px((corners?.[0] ?? radius ?? 0) * unit)}
+            onCommit={(css) => {
+              const next = Math.max(0, number(css)) / unit;
+              // One radius for all four corners again.
+              if (onFrame) onFrame({ radius: next, extras: withExtras(extras, { corners: undefined }) });
+              else onRadius(next);
+            }}
+            trailing={
+              onFrame ? (
+                <button
+                  type="button"
+                  aria-label="Corners separately"
+                  aria-pressed={!!corners}
+                  title="Corners separately"
+                  onClick={() => onFrame({ extras: withExtras(extras, { corners: corners ? undefined : [radius ?? 0, radius ?? 0, radius ?? 0, radius ?? 0] }) })}
+                  className={`grid size-5 place-items-center rounded-[var(--r-xs)] transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] hover:text-foreground ${corners ? "text-foreground" : "text-foreground-muted"}`}
+                >
+                  <Glyph><path d="M2.5 6V4.5a2 2 0 0 1 2-2H6M13.5 10v1.5a2 2 0 0 1-2 2H10" /></Glyph>
+                </button>
+              ) : undefined
+            }
+          />
+        ) : null}
+        {canRound && corners && onFrame ? <CornerFields corners={corners} unit={unit} onChange={(next) => onFrame({ radius: Math.max(...next), extras: withExtras(extras, { corners: next }) })} /> : null}
       </Row>
+      {onFrame ? <BlendRow extras={extras} onExtras={(patch) => onFrame({ extras: withExtras(extras, patch) })} /> : null}
     </Section>
   );
 }
 
 /** A line round the edge, the same for every layer; a plus until it has one. `always` for what is nothing but a line (a line, an arrow). */
-function StrokeSection({ stroke, width, always, unit, onChange }: { stroke?: string; width?: number; always?: boolean; unit: number; onChange: (stroke: string | undefined, width: number | undefined) => void }) {
+function StrokeSection({ stroke, width, always, unit, onChange, sides }: { stroke?: string; width?: number; always?: boolean; unit: number; onChange: (stroke: string | undefined, width: number | undefined) => void; /** For a frame: the border that is dashed or on some sides only, which the colour and width then come from (see `borderPatch`). */ sides?: { border: Border | undefined; onChange: (border: Border | undefined) => void } }) {
+  // The plain stroke and the other kind of border are one border to look at.
+  const border: Border | undefined = sides?.border ?? (stroke ? { widths: [width ?? 1 / unit, width ?? 1 / unit, width ?? 1 / unit, width ?? 1 / unit], style: "solid", color: stroke } : undefined);
   return (
     <Section
       title="Stroke"
-      applied={!!stroke || !!always}
+      applied={!!stroke || !!always || !!sides?.border}
       onAdd={() => onChange("#000000", 1 / unit)}
-      action={always ? undefined : <PanelButton label="Remove stroke" onClick={() => onChange(undefined, undefined)}>−</PanelButton>}
+      action={always ? undefined : <PanelButton label="Remove stroke" onClick={() => (sides ? sides.onChange(undefined) : onChange(undefined, undefined))}>−</PanelButton>}
     >
-      <Row>
-        <TokenColourField label="Stroke" caption="Colour" value={asRgb(stroke ?? "#000000")} onCommit={(css) => onChange(css, width ?? 1 / unit)} />
-        <NumberField
-          glyph={<span className="text-11">W</span>}
-          label="Stroke width"
-          caption="Width"
-          value={px((stroke ? (width ?? 1 / unit) : 0) * unit)}
-          onCommit={(css) => (number(css) > 0 ? onChange(stroke ?? "#000000", number(css) / unit) : onChange(undefined, undefined))}
-        />
-      </Row>
+      {sides ? (
+        <StrokeSides border={border} unit={unit} onChange={sides.onChange} />
+      ) : (
+        <Row>
+          <TokenColourField label="Stroke" caption="Colour" value={asRgb(stroke ?? "#000000")} onCommit={(css) => onChange(css, width ?? 1 / unit)} />
+          <NumberField
+            glyph={<span className="text-11">W</span>}
+            label="Stroke width"
+            caption="Width"
+            value={px((stroke ? (width ?? 1 / unit) : 0) * unit)}
+            onCommit={(css) => (number(css) > 0 ? onChange(stroke ?? "#000000", number(css) / unit) : onChange(undefined, undefined))}
+          />
+        </Row>
+      )}
     </Section>
   );
+}
+
+/** A frame's border put as the fields that keep it: an even solid line is its `stroke`, anything else (dashed, dotted, a side more than another) is the extras' `border`. */
+function borderPatch(frame: CanvasFrame, border: Border | undefined): Partial<CanvasFrame> {
+  if (!border) return { stroke: undefined, strokeWidth: undefined, extras: withExtras(frame.extras, { border: undefined }) };
+  const even = border.widths.every((one) => one === border.widths[0]);
+  if (even && border.style === "solid") return { stroke: border.color, strokeWidth: border.widths[0], extras: withExtras(frame.extras, { border: undefined }) };
+  return { stroke: undefined, strokeWidth: undefined, extras: withExtras(frame.extras, { border }) };
 }
 
 /** A layer's Export rows and what makes the files: `name` is the layer's, for the button. */
@@ -703,10 +762,20 @@ export function FramePanel({ origin, exporting, frame, unit, surface, inLayout, 
         unit={unit}
         onRadius={(radius) => onChange({ radius })}
         onOpacity={(opacity) => onChange({ opacity })}
+        extras={frame.extras}
+        onFrame={onChange}
       />
       {frame.shape !== "line" && frame.shape !== "arrow" ? <FillsSection frame={frame} surface={surface} pictures={pictures} onChange={onChange} onPick={onFillImage} /> : null}
       {/* A line or an arrow is its stroke, so it always has one; anything else has a stroke when it is added. */}
-      <StrokeSection stroke={frame.stroke} width={frame.strokeWidth} always={frame.shape === "line" || frame.shape === "arrow"} unit={unit} onChange={(stroke, strokeWidth) => onChange({ stroke, strokeWidth })} />
+      <StrokeSection
+        stroke={frame.stroke}
+        width={frame.strokeWidth}
+        always={frame.shape === "line" || frame.shape === "arrow"}
+        unit={unit}
+        onChange={(stroke, strokeWidth) => onChange({ stroke, strokeWidth })}
+        sides={frame.shape === "line" || frame.shape === "arrow" ? undefined : { border: frame.extras?.border, onChange: (border) => onChange(borderPatch(frame, border)) }}
+      />
+      {frame.shape !== "line" && frame.shape !== "arrow" ? <EffectsSection extras={frame.extras} unit={unit} onExtras={(patch) => onChange({ extras: withExtras(frame.extras, patch) })} /> : null}
       <Coming exporting={exporting} />
     </div>
   );
@@ -716,7 +785,7 @@ export function FramePanel({ origin, exporting, frame, unit, surface, inLayout, 
  * A text, an image or a component put on the canvas, as where it is: from the corner of the frame it is in, or of the canvas when it
  * is in none. Moving it here moves it as dragging would.
  */
-export type TextStyle = { size: number; /** The typography style it is linked to (`body-14`): size, weight, line height and spacing all come from it. */ typeStyle?: string; /** The size token it is linked to (`--fs-14`): the size is then whatever the token says. */ sizeVar?: string; weight: number; color: string; align: "left" | "center" | "right"; /** The face (`diatype`; absent is the system's), and how tall a line is and how far apart the letters are, as percentages. */ family?: string; lineHeight?: number; letterSpacing?: number };
+export type TextStyle = { size: number; /** The typography style it is linked to (`body-14`): size, weight, line height and spacing all come from it. */ typeStyle?: string; /** The size token it is linked to (`--fs-14`): the size is then whatever the token says. */ sizeVar?: string; weight: number; color: string; align: "left" | "center" | "right"; /** The face (`diatype`; absent is the system's), and how tall a line is and how far apart the letters are, as percentages. */ family?: string; lineHeight?: number; letterSpacing?: number; italic?: boolean; /** `underline` or `line-through`; absent is neither. */ decoration?: string; /** A `text-shadow`, as CSS. */ textShadow?: string };
 
 export function PiecePanel({
   label,
@@ -1031,8 +1100,21 @@ export function PiecePanel({
             ]}
             onChange={(align) => onText({ align: align as TextStyle["align"] })}
           />
+          <Choice
+            label="Decoration"
+            caption="Decoration"
+            value={text.decoration ?? "none"}
+            options={[
+              { value: "none", title: "None", icon: <span className="text-11">None</span> },
+              { value: "underline", title: "Underline", icon: <span className="text-11 underline">U</span> },
+              { value: "line-through", title: "Strikethrough", icon: <span className="text-11 line-through">S</span> },
+            ]}
+            onChange={(decoration) => onText({ decoration: decoration === "none" ? "" : decoration })}
+          />
+          <Check label="Italic" checked={!!text.italic} onChange={(italic) => onText({ italic })} />
         </Section>
       ) : null}
+      {text ? <TextShadowSection value={text.textShadow} onChange={(value) => onText?.({ textShadow: value ?? "" })} /> : null}
       {text ? (
         // A text is drawn in its fill: the colour of the letters, which it always has.
         <Section title="Fill">

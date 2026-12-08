@@ -65,7 +65,7 @@ export async function GET(
     const asked = new URL(request.url).searchParams.get("go");
     const go = slug.startsWith(QA_PREFIX) || (asked && /^\/screens(\?studio(&snapshot=https?:\/\/[^&\s]+)?)?$/.test(asked)) ? asked : null;
     // A page added to the prototype (a route of its own, `/cart`): a screen of it opens with `go`, and the rest of the query goes along.
-    const page = asked && /^\/[a-z0-9]+(?:-[a-z0-9]+)*(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)*$/.test(asked) ? asked : null;
+    const page = asked && /^\/[\w-]+(?:\/[\w-]+)*\/?$/.test(asked) ? asked : null;
     if (page && !path.length) {
       const rest = new URLSearchParams(search);
       rest.delete("go");

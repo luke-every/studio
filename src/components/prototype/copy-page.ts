@@ -4,6 +4,8 @@ import type { Anchor } from "@/lib/comments";
 import { selectorFor } from "@/lib/edit-dom";
 import type { Snapshot } from "@/lib/dom-snapshot";
 import { nameOfElement, treeOfRoot } from "@/lib/page-tree";
+import { readInstance } from "@/lib/detach-instance";
+import { dragEnd, dragMove, dragStart } from "@/lib/drag-move";
 import { describePart } from "@/lib/edit-part";
 import { commonElement, sectionBox, uniqueTextNodes, unionBox } from "@/lib/section-box";
 
@@ -30,8 +32,12 @@ const MAX_GROUPS = 24;
  * element up by selector (`querySelector`) and put a style in the head, so that is all it answers, and everything it reaches is
  * inside the copy: nothing painted through it can land on the studio. A path from `body` starts at the copy's root instead.
  */
+const documents = new WeakMap<ShadowRoot, Document>();
 export function copyDocument(shadow: ShadowRoot): Document {
-  return {
+  // One for each copy, however often it is asked for: a drag in progress is kept by it (see `drag-move.ts`).
+  const known = documents.get(shadow);
+  if (known) return known;
+  const made = {
     querySelector: (selector: string) => shadow.querySelector(selector.replace(/^body\b/, "[data-studio-root]")),
     body: shadow.host,
     head: shadow,
@@ -39,6 +45,8 @@ export function copyDocument(shadow: ShadowRoot): Document {
     // Reading the words of the copy (to find a line by its tag): from `body`, which is the host, it goes into the copy itself, not the host's own (empty) children.
     createTreeWalker: (root: Node, what?: number, filter?: NodeFilter | null) => document.createTreeWalker(root === shadow.host ? shadow : root, what, filter),
   } as unknown as Document;
+  documents.set(shadow, made);
+  return made;
 }
 
 /** An element's words as the live page would give them for an anchor's `text`: the copy's `x-pseudo` marks (generated content) aren't the page's own words. */
@@ -232,8 +240,9 @@ export function copyPage(snapshot: Snapshot, shadow: ShadowRoot): FramePage {
     };
   };
 
+  const scope = copyDocument(shadow);
   return {
-    scope: copyDocument(shadow),
+    scope,
     // The words are looked for in the copy; each one's box is that of the element that holds it, from the geometry recorded when the copy was read.
     findBox: (finds) => {
       ensure();
@@ -277,6 +286,17 @@ export function copyPage(snapshot: Snapshot, shadow: ShadowRoot): FramePage {
       }) : null;
     },
     editTarget: async () => null,
+    snapshot: async (selector) => {
+      const element = scope.querySelector(selector);
+      return element instanceof HTMLElement ? readInstance(element) : null;
+    },
+    dragStart: async (selector, x, y) => {
+      if (!snapshot.css) return "This copy doesn't lay itself out, so its parts can't be moved here.";
+      // Once put in its new order, the copy's own boxes are read again.
+      return dragStart(scope, selector, x, y, { committed: () => { fresh = false; ensure(); } });
+    },
+    dragMove: (x, y) => dragMove(scope, x, y),
+    dragEnd: async () => dragEnd(scope),
     boxOf: async (selector) => {
       ensure();
       const ix = indexOfSelector(selector);

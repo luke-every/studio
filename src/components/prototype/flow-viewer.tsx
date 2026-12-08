@@ -14,6 +14,7 @@ import type { Device } from "@/lib/phone";
 import { PREVIEW_QUERY } from "@/lib/preview-query";
 import type { RecordedFlow, RecordedScreen } from "@/lib/recorded-flows";
 import { MOST_SCREENS, recordFrame, type Captured } from "@/lib/record-page";
+import { recordAcross } from "./frame-page";
 import { findStep, replaySteps } from "@/lib/state-replay";
 
 /**
@@ -222,7 +223,13 @@ export function FlowViewer({ open, flow, prototype, device: start, devices, onSa
     if (!frame.current) return;
     setRecording(true);
     setSilent(false);
-    stop.current = recordFrame(frame.current, arrived);
+    // A page on another address (a version running on its dev server) cannot be read from here: it watches itself and says what it reaches.
+    if (frame.current.contentDocument) stop.current = recordFrame(frame.current, arrived);
+    else {
+      // What the page says is its path on its own server (`/`), which the studio would open on its own address: it is the screen's address on the prototype the studio serves.
+      const root = prototype.split("?")[0].replace(/\/$/, "");
+      stop.current = recordAcross(frame.current, (state) => arrived({ ...state, url: state.url === "/" ? `${root}/` : `${root}/?go=${state.url}` }));
+    }
   };
   const finish = () => {
     stop.current?.stop();

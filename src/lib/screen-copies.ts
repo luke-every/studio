@@ -120,7 +120,7 @@ export function seedCopy(src: string, width: number, snapshot: Snapshot, route: 
  * the prototype's own bridge (see `comment-bridge.ts`). A page without the bridge, or one that doesn't answer, is given up on and its screen is drawn from the page itself, live.
  */
 const BRIDGE_POOL = 3;
-type Bridged = { key: string; src: string; width: number; viewport: number; to: string; rank: number; generation: number };
+type Bridged = { key: string; src: string; width: number; height: number; viewport: number; to: string; rank: number; generation: number };
 const bridgeQueue: Bridged[] = [];
 /** An address being read or waiting: its other widths wait for it, since one styled copy serves them all. */
 const bridgePending = new Map<string, Bridged[]>();
@@ -151,9 +151,9 @@ async function bridgeRead(job: Bridged) {
     const answer = await askOf<{ snapshot: Snapshot; origin: string } | null>(frame.contentWindow, { what: "snapshot", components: names.length ? names : undefined }, 40000, null);
     if (job.generation !== generation) return;
     if (!answer?.snapshot) throw new Error("The page didn't answer.");
-    seedCopy(job.src, job.width, answer.snapshot, { from: answer.origin, to: job.to });
+    seedCopy(job.src, job.width, answer.snapshot, { from: answer.origin, to: job.to }, job.height);
   } catch (error) {
-    if (job.generation === generation) giveUpCopy(job.src, job.width, error instanceof Error ? error.message : "Couldn't read the page.");
+    if (job.generation === generation) giveUpCopy(job.src, job.width, error instanceof Error ? error.message : "Couldn't read the page.", job.height);
   } finally {
     if (timing) {
       const ms = (n: number) => Math.round(n);
@@ -175,7 +175,7 @@ function bridgePump() {
       // One styled copy serves every width. If this one was a baked copy (for its own width only) the others are read themselves; if it couldn't be read at all, they can't be either.
       if (!styled.has(job.src) && job.generation === generation) {
         if (copies.get(job.key)?.state === "ready") bridgeQueue.push(...others);
-        else for (const other of others) giveUpCopy(other.src, other.width, copies.get(job.key)?.error ?? "Couldn't read the page.");
+        else for (const other of others) giveUpCopy(other.src, other.width, copies.get(job.key)?.error ?? "Couldn't read the page.", other.height);
       }
       bridgePump();
     });
@@ -183,8 +183,8 @@ function bridgePump() {
 }
 
 /** Reads a screen of a working copy through a hidden frame and its bridge: nothing is loaded here for a screen that already has, or is getting, its copy. */
-export function readThroughBridge(screen: { src: string; width: number; viewport: number; to: string; rank: number }) {
-  const key = keyOf(screen.src, screen.width);
+export function readThroughBridge(screen: { src: string; width: number; height: number; viewport: number; to: string; rank: number }) {
+  const key = keyOf(screen.src, screen.width, screen.height);
   if (copies.has(key) || styled.has(screen.src)) return;
   put(key, { state: "reading" });
   const job: Bridged = { key, ...screen, generation };

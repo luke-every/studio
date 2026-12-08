@@ -2,6 +2,7 @@ import { readFile, rename, writeFile } from "node:fs/promises";
 import { relative, resolve, sep } from "node:path";
 
 import type { Edit } from "@/lib/edits";
+import { moveSibling } from "./jsx-move";
 import { restyle, showsFrom, type Colour } from "@/lib/tailwind-classes";
 
 /**
@@ -21,10 +22,10 @@ export async function writeSourceEdits(folder: string, edits: Edit[], colours: C
   const own = resolve(folder, "src");
 
   // By file, then element: the later change of the same property wins.
-  type Entry = { removals: { line: number; col: number; selector: string; expect?: string }[]; styles: Map<string, { line: number; col: number; css: Record<string, string>; selectors: string[]; at?: number }>; texts: { line: number; col: number; edit: Edit & { kind: "text" } }[] };
+  type Entry = { removals: { line: number; col: number; selector: string; expect?: string }[]; styles: Map<string, { line: number; col: number; css: Record<string, string>; selectors: string[]; at?: number }>; texts: { line: number; col: number; edit: Edit & { kind: "text" } }[]; moves: { line: number; col: number; over: string; after: boolean; selector: string }[] };
   const files = new Map<string, Entry>();
   for (const edit of edits) {
-    if (edit.kind !== "style" && edit.kind !== "text") {
+    if (edit.kind !== "style" && edit.kind !== "text" && edit.kind !== "move") {
       skip(edit.selector, "Only changes of style and words are written to a copy so far.");
       continue;
     }
@@ -44,10 +45,15 @@ export async function writeSourceEdits(folder: string, edits: Edit[], colours: C
       skip(edit.selector, `That part is in ${found[1]}, an original this fork uses but doesn't own: it is shared with the rest of the prototype, so it wasn't changed. Fork it to change a copy.`);
       continue;
     }
-    const entry: Entry = files.get(path) ?? { removals: [], styles: new Map(), texts: [] };
+    const entry: Entry = files.get(path) ?? { removals: [], styles: new Map(), texts: [], moves: [] };
     files.set(path, entry);
     const [line, col] = [Number(found[2]), Number(found[3])];
-    if (edit.kind === "style" && edit.remove) {
+    if (edit.kind === "move") {
+      // Both are written in the same file: moving among siblings that are in different files isn't a move in the code.
+      const over = /^(.+):(\d+):(\d+)$/.exec(edit.over);
+      if (!over || resolve(folder, over[1]) !== path) skip(edit.selector, "The element it was dropped beside is written in another file, so it can't be moved there.");
+      else entry.moves.push({ line, col, over: edit.over, after: !!edit.after, selector: edit.selector });
+    } else if (edit.kind === "style" && edit.remove) {
       entry.removals.push({ line, col, selector: edit.selector, expect: edit.expect });
     } else if (edit.kind === "style") {
       const key = `${line}:${col}:${showsFrom(edit.at)}`;
@@ -60,11 +66,12 @@ export async function writeSourceEdits(folder: string, edits: Edit[], colours: C
     }
   }
 
-  for (const [path, { styles, texts, removals }] of files) {
+  for (const [path, { styles, texts, removals, moves }] of files) {
     const source = await readFile(path, "utf8").catch(() => null);
     const label = path.slice(own.length - "src".length);
     if (source === null) {
       for (const { selectors } of styles.values()) selectors.forEach((selector) => skip(selector, `${label} isn't there any more.`));
+      for (const { selector } of moves) skip(selector, `${label} isn't there any more.`);
       for (const { edit } of texts) skip(edit.selector, `${label} isn't there any more.`);
       continue;
     }
@@ -169,11 +176,37 @@ export async function writeSourceEdits(folder: string, edits: Edit[], colours: C
     const outer = gone.filter((one) => !gone.some((other) => other !== one && other.start <= one.start && other.end >= one.end && (other.start < one.start || other.end > one.end)));
     for (let at = changes.length - 1; at >= 0; at--) if (outer.some((one) => changes[at].start >= one.start && changes[at].end <= one.end)) changes.splice(at, 1);
     for (const one of outer) changes.push({ start: one.start, end: one.end, text: "" });
-    if (!changes.length) continue;
+    if (!changes.length && !moves.length) continue;
 
     changes.sort((a, b) => b.start - a.start);
     let out = source;
     for (const change of changes) out = out.slice(0, change.start) + change.text + out.slice(change.end);
+    // Moves go last, on the file as the other changes left it: where an element is now is where it was, moved by what was written before it.
+    // Each move in turn moves what the ones after it are looking for (`shift`).
+    const offsetOf = (loc: string) => {
+      const [, , line, col] = /^(.+):(\d+):(\d+)$/.exec(loc)!;
+      return sf.getPositionOfLineAndCharacter(Number(line) - 1, Number(col) - 1);
+    };
+    const settled = (offset: number) => {
+      let at = offset;
+      for (const change of [...changes].reverse()) {
+        if (offset >= change.start && offset < change.end && change.text === "") return -1;
+        if (change.end <= offset) at += change.text.length - (change.end - change.start);
+      }
+      return at;
+    };
+    const shifts: ((offset: number) => number)[] = [];
+    const current = (offset: number) => shifts.reduce((at, shift) => (at < 0 ? at : shift(at)), settled(offset));
+    for (const move of moves) {
+      const [from, to] = [current(sf.getPositionOfLineAndCharacter(move.line - 1, move.col - 1)), current(offsetOf(move.over))];
+      const moved = from < 0 || to < 0 ? { why: "That element was taken out in the same save." } : moveSibling(ts, out, from, to, move.after);
+      if ("why" in moved) skip(move.selector, moved.why);
+      else {
+        out = moved.text;
+        shifts.push(moved.shift);
+        wrote.push(move.selector);
+      }
+    }
     // Never leave a file that no longer reads.
     const broken = ts.transpileModule(out, { reportDiagnostics: true, compilerOptions: { jsx: ts.JsxEmit.Preserve, target: ts.ScriptTarget.Latest } }).diagnostics?.length;
     if (broken) {

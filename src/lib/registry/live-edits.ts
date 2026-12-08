@@ -106,7 +106,7 @@ export async function saveLiveEdits(slug: string, all: Edit[], uploads: Map<stri
 
   // What can be placed in one of the project's own files (an element tagged with where it is written) is written there, element by element: a style as classes,
   // words as words. Words that are a line of copy.ts, and pictures, are written there, below.
-  const inFiles = all.filter((edit) => edit.loc && (edit.kind === "style" || (edit.kind === "text" && edit.copy === undefined)));
+  const inFiles = all.filter((edit) => edit.loc && (edit.kind === "style" || edit.kind === "move" || (edit.kind === "text" && edit.copy === undefined)));
   if (inFiles.length) {
     const written = await writeSourceEdits(folder, inFiles, await designTokens(slug));
     result.saved.push(...written.saved);
@@ -118,7 +118,7 @@ export async function saveLiveEdits(slug: string, all: Edit[], uploads: Map<stri
 
   const texts = edits.filter((edit): edit is Extract<Edit, { kind: "text" }> => edit.kind === "text");
   const pictures = edits.filter((edit): edit is Extract<Edit, { kind: "image" }> => edit.kind === "image");
-  for (const edit of edits) if (edit.kind !== "text" && edit.kind !== "image") skip(edit.selector, edit.kind === "style" ? "This element isn't in one of this project's own files: it comes from production's code, which the studio leaves alone. Fork the component to change a copy. (Or the project's server needs restarting, so it can tag its elements.)" : "Only copy, pictures and style are written to the code so far.");
+  for (const edit of edits) if (edit.kind !== "text" && edit.kind !== "image") skip(edit.selector, edit.kind === "move" ? "That part isn't in one of this project's own files, so it can't be moved in the code." : edit.kind === "style" ? "This element isn't in one of this project's own files: it comes from production's code, which the studio leaves alone. Fork the component to change a copy. (Or the project's server needs restarting, so it can tag its elements.)" : "Only copy, pictures and style are written to the code so far.");
   if (!texts.length && !pictures.length) return finish();
 
   const code = await readFile(file, "utf8").catch(() => null);

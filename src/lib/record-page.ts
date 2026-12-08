@@ -94,11 +94,16 @@ const wordsIn = (roots: Element[]) =>
     })
     .join("||");
 
+/** The page being recorded, as the recorder asks for it: its document and window now (they change when it loads again), whoever holds them. */
+export type RecordHost = { doc: () => Document | null; win: () => (Window & typeof globalThis) | null };
+
 /**
- * Records what is done in a frame until `stop` is called. `capture` takes the screen the page is on now, whether or not anything looked new: for a state the recorder
+ * Records what is done in a page until `stop` is called, from the studio into a page it can see (`recordFrame`) or from inside a page on another address,
+ * which tells the studio what it finds (see `comment-bridge.ts`). `onLoad` is told how to hear of the page loading again, if the page can say so.
+ * `capture` takes the screen the page is on now, whether or not anything looked new: for a state the recorder
  * didn't see (a dialog's second step that kept its selector and most of its words).
  */
-export function recordFrame(frame: HTMLIFrameElement, emit: (state: Captured) => void) {
+export function recordPage(host: RecordHost, emit: (state: Captured) => void, onLoad?: (loaded: () => void) => () => void) {
   let count = 0;
   let live = true;
   let busy = false;
@@ -114,10 +119,18 @@ export function recordFrame(frame: HTMLIFrameElement, emit: (state: Captured) =>
   let pressed: { via: Via; at: number } | null = null;
   let watched: Document | null = null;
 
+  // A press or a capture asked for while a screen is being read is read afterwards: that screen is the one it led to, and it is not lost. A poll is not kept, as the next one comes round.
+  let again: "press" | "force" | null = null;
   const read = async (how: "poll" | "press" | "force" = "poll") => {
-    const doc = frame.contentDocument;
-    const win = frame.contentWindow as (Window & typeof globalThis) | null;
-    if (busy || !live || !doc || !win || count >= MOST_SCREENS) return;
+    const doc = host.doc();
+    const win = host.win();
+    if (!live || !doc || !win || count >= MOST_SCREENS) return;
+    if (busy) {
+      if (how !== "poll") again = how;
+      return;
+    }
+    // A page that loaded again is a new document: its presses are heard from here on.
+    if (doc !== watched) attach();
     // A frame starts as a blank page before its own loads.
     if (doc.URL === "about:blank" || doc.readyState !== "complete") return;
     busy = true;
@@ -153,6 +166,9 @@ export function recordFrame(frame: HTMLIFrameElement, emit: (state: Captured) =>
       console.warn("[studio] A screen couldn't be recorded:", error);
     } finally {
       busy = false;
+      const next = again;
+      again = null;
+      if (next) void read(next);
     }
   };
 
@@ -169,7 +185,7 @@ export function recordFrame(frame: HTMLIFrameElement, emit: (state: Captured) =>
   };
   const attach = () => {
     watched?.removeEventListener("click", click, true);
-    watched = frame.contentDocument;
+    watched = host.doc();
     watched?.addEventListener("click", click, true);
   };
   attach();
@@ -179,14 +195,14 @@ export function recordFrame(frame: HTMLIFrameElement, emit: (state: Captured) =>
     attach();
     void read();
   };
-  frame.addEventListener("load", loaded);
+  const unload = onLoad?.(loaded);
   void read();
 
   const stop = () => {
     live = false;
     window.clearInterval(timer);
     watched?.removeEventListener("click", click, true);
-    frame.removeEventListener("load", loaded);
+    unload?.();
   };
   const capture = async () => {
     // One already being read finishes first.
@@ -194,4 +210,16 @@ export function recordFrame(frame: HTMLIFrameElement, emit: (state: Captured) =>
     await read("force");
   };
   return { stop, capture };
+}
+
+/** Records what is done in a frame on the studio's own address, until `stop` is called. */
+export function recordFrame(frame: HTMLIFrameElement, emit: (state: Captured) => void) {
+  return recordPage(
+    { doc: () => frame.contentDocument, win: () => frame.contentWindow as (Window & typeof globalThis) | null },
+    emit,
+    (loaded) => {
+      frame.addEventListener("load", loaded);
+      return () => frame.removeEventListener("load", loaded);
+    },
+  );
 }

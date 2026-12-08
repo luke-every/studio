@@ -2,12 +2,15 @@ import { anchorAt, anchorOf, elementAt, revealAnchor, scrollAt, spotOf, watchTap
 import type { Anchor } from "@/lib/comments";
 import { describePart, facesFor, hideWords, hoverBox, painter, partIn, reachFrom, captureOf } from "@/lib/edit-part";
 import type { Edit } from "@/lib/edits";
+import { readInstance } from "@/lib/detach-instance";
+import { dragEnd, dragMove, dragNote, dragStart } from "@/lib/drag-move";
 import { treeOf } from "@/lib/page-tree";
 import { targetOf, type EditHint } from "@/lib/edit-target";
 import { findClip, isFind, partBox, setMarks, sourceAt } from "@/lib/handoff-clip";
 import { readPage } from "@/lib/export-images";
 import { rasterise } from "@/lib/raster";
 import { settlePage, snapshotOfDocument } from "@/lib/dom-snapshot";
+import { recordPage } from "@/lib/record-page";
 
 /**
  * Comments on, and edits to, a prototype the studio can't see into: a live version, running on its own dev server at
@@ -114,6 +117,8 @@ const ANYWAY_MS = 1000;
 
   let stop = () => {};
   let stopClip = () => {};
+  // A flow being recorded in this page: what it reaches is told to the studio as it happens (see `record-page.ts`).
+  let recorder: ReturnType<typeof recordPage> | null = null;
   window.addEventListener("message", (event) => {
     const data = event.data;
     if (event.source !== window.parent || event.origin !== studio || typeof data?.type !== "string") return;
@@ -124,6 +129,17 @@ const ANYWAY_MS = 1000;
       case "studio:comments:load":
         tell({ type: "studio:comments:ready" });
         return;
+      case "studio:record:start":
+        // Said again when the studio hears the bridge again, with the page still the same: the recording going is left as it is, or its first screen would be taken twice.
+        recorder ??= recordPage({ doc: () => document, win: () => window }, (state) => tell({ type: "studio:record:state", state }));
+        return;
+      case "studio:record:capture":
+        void recorder?.capture();
+        return;
+      case "studio:record:stop":
+        recorder?.stop();
+        recorder = null;
+        return;
       case "studio:comments:watch":
         anchors = data.anchors && typeof data.anchors === "object" ? data.anchors : {};
         last = "";
@@ -133,6 +149,7 @@ const ANYWAY_MS = 1000;
         edits = Array.isArray(data.edits) ? data.edits : [];
         pictures = data.pictures && typeof data.pictures === "object" ? data.pictures : {};
         if (document.body) brush.paint([document], edits);
+        if (document.body) dragNote(document, edits.some((edit) => edit.kind === "move"));
         later();
         return;
       case "studio:edits:hide":
@@ -143,6 +160,9 @@ const ANYWAY_MS = 1000;
         components = Array.isArray(data.components) ? data.components : undefined;
         lastPart = "";
         later();
+        return;
+      case "studio:edits:dragmove":
+        if (point && document.body) dragMove(document, data.x, data.y);
         return;
       case "studio:comments:scroll":
         if (point && document.body) scrollAt(document, data.x, data.y, Number(data.dx) || 0, Number(data.dy) || 0);
@@ -207,6 +227,14 @@ const ANYWAY_MS = 1000;
           return void settlePage(document, window)
             .then(() => snapshotOfDocument(document, window, document, { components, width: window.innerWidth }))
             .then((snapshot) => answer({ snapshot, origin: window.location.origin }), () => answer(null));
+        }
+        if (data.what === "detach") {
+          const element = typeof data.selector === "string" && document.body ? partIn(document, data.selector) : null;
+          return void (element instanceof HTMLElement ? readInstance(element).then(answer, () => answer(null)) : answer(null));
+        }
+        if (data.what === "drag" && document.body) {
+          if (data.phase === "start") return answer({ why: typeof data.selector === "string" && point ? dragStart(document, data.selector, data.x, data.y) : "Nothing was named." });
+          return answer({ end: dragEnd(document) });
         }
         if (data.what === "selectorBox") {
           const element = typeof data.selector === "string" && document.body ? partIn(document, data.selector) : null;

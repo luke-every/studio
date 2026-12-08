@@ -1,5 +1,6 @@
 "use client";
 
+import { dragFinish } from "@/lib/drag-move";
 import { useEffect, useRef, useState } from "react";
 
 import { EDIT_IMAGE_DIR, mergeEdits, type Edit } from "@/lib/edits";
@@ -102,6 +103,17 @@ export function useEditSession(url: string | undefined, frames: () => HTMLIFrame
     apply({ kind: "text", selector: part.selector, text, node: part.node, loc: part.loc, copy: part.copy ?? undefined, was: part.loc || part.copy !== null ? (part.text ?? undefined) : undefined }, `text:${part.selector}:${part.node ?? ""}`);
   };
 
+  /** An element dropped in a new place among its siblings: written to the code as a move; the page shows it from the drag until the code reloads. */
+  const move = (dropped: { selector: string; loc: string; over: string; after: boolean }) => {
+    apply({ kind: "move", selector: dropped.selector, loc: dropped.loc, over: dropped.over, after: dropped.after }, `move:${dropped.selector}`);
+  };
+
+  /** A save with moves in it is over: `written` when they are in the code. A copy puts its elements in the new order then; a refused move goes back (see `dragFinish`). */
+  const finishMoves = (written: boolean) => {
+    for (const frame of frames()) if (frame.contentDocument?.body) dragFinish(frame.contentDocument, written);
+    for (const doc of copies?.() ?? []) dragFinish(doc, written);
+  };
+
   /** Changes a prop of a design-system component instance, drawn by the page itself when it can preview props. */
   const setProp = (part: Touched & { component: NonNullable<Part["component"]> }, prop: string, value: string | number | boolean) => {
     const { name } = part.component;
@@ -126,9 +138,9 @@ export function useEditSession(url: string | undefined, frames: () => HTMLIFrame
   };
 
   /** Put one element back as it was. */
-  const reset = (selector: string, page?: string | null) => {
+  const reset = (selector: string, page?: string | null, kind?: Edit["kind"]) => {
     const on = page === undefined ? scope.current : (page ?? undefined);
-    commit(latest.current.edits.filter((edit) => edit.selector !== selector || edit.page !== on), `reset:${selector}`);
+    commit(latest.current.edits.filter((edit) => edit.selector !== selector || edit.page !== on || (kind !== undefined && edit.kind !== kind)), `reset:${selector}`);
   };
 
   /** Put everything back as it was. */
@@ -173,6 +185,8 @@ export function useEditSession(url: string | undefined, frames: () => HTMLIFrame
     remove,
     setText,
     setProp,
+    move,
+    finishMoves,
     setImage,
     reset,
     undo,

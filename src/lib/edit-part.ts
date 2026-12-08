@@ -593,7 +593,7 @@ export function painter(picture?: (src: string) => string | undefined) {
     for (const doc of docs) {
       for (const edit of edits) {
         // A prop isn't drawn on the element: `preview` puts it on its component instead.
-        if (edit.kind === "prop") continue;
+        if (edit.kind === "prop" || edit.kind === "move") continue;
         const element = partIn(doc, edit.selector);
         if (element) wanted.set(element, [...(wanted.get(element) ?? []), edit]);
       }

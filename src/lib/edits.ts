@@ -26,6 +26,8 @@ export type Edit = (
   | { kind: "style"; selector: string; css: Record<string, string>; remove?: boolean; /** For a removal: the tag of the element, so that what is at the place in the file is checked to be it. */ expect?: string }
   /** `src` is a path inside the version's own folder. On a live version, `copy` is which line of its copy file the picture's address was, and saving writes the new picture there. */
   | { kind: "image"; selector: string; src: string; copy?: number }
+  /** The element (`loc`) sits before or after the sibling at `over` (that one's `loc`) in the code. Written to the file only; the page shows it as it was dragged. */
+  | { kind: "move"; selector: string; over: string; after?: boolean }
   /** A prop of a design-system component instance, only ever made on a live version, where the page itself previews it. */
   | { kind: "prop"; selector: string; component: string; prop: string; value: string | number | boolean }
 ) & { page?: string; /** Where the element is written in a fork's file (file:line:column), put on it while the page is built. */ loc?: string; /** For a style: the width of the frame it was made on, which says whether it is for the desktop breakpoint (`lg:`), the middle one (`md:`) or for all. */ at?: number };
@@ -56,6 +58,7 @@ export const editsSchema = z.array(
       css: z.record(z.string().regex(/^[a-z-]+$/), z.string().regex(/^[^{};<>]*$/)),
     }),
     z.object({ kind: z.literal("image"), selector: z.string().min(1), src: z.string().regex(/^_edits\/[\w.-]+$/), copy: z.number().int().min(0).optional() }),
+    z.object({ kind: z.literal("move"), selector: z.string().min(1), page: z.string().max(80).regex(/^[\w:.-]*$/).optional(), loc: z.string().max(300), over: z.string().max(300), after: z.boolean().optional() }),
     z.object({
       kind: z.literal("prop"),
       selector: z.string().min(1),
