@@ -120,6 +120,9 @@ export async function GET(
     "x-robots-tag": "noindex",
     ...fontAccess(relativePath),
   });
+  // `max-age` alone is only for the browser: Vercel's CDN keeps a response only when told to itself, so a whole file of a
+  // pushed version is kept there too, and the next person to open it is answered without a function or a GitHub read.
+  if (version !== WORKING_SEGMENT && upstream.status === 200) headers.set("cdn-cache-control", "public, max-age=31536000, immutable");
   // A tile's preview asks for `?preview`: the page as normal, minus video and
   // audio, which are usually the bulk of what a prototype loads and are no
   // use in a thumbnail. The policy on the page governs everything it loads.
@@ -150,6 +153,7 @@ export async function GET(
     const token = new URL(request.url).searchParams.get("review");
     if (token && checkReviewToken(token, slug, version)) {
       headers.set("cache-control", "private, no-store");
+      headers.delete("cdn-cache-control");
       return new NextResponse(withReview(html, { slug, version, token }), { status: 200, headers });
     }
     return new NextResponse(html, { status: 200, headers });

@@ -91,5 +91,7 @@ export async function middleware(request: NextRequest) {
 
 export const config = {
   // Not the image export either: a request middleware sees is held in memory and cut off at 10MB, and an export is often more (it checks the door itself).
-  matcher: ["/((?!_next/static|_next/image|api/export-images).*)"],
+  // Nor a prototype's own files (`/p/`), which are let through anyway: a prototype is often a hundred files and a video dozens of byte ranges, each of which
+  // would otherwise start the middleware only to be waved on.
+  matcher: ["/((?!_next/static|_next/image|api/export-images|p/).*)"],
 };
