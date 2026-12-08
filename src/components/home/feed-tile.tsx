@@ -20,6 +20,8 @@ export function FeedTile({ prototype, priority = false }: { prototype: Prototype
   const href = `/prototypes/${prototype.slug}`;
   // A project with no prototype in it yet has no picture to show: a box with the canvas icon stands in.
   const blank = !!prototype.current.blank;
+  // A working copy running on this machine says so where the version would be.
+  const live = !!prototype.current.live;
 
   return (
     <article className="flex min-w-0 flex-col gap-4">
@@ -29,8 +31,15 @@ export function FeedTile({ prototype, priority = false }: { prototype: Prototype
         className="group/tile relative flex items-center justify-center rounded-[var(--r-tile)] bg-tile px-[25%] py-14 hover-lift md:h-[var(--tile-height)] md:py-0"
       >
         {blank ? null : (
-          <span className="absolute left-3 top-3 md:left-4 md:top-4 rounded-[var(--r-tag)] bg-surface px-2.5 py-1 text-11 font-medium text-foreground">
-            {prototype.current.version}
+          <span className="absolute left-3 top-3 md:left-4 md:top-4 flex items-center gap-1.5 rounded-[var(--r-tag)] bg-surface px-2.5 py-1 text-11 font-medium text-foreground">
+            {live ? (
+              <>
+                <span aria-hidden className="size-1.5 shrink-0 rounded-[var(--r-full)] bg-success pulse-soft" />
+                Live
+              </>
+            ) : (
+              prototype.current.version
+            )}
           </span>
         )}
         <div

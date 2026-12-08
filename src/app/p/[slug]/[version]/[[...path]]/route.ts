@@ -8,6 +8,7 @@ import { checkReviewToken } from "@/lib/review";
 import { fetchPrototypeFile, prototypeVersionExists } from "@/lib/registry/github";
 import { getPrototype } from "@/lib/registry";
 import { liveOrigin, QA_PREFIX, WORKING_SEGMENT, workingFolder } from "@/lib/registry/local-prototypes";
+import { localPicture } from "@/lib/registry/local-preview";
 
 /** What the studio reads beside a prototype's page (see `lib/controls.ts`, `lib/edits.ts`, `lib/flow.ts`), and the tile's picture. */
 const STUDIO_FILES = new Set(["studio.json", "edits.json", "studio-preview.jpg"]);
@@ -78,6 +79,12 @@ export async function GET(
       const bytes = await readFile(join(workingFolder(slug), "public", path[0])).catch(() => null);
       if (!bytes) return new NextResponse("Not found.", { status: 404, headers: { "cache-control": "no-store" } });
       return new NextResponse(new Uint8Array(bytes), { headers: { "content-type": guessContentType(path[0]), "cache-control": "no-store" } });
+    }
+    // A tile's picture of the working copy: one the studio took and keeps (see local-preview.ts), or a quick "not yet", never the dev server's 404 page.
+    if (!slug.startsWith(QA_PREFIX) && path.length === 1 && path[0] === "studio-preview.jpg") {
+      const bytes = await localPicture(slug);
+      if (!bytes) return new NextResponse("Not found.", { status: 404, headers: { "cache-control": "no-store" } });
+      return new NextResponse(new Uint8Array(bytes), { headers: { "content-type": "image/jpeg", "cache-control": "no-store" } });
     }
     const response = await fetch(`${live}/${path.map(encodeURIComponent).join("/")}`, { headers: range ? { range } : {}, cache: "no-store" }).catch(() => null);
     if (!response?.ok) return new NextResponse("Not found.", { status: 404 });

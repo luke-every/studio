@@ -14,6 +14,8 @@ const eslintConfig = defineConfig([
     "next-env.d.ts",
     // Local-only registry and prototype files used by `next dev`.
     ".local/**",
+    // Worktrees made inside the checkout: each is a whole copy of the app, linted from its own folder.
+    ".claude/**",
   ]),
 ]);
 
