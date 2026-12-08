@@ -87,6 +87,8 @@ export function ScreenCopy({
       ref={attach}
       style={{ width: device.width, height: pageHeight, background: device.id === "stage" ? "transparent" : snapshot.background, transform: `scale(${scale})`, transformOrigin: "top left", overflow: "clip", contain: "content", containerType: snapshot.css ? "size" : undefined, ...(snapshot.css ? { "--dvh": `${pageHeight / 100}px` } : {}) } as CSSProperties}
       data-copy=""
+      // A copy that takes the wheel keeps its scrolling boxes; any other has them only clip (see `sheetOf` in dom-snapshot.ts).
+      data-scrolls={scrolls ? "" : undefined}
       className={scrolls ? "block" : "pointer-events-none block"}
     />
   );

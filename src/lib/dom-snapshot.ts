@@ -170,6 +170,8 @@ function serialize(element: Element, context: Context): string {
   // Every element is numbered, and the first (the body) marks itself as the top: how a copy is read back (see copy-page.ts).
   if (context.index.length === 0) attributes += " data-studio-root";
   attributes += ` data-ix="${context.index.length}"`;
+  // A box that scrolls is marked: in a copy, which is never scrolled by hand, it only clips (see the sheet below), or the browser keeps a layer for each to scroll, which with many carousels is most of what moving the canvas costs.
+  if (/auto|scroll/.test(style.overflowX + style.overflowY)) attributes += " data-scroller";
   context.flags.push({ contents: style.display === "contents", hittable: style.pointerEvents !== "none" && style.visibility !== "hidden" });
   context.index.push(element);
   if (svg) {
@@ -229,6 +231,8 @@ function serializeStyled(element: Element, context: Context): string {
   let attributes = "";
   if (context.index.length === 0) attributes += " data-studio-root";
   attributes += ` data-ix="${context.index.length}"`;
+  // A box that scrolls is marked: in a copy, which is never scrolled by hand, it only clips (see the sheet below), or the browser keeps a layer for each to scroll, which with many carousels is most of what moving the canvas costs.
+  if (/auto|scroll/.test(style.overflowX + style.overflowY)) attributes += " data-scroller";
   context.flags.push({ contents: style.display === "contents", hittable: style.pointerEvents !== "none" });
   const top = context.index.length === 0;
   context.index.push(element);
@@ -364,7 +368,7 @@ function sheetOf(doc: Document): { css: string; hoisted: string } {
   }
   if (!into.css.trim()) return { css: "", hoisted: "" };
   // Lowest of every layer: the copy starts from nothing, so the studio's own text colour and font don't run through the host into the page's elements.
-  const css = `@layer studio-reset{:host{all:initial;display:block;visibility:inherit}[data-studio-root]{width:100%;height:100%}}${into.css}*,*::before,*::after{animation:none!important;transition:none!important}:host([data-moving]) *,:host([data-moving]) *::before,:host([data-moving]) *::after{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;filter:none!important}`;
+  const css = `@layer studio-reset{:host{all:initial;display:block;visibility:inherit}[data-studio-root]{width:100%;height:100%}}${into.css}*,*::before,*::after{animation:none!important;transition:none!important}:host([data-moving]) *,:host([data-moving]) *::before,:host([data-moving]) *::after{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;filter:none!important}:host(:not([data-scrolls])) [data-scroller]{overflow:hidden!important}`;
   return { css, hoisted: [...new Set(into.hoisted)].join("\n") };
 }
 
