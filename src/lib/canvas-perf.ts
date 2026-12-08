@@ -12,13 +12,15 @@ import type { Flow } from "@/lib/flow";
 
 const query = () => (typeof window === "undefined" ? new URLSearchParams() : new URLSearchParams(window.location.search));
 
-export const PERF = query().has("perf");
-export const STRESS = Math.min(500, Math.max(0, Math.floor(Number(query().get("stress")) || 0)));
+/** Read from the address when asked, not once at load: the page may have been opened before `?perf` was added. */
+export const perfOn = () => query().has("perf");
+export const stressCount = () => Math.min(500, Math.max(0, Math.floor(Number(query().get("stress")) || 0)));
 
 /** The flow with `?stress` screens: its own, then copies of them under new ids, side by side with nothing joining them. */
 export function stressed(flow: Flow): Flow {
-  if (!STRESS || !flow.screens.length) return flow;
-  const screens = Array.from({ length: STRESS }, (_, index) => {
+  const count = stressCount();
+  if (!count || !flow.screens.length) return flow;
+  const screens = Array.from({ length: count }, (_, index) => {
     const one = flow.screens[index % flow.screens.length];
     return index < flow.screens.length ? one : { ...one, id: `${one.id}~${index}`, name: `${one.name} ${index + 1}` };
   });

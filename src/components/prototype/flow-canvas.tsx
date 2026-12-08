@@ -32,7 +32,7 @@ import { barsOf, DEVICES, type Device, type InApp } from "@/lib/phone";
 import { playAcross, watchScrolled } from "./frame-page";
 import { InAppChrome } from "./in-app-chrome";
 import { CanvasPerfHud } from "./canvas-perf-hud";
-import { PERF, stressed } from "@/lib/canvas-perf";
+import { perfOn, stressed } from "@/lib/canvas-perf";
 import { applyEmbed, freezeMotion } from "@/lib/embed";
 import { controlParams, describeValues, embedded, PREVIEW_QUERY, variantControl, type ControlValues, type Controls } from "@/lib/controls";
 
@@ -5283,7 +5283,7 @@ export function FlowCanvas({
       style={{ ...(placing && !panning ? { cursor: comments?.noting ? NOTE_CURSOR : COMMENT_CURSOR } : {}), background: page && !page.hidden ? `color-mix(in srgb, ${page.color} ${Math.round((page.opacity ?? 1) * 100)}%, transparent)` : undefined }}
       className={`absolute inset-0 touch-none overflow-hidden ${panning ? "cursor-grab active:cursor-grabbing [&_*]:!cursor-[inherit]" : placing ? "[&_*:not([data-ui],[data-ui]_*)]:!cursor-[inherit]" : ""}`}
     >
-      {PERF ? <CanvasPerfHud camera={camera} world={worldEl} limits={{ min: MIN_ZOOM, max: MAX_ZOOM }} /> : null}
+      {perfOn() ? <CanvasPerfHud camera={camera} world={worldEl} limits={{ min: MIN_ZOOM, max: MAX_ZOOM }} /> : null}
       <div ref={worldEl} className="absolute left-0 top-0 origin-top-left" style={{ visibility: size ? undefined : "hidden" }}>
         {(isolated ? [] : worldFrames).map(({ one, clip, hidden, locked }) => {
           const outline = dropInto === one.id ? "drop" : shape === one.id || bunch.frames.includes(one.id) ? "selected" : undefined;

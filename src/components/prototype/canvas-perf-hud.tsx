@@ -1,13 +1,14 @@
 "use client";
 
 import { Fragment, Profiler, useEffect, useState, type ReactNode, type RefObject } from "react";
+import { createPortal } from "react-dom";
 
 import type { CanvasCamera } from "@/lib/canvas-camera";
-import { countElements, PERF, recordRender, renders, runTest, STRESS, TEST_MS, type Result } from "@/lib/canvas-perf";
+import { countElements, perfOn, recordRender, renders, runTest, stressCount, TEST_MS, type Result } from "@/lib/canvas-perf";
 
 /** Round the canvas: with `?perf`, React says how long each drawing of it took (`renders`); otherwise nothing at all. */
 export function CanvasProfiler({ children }: { children: ReactNode }) {
-  return PERF ? (
+  return perfOn() ? (
     <Profiler id="canvas" onRender={recordRender}>
       {children}
     </Profiler>
@@ -77,7 +78,7 @@ export function CanvasPerfHud({ camera, world, limits }: { camera: CanvasCamera;
 
   const report = () => {
     const lines = [
-      `Canvas: ${STRESS || "own"} screens · ${navigator.userAgent.includes("Safari") && !navigator.userAgent.includes("Chrome") ? "Safari" : navigator.userAgent.includes("Chrome") ? "Chrome" : "other"} · ${process.env.NODE_ENV} build · zoom ${round(camera.target.scale)}`,
+      `Canvas: ${stressCount() || "own"} screens · ${navigator.userAgent.includes("Safari") && !navigator.userAgent.includes("Chrome") ? "Safari" : navigator.userAgent.includes("Chrome") ? "Chrome" : "other"} · ${process.env.NODE_ENV} build · zoom ${round(camera.target.scale)}`,
       counts ? `On canvas: ${counts.screens} screens, ${counts.drawn} drawn, ${counts.live} live pages, ${counts.elements} elements` : "",
       ...results.map(lineOf),
     ].filter(Boolean);
@@ -88,8 +89,9 @@ export function CanvasPerfHud({ camera, world, limits }: { camera: CanvasCamera;
   };
 
   const button = "rounded-[var(--r-control)] border border-border px-2 py-1 text-12 text-foreground hover:bg-surface-hover disabled:opacity-50";
-  return (
-    <div className="pointer-events-auto absolute left-4 top-4 z-[var(--z-sticky)] flex w-80 flex-col gap-2 rounded-[var(--r-lg)] border border-border bg-surface p-3 text-12 text-foreground-subtle" onPointerDown={(event) => event.stopPropagation()} onWheel={(event) => event.stopPropagation()}>
+  // On the page itself, above everything: nothing the canvas draws over its corners can hide it.
+  return createPortal(
+    <div className="pointer-events-auto fixed bottom-4 left-4 z-[var(--z-toast)] flex w-80 flex-col gap-2 rounded-[var(--r-lg)] border border-border bg-surface p-3 text-12 text-foreground-subtle" onPointerDown={(event) => event.stopPropagation()} onWheel={(event) => event.stopPropagation()}>
       <p className="text-foreground">
         {Math.round(now.fps)} fps · worst {round(now.worst)}ms · {now.redraws} redraws/s
       </p>
@@ -117,6 +119,7 @@ export function CanvasPerfHud({ camera, world, limits }: { camera: CanvasCamera;
           {lineOf(one)}
         </p>
       ))}
-    </div>
+    </div>,
+    document.body,
   );
 }
