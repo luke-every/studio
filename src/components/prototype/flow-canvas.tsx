@@ -689,7 +689,12 @@ export function FlowCanvas({
         changed.push(one);
       }
     }
-    for (const one of changed) one.copy.style.visibility = one.out ? "hidden" : "";
+    // Hidden, and skipped: `visibility` alone still has the browser walk all of an off-screen copy's thousand elements every frame of a pan, which with
+    // a hundred screens was most of the frame. `content-visibility` has it skip what is inside, keeping what it worked out for when it comes back.
+    for (const one of changed) {
+      one.copy.style.visibility = one.out ? "hidden" : "";
+      one.copy.style.contentVisibility = one.out ? "hidden" : "";
+    }
   }, [camera]);
   useEffect(() => camera.subscribeFrame(cullCopies), [camera, cullCopies]);
   // Blurs (a backdrop blur, a blurred glow) cost the compositor a pass each frame: while the canvas moves the copies are drawn without them (the sheet in `dom-snapshot.ts` says how), and they come back when it has been still for a moment.
