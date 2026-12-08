@@ -34,7 +34,8 @@ import type { CopySection } from "@/lib/registry/content";
 
 import { useSharedCopy } from "./copy-doc";
 import { useDocColumns } from "./use-doc-columns";
-import { ShareQr } from "./share-qr";
+import { findScreen } from "@/lib/find-screen";
+import { OpenMenu } from "./open-menu";
 import { HoldMenu, PhoneComposer } from "./phone-comment";
 import { ReviewTip, ReviewWelcome } from "./review-welcome";
 import { REVIEW_COMMENTED } from "@/lib/review-events";
@@ -534,9 +535,60 @@ function Shared({
       setFlowOpen(true);
     } else {
       setFlowOpen(false);
-      setDocFocus(section.entries[0]?.index ?? null);
+      void goToLines(section.entries.map((entry) => entry.index), true);
     }
   };
+  /** How many searches for a line's screen are waiting on pages being read: while any is, the page says so. */
+  const [finding, setFinding] = useState(0);
+  /** A line somebody asked for that no screen of the prototype shows: said for a moment. */
+  const [nowhere, setNowhere] = useState(false);
+  /** The latest ask to go somewhere: an answer that comes after another has been asked for is left unused. */
+  const seeking = useRef(0);
+  const cursorTimer = useRef(0);
+  /**
+   * The prototype is taken to a screen that shows one of these lines (the quiz open at its step, the results) unless the one it is on does, and the page follows to the line.
+   * `told`: somebody asked for it (a section's button), so a wait is said; a cursor moving through the document is not interrupted by it.
+   */
+  const goToLines = async (lines: number[], told: boolean) => {
+    const asked = ++seeking.current;
+    let focus = lines[0] ?? null;
+    let moved = false;
+    if (flow?.screens.length) {
+      // The screen the prototype is on: the one whose parameters it has all of, the most specific first.
+      const params = { ...controlParams(offered, values), ...extra };
+      let here: (typeof flow.screens)[number] | null = null;
+      for (const screen of flow.screens) {
+        const wanted = Object.entries(screen.params);
+        if (wanted.every(([key, value]) => params[key] === value) && wanted.length > (here ? Object.keys(here.params).length : -1)) here = screen;
+      }
+      const all = new Map(copy.sections.flatMap((one) => one.entries.map((entry) => [entry.index, entry.value] as const)));
+      const found = await findScreen(version.url, flow.screens, all, lines, (on) => setFinding((now) => now + (on ? 1 : -1)), here);
+      if (asked !== seeking.current) return;
+      if (!found) {
+        setNowhere(true);
+        window.setTimeout(() => setNowhere(false), 2500);
+      }
+      if (found) {
+        focus = found.line;
+        if (found.screen.id !== here?.id) {
+          const { values: next, extra: rest } = splitQuery(new URLSearchParams(found.screen.params).toString(), offered);
+          setPicked(next);
+          setExtra(rest);
+          moved = true;
+        }
+      }
+    }
+    if (!moved && !told) return setDocFocus(focus);
+    // Let go first, so a line shown again scrolls to it again, and the new screen's page finds it as it loads.
+    setDocFocus(null);
+    window.setTimeout(() => setDocFocus(focus), 0);
+  };
+  // The screens are read once the document is open, out of sight, so most taps have their screen known already (and are kept for the next visit).
+  useEffect(() => {
+    if (!docOpen || !flow?.screens.length || copy.status !== "ready") return;
+    const all = new Map(copy.sections.flatMap((one) => one.entries.map((entry) => [entry.index, entry.value] as const)));
+    void findScreen(version.url, flow.screens, all, []);
+  }, [docOpen, flow, copy.status, copy.sections, version.url]);
   /** Words typed into a line of the document: a suggestion for it, the same as words typed over it in the design (a line nobody has touched has no place on the page yet, which the page finds by its tag). */
   const writeLine = (line: number, was: string, text: string) => {
     const existing = content.lines.find((one) => one.line === line);
@@ -711,8 +763,14 @@ function Shared({
       copy={copy}
       onFocusLine={(line) => {
         setDocFocus(line);
-        if (line === null) return;
+        window.clearTimeout(cursorTimer.current);
+        if (line === null) {
+          seeking.current++;
+          return;
+        }
         setWhere(null);
+        // A moment after the cursor settles on a line, the prototype is taken to the screen that shows it.
+        cursorTimer.current = window.setTimeout(() => void goToLines([line], false), 250);
         // The canvas goes to the line too: it is found there by its words.
         const entry = copy.sections
           .flatMap((group) => group.entries)
@@ -929,7 +987,8 @@ function Shared({
               : undefined
           }
           // A document fills its column, which is a share of the room and so can't be named from inside it; the details keep the width they were given, and slide.
-          className={`flex min-w-0 flex-1 flex-col gap-6 ${docOpen ? "lg:w-full" : "lg:w-[var(--detail-side-width)]"} lg:flex-none lg:overflow-y-auto lg:rounded-[var(--r-tile)] lg:bg-tile lg:p-8 lg:transition-[translate,opacity] lg:duration-[var(--dur-standard)] lg:ease-[var(--curve-standard)] ${columnOpen ? "" : "lg:-translate-x-full lg:opacity-0"}`}
+          data-shut={protoShut ? "" : undefined}
+          className={`group/doc flex min-w-0 flex-1 flex-col gap-6 ${docOpen ? "lg:w-full" : "lg:w-[var(--detail-side-width)]"} lg:flex-none lg:overflow-y-auto lg:[container-type:inline-size] lg:rounded-[var(--r-tile)] lg:bg-tile lg:p-8 lg:transition-[translate,opacity] lg:duration-[var(--dur-standard)] lg:ease-[var(--curve-standard)] ${columnOpen ? "" : "lg:-translate-x-full lg:opacity-0"}`}
         >
           {info}
         </div>
@@ -960,8 +1019,13 @@ function Shared({
                 }
               : undefined
           }
-          className="stagger-in [--i:1] min-w-0 flex-1 lg:min-h-0"
+          className="stagger-in [--i:1] relative min-w-0 flex-1 lg:min-h-0"
         >
+          {finding > 0 || nowhere ? (
+            <p role="status" className="pointer-events-none absolute inset-x-0 top-3 z-30 mx-auto w-fit rounded-[var(--r-full)] border border-border bg-surface px-3 py-1.5 text-12 text-foreground-muted">
+              {finding > 0 ? "Finding it in the prototype…" : "Not shown in the prototype"}
+            </p>
+          ) : null}
           <PrototypeFrame
             url={stage.url ?? undefined}
             title={`${name} ${version.label}`}
@@ -1120,8 +1184,18 @@ function Shared({
                 setListing(false);
               }
             }}
-            onOpenPrototype={
-              request ? undefined : () => window.location.assign(address)
+            // A new tab, and a code for a phone. A review (`request`) has no tab to open; the code is left out for a writer, in full screen and for an engineer.
+            // A review's code says which screen they are on, so the phone opens the same review at the same place.
+            openMenu={
+              request && (full || dev || (contentOn && allowed.write))
+                ? undefined
+                : ({ ghost }) => (
+                    <OpenMenu
+                      ghost={ghost}
+                      href={request ? undefined : address}
+                      qr={full || dev || (contentOn && allowed.write) ? undefined : { setup: request ? (chosenAddress.split("?")[1] ?? "") : undefined }}
+                    />
+                  )
             }
             content={contentUi}
             // A copywriting link (Content mode, always on there) is for writing: the prototype's other documents aren't offered.
@@ -1139,17 +1213,6 @@ function Shared({
                 ? async (loc, notes) =>
                     `${window.location.origin}/api/handoff/element?${new URLSearchParams({ slug, version: version.url.split("/").pop() ?? "", token, loc, ...(notes?.length ? { notes: notes.join(",") } : {}), ...(docs.github ? { github: docs.github.replace(/\/p\/.*$/, "") } : {}) })}`
                 : undefined
-            }
-            // A review's code says which screen they are on, so the phone opens the same review at the same place.
-            // Not for a writer: they are at a computer, writing in the design.
-            corner={
-              full || dev || (contentOn && allowed.write) ? undefined : (
-                <ShareQr
-                  setup={
-                    request ? (chosenAddress.split("?")[1] ?? "") : undefined
-                  }
-                />
-              )
             }
             writing={contentOn && allowed.write}
             submit={

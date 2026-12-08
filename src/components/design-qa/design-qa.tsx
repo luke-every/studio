@@ -6,7 +6,8 @@ import { useCallback, useEffect, useState } from "react";
 import { useStudio } from "@/lib/data/studio-store";
 import { LivePreview } from "@/components/home/live-preview";
 import { PlusIcon } from "@/components/shell/nav-icons";
-import { IconButton } from "@/components/ui/button";
+import { ModalStep, MotionStepModal } from "@/components/motion";
+import { Button, IconButton } from "@/components/ui/button";
 import { DialogForm, fieldClass } from "@/components/ui/dialog-form";
 import { Stamp } from "@/components/ui/stamp";
 import { Toggle } from "@/components/ui/toggle";
@@ -271,12 +272,16 @@ function Tile({ item, act, open }: { item: QaItem; act: Act; open: (item: QaItem
 
 type Branch = { name: string; at: string; author: string };
 
-/** Which branch to pull in: the website's, the most recently touched first, narrowed by what is typed. */
+/** Which branch to pull in (the website's, the most recently touched first, narrowed by what is typed), then the Jira ticket it is tracked under. */
 function NewDialog({ onClose, onCreated }: { onClose: () => void; onCreated: () => void }) {
+  const [step, setStep] = useState(0);
   const [branches, setBranches] = useState<Branch[] | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [picked, setPicked] = useState<string | null>(null);
+  const [ticket, setTicket] = useState("");
+  const [pulling, setPulling] = useState(false);
+  const [pullProblem, setPullProblem] = useState<string | null>(null);
 
   useEffect(() => {
     let stale = false;
@@ -292,40 +297,73 @@ function NewDialog({ onClose, onCreated }: { onClose: () => void; onCreated: () 
 
   const shown = (branches ?? []).filter((branch) => branch.name.toLowerCase().includes(query.trim().toLowerCase()));
 
+  const submit = async () => {
+    setPulling(true);
+    setPullProblem(null);
+    const result = await newQaItem(picked!, ticket);
+    setPulling(false);
+    if (!result.ok) return setPullProblem(result.error);
+    onCreated();
+    onClose();
+  };
+
   return (
-    <DialogForm
-      title="New design QA"
-      submitLabel="Pull branch"
-      busyLabel="Pulling…"
-      disabled={!picked}
-      onClose={onClose}
-      onSubmit={async () => {
-        const result = await newQaItem(picked!);
-        if (!result.ok) return result.error;
-        onCreated();
-      }}
-    >
-      <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search branches" aria-label="Search branches" autoFocus className={fieldClass} />
-      <div role="listbox" aria-label="Branches" className="-mx-1 flex max-h-72 flex-col overflow-y-auto [scrollbar-width:thin]">
-        {branches === null && !problem ? <p className="pulse-soft px-2 py-3 text-12 text-foreground-muted">Asking GitHub…</p> : null}
-        {problem ? <p className="px-2 py-3 text-12 text-destructive">{problem}</p> : null}
-        {branches && !shown.length ? <p className="px-2 py-3 text-12 text-foreground-muted">No branch matches.</p> : null}
-        {shown.map((branch) => (
-          <button
-            key={branch.name}
-            type="button"
-            role="option"
-            aria-selected={picked === branch.name}
-            onClick={() => setPicked(branch.name)}
-            className={`flex items-center justify-between gap-3 rounded-[var(--r-control)] px-2 py-1.5 text-left text-12 transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] hover:bg-surface-hover ${picked === branch.name ? "bg-surface-hover text-foreground" : "text-foreground-muted"}`}
-          >
-            <span className="truncate">{branch.name}</span>
-            <span className="shrink-0 text-11 text-foreground-subtle">
-              {branch.author} · <Stamp iso={branch.at} relative />
-            </span>
-          </button>
-        ))}
-      </div>
-    </DialogForm>
+    <MotionStepModal open onClose={onClose} label="New design QA" step={step} tallSteps={[0]}>
+      {[
+        <ModalStep
+          key="branch"
+          title="Which branch?"
+          problem={problem}
+          footer={
+            <Button variant="primary" disabled={!picked} onClick={() => setStep(1)}>
+              Continue
+            </Button>
+          }
+        >
+          <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search branches" aria-label="Search branches" autoFocus className={fieldClass} />
+          <div role="listbox" aria-label="Branches" className="-mx-1 flex flex-col">
+            {branches === null && !problem ? <p className="pulse-soft px-2 py-3 text-12 text-foreground-muted">Asking GitHub…</p> : null}
+            {branches && !shown.length ? <p className="px-2 py-3 text-12 text-foreground-muted">No branch matches.</p> : null}
+            {shown.map((branch) => (
+              <button
+                key={branch.name}
+                type="button"
+                role="option"
+                aria-selected={picked === branch.name}
+                onClick={() => setPicked(branch.name)}
+                className={`flex items-center justify-between gap-3 rounded-[var(--r-control)] px-2 py-1.5 text-left text-12 transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] hover:bg-surface-hover ${picked === branch.name ? "bg-surface-hover text-foreground" : "text-foreground-muted"}`}
+              >
+                <span className="truncate">{branch.name}</span>
+                <span className="shrink-0 text-11 text-foreground-subtle">
+                  {branch.author} · <Stamp iso={branch.at} relative />
+                </span>
+              </button>
+            ))}
+          </div>
+        </ModalStep>,
+        <ModalStep
+          key="ticket"
+          title="Which Jira ticket?"
+          subtitle={picked ?? undefined}
+          problem={pullProblem}
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (ticket.trim() && !pulling) void submit();
+          }}
+          footer={
+            <>
+              <Button onClick={() => setStep(0)} disabled={pulling}>
+                Back
+              </Button>
+              <Button type="submit" variant="primary" loading={pulling} disabled={!ticket.trim() || pulling}>
+                {pulling ? "Pulling…" : "Pull branch"}
+              </Button>
+            </>
+          }
+        >
+          <input value={ticket} onChange={(event) => setTicket(event.target.value)} placeholder="Paste the ticket link" aria-label="Jira ticket link" autoFocus={step === 1} className={fieldClass} />
+        </ModalStep>,
+      ]}
+    </MotionStepModal>
   );
 }

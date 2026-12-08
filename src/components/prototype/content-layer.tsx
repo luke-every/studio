@@ -105,6 +105,22 @@ export function here(doc: Document, line: ContentLine, known: Known) {
  * The outlines and fill of the changed words, drawn in the page itself where the page can be read: the browser then moves them with the words as it scrolls, in the
  * same frame, which an overlay beside the page (measured again after each scroll) never can. Only attributes on the elements, and one style in the head.
  */
+/** Whether an element is wholly in view: inside the window and inside every box that clips it. A page already showing a line is left where it is. */
+function isShown(target: Element) {
+  const view = target.ownerDocument.defaultView;
+  if (!view) return false;
+  const box = target.getBoundingClientRect();
+  let top = 0;
+  let bottom = view.innerHeight;
+  for (let parent = target.parentElement; parent && parent !== target.ownerDocument.documentElement; parent = parent.parentElement) {
+    if (view.getComputedStyle(parent).overflowY === "visible") continue;
+    const clip = parent.getBoundingClientRect();
+    top = Math.max(top, clip.top);
+    bottom = Math.min(bottom, clip.bottom);
+  }
+  return box.top >= top && box.bottom <= bottom;
+}
+
 const MARKS_STYLE = "studio-content-marks";
 const marked = new WeakMap<Document, Set<Element>>();
 
@@ -352,7 +368,7 @@ export function ContentLayer({ frame, scale, picking, show, by, marks, lines, se
         const target = doc && place ? partIn(doc, place.selector) : null;
         if (target) {
           scrolledTo.current = focus;
-          target.scrollIntoView({ block: "center", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+          if (!isShown(target)) target.scrollIntoView({ block: "center", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
         }
       }
       if (doc) {

@@ -113,7 +113,7 @@ export function PrototypeFrame({
   leading,
   share,
   review,
-  corner,
+  workflow,
   writing,
   submit,
   bottom,
@@ -156,7 +156,7 @@ export function PrototypeFrame({
   alongside = null,
   afterComments,
   onBare,
-  onOpenPrototype,
+  openMenu,
   docs,
   content,
   canvasName,
@@ -175,8 +175,6 @@ export function PrototypeFrame({
   title: string;
   /** The version control, at the start of the bar. */
   leading: ReactNode;
-  /** Something small in the bottom right corner of the prototype's tile (a share page's QR code). */
-  corner?: ReactNode;
   /** Somebody writing the copy in it: no full screen or opening it elsewhere, and no count on the comments button. */
   writing?: boolean;
   /** The writer's Submit, in the bar beside the comments button. */
@@ -185,6 +183,8 @@ export function PrototypeFrame({
   share?: { slug: string };
   /** Asking somebody to review it: the control that sits beside Share, in the detail bar and the canvas's. */
   review?: ReactNode;
+  /** The workflow beside it, drawn in the side panel (a sheet on a phone) while `open` and the prototype is only being looked at; `onClose` is its way out. */
+  workflow?: { open: boolean; panel: ReactNode; onClose: () => void };
   /** On a phone only: a control in the middle of the first row of the bar. */
   bottom?: ReactNode;
   /** Down the tile's left edge on a wide screen: what belongs to the prototype but not to its frame (a handoff, its variants). */
@@ -272,8 +272,8 @@ export function PrototypeFrame({
   /** What follows the comment buttons, at the right of the bar. */
   afterComments?: ReactNode;
   onBare?: (on: boolean) => void;
-  /** A share page's button for the prototype itself: it loads in this tab, as it would opened on its own. */
-  onOpenPrototype?: () => void;
+  /** A share page's menu for opening the prototype itself (in a new tab, or on a phone by its code): drawn in the bar, and ghost in the canvas's. */
+  openMenu?: (options: { ghost?: boolean }) => ReactNode;
   /** A share page's link to the version's files on GitHub, for engineers. */
   /** Beside the canvas button: the prototype's documents and links (a menu of its own). */
   docs?: ReactNode;
@@ -518,12 +518,15 @@ export function PrototypeFrame({
       told.current = false;
     }
   }, [terminalSlug, selected]);
-  const panelOpen = (dev && !showingFlow) || (editing && showingFlow && !!part) || (devView && showingFlow && !!part) || (commenting && (listing || showingFlow)) || inspectShown;
-  const [panelKind, setPanelKind] = useState<"dev" | "edit" | "comments">("dev");
-  const wantedKind = editing ? "edit" : dev ? "dev" : "comments";
+  const narrow = useMediaQuery("(max-width: 639px)");
+  // The workflow is a panel of its own only while looking: any mode takes the side over, and on a phone it is a sheet.
+  const workflowShown = !!workflow?.open && mode === "view";
+  const panelOpen = (workflowShown && !narrow) || (dev && !showingFlow) || (editing && showingFlow && !!part) || (devView && showingFlow && !!part) || (commenting && (listing || showingFlow)) || inspectShown;
+  const [panelKind, setPanelKind] = useState<"dev" | "edit" | "comments" | "workflow">("dev");
+  const wantedKind = workflowShown ? "workflow" : editing ? "edit" : dev ? "dev" : "comments";
   if (panelOpen && panelKind !== wantedKind) setPanelKind(wantedKind);
-  // The comments are wider than the panels for editing and for dev mode.
-  const panelWidth = panelKind === "comments" ? "w-[var(--comments-panel-width)]" : "w-[var(--dev-panel-width)]";
+  // The comments and the workflow are wider than the panels for editing and for dev mode.
+  const panelWidth = panelKind === "comments" || panelKind === "workflow" ? "w-[var(--comments-panel-width)]" : "w-[var(--dev-panel-width)]";
   // The frames the version is on screen in: the prototype's own, or on the canvas one a screen, and an edit is drawn in all of them (see `useEditSession`).
   const canvasBox = useRef<HTMLDivElement>(null);
   const editFrames = () => [...((showingFlow ? canvasBox.current : stage.current)?.querySelectorAll("iframe") ?? [])];
@@ -623,6 +626,7 @@ export function PrototypeFrame({
       setNoting(false);
     }
     setPeeking(false);
+    if (next !== "view") workflow?.onClose();
     onMode(next);
   };
 
@@ -846,7 +850,6 @@ export function PrototypeFrame({
   // screen, with no picking a size. It is sized once, when it loads, and left:
   // Safari resizes the window as the address bar slides away while scrolling,
   // and redrawing the prototype for every step of that is slow.
-  const narrow = useMediaQuery("(max-width: 639px)");
   // A desktop is wide enough to run under the options panel (2rem in, 15rem wide, 1rem clear: 18rem), so while it is open the stage keeps that much to its left, and the frame is fitted to what is left of it. A phone or tablet is narrow enough to stay clear, and stays centred.
   const clearOfSide = !!side && sideOpen && !showingFlow && !bare && device.kind === "desktop" && !narrow;
   // How the stage's width will be once its padding has moved: the frame is fitted to that straight away, so while the padding glides the frame glides with it instead of chasing a width that changes every frame.
@@ -1036,7 +1039,9 @@ export function PrototypeFrame({
   const panelBody = (
     <>
       {inspectShown ? inspectPanel : null}
-          {devView && showingFlow ? (
+          {panelKind === "workflow" ? (
+            workflow?.panel
+          ) : devView && showingFlow ? (
             <DevProperties part={part} agentLink={agentLink ? (loc) => agentLink(loc, nearNotes) : undefined} />
           ) : inspectShown && !(editing && part) ? null : panelKind === "edit" && edit ? (
             <EditPanel part={part} session={session} slug={edit.slug} />
@@ -1256,13 +1261,7 @@ export function PrototypeFrame({
                   <div className="max-sm:hidden">{afterComments}</div>
                 ) : null}
                 {submit && !barFlow ? <div className="max-sm:hidden">{submit}</div> : null}
-                {minimal && onOpenPrototype && !fullscreen && !writing ? (
-                  <span className="hidden lg:block">
-                    <IconButton label="Open the prototype" tooltipAlign="end" onClick={onOpenPrototype}>
-                      <ExternalIcon />
-                    </IconButton>
-                  </span>
-                ) : null}
+                {minimal && openMenu && !fullscreen && !writing ? <span className="hidden lg:block">{openMenu({})}</span> : null}
                 {barFlow ? (
                   <span className="max-sm:hidden">
                     <CanvasPlayButton />
@@ -1387,17 +1386,6 @@ export function PrototypeFrame({
       </div>
 
 
-      {corner && mode === "view" && !showingFlow && !bare ? (
-        // Only for a phone: it slides slightly right and fades as the frame becomes a tablet or desktop, and back again, as part of the same change.
-        <div
-          inert={device.kind !== "phone"}
-          className={`absolute bottom-10 right-10 z-[var(--z-raised)] hidden transition-[translate,opacity] duration-[var(--dur-standard)] ease-[var(--curve-spatial)] sm:block ${
-            device.kind === "phone" ? "" : "translate-x-3 opacity-0"
-          }`}
-        >
-          {corner}
-        </div>
-      ) : null}
 
       {/* On a phone, how it is looked at and the comments sit under the prototype, centred. */}
       {mode === "view" && url && !showingFlow && !bare ? (
@@ -1479,11 +1467,7 @@ export function PrototypeFrame({
             focusId={focusId}
             topRight={
               noCanvas ? undefined : <>
-                {minimal && onOpenPrototype && !fullscreen && !writing ? (
-                  <IconButton variant="ghost" label="Open the prototype" tooltipSide="below" tooltipAlign="end" onClick={onOpenPrototype}>
-                    <ExternalIcon />
-                  </IconButton>
-                ) : null}
+                {minimal && openMenu && !fullscreen && !writing ? openMenu({ ghost: true }) : null}
                 <CanvasViewMenu
                   devices={DEVICES}
                   on={canvasOn.ids}
@@ -1561,18 +1545,18 @@ export function PrototypeFrame({
     {/* Its own panel beside the prototype, as tall as it without making it taller; over the canvas, which it never narrows, and starting below the bar so its buttons stay clear. It stays mounted so it can open and close. */}
     <div
       inert={!panelOpen}
-      className={`hidden transition-[width,margin,visibility] duration-[var(--dur-standard)] ease-[var(--curve-standard)] ${showingFlow ? "" : "sm:block"} ${
+      className={`hidden transition-[width,margin,visibility] duration-[var(--dur-standard)] ease-[var(--curve-standard)] ${showingFlow ? "" : "sm:block"} ${panelKind === "workflow" ? "overflow-hidden" : ""} ${
         showingFlow ? `absolute bottom-4 right-4 top-26 z-[var(--z-raised)] ${panelWidth}` : "relative shrink-0"
       } ${
         // Hidden outright once it has gone, not only moved out of sight.
         panelOpen ? (showingFlow ? "" : panelWidth) : showingFlow ? "invisible" : "invisible -ml-4 w-0"
       }`}
     >
-      {/* It slides in a short way (24px) from the right and fades in as the space opens for it, at the same pace as the left column goes. */}
+      {/* It slides in a short way (24px) from the right and fades in as the space opens for it, at the same pace as the left column goes. The workflow's travels its whole width from the window's edge instead, clipped by the room it opens into, so its left edge stays on the prototype's as that room opens. */}
       <div
         className={`absolute inset-y-0 right-0 ${panelWidth} overflow-y-auto rounded-[var(--r-tile)] ${showingFlow ? "border border-border bg-surface-elevated shadow-floating" : `bg-tile ${fullscreen ? "lg:rounded-none" : ""}`} transition-[translate,opacity] duration-[var(--dur-standard)] ease-[var(--curve-standard)] [scrollbar-width:thin] ${
           // With reduced motion it only fades: the travel is left out.
-          panelOpen ? "" : "translate-x-6 opacity-0 motion-reduce:translate-x-0"
+          panelOpen ? "" : panelKind === "workflow" ? "translate-x-full motion-reduce:translate-x-0 motion-reduce:opacity-0" : "translate-x-6 opacity-0 motion-reduce:translate-x-0"
         }`}
       >
         {panelBody}
@@ -1605,6 +1589,12 @@ export function PrototypeFrame({
         />
       </div>
     </MotionSheet>
+
+    {workflow ? (
+      <MotionSheet open={narrow && workflowShown} onClose={workflow.onClose} label="Workflow">
+        {workflow.panel}
+      </MotionSheet>
+    ) : null}
 
     {leaving ? (
       <DialogForm

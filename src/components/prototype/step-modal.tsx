@@ -6,7 +6,7 @@ import { MotionModal } from "@/components/motion";
 import { CloseIcon } from "@/components/shell/nav-icons";
 import { UserAvatar } from "@/components/shell/user-avatar";
 import { Button, IconButton } from "@/components/ui/button";
-import { Chip } from "@/components/ui/chip";
+import { Chip, type Tone } from "@/components/ui/chip";
 import { fieldClass } from "@/components/ui/dialog-form";
 import { Stamp } from "@/components/ui/stamp";
 import type { CopyRequestView } from "@/lib/copy-requests";
@@ -23,7 +23,6 @@ export type StepTarget = { kind: "review"; review: Review } | { kind: "copy"; re
 
 /** One point on the timeline: led by the stage it is (Sent, Opened, Submitted, Accepted, Closed), then who and what. `at` is empty where the time isn't known. */
 type Event = { at: string; lead: string; detail?: string; done?: boolean };
-type Tone = "match" | "near" | "quiet" | "exception";
 
 /**
  * A single step of a prototype's process, on its own: where it stands, who it is with, what happened and when, and the ways to change it: edit what was
@@ -72,7 +71,7 @@ export function StepModal({ slug, target, onClose, onChanged, onReadWords }: { s
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-2">
-          <Chip tone={details.status.tone}>{details.status.label}</Chip>
+          <Chip tone={details.status.tone} hollow={details.status.hollow}>{details.status.label}</Chip>
           <IconButton label="Close" variant="ghost" tooltipSide="below" onClick={onClose}>
             <CloseIcon className="size-4" />
           </IconButton>
@@ -201,13 +200,13 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 function describe(target: StepTarget) {
   const events: Event[] = [];
   const people: { name: string; state: ReactNode; note?: string }[] = [];
-  let status: { label: string; tone: Tone };
+  let status: { label: string; tone: Tone; hollow?: boolean };
 
   if (target.kind === "step") {
     const step = target.step;
     events.push({ at: step.at, lead: "Added", detail: step.by, done: true });
     if (step.closedAt) events.push({ at: step.closedAt, lead: "Done", done: true });
-    status = step.closedAt ? { label: "Done", tone: "match" } : { label: "Open", tone: "near" };
+    status = step.closedAt ? { label: "Done", tone: "match" } : { label: "Open", tone: "existing" };
     return { title: step.name, by: step.by, at: step.at, meta: "", text: step.name, closed: !!step.closedAt, status, people, events };
   }
 
@@ -224,7 +223,7 @@ function describe(target: StepTarget) {
     if (review.closedAt) events.push({ at: review.closedAt, lead: "Closed", done: true });
     const overdue = !!review.due && pastDue(review.due, review.dueBy) && done < review.reviewers.length;
     if (review.due && !review.closedAt) events.push({ at: "", lead: "Due", detail: dueLabel(review.due, review.dueBy), done: false });
-    status = review.closedAt ? { label: "Closed", tone: "quiet" } : overdue ? { label: "Overdue", tone: "exception" } : done === review.reviewers.length ? { label: "Submitted", tone: "match" } : review.reviewers.some((one) => one.openedAt || one.doneAt) ? { label: "Opened", tone: "near" } : { label: "Sent", tone: "quiet" };
+    status = review.closedAt ? { label: "Closed", tone: "quiet", hollow: true } : overdue ? { label: "Overdue", tone: "exception" } : done === review.reviewers.length ? { label: "Submitted", tone: "match" } : review.reviewers.some((one) => one.openedAt || one.doneAt) ? { label: "Opened", tone: "existing" } : { label: "Sent", tone: "quiet" };
     return { title: "Review", by: review.by, at: review.at, meta: review.version, text: review.message, closed: !!review.closedAt, status, people, events };
   }
 
@@ -240,7 +239,7 @@ function describe(target: StepTarget) {
   // The words handed in have all been taken into the prototype: when isn't kept, so it has no time.
   if (!request.waiting && submitted) events.push({ at: "", lead: "Accepted", detail: `${request.by} took the words in`, done: true });
   if (request.closedAt) events.push({ at: request.closedAt, lead: "Closed", done: true });
-  status = request.closedAt ? { label: "Closed", tone: "quiet" } : request.waiting ? { label: "To review", tone: "near" } : submitted === request.writers.length ? { label: "Reviewed", tone: "match" } : request.writers.some((one) => one.openedAt || one.submittedAt) ? { label: "Opened", tone: "near" } : { label: "Sent", tone: "quiet" };
+  status = request.closedAt ? { label: "Closed", tone: "quiet", hollow: true } : request.waiting ? { label: "To review", tone: "near" } : submitted === request.writers.length ? { label: "Reviewed", tone: "match" } : request.writers.some((one) => one.openedAt || one.submittedAt) ? { label: "Opened", tone: "existing" } : { label: "Sent", tone: "quiet" };
   const languages = request.languages?.length ? request.languages.map(languageName).join(", ") : "";
   return { title: languages ? "Translations" : "Copy", by: request.by, at: request.at, meta: [request.version, languages].filter(Boolean).join(" · "), text: request.message, closed: !!request.closedAt, status, people, events };
 }

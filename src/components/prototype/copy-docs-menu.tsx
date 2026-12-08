@@ -65,7 +65,7 @@ type Props = {
   /** Opens the export of the prototype's images, a row at the foot of the menu. */
   onExport?: () => void;
   /** Content mode (writing the copy in the design): its row, with how many submitted changes wait to be looked at. */
-  content?: { on: boolean; waiting: number; onToggle: () => void; /** The pushed version the suggestions are for, and who is looking after the copy: what taking them is recorded against. */ version: string; by: string };
+  content?: { on: boolean; waiting: number; /** Not given on the live version, which has no Content mode: the doc there is the latest pushed version's. */ onToggle?: () => void; /** The pushed version the suggestions are for, and who is looking after the copy: what taking them is recorded against. */ version: string; by: string };
 };
 
 /** Only where documents can be made (on this machine, in development): there it is always in the bar, from the first paint; elsewhere it isn't built in. */
@@ -435,6 +435,7 @@ function Menu({ slug, name, githubUrl, notionUrl, variant, onExport, content }: 
               <button type="button" role="menuitem" className={`${row} flex-1`} onClick={openDoc}>
                 <DocumentIcon />
                 <span className="truncate">Copy doc</span>
+                {content.onToggle ? null : <span className="ml-auto shrink-0 text-12 text-foreground-subtle">{content.version}</span>}
               </button>
               <IconButton
                 variant="ghost"
@@ -460,14 +461,14 @@ function Menu({ slug, name, githubUrl, notionUrl, variant, onExport, content }: 
           ) : null}
           <div className="mt-1 flex flex-col border-t border-divider pt-1">
             <p className={`${note} text-eyebrow`}>Copy</p>
-            {content ? (
+            {content?.onToggle ? (
               <button
                 type="button"
                 role="menuitem"
                 className={row}
                 onClick={() => {
                   setOpen(false);
-                  content.onToggle();
+                  content.onToggle?.();
                 }}
               >
                 <PencilIcon />

@@ -699,10 +699,6 @@ export function FlowCanvas({
       set(false);
     };
   }, [camera]);
-  useLayoutEffect(() => {
-    readCullBoxes();
-    cullCopies();
-  });
   const [selected, setSelected] = useState<string | null>(null);
   // The selected screen can be used where it stands: its page takes the pointer, so an accordion opens and a form works, and the
   // canvas keeps showing it as it was left. Only the selected one; selecting another, or pressing the canvas, ends it.
@@ -946,6 +942,11 @@ export function FlowCanvas({
   };
   // Drawn as copies, a screen's page is there once its copy is made, which is told here (the layers panel reads them too).
   const [pagesSeen, setPagesSeen] = useState(0);
+  // When a screen is moved, resized or its page arrives or is measured; a camera frame needs none of this (it only compares, in `cullCopies`).
+  useLayoutEffect(() => {
+    readCullBoxes();
+    cullCopies();
+  }, [readCullBoxes, cullCopies, readyIds, pageHeights, pagesSeen, offsets, shapes, pieces, size, copiesChosen, flow, kept.length]);
   usePinWatch(() => [...frames.current.values()], read, visible && !!list, [list, draft, flow, setups, copies.map((copy) => copy.id).join(), pagesSeen]);
 
   // Asked for a comment from somewhere else (the list, a link): zoom to the screen it is on (the first device's copy
@@ -4608,9 +4609,6 @@ export function FlowCanvas({
   useEffect(() => {
     bridgeLatest.current = bridgeScreens;
   });
-  useEffect(() => {
-    for (const one of bridgeLatest.current) readThroughBridge({ src: one.src, width: one.width, viewport: one.viewport, to: base.replace(/\/$/, ""), rank: nearView.current(one.id) });
-  }, [bridgeSet, base]);
   // Laid out in rows at their own size, out of sight: where they are on the canvas makes no difference to what they look like.
   const oneAppScreens = oneApp
     ? (() => {
@@ -4635,6 +4633,12 @@ export function FlowCanvas({
       return Math.hypot(spot.x + widthOf(id) / 2 - (size.width / 2 - view.x) / view.scale, spot.y + heightOf(id) / 2 - (size.height / 2 - view.y) / view.scale);
     };
   });
+  // Asked for once the canvas has a size: before it, every screen is the same distance from the middle of a view that isn't there yet, and what is nearest would not be read first. After the effect above, so the distance is worked out from the size.
+  const sized = !!size;
+  useEffect(() => {
+    if (!sized) return;
+    for (const one of bridgeLatest.current) readThroughBridge({ src: one.src, width: one.width, viewport: one.viewport, to: base.replace(/\/$/, ""), rank: nearView.current(one.id) });
+  }, [bridgeSet, base, sized]);
   const oneAppSet = JSON.stringify(oneAppScreens.map((one) => [one.id, one.src, one.width]));
   const oneAppSize = { width: Math.max(1, ...oneAppScreens.map((one) => one.x + one.width)), height: Math.max(1, ...oneAppScreens.map((one) => one.y + one.height)) };
   // What the one app has been asked for (or has failed at): a screen added later (another device switched on) is read in a second round, and not waited for forever.

@@ -15,7 +15,7 @@ import { useStudio } from "@/lib/data/studio-store";
 import { useUser } from "@/lib/use-user";
 
 import { chosenInOrder, LinePicker, startingChoice, type PickerSections } from "./line-picker";
-import { PeoplePicker, type Picked } from "./people-picker";
+import { PeoplePicker, rememberSent, type Picked } from "./people-picker";
 
 /**
  * Sending the latest pushed version for copywriting, in two steps: which lines are written, then who writes them and a message if there is something to
@@ -33,7 +33,7 @@ export function SendCopyDialog({ slug, name: prototypeName, translations = false
   const [languages, setLanguages] = useState<ReadonlySet<string>>(new Set());
   const [writers, setWriters] = useState<Picked[]>([]);
   const [message, setMessage] = useState("");
-  // The message is there when it is asked for: most requests have nothing to add.
+  // The message is on the last step, there when it is asked for: most requests have nothing to add.
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -73,10 +73,15 @@ export function SendCopyDialog({ slug, name: prototypeName, translations = false
       return setProblem(error instanceof Error && error.message ? error.message : "Couldn't copy the link. Try again.");
     }
     setBusy(false);
+    rememberSent(writers);
     if (onDone) onDone();
     else router.push(`/prototypes/${slug}/copy`);
     onClose();
   };
+
+  const whoStep = translations ? 2 : 1;
+  const summaryStep = whoStep + 1;
+  const lineCount = `${chosen.size} ${chosen.size === 1 ? "line" : "lines"}`;
 
   const lines = (
     <ModalStep
@@ -134,25 +139,54 @@ export function SendCopyDialog({ slug, name: prototypeName, translations = false
   const who = (
     <ModalStep
       title={translations ? "Who should translate it?" : "Who should write it?"}
-      subtitle={`${prototypeName} · ${chosen.size} ${chosen.size === 1 ? "line" : "lines"}`}
+      subtitle={`${prototypeName} · ${lineCount}`}
+      onSubmit={(event: FormEvent) => (event.preventDefault(), writers.length && setStep(summaryStep))}
+      footer={
+        <>
+          <Button onClick={() => setStep(translations ? 1 : 0)}>Back</Button>
+          <Button type="submit" variant="primary" className="min-w-40" disabled={!writers.length}>
+            Continue
+          </Button>
+        </>
+      }
+    >
+      <PeoplePicker legend="Writers" value={writers} onChange={setWriters} fill />
+    </ModalStep>
+  );
+
+  const summary = (
+    <ModalStep
+      title="Ready to send?"
+      subtitle={prototypeName}
       problem={problem}
       onSubmit={(event: FormEvent) => (event.preventDefault(), void send(false))}
       footer={
         <>
-          <Button onClick={() => setStep(translations ? 1 : 0)} disabled={busy}>
+          <Button onClick={() => setStep(whoStep)} disabled={busy}>
             Back
           </Button>
-          <Button disabled={!writers.length || busy} onClick={() => void send(true)}>
+          <Button disabled={busy} onClick={() => void send(true)}>
             Copy link
           </Button>
-          <Button type="submit" variant="primary" className="min-w-40" disabled={!writers.length} loading={busy}>
+          <Button type="submit" variant="primary" className="min-w-40" loading={busy}>
             {busy ? "Sending" : "Send on Slack"}
           </Button>
         </>
       }
     >
       <div className="flex flex-col gap-5">
-        <PeoplePicker legend="Writers" value={writers} onChange={setWriters} />
+        <dl className="flex flex-col gap-3 text-14">
+          {[
+            ["Lines", lineCount],
+            ...(translations ? [["Languages", LANGUAGES.filter((one) => languages.has(one.id)).map((one) => one.name).join(", ")]] : []),
+            [translations ? "Translators" : "Writers", writers.map((one) => one.name).join(", ")],
+          ].map(([term, value]) => (
+            <div key={term} className="flex items-baseline justify-between gap-6">
+              <dt className="shrink-0 text-foreground-muted">{term}</dt>
+              <dd className="min-w-0 text-right text-foreground">{value}</dd>
+            </div>
+          ))}
+        </dl>
         {adding ? (
           <label className="flex flex-col gap-1.5 text-12 font-medium">
             Message
@@ -170,7 +204,7 @@ export function SendCopyDialog({ slug, name: prototypeName, translations = false
 
   return (
     <MotionStepModal open onClose={onClose} label={translations ? "Request translations" : "Send for copy"} step={step} tallSteps={translations ? [0, 1, 2] : [0, 1]}>
-      {translations ? [lines, which, who] : [lines, who]}
+      {translations ? [lines, which, who, summary] : [lines, who, summary]}
     </MotionStepModal>
   );
 }

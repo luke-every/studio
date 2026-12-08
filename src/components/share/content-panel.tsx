@@ -205,10 +205,10 @@ export function ContentPanel({
       {doc ? (
         copy.status === "ready" ? (
           columns ? (
-            // A table that is wider than the panel scrolls inside it; each table keeps its own left and right edge in view (see `data-edges`).
+            // A table that is wider than the panel scrolls with it.
             <div className={copy.refreshing ? "pulse-soft" : undefined}>
-              <div className="overflow-x-auto [container-type:inline-size] [&_[data-edges]+div]:border-x-transparent [&_[data-row]]:border-x-transparent">
-                <div style={{ minWidth: `${40 + 10 * columns.length}rem` }}>
+              <div className="[container-type:inline-size]">
+                <div className="box-content pr-8 group-data-[shut]/doc:pr-0" style={{ minWidth: `${40 + 10 * columns.length}rem` }}>
                   <CopyDoc key={language} readOnly={readOnly} columns={columns} onSection={onSection} comments={docComments ?? null} sectionLink={sectionLink} language={languages.length && language !== "en" ? languageName(language) : null} sections={copy.sections} lines={lines} by={by} focus={readOnly ? null : (selected?.line ?? null)} onFocusLine={onFocusLine ?? (() => undefined)} onText={onText ?? (() => undefined)} onLive={onLive ?? (() => undefined)} />
                 </div>
               </div>

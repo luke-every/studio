@@ -247,12 +247,13 @@ const Section = Node.create({
   }),
   renderHTML: ({ node }) => [
     "div",
-    { class: "mt-8 first:mt-0", contenteditable: "false" },
+    // Its parts are laid out in the document itself (not in a box of their own), so the heading sticks for every row of the table, which are the blocks after it, and not only for its own box.
+    { class: "contents", contenteditable: "false" },
     [
       "div",
       // In a document with its own scroll (the one on its own page, which says so by offering section actions) the heading stays as wide as what is seen of it, not as the table is.
       {
-        class: `flex items-baseline justify-between gap-3 pb-3${node.attrs.id !== "" ? " sticky left-0 w-[100cqw]" : ""}`,
+        class: `${node.attrs.id !== "" ? "mt-4 pt-4" : "mt-8"} flex justify-between gap-3 [.ProseMirror>:first-child>&]:mt-0 ${node.attrs.id !== "" ? "sticky left-0 top-0 z-20 w-[100cqw] items-baseline bg-tile pb-3 lg:-left-8 lg:-top-8 lg:-ml-8 lg:w-[calc(100cqw+4rem)] lg:px-8" : "items-baseline pb-3"}`,
       },
       [
         "h2",
@@ -304,42 +305,6 @@ const Section = Node.create({
             ]
           : []),
     ],
-    // The table's own left and right edges, in the document with its own scroll: two lines that stay at the sides of what is seen while the table is wider than the room, from its top to its
-    // last row (their height is set to that when the document is laid out). One pair for the table, not one for each row.
-    ...(node.attrs.id !== ""
-      ? [
-          [
-            "div",
-            {
-              class:
-                "pointer-events-none relative z-[1] flex h-0 justify-between",
-              "data-edges": "",
-            },
-            [
-              "div",
-              { class: "sticky left-0 w-0" },
-              [
-                "span",
-                {
-                  class: "absolute left-0 top-0 w-px bg-border",
-                  "data-edge": "left",
-                },
-              ],
-            ],
-            [
-              "div",
-              { class: "sticky right-0 w-0" },
-              [
-                "span",
-                {
-                  class: "absolute right-0 top-0 w-px bg-border",
-                  "data-edge": "right",
-                },
-              ],
-            ],
-          ],
-        ]
-      : []),
     node.attrs.language
       ? [
           "div",
@@ -363,7 +328,7 @@ const Section = Node.create({
         ? [
             "div",
             {
-              class: "grid border border-border text-12 text-foreground-subtle",
+              class: `grid border border-border text-12 text-foreground-subtle`,
               style: `grid-template-columns: ${templateFor((node.attrs.columns as string).split("\n").length, "minmax(0,8rem)")}`,
             },
             ["span", { class: "px-3 py-2" }, "What"],
@@ -733,32 +698,6 @@ export function CopyDoc({
     });
     if (tr.docChanged) view.dispatch(tr.setMeta("addToHistory", false));
   }, [editor, suggested]);
-
-  // Each table's edges are as tall as the table: from where they start to the bottom of its last row, measured again as the room or the words change.
-  useEffect(() => {
-    if (!editor || !onSection) return undefined;
-    const root = editor.view.dom;
-    const fit = () => {
-      const kids = [...root.children];
-      kids.forEach((section, at) => {
-        const edges = [...section.querySelectorAll<HTMLElement>("[data-edge]")];
-        if (!edges.length) return;
-        let end = at + 1;
-        while (end < kids.length && !kids[end].querySelector("[data-edges]"))
-          end++;
-        const height = Math.max(
-          0,
-          kids[end - 1].getBoundingClientRect().bottom -
-            edges[0].getBoundingClientRect().top,
-        );
-        edges.forEach((edge) => (edge.style.height = `${height}px`));
-      });
-    };
-    fit();
-    const watch = new ResizeObserver(fit);
-    watch.observe(root);
-    return () => watch.disconnect();
-  }, [editor, onSection, sections, columns]);
 
   // A line chosen in the design is marked here, and the document goes to it.
   useEffect(() => {

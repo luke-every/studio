@@ -613,8 +613,8 @@ export async function listQaBranches() {
 export async function listQaItems() {
   return attempt(() => designQa.listItems(), []);
 }
-export async function newQaItem(branch: string) {
-  return attempt(() => designQa.createItem(branch), []);
+export async function newQaItem(branch: string, ticketUrl: string) {
+  return attempt(() => designQa.createItem(branch, ticketUrl), []);
 }
 export async function startQaItem(id: string) {
   return attempt(() => designQa.startItem(id), []);

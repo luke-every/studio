@@ -6,6 +6,14 @@ import { copyIn, copyOf, selectorFor, textOf } from "@/lib/edit-dom";
  */
 export type Place = { selector: string; node?: number };
 
+/** Whether an element is drawn at all, which it is not when it or a box around it is `display: none` (a block kept for another screen size, say). One that is only out of view (a sheet below the page, a closed panel that is not `none`) is still drawn, and still the line's place. */
+function drawn(element: Element) {
+  const view = element.ownerDocument.defaultView;
+  if (!view) return true;
+  for (let up: Element | null = element; up; up = up.parentElement) if (view.getComputedStyle(up).display === "none") return false;
+  return true;
+}
+
 /** Where each of the wanted lines is in this document now: the whole element when its words are exactly the line, else the one piece of text among others. */
 export function tagsIn(doc: Document, wanted: ReadonlySet<number>): Map<number, Place> {
   const found = new Map<number, Place>();
@@ -16,7 +24,7 @@ export function tagsIn(doc: Document, wanted: ReadonlySet<number>): Map<number, 
     // Every tag has a word joiner: most text is passed over at once.
     if (!text.includes("⁠")) continue;
     const parent = node.parentElement;
-    if (!parent) continue;
+    if (!parent || !drawn(parent)) continue;
     const whole = copyOf(parent);
     if (whole !== null) {
       if (wanted.has(whole) && !found.has(whole)) found.set(whole, { selector: selectorFor(parent) });
@@ -29,13 +37,13 @@ export function tagsIn(doc: Document, wanted: ReadonlySet<number>): Map<number, 
 }
 
 /** For a page built without tags: the first element whose words are exactly each line's original words. Less sure than a tag (the same words twice find the first). */
-function wordsIn(doc: Document, wanted: Map<number, string>): Map<number, Place> {
+export function wordsIn(doc: Document, wanted: Map<number, string>): Map<number, Place> {
   const found = new Map<number, Place>();
   if (!doc.body || !wanted.size) return found;
   const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     const parent = node.parentElement;
-    if (!parent || /^(SCRIPT|STYLE|NOSCRIPT)$/.test(parent.tagName)) continue;
+    if (!parent || /^(SCRIPT|STYLE|NOSCRIPT)$/.test(parent.tagName) || !drawn(parent)) continue;
     const words = textOf(parent)?.trim();
     if (!words) continue;
     for (const [line, was] of wanted) if (words === was && !found.has(line)) found.set(line, { selector: selectorFor(parent) });

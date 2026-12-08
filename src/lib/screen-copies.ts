@@ -127,6 +127,8 @@ const bridgePending = new Map<string, Bridged[]>();
 let bridging = 0;
 
 async function bridgeRead(job: Bridged) {
+  // Timed in development, to see where a slow canvas spends its time: the page loading, the bridge answering, or the snapshot being taken.
+  const timing = process.env.NODE_ENV === "development" ? { began: performance.now(), loaded: 0, bridged: 0 } : null;
   const frame = document.createElement("iframe");
   frame.setAttribute("aria-hidden", "true");
   frame.tabIndex = -1;
@@ -142,7 +144,9 @@ async function bridgeRead(job: Bridged) {
       };
       frame.src = job.src;
     });
+    if (timing) timing.loaded = performance.now();
     if (!(await bridgeOf(frame.contentWindow, 4000))) throw new Error("The page can't be read from the studio.");
+    if (timing) timing.bridged = performance.now();
     const names = designSystemNames() ?? [];
     const answer = await askOf<{ snapshot: Snapshot; origin: string } | null>(frame.contentWindow, { what: "snapshot", components: names.length ? names : undefined }, 40000, null);
     if (job.generation !== generation) return;
@@ -151,6 +155,10 @@ async function bridgeRead(job: Bridged) {
   } catch (error) {
     if (job.generation === generation) giveUpCopy(job.src, job.width, error instanceof Error ? error.message : "Couldn't read the page.");
   } finally {
+    if (timing) {
+      const ms = (n: number) => Math.round(n);
+      console.info(`[canvas] ${job.src.split("?")[1]?.slice(0, 60) ?? job.src}: load ${ms(timing.loaded - timing.began)}ms, bridge ${ms(timing.bridged - timing.loaded)}ms, snapshot ${ms(performance.now() - timing.bridged)}ms (${bridging} reading, ${bridgeQueue.length} waiting)`);
+    }
     frame.remove();
   }
 }

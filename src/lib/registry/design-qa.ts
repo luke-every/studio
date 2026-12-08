@@ -36,6 +36,9 @@ export type QaItem = {
   createdAt: string;
   /** When it was last brought up to date with its branch, if it has been since it was first pulled. */
   pulledAt?: string;
+  /** The Jira ticket this QA is tracked under (`PRODUCT-1234`), and its link as it was pasted. Absent on ones pulled before this was asked. */
+  ticket?: string;
+  ticketUrl?: string;
   port: number;
   archived?: boolean;
   /** What the studio calls it as a prototype, once its server runs. */
@@ -50,7 +53,7 @@ export type QaItem = {
   problem?: string;
   path: string;
 };
-type Meta = Pick<QaItem, "id" | "branch" | "createdAt" | "pulledAt" | "port" | "archived">;
+type Meta = Pick<QaItem, "id" | "branch" | "createdAt" | "pulledAt" | "ticket" | "ticketUrl" | "port" | "archived">;
 
 const guard = () => {
   if (!workingCopiesOn()) throw new Error("Design QA is only on this machine.");
@@ -202,9 +205,14 @@ ${SERVE}
 const scriptEnv = (meta: Meta, path: string) =>
   cleanEnv({ DIR: path, REPO, PORT: String(meta.port), FRAME: String(meta.port + QA_FRAME_OFFSET), STUDIO: process.cwd(), PROXY: join(process.cwd(), "scripts", "qa-frame-proxy.mjs"), STATUS: join(META, `${meta.id}.status`), LOG: join(META, `${meta.id}.log`) });
 
+/** The ticket key in what was pasted: a Jira link (`…/browse/PRODUCT-1234`) or the key itself. */
+const ticketKey = (pasted: string) => pasted.match(/\b[A-Z][A-Z0-9]+-\d+\b/)?.[0];
+
 /** Pulls a branch into a folder of its own and sets it up in the background; the item is there at once, "preparing". */
-export async function createItem(branch: string) {
+export async function createItem(branch: string, ticketUrl: string) {
   guard();
+  const ticket = ticketKey(ticketUrl.trim());
+  if (!ticket) throw new Error("That isn't a Jira ticket link. It should end in something like PRODUCT-1234.");
   if (!/^[\w./-]{1,200}$/.test(branch)) throw new Error("That isn't a branch name.");
   await git("rev-parse", "--verify", "--quiet", `origin/${branch}`).catch(() => {
     throw new Error("That branch isn't on the remote.");
@@ -226,7 +234,7 @@ export async function createItem(branch: string) {
   await writeFile(exclude, `${await readFile(exclude, "utf8").catch(() => "")}\n.studio/\n`);
 
   const port = await freePort(taken);
-  const meta: Meta = { id, branch, createdAt: new Date().toISOString(), port };
+  const meta: Meta = { id, branch, createdAt: new Date().toISOString(), ticket, ticketUrl: ticketUrl.trim(), port };
   await writeFile(metaFile(id), JSON.stringify(meta, null, 2));
 
   const log = openSync(join(META, `${id}.log`), "a");

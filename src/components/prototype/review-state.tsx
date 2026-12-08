@@ -9,6 +9,6 @@ export function ReviewState({ person }: { person: Review["reviewers"][number] })
   if (person.doneAt && person.verdict === "changes") return <Chip tone="exception" icon={<AlertIcon className={icon} />}>Changes needed</Chip>;
   // Reviews are sent without a verdict now: done is done.
   if (person.doneAt) return <Chip tone="match" icon={<CheckIcon className={icon} />}>Submitted</Chip>;
-  if (person.openedAt) return <Chip tone="near" icon={<EyeIcon className={icon} />}>Opened</Chip>;
+  if (person.openedAt) return <Chip tone="existing" icon={<EyeIcon className={icon} />}>Opened</Chip>;
   return <Chip tone="quiet" icon={<ClockIcon className={icon} />}>Sent</Chip>;
 }

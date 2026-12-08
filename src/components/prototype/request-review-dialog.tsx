@@ -17,7 +17,7 @@ import { linksText, writeClipboard } from "@/lib/clipboard";
 import { useStudio } from "@/lib/data/studio-store";
 import { useUser } from "@/lib/use-user";
 
-import { PeoplePicker, type Picked } from "./people-picker";
+import { PeoplePicker, rememberSent, type Picked } from "./people-picker";
 import { useReviewChoices } from "./use-review-choices";
 
 /**
@@ -76,6 +76,7 @@ export function RequestReviewDialog({ prototype, version, onDone, onClose }: { p
       return setProblem(error instanceof Error && error.message ? error.message : "Couldn't copy the link. Try again.");
     }
     setBusy(false);
+    rememberSent(reviewers);
     if (onDone) onDone();
     else router.push(`/prototypes/${prototype.slug}/reviews`);
     onClose();

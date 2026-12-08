@@ -13,7 +13,7 @@ import type { ContentUi } from "@/components/prototype/content-layer";
 import { studioContent, useContent } from "@/components/prototype/use-content";
 import { awaitingReview, keyOf, newContentId, ownOption, type Where } from "@/lib/content";
 import { IconButton } from "@/components/ui/button";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 
 import { LanguageMenu } from "@/components/prototype/language-menu";
 import { setLanguage } from "@/lib/use-language";
@@ -39,7 +39,7 @@ import type { Selection } from "@/lib/handoff-selection";
 import { markHandoffComponent, removePage, reviewToken, unmarkHandoffComponent } from "@/lib/registry/actions";
 import { useUser } from "@/lib/use-user";
 import type { Prototype, PrototypeVersion } from "@/lib/registry/types";
-import { AskMenu } from "./ask-menu";
+import { WorkflowButton, WorkflowPanel, WorkflowProvider } from "./ask-menu";
 import { QA_PAGE_EVENT, readQaPage, writeQaPage } from "./qa-address";
 
 // The review and what it draws its previews with are only loaded once it is opened.
@@ -59,6 +59,9 @@ const EMPTY_FLOW: Flow = { screens: [], edges: [] };
  */
 export function PrototypeDetail({ prototype }: { prototype: Prototype }) {
   const router = useRouter();
+  // The workflow beside Share, drawn in the frame's side panel; a QA prototype has none.
+  const [workflowOpen, setWorkflowOpen] = useState(false);
+  const hasWorkflow = !prototype.slug.startsWith("qa-");
   const { markOpened, repoUrl, notify } = useStudio();
   const [device, chooseDevice] = useDevice();
   const [zoom, chooseZoom] = useZoom();
@@ -338,7 +341,13 @@ export function PrototypeDetail({ prototype }: { prototype: Prototype }) {
   const folder = (selected.url ?? "").split("/").pop() ?? "";
 
   // The same in the prototype's bar and the canvas's: the copy document, its settings, and the Content mode toggle.
-  const docsContent = pushed ? { on: wantContent, waiting, onToggle: () => (setWantContent((now) => !now), setWhere(null)), version: selected.key, by } : undefined;
+  // On the live version the doc is the latest pushed version's: there is no Content mode there, and what is suggested belongs to the pushed words.
+  const lastPushed = prototype.versions.find((one) => !one.live && !one.blank && one.url);
+  const docsContent = pushed
+    ? { on: wantContent, waiting, onToggle: () => (setWantContent((now) => !now), setWhere(null)), version: selected.key, by }
+    : selected.live && lastPushed
+      ? { on: false, waiting: 0, version: lastPushed.key, by }
+      : undefined;
 
   const githubUrl = repoUrl && selected.url ? `${repoUrl}/p/${selected.url.replace(/^\/p\//, "")}${selected.source ? "/_source" : ""}` : undefined;
 
@@ -413,6 +422,7 @@ export function PrototypeDetail({ prototype }: { prototype: Prototype }) {
     >
 
       <div className="stagger-in [--i:0] min-w-0 flex-1 lg:min-h-0">
+        <WithWorkflow on={hasWorkflow} prototype={prototype} version={selected.live ? "" : selected.version} open={workflowOpen}>
         <PrototypeFrame
           // Back, then the prototype's name with its menu, then the canvas and the docs.
           leading={
@@ -516,7 +526,8 @@ export function PrototypeDetail({ prototype }: { prototype: Prototype }) {
           }}
           title={`${prototype.name} ${selected.version}`}
           share={{ slug: prototype.slug }}
-          review={!prototype.slug.startsWith("qa-") ? <AskMenu prototype={prototype} version={selected.live ? "" : selected.version} /> : undefined}
+          review={hasWorkflow ? <WorkflowButton open={workflowOpen} onToggle={() => setWorkflowOpen((now) => !now)} /> : undefined}
+          workflow={hasWorkflow ? { open: workflowOpen, panel: <WorkflowPanel />, onClose: () => setWorkflowOpen(false) } : undefined}
           side={
             contentOn && !focus ? (
               <ContentPanel title={prototype.name} versionLabel={selected.version} lines={content.lines} selected={where} by={by} picking={picking} onPicking={setPicking} show={show} onShow={setShow} marks={marks} onMarks={setMarks} onChange={content.change} onSelect={(next) => setWhere(next)} error={content.error} />
@@ -524,6 +535,7 @@ export function PrototypeDetail({ prototype }: { prototype: Prototype }) {
           }
           bottom={options ? <VariantsDropdown label={variantsLabel}>{options}</VariantsDropdown> : undefined}
         />
+        </WithWorkflow>
         {deletingPage ? (
           <DialogForm
             title={`Delete “${deletingPage.name}”?`}
@@ -555,6 +567,11 @@ const listenToHash = (listener: () => void) => {
 };
 
 /** The address's hash, read the same way as its parameters (see `useUrlParam`): empty on the server, so the page stays prerendered. */
+/** The workflow's data and dialogs around the frame, for a prototype that has one. */
+function WithWorkflow({ on, children, ...props }: { on: boolean; prototype: Prototype; version: string; open: boolean; children: ReactNode }) {
+  return on ? <WorkflowProvider {...props}>{children}</WorkflowProvider> : <>{children}</>;
+}
+
 export function useUrlHash() {
   return useSyncExternalStore(listenToHash, () => window.location.hash.slice(1), () => "");
 }

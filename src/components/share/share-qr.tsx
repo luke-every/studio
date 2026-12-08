@@ -6,7 +6,7 @@ import { useMemo, useSyncExternalStore } from "react";
 import { QrSkeleton } from "@/components/prototype/qr-skeleton";
 
 /**
- * A QR code for this very page, so a phone that scans it opens the shared prototype. Themed with the `--qr-*` tokens.
+ * A QR code for this very page, so a phone that scans it opens the shared prototype; it sits in the Open menu. Themed with the `--qr-*` tokens.
  * `setup` (a review's) is the screen the prototype is on, as its query: the code carries it, so the phone opens on that screen.
  */
 export function ShareQr({ setup }: { setup?: string }) {
@@ -40,8 +40,7 @@ export function ShareQr({ setup }: { setup?: string }) {
   }, [href]);
 
   return (
-    // The same panel as a dropdown (see MotionPopover), without its shadow.
-    <div className="flex flex-col items-center gap-1.5 rounded-[var(--r-popover)] border border-border bg-surface-elevated p-4">
+    <div className="flex flex-col items-center gap-1.5 px-2 pb-2">
       <p className="text-11 text-foreground-subtle">Scan to open on mobile</p>
       <div className="rounded-[var(--r-control)] bg-[var(--qr-bg)] p-2">
         <div className="relative size-20 text-[var(--qr-fg)]">

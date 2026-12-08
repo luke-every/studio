@@ -5,6 +5,31 @@ import { useEffect, useRef, useState } from "react";
 import { embedded } from "@/lib/controls";
 
 /**
+ * A change the studio makes (a control, a jump from the copy document) puts the prototype where it is asked, not on its way there: its animations and transitions are
+ * run in no time until the person first uses the prototype themselves. 0.001ms and not none, so a keyframe still ends on its resting state.
+ */
+const FREEZE = "studio-instant";
+function freezeMotion(frame: Window) {
+  try {
+    const doc = frame.document;
+    if (!doc.head || doc.getElementById(FREEZE)) return;
+    const style = doc.createElement("style");
+    style.id = FREEZE;
+    style.textContent = "*,*::before,*::after{animation-duration:0.001ms !important;animation-delay:0s !important;transition-duration:0s !important;transition-delay:0s !important;scroll-behavior:auto !important}";
+    doc.head.appendChild(style);
+    const release = () => {
+      style.remove();
+      doc.removeEventListener("pointerdown", release, true);
+      doc.removeEventListener("keydown", release, true);
+    };
+    doc.addEventListener("pointerdown", release, true);
+    doc.addEventListener("keydown", release, true);
+  } catch {
+    // A page of another origin can't be reached: it animates as it is.
+  }
+}
+
+/**
  * The address for a prototype's iframe, and how control changes reach it.
  *
  * Until the prototype says `studio:ready`, a changed control changes the
@@ -53,6 +78,7 @@ export function useLiveControls(address: string | undefined, docKey: string, par
   useEffect(() => {
     const told = heard.current === query;
     heard.current = null;
+    if (!told && live) freezeMotion(live.window);
     if (!told) live?.window.postMessage({ type: "studio:controls", params: JSON.parse(query) }, live.origin);
   }, [live, query]);
 
