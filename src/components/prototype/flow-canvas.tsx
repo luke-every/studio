@@ -24,14 +24,13 @@ import { MotionPopover } from "@/components/motion";
 import type { Spot } from "@/lib/anchor";
 import { setupOf, type Anchor, type Comment } from "@/lib/comments";
 import { copyKey, fitView, followShift, layoutFlow, screenOfCopy, spreadCopies, withParams, type Flow, type FlowScreen } from "@/lib/flow";
-import { barsOf, DEVICES, type Device, type InApp } from "@/lib/phone";
-import { watchScrolled, handoffPartBox, handoffSourceAt, pageOf, selectorBox, type FramePage } from "./frame-page";
-import { InAppChrome } from "./in-app-chrome";
+import { DEVICES, type Device, type InApp } from "@/lib/phone";
+import { handoffPartBox, handoffSourceAt, pageOf, selectorBox, type FramePage } from "./frame-page";
 import { CanvasPerfHud } from "./canvas-perf-hud";
 import { perfOn, stressed } from "@/lib/canvas-perf";
-import { controlParams, describeValues, embedded, PREVIEW_QUERY, variantControl, type ControlValues, type Controls } from "@/lib/controls";
+import { controlParams, describeValues, PREVIEW_QUERY, variantControl, type ControlValues, type Controls } from "@/lib/controls";
 import { ComponentsFrame } from "./components-frame";
-import { Card, CommentCard, Composer, DraftPin, NOTE_GAP, NOTE_WIDTH, NoteMark, noteHeight, noteScale, Pin, PinTarget, type CommentsUi } from "./comment-parts";
+import { DraftPin, NOTE_GAP, NOTE_WIDTH, NoteMark, noteHeight, noteScale, Pin, PinTarget, type CommentsUi } from "./comment-parts";
 import type { DragMove } from "@/lib/drag-move";
 import { editable, type Part } from "@/lib/edit-part";
 import { TextInPlace } from "./edit-layer";
@@ -42,10 +41,9 @@ import type { EditComponent } from "./use-fork";
 import { keepOriginal, originalSwaps } from "@/lib/canvas-originals";
 import { exportLayer } from "@/lib/export-layer";
 import { BunchPanel, FramePanel, MultiPanel, PiecePanel, type AlignMode, type MultiPatch, type MultiTarget, type TextStyle } from "./frame-panel";
-import { LayersPanel, type LayerRow } from "./layers-panel";
+import { type LayerRow } from "./layers-panel";
 import { selectorFor } from "@/lib/edit-dom";
 import { pressedOf, wordsOf, writtenBetween, type Address, type Step } from "@/lib/state-replay";
-import { StickyNote } from "./sticky-note";
 import { PagePanel } from "./page-panel";
 import { STUDIO_CANVAS, STUDIO_COMPONENTS, stageOf } from "@/lib/design-system/components";
 import { readInstance, settleLinks, toLayers } from "@/lib/detach-instance";
@@ -67,12 +65,19 @@ import { useCloudCanvas } from "./use-cloud-canvas";
 import { useSharedComments } from "./shared-comments";
 import { useStudioActions } from "@/lib/data/studio-store";
 import { useUser } from "@/lib/use-user";
-import { COMMENT_CURSOR, NOTE_CURSOR, SCREEN_SCALE, EDGE_GRIP, PROPERTIES_MIN, PROPERTIES_MAX, PROPERTIES_KEY, LAYERS_MIN, LAYERS_MAX, LAYERS_KEY, MENU_MARGIN, DUPLICATE_GAP, whole, SNAP_PX, RESIZE_SNAP_PX, STICKY_SIZE, STICKY_WIDE, STICKY_POP, GAP, LABEL_HEIGHT, MIN_SIZE, DEVICE_GAP, FLOW_NOTE_GAP, NOTE_ROOM, NOTE_TEXT, flowSectionHeight, ISOLATE_WIDTHS, MIN_ZOOM, LABEL_MIN_ZOOM, MAX_ZOOM, INSET, DOUBLE_CLICK_ZOOM, CLICK_ZOOM, SETTLE_MS, INTERACT, INTERACT_MS, DOUBLE_TAP_MS, FLAT_BELOW, REVEAL_AT_MOST_MS, LOADING_LINES } from "./canvas/constants";
+import { COMMENT_CURSOR, NOTE_CURSOR, SCREEN_SCALE, EDGE_GRIP, PROPERTIES_MIN, PROPERTIES_MAX, PROPERTIES_KEY, LAYERS_MIN, LAYERS_MAX, LAYERS_KEY, MENU_MARGIN, DUPLICATE_GAP, whole, SNAP_PX, RESIZE_SNAP_PX, STICKY_SIZE, STICKY_WIDE, STICKY_POP, GAP, LABEL_HEIGHT, MIN_SIZE, DEVICE_GAP, FLOW_NOTE_GAP, NOTE_ROOM, NOTE_TEXT, flowSectionHeight, ISOLATE_WIDTHS, MIN_ZOOM, LABEL_MIN_ZOOM, MAX_ZOOM, INSET, DOUBLE_CLICK_ZOOM, SETTLE_MS, INTERACT_MS, DOUBLE_TAP_MS, FLAT_BELOW, REVEAL_AT_MOST_MS, LOADING_LINES } from "./canvas/constants";
 import { FRAME_OPTIONS, SHAPE_OPTIONS } from "./canvas/tool-options";
-import { isMaster, isPiece, pieceDevice, directOf, onVersion, pieceScreen, pictures, pictureOf, backgroundOf, componentRoots, Box, GroupBase, Move, addressOf, View, byIdOf, groupByParent, stateThrough, clipThrough } from "./canvas/helpers";
+import { isMaster, isPiece, pieceDevice, directOf, onVersion, pieceScreen, pictures, pictureOf, componentRoots, Box, GroupBase, Move, addressOf, View, byIdOf, groupByParent, stateThrough, clipThrough } from "./canvas/helpers";
 import { FrameHandlers, FrameBox, TextHandlers, NO_PAGE, TextBox, ComponentBox } from "./canvas/layer-boxes";
 import { CameraLayer } from "./canvas/camera-layer";
 import { ScreenSurface } from "./canvas/screen-frame";
+import { StickiesLayer } from "./canvas/stickies-layer";
+import { CanvasLoader } from "./canvas/canvas-loader";
+import { CommentsLayer } from "./canvas/comments-layer";
+import { InteractOverlay } from "./canvas/interact-overlay";
+import { DrawingPreviews } from "./canvas/drawing-previews";
+import { LayersCard } from "./canvas/layers-card";
+import { ZoomMarquee } from "./canvas/zoom-marquee";
 
 /**
  * The flow of a prototype as a canvas: every screen, live, with an arrow for
@@ -5421,41 +5426,7 @@ export function FlowCanvas({
         Sticky notes are drawn here, at the size they are on screen, and not inside the world that is scaled: a note in the world is a picture stretched, and soft in
         Safari however far in. Here its box, its words and its shadow are each set to the pixels they take, so they are as sharp as any text at every zoom.
       */}
-      <CameraLayer idle={!size || !shapes.some((one) => one.shape === "sticky")} camera={camera} render={() => size ? (
-        <div className="pointer-events-none absolute inset-0">
-          {shapes
-            .filter((one) => one.shape === "sticky" && !frameState(one.id, "hidden"))
-            .map((one) => (
-              <StickyNote
-                key={one.id}
-                note={one}
-                scale={view.scale}
-                corner={toScreen(one.x, one.y)}
-                background={backgroundOf(one)}
-                outline={dropInto === one.id ? "3px solid var(--selection)" : shape === one.id || bunch.frames.includes(one.id) ? "2px solid var(--selection)" : undefined}
-                hover={hover}
-                transition={popping === one.id ? "width var(--dur-fast) var(--curve-spatial)" : undefined}
-                locked={(viewOnly && !(stickies && mine.has(one.id))) || frameState(one.id, "locked")}
-                editing={editingSticky === one.id}
-                handlers={{
-                  onPointerDown: (event) => frameDown(event, one),
-                  onContextMenu: (event) => openMenu(event, { frame: one.id }),
-                  onPointerMove: (event) => frameMove(event, one),
-                  onPointerUp: frameUp,
-                  onPointerEnter: () => setHoverShape(one.id),
-                  onPointerLeave: () => setHoverShape((now) => (now === one.id ? null : now)),
-                }}
-                onEdit={() => setEditingSticky(one.id)}
-                onCommit={(text) => {
-                  setEditingSticky(null);
-                  if (text !== (one.text ?? "")) updateFrame(one.id, { text });
-                }}
-                // Its height is whatever its words need (never less than its base): kept as it is measured, with no step of its own in the undo.
-                onFit={(height) => setShapes((all) => all.map((item) => (item.id === one.id && Math.abs(item.height - height) > 1 ? { ...item, height } : item)))}
-              />
-            ))}
-        </div>
-      ) : null} />
+      <StickiesLayer bunch={bunch} camera={camera} dropInto={dropInto} editingSticky={editingSticky} frameDown={frameDown} frameMove={frameMove} frameState={frameState} frameUp={frameUp} hover={hover} mine={mine} openMenu={openMenu} popping={popping} setEditingSticky={setEditingSticky} setHoverShape={setHoverShape} setShapes={setShapes} shape={shape} shapes={shapes} size={size} stickies={stickies} toScreen={toScreen} updateFrame={updateFrame} view={view} viewOnly={viewOnly} />
 
       {/* Isolated: says so, and is the way out. */}
       {isolated ? (
@@ -5480,21 +5451,7 @@ export function FlowCanvas({
         </span>
       ) : null}
       {/* While the pages load: a quiet loader in the middle, which gives way as they arrive. */}
-      <div
-        aria-live="polite"
-        className={`pointer-events-none absolute inset-0 z-[var(--z-raised)] grid place-items-center transition-opacity duration-[var(--dur-standard)] ease-[var(--curve-standard)] ${loadingScreens ? "" : "opacity-0"}`}
-      >
-        <div className="flex flex-col items-center gap-3">
-          {/* Turns; with reduced motion it breathes instead, so it still says something is happening. */}
-          <span aria-hidden className="spin size-7 text-foreground-muted">
-            <svg viewBox="0 0 24 24" className="block size-full">
-              <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" strokeOpacity="0.2" strokeWidth="2.5" />
-              <path d="M12 3a9 9 0 0 1 9 9" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
-            </svg>
-          </span>
-          <span className="text-14 text-foreground-muted">{saying}</span>
-        </div>
-      </div>
+      <CanvasLoader loadingScreens={loadingScreens} saying={saying} />
 
       {placing ? (
         <div
@@ -5980,52 +5937,7 @@ export function FlowCanvas({
       </>); }} />
       </div>
 
-      <CameraLayer idle={!(openComment && openAt && visible) && !(draft && draftAt && comments)} camera={camera} render={() => (<>
-      {openComment && openAt && visible ? (
-        <CommentCard
-          comment={openComment}
-          replies={comments?.replies[openComment.id] ?? []}
-          at={inWindow(onCanvas(openAt.copyId, openAt.spot))}
-          onClose={() => comments?.onFocus(null)}
-          onReply={comments!.onReply}
-          onResolve={(comment, resolved) => {
-            // Resolving closes it at once.
-            if (resolved) comments!.onFocus(null);
-            comments!.onResolve(comment, resolved);
-          }}
-          onLike={comments!.onLike}
-          onDelete={comments!.onDelete}
-          onCopy={comments!.onCopy}
-          onUndo={comments!.onUndo}
-        />
-      ) : null}
-      {draft && draftAt && comments ? (
-        <Card at={inWindow(onCanvas(draftAt.copyId, draftAt.spot))}>
-          <Composer
-            key={`${draft.copyId}${draft.anchor.selector}${draft.anchor.x}${draft.anchor.y}`}
-            onCancel={() => {
-              setDraft(null);
-              setRetry({ text: "" });
-            }}
-            initialText={retry.text}
-            placeholder={comments.noting ? "Add a note" : undefined}
-            withKind={!comments.noting}
-            onPost={(text, kind) => {
-              // Closed at once; the comment is on the canvas, breathing, until it is saved. If it isn't, what was written comes back.
-              const placed = draft;
-              setDraft(null);
-              setRetry({ text: "" });
-              void comments.onAdd(text, placed.anchor, setups?.[screenOfCopy(placed.copyId)], copyOf.get(placed.copyId)?.device.id, comments.noting, kind).then((saved) => {
-                if (saved) return;
-                setRetry({ text });
-                setDraft(placed);
-              });
-            }}
-          />
-        </Card>
-      ) : null}
-
-      </>)} />
+      <CommentsLayer camera={camera} comments={comments} copyOf={copyOf} draft={draft} draftAt={draftAt} inWindow={inWindow} onCanvas={onCanvas} openAt={openAt} openComment={openComment} retry={retry} setDraft={setDraft} setRetry={setRetry} setups={setups} visible={visible} />
 
       {/* One card at the top right: the zoom, play and share, and under them the properties of whatever is selected. */}
       <div data-ui="" className={`pointer-events-none absolute z-[var(--z-raised)] hidden cursor-default flex-col items-end transition-[top,right,bottom] duration-[var(--dur-standard)] ease-[var(--curve-standard)] sm:flex ${docked ? "inset-y-0 right-0" : "bottom-16 right-4 top-4"} ${!topRight && !(sidePanel || hasProperties || showsPage) ? "!hidden" : ""}`}>
@@ -6151,346 +6063,10 @@ export function FlowCanvas({
 
 
       {/* A screen opened to be used: it grows from where it stood into the middle of the canvas, over a blurred scrim, with Done above it. The selected screen's page is kept ready here, out of sight, so opening it shows no loading. */}
-      {shownId && size
-        ? (() => {
-            const copy = copyOf.get(shownId);
-            if (!copy) return null;
-            // Opened at its own device's size, whichever the main view is on.
-            const { screen, device } = copy;
-            const open = interact?.open ?? false;
-            const ready = loadedId === screen.id;
-            // On a phone it fills the view. Elsewhere it is the chosen device at the chosen size, as in the prototype's own view:
-            // fitted to the room, or at its zoom and never bigger than the room, in the middle.
-            const narrow = size.width < 640;
-            const margin = narrow ? 0 : INTERACT.margin;
-            const room = { width: size.width - margin * 2, height: size.height - INTERACT.top - margin };
-            const most = Math.min(room.width / device.width, room.height / device.height);
-            const scale = fit ? most : Math.min(zoom, most);
-            // What the page is laid out at, before it is scaled: the device, or on a phone the whole view.
-            const page = narrow ? room : { width: device.width, height: device.height };
-            const drawn = narrow ? room : { width: device.width * scale, height: device.height * scale };
-            const to: Box = { left: (size.width - drawn.width) / 2, top: INTERACT.top + (room.height - drawn.height) / 2, ...drawn };
-            const standingNow = standing(shownId);
-            // Closed, it is back where it stood on the canvas, wherever the canvas has got to.
-            const shell = open ? to : standingNow;
-            // Only a phone is opened in an app; its bars, in the page's pixels and in the drawing's.
-            const chrome = device.kind === "phone" && inApp && inApp.id !== "none" ? inApp : null;
-            const inBars = chrome ? barsOf(chrome, device, scrolledDown) : { top: 0, bottom: 0 };
-            const bars = chrome ? { top: inBars.top * (page.width / chrome.width), bottom: inBars.bottom * (page.width / chrome.width) } : { top: 0, bottom: 0 };
-            // Only while it is open (or opening, or closing) does it travel: kept ready, it follows the canvas exactly.
-            const motion = interact ? { transitionDuration: "var(--dur-deliberate)", transitionTimingFunction: "var(--curve-spatial)" } : { transitionProperty: "none" };
-            const fade = { opacity: open ? 1 : 0, transition: "opacity var(--dur-deliberate) var(--curve-standard)" };
-            return (
-              <div
-                // One for a screen, not for each copy of it: the same page, so going from one device's copy to another's resizes it and doesn't load it again.
-                key={screen.id}
-                data-interacting
-                // Nothing here is the canvas's: a press or a double-click on the scrim must not pan it or zoom it to where it landed.
-                onPointerDown={(event) => event.stopPropagation()}
-                onPointerUp={(event) => event.stopPropagation()}
-                onPointerMove={(event) => event.stopPropagation()}
-                onDoubleClick={(event) => event.stopPropagation()}
-                className={`absolute inset-0 z-[var(--z-sticky)] ${interact ? "" : "pointer-events-none invisible"}`}
-              >
-                {/* Only while it is open: a blurred layer left over the canvas is one more layer for the browser to composite, which is what makes scaled pages soft in Safari. */}
-                {interact ? (
-                  <>
-                    <div onClick={closeInteract} style={fade} className="absolute inset-0 bg-[var(--scrim)] backdrop-blur-sm" />
-                    <div style={{ height: INTERACT.top, ...fade }} // Above the screen beneath it, so a menu opened from here hangs over the screen and not behind it.
-                      className="pointer-events-none absolute inset-x-0 top-0 z-[var(--z-raised)] grid grid-cols-[1fr_auto_1fr] items-center px-4">
-                      {/* The prototype's options, and the page as it is with them put on the canvas. */}
-                      <div className="pointer-events-auto flex items-center gap-1 [grid-column:1] justify-self-start">
-                        {previewControls ? (
-                          <MotionPopover
-                            open={previewOptions}
-                            onClose={() => setPreviewOptions(false)}
-                            align="start"
-                            className="w-72"
-                            trigger={
-                              <IconButton label="Options" tooltip={false} className="gap-1.5 px-3" aria-haspopup="menu" aria-expanded={previewOptions} onClick={() => setPreviewOptions((on) => !on)}>
-                                <span>Options</span>
-                                <ChevronDownIcon className="size-3.5 text-foreground-subtle" />
-                              </IconButton>
-                            }
-                          >
-                            <div className="max-h-[60dvh] overflow-y-auto p-3">
-                              <ControlsPanel controls={previewControls.controls} values={previewControls.values} onChange={previewControls.onChange} />
-                            </div>
-                          </MotionPopover>
-                        ) : null}
-                        {!viewOnly ? (
-                          <IconButton tooltip={false} label="Copy to canvas" className="px-3" onClick={copyToCanvas}>
-                            <span>Copy to canvas</span>
-                          </IconButton>
-                        ) : null}
-                      </div>
-                      {/* Picking a phone makes no sense on a phone. */}
-                      <div className="pointer-events-auto hidden [grid-column:2] sm:block">{controls?.({ scale, device })}</div>
-                      <IconButton className="pointer-events-auto [grid-column:3] justify-self-end" onClick={closeInteract}>
-                        Done
-                      </IconButton>
-                    </div>
-                  </>
-                ) : null}
-                <div
-                  // Open, it is centred on the canvas as it is at this moment, not as it was last measured (which waits for the room
-                  // to settle): with the side panel closing at the same time, it travels to the middle of the room that is opening up, in step with it.
-                  style={{ ...shell, ...(open ? { left: `calc(50% - ${to.width / 2}px)` } : {}), ...(interact ? { transitionProperty: "left, top, width, height" } : {}), ...motion }}
-                  className={`absolute overflow-hidden rounded-[var(--r-device)] ${ready ? "bg-surface shadow-[var(--elev-overlay)]" : ""}`}
-                >
-                  {/* The page and the app's bars are laid out together at the page's own size, and scaled as one. */}
-                  <div
-                    style={{
-                      width: page.width,
-                      height: page.height,
-                      // Drawn as small as the screen on the canvas, and growing to its own size with the box around it.
-                      transform: `scale(${open ? to.width / page.width : standingNow.width / page.width})`,
-                      transformOrigin: "0 0",
-                      ...(interact ? { transitionProperty: "transform, opacity" } : { transitionProperty: "none" }),
-                      transitionDuration: interact ? "var(--dur-deliberate)" : undefined,
-                      transitionTimingFunction: interact ? "var(--curve-spatial)" : undefined,
-                      opacity: ready ? 1 : 0,
-                    }}
-                    className="absolute left-0 top-0"
-                  >
-                    <iframe
-                      ref={(element) => {
-                        previewFrame.current = element;
-                      }}
-                      src={embedded(withParams(screen.url ?? base, screen.params))}
-                      title={screen.name}
-                      onLoad={(event) => {
-                        setLoadedId(screen.id);
-                        picking?.onPage();
-                        stopWatching.current?.();
-                        setScrolledDown(false);
-                        stopWatching.current = watchScrolled(event.currentTarget, setScrolledDown);
-                      }}
-                      // Laid out in what the bars leave, and following them as Safari's grows and shrinks.
-                      style={{ top: bars.top, height: page.height - bars.top - bars.bottom }}
-                      className="absolute left-0 block w-full border-0 bg-surface transition-[top,height] duration-[var(--dur-standard)] ease-[var(--curve-standard)] motion-reduce:transition-none"
-                      sandbox="allow-scripts allow-forms allow-popups allow-modals allow-same-origin"
-                    />
-                    {chrome ? (
-                      <>
-                        <InAppChrome app={chrome} minimized={scrolledDown} compact={!!device.homeButton} height={inBars.top} k={page.width / chrome.width} edge="top" />
-                        <InAppChrome app={chrome} minimized={scrolledDown} compact={!!device.homeButton} height={inBars.bottom} k={page.width / chrome.width} edge="bottom" />
-                      </>
-                    ) : null}
-                  </div>
-                </div>
-              </div>
-            );
-          })()
-        : null}
-      {lasso ? (
-        <div
-          style={{ left: Math.min(lasso.x, lasso.x2), top: Math.min(lasso.y, lasso.y2), width: Math.abs(lasso.x2 - lasso.x), height: Math.abs(lasso.y2 - lasso.y), background: "var(--selection-muted)" }}
-          className="pointer-events-none absolute border border-[var(--selection)]"
-        />
-      ) : null}
-      {texting ? (
-        <div
-          // Over everything: the click is the text's, and nothing under it (a screen, a pan, a pick) hears it.
-          onPointerDown={(event) => event.stopPropagation()}
-          onPointerUp={(event) => {
-            event.stopPropagation();
-            addText(event.clientX, event.clientY);
-          }}
-          onClick={(event) => event.stopPropagation()}
-          onDoubleClick={(event) => event.stopPropagation()}
-          style={{ zIndex: "var(--z-sticky)" }}
-          className="absolute inset-0 cursor-text"
-        />
-      ) : null}
-      {framing ? (
-        <div
-          // Over everything, so the drag is the frame's and nothing under it hears it.
-          onPointerDown={(event) => {
-            event.stopPropagation();
-            event.currentTarget.setPointerCapture(event.pointerId);
-            const rect = event.currentTarget.getBoundingClientRect();
-            const [x, y] = [event.clientX - rect.left, event.clientY - rect.top];
-            setSketch({ x, y, x2: x, y2: y });
-          }}
-          onPointerMove={(event) => {
-            const rect = event.currentTarget.getBoundingClientRect();
-            setSketch((now) => (now ? { ...now, ...pulledTo(now, event.clientX - rect.left, event.clientY - rect.top, event.shiftKey, shaping === "line" || shaping === "arrow") } : now));
-          }}
-          onPointerUp={(event) => {
-            event.stopPropagation();
-            if (sketch) addFrame(sketch);
-            setSketch(null);
-            setFraming(false);
-          }}
-          onClick={(event) => event.stopPropagation()}
-          onDoubleClick={(event) => event.stopPropagation()}
-          style={{ zIndex: "var(--z-sticky)" }}
-          className="absolute inset-0 cursor-crosshair"
-        >
-          {sketch ? (
-            <div
-              style={{ left: Math.min(sketch.x, sketch.x2), top: Math.min(sketch.y, sketch.y2), width: Math.abs(sketch.x2 - sketch.x), height: Math.abs(sketch.y2 - sketch.y), background: "var(--selection-muted)" }}
-              className="pointer-events-none absolute border border-[var(--selection)]"
-            />
-          ) : null}
-        </div>
-      ) : null}
-      {shaping && shaping !== "path" ? (
-        <div
-          // Over everything, as the frame tool's is: the drag is the shape's.
-          onPointerDown={(event) => {
-            event.stopPropagation();
-            event.currentTarget.setPointerCapture(event.pointerId);
-            const rect = event.currentTarget.getBoundingClientRect();
-            const [x, y] = [event.clientX - rect.left, event.clientY - rect.top];
-            setSketch({ x, y, x2: x, y2: y });
-          }}
-          onPointerMove={(event) => {
-            const rect = event.currentTarget.getBoundingClientRect();
-            setSketch((now) => (now ? { ...now, ...pulledTo(now, event.clientX - rect.left, event.clientY - rect.top, event.shiftKey, shaping === "line" || shaping === "arrow") } : now));
-          }}
-          onPointerUp={(event) => {
-            event.stopPropagation();
-            if (sketch) addShape(shaping, sketch);
-            setSketch(null);
-          }}
-          onClick={(event) => event.stopPropagation()}
-          onDoubleClick={(event) => event.stopPropagation()}
-          style={{ zIndex: "var(--z-sticky)" }}
-          className="absolute inset-0 cursor-crosshair"
-        >
-          {sketch ? (
-            shaping === "line" || shaping === "arrow" ? (
-              <svg aria-hidden className="pointer-events-none absolute inset-0 size-full overflow-visible">
-                <line x1={sketch.x} y1={sketch.y} x2={sketch.x2} y2={sketch.y2} stroke="var(--selection)" strokeWidth={1.5} />
-              </svg>
-            ) : (
-              <div
-                style={{ left: Math.min(sketch.x, sketch.x2), top: Math.min(sketch.y, sketch.y2), width: Math.abs(sketch.x2 - sketch.x), height: Math.abs(sketch.y2 - sketch.y), background: "var(--selection-muted)", borderRadius: shaping === "ellipse" ? "50%" : undefined, clipPath: shaping === "polygon" ? "polygon(50% 0, 100% 100%, 0 100%)" : undefined }}
-                className="pointer-events-none absolute border border-[var(--selection)]"
-              />
-            )
-          ) : null}
-        </div>
-      ) : null}
-      {shaping === "path" ? (
-        <div
-          // Each click is a point; a click back on the first closes the shape, and Enter or a double-click leaves it open.
-          onPointerDown={(event) => event.stopPropagation()}
-          onPointerMove={(event) => {
-            const rect = event.currentTarget.getBoundingClientRect();
-            setPenAt({ x: event.clientX - rect.left, y: event.clientY - rect.top });
-          }}
-          onPointerUp={(event) => {
-            event.stopPropagation();
-            const rect = event.currentTarget.getBoundingClientRect();
-            const point = { x: event.clientX - rect.left, y: event.clientY - rect.top };
-            const first = penned[0];
-            if (first && penned.length >= 3 && Math.hypot(point.x - first.x, point.y - first.y) <= 8) return finishPath(true);
-            setPenned((now) => [...now, point]);
-          }}
-          onDoubleClick={(event) => {
-            event.stopPropagation();
-            // The two clicks of the double-click each added a point at the same place: one goes.
-            setPenned((now) => (now.length > 1 ? now.slice(0, -1) : now));
-            finishPath(false);
-          }}
-          onClick={(event) => event.stopPropagation()}
-          style={{ zIndex: "var(--z-sticky)" }}
-          className="absolute inset-0 cursor-crosshair"
-        >
-          <svg aria-hidden className="pointer-events-none absolute inset-0 size-full overflow-visible">
-            <polyline points={[...penned, ...(penAt ? [penAt] : [])].map((point) => `${point.x},${point.y}`).join(" ")} fill="none" stroke="var(--selection)" strokeWidth={1.5} />
-            {penned.map((point, index) => (
-              <circle key={index} cx={point.x} cy={point.y} r={index === 0 ? 4 : 3} fill="var(--selection-foreground)" stroke="var(--selection)" strokeWidth={1.5} />
-            ))}
-          </svg>
-        </div>
-      ) : null}
+      <InteractOverlay base={base} closeInteract={closeInteract} controls={controls} copyOf={copyOf} copyToCanvas={copyToCanvas} fit={fit} inApp={inApp} interact={interact} loadedId={loadedId} picking={picking} previewControls={previewControls} previewFrame={previewFrame} previewOptions={previewOptions} scrolledDown={scrolledDown} setLoadedId={setLoadedId} setPreviewOptions={setPreviewOptions} setScrolledDown={setScrolledDown} shownId={shownId} size={size} standing={standing} stopWatching={stopWatching} viewOnly={viewOnly} zoom={zoom} />
+      <DrawingPreviews addFrame={addFrame} addShape={addShape} addText={addText} finishPath={finishPath} framing={framing} lasso={lasso} penAt={penAt} penned={penned} pulledTo={pulledTo} setFraming={setFraming} setPenAt={setPenAt} setPenned={setPenned} setSketch={setSketch} shaping={shaping} sketch={sketch} texting={texting} />
       {/* One card at the top left: the version, closing the canvas and the layers button, and under them the layers when open. */}
-      <div data-ui="" className={`pointer-events-none absolute z-[var(--z-raised)] hidden cursor-default flex-col items-start transition-[top,left,bottom] duration-[var(--dur-standard)] ease-[var(--curve-standard)] sm:flex ${docked ? "inset-y-0 left-0" : "bottom-16 left-4 top-4"} ${!topLeft && !layersOpen ? "!hidden" : ""}`}>
-        <div
-          inert={uiHidden}
-          onPointerDown={(event) => event.stopPropagation()}
-          onPointerUp={(event) => event.stopPropagation()}
-          onWheel={(event) => event.stopPropagation()}
-          style={docked ? { width: `clamp(var(--layers-min-width), ${layersWidth}px, var(--layers-max-width))` } : undefined}
-          className={`pointer-events-auto relative flex max-h-full flex-col border-border bg-surface-elevated transition-[opacity,border-radius] duration-[var(--dur-standard)] ease-[var(--curve-standard)] ${docked ? "h-full rounded-none border-r" : "rounded-[var(--r-tile)] border shadow-floating"} ${uiHidden ? "pointer-events-none opacity-0" : ""}`}
-        >
-          {docked ? (
-            // Its right edge is the handle: drag it right for a wider panel, left for a narrower one.
-            <div
-              role="separator"
-              aria-orientation="vertical"
-              aria-label="Resize the layers"
-              aria-valuemin={LAYERS_MIN}
-              aria-valuemax={LAYERS_MAX}
-              aria-valuenow={layersWidth}
-              className="absolute inset-y-0 -right-1 z-[var(--z-raised)] w-2 cursor-ew-resize touch-none"
-              onPointerDown={(event) => {
-                event.preventDefault();
-                event.currentTarget.setPointerCapture(event.pointerId);
-                resizeLayers.current = { x: event.clientX, width: layersWidth };
-              }}
-              onPointerMove={(event) => {
-                const start = resizeLayers.current;
-                if (start) setLayersWidth(Math.min(LAYERS_MAX, Math.max(LAYERS_MIN, Math.round(start.width + event.clientX - start.x))));
-              }}
-              onPointerUp={() => {
-                resizeLayers.current = null;
-                try {
-                  window.localStorage.setItem(LAYERS_KEY, String(layersWidth));
-                } catch {
-                  // Not kept: it is the width for now.
-                }
-              }}
-            />
-          ) : null}
-          {topLeft ? (
-            <div className="flex shrink-0 items-center gap-1 p-1.5">
-              {typeof topLeft === "function" ? topLeft(docked) : topLeft}
-            </div>
-          ) : null}
-          {layersOpen ? (
-            <div className="min-h-0 flex-1 overflow-hidden border-t border-divider">
-          <LayersPanel
-            rows={layerRows()}
-            onSelect={selectLayer}
-            onRename={(row, name) => !viewOnly && renameLayer(row.id, name)}
-            onToggle={(...asked) => !viewOnly && toggleLayer(...asked)}
-            onMove={(...asked) => !viewOnly && moveLayer(...asked)}
-            onHover={hoverRow}
-            hover={hover}
-            onFold={(row, all) => {
-              const toggle = (now: ReadonlySet<string>, key: string) => (now.has(key) ? new Set([...now].filter((id) => id !== key)) : new Set(now).add(key));
-              if (row.kind === "frame") return setFolded((now) => toggle(now, row.id));
-              const whole = row.kind === "screen" || row.kind === "component";
-              const copy = whole ? row.id : row.copy;
-              const tree = copy ? trees[copy] : undefined;
-              const keyOf = (ix: number) => `node:${copy}:${tree?.selector[ix]}`;
-              if (!all || !copy || !tree) return setUnfolded((now) => toggle(now, whole ? `screen:${row.id}` : keyOf(row.ix!)));
-              // With alt, everything inside goes the way this one does: all open, or all closed.
-              const keys: string[] = whole ? [`screen:${copy}`] : [];
-              const gather = (ix: number) => {
-                keys.push(keyOf(ix));
-                for (const kid of childrenIn(tree, ix)) gather(kid);
-              };
-              for (const top of whole ? childrenIn(tree, -1) : [row.ix!]) gather(top);
-              setUnfolded((now) => {
-                const next = new Set(now);
-                for (const key of keys) {
-                  if (row.open) next.delete(key);
-                  else next.add(key);
-                }
-                return next;
-              });
-            }}
-          />
-            </div>
-          ) : null}
-        </div>
-      </div>
+      <LayersCard docked={docked} hover={hover} hoverRow={hoverRow} layerRows={layerRows} layersOpen={layersOpen} layersWidth={layersWidth} moveLayer={moveLayer} renameLayer={renameLayer} resizeLayersRef={resizeLayers} selectLayer={selectLayer} setFolded={setFolded} setLayersWidth={setLayersWidth} setUnfolded={setUnfolded} toggleLayer={toggleLayer} topLeft={topLeft} trees={trees} uiHidden={uiHidden} viewOnly={viewOnly} />
       {menu ? (
         <div
           ref={menuBox}
@@ -6676,48 +6252,7 @@ export function FlowCanvas({
           ) : null}
         </div>
       </div>
-      {zooming && !framing ? (
-        <div
-          // Over everything, so the drag is the box's and nothing under it (a screen, a pan, a pick) hears it.
-          onPointerDown={(event) => {
-            event.stopPropagation();
-            event.currentTarget.setPointerCapture(event.pointerId);
-            const rect = event.currentTarget.getBoundingClientRect();
-            const [x, y] = [event.clientX - rect.left, event.clientY - rect.top];
-            setMarquee({ x, y, x2: x, y2: y });
-          }}
-          onPointerMove={(event) => {
-            const rect = event.currentTarget.getBoundingClientRect();
-            setMarquee((now) => (now ? { ...now, x2: event.clientX - rect.left, y2: event.clientY - rect.top } : now));
-          }}
-          onPointerUp={(event) => {
-            event.stopPropagation();
-            // A click without a drag zooms in a bit, round the point clicked.
-            if (marquee && !zoomTo(marquee)) {
-              const rect = event.currentTarget.getBoundingClientRect();
-              zoomAt(event.clientX - rect.left, event.clientY - rect.top, CLICK_ZOOM);
-            }
-            setMarquee(null);
-          }}
-          onClick={(event) => event.stopPropagation()}
-          onDoubleClick={(event) => event.stopPropagation()}
-          style={{ zIndex: "var(--z-sticky)" }}
-          className="absolute inset-0 cursor-zoom-in"
-        >
-          {marquee ? (
-            <div
-              style={{
-                left: Math.min(marquee.x, marquee.x2),
-                top: Math.min(marquee.y, marquee.y2),
-                width: Math.abs(marquee.x2 - marquee.x),
-                height: Math.abs(marquee.y2 - marquee.y),
-                background: "var(--selection-muted)",
-              }}
-              className="pointer-events-none absolute border border-[var(--selection)]"
-            />
-          ) : null}
-        </div>
-      ) : null}
+      <ZoomMarquee framing={framing} marquee={marquee} setMarquee={setMarquee} zoomAt={zoomAt} zoomTo={zoomTo} zooming={zooming} />
     </div>
   );
 }
