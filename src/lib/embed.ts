@@ -36,24 +36,32 @@ export function freezeMotion(doc: Document) {
   style.id = STILL_ID;
   style.textContent = "*, *::before, *::after { animation-duration: 0s !important; animation-delay: 0s !important; transition-duration: 0s !important; transition-delay: 0s !important; scroll-behavior: auto !important; }";
   doc.head.appendChild(style);
-  const finish = () => {
-    for (const one of doc.getAnimations()) {
-      try {
-        // One that never ends (a spinner) is left going.
-        if (Number.isFinite(one.effect?.getComputedTiming().endTime ?? Infinity)) one.finish();
-      } catch {
-        // Not one that can be finished.
-      }
+  const end = (one: Animation) => {
+    try {
+      // One that never ends (a spinner) is left going.
+      if (Number.isFinite(one.effect?.getComputedTiming().endTime ?? Infinity)) one.finish();
+    } catch {
+      // Not one that can be finished.
     }
   };
+  const finish = () => doc.getAnimations().forEach(end);
   finish();
+  // What a page animates itself goes through `animate()` (Motion and the like do): each is finished the moment it starts, so none of it is ever seen.
+  const proto = doc.defaultView?.Element.prototype;
+  const own = proto?.animate;
+  if (proto && own) {
+    proto.animate = function (this: Element, ...args: Parameters<Element["animate"]>) {
+      const one = own.apply(this, args);
+      end(one);
+      return one;
+    };
+  }
+  // Anything started another way is caught as the page changes, which starting one almost always does.
   const watch = new MutationObserver(finish);
   watch.observe(doc, { subtree: true, childList: true, attributes: true });
-  // Nothing moves in a tab nobody can see: the look is skipped until it is seen again.
-  const timer = window.setInterval(() => doc.hidden || finish(), 150);
   return () => {
     style.remove();
     watch.disconnect();
-    window.clearInterval(timer);
+    if (proto && own) proto.animate = own;
   };
 }

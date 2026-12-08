@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 
 import type { Editing } from "@/lib/edit-target";
-import type { Part } from "@/lib/edit-part";
+import { partIn, type Part } from "@/lib/edit-part";
 import { childrenIn } from "@/lib/page-tree";
 import { selectionLine } from "@/lib/selection-line";
 
@@ -68,10 +68,51 @@ export function SelectLayer({
     const element = frame.current;
     if (!element || !selector) return undefined;
     if (!element.contentDocument) return followPart(element, selector, (heard) => setSeen({ selector, box: heard?.box ?? null }));
-    const look = () => void pageOf(element).boxOf(selector).then((box) => setSeen({ selector, box }));
-    look();
-    const timer = window.setInterval(() => document.hidden || look(), 200);
-    return () => window.clearInterval(timer);
+    // A page the studio can see into is followed the way a live one follows itself (see `comment-bridge.ts`): looked at in the next frame after anything that can move it,
+    // and only said again when the box has moved. A page that loads again (a link inside it) is followed afresh.
+    let last: string | undefined;
+    let stop = () => {};
+    const attach = () => {
+      stop();
+      const doc = element.contentDocument;
+      const win = element.contentWindow;
+      if (!doc || !win) return;
+      let queued = 0;
+      const look = () => {
+        queued = 0;
+        const rect = partIn(doc, selector)?.getBoundingClientRect();
+        const box = rect ? { left: rect.left, top: rect.top, width: rect.width, height: rect.height } : null;
+        const said = JSON.stringify(box);
+        if (said === last) return;
+        last = said;
+        setSeen({ selector, box });
+      };
+      const later = () => {
+        if (!queued) queued = win.requestAnimationFrame(look);
+      };
+      const LISTEN = { capture: true, passive: true } as const;
+      const moves = ["scroll", "transitionend", "animationend", "load"];
+      moves.forEach((name) => doc.addEventListener(name, later, LISTEN));
+      win.addEventListener("resize", later);
+      const changes = new MutationObserver(later);
+      changes.observe(doc.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
+      const sizes = new ResizeObserver(later);
+      sizes.observe(doc.documentElement);
+      look();
+      stop = () => {
+        win.cancelAnimationFrame(queued);
+        moves.forEach((name) => doc.removeEventListener(name, later, LISTEN));
+        win.removeEventListener("resize", later);
+        changes.disconnect();
+        sizes.disconnect();
+      };
+    };
+    attach();
+    element.addEventListener("load", attach);
+    return () => {
+      element.removeEventListener("load", attach);
+      stop();
+    };
   }, [frame, selector]);
   const box = selected ? (seen && seen.selector === selector ? seen.box : selected.part.box) : null;
 

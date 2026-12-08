@@ -55,7 +55,15 @@ export function watchBodies(documents: () => Document[], again: (doc: Document) 
   };
   let tick = 0;
   const look = () => {
-    for (const doc of documents()) {
+    const now = documents();
+    // A page that has gone (navigated away from, a screen taken off) stops being watched, rather than being held on to until Content mode ends.
+    for (const [doc, one] of watching) {
+      if (now.includes(doc)) continue;
+      one.observer.disconnect();
+      window.cancelAnimationFrame(one.queued);
+      watching.delete(doc);
+    }
+    for (const doc of now) {
       if (!doc.body || watching.has(doc)) continue;
       const one = { observer: new MutationObserver(() => { if (!one.queued) one.queued = window.requestAnimationFrame(() => call(doc)); }), queued: 0 };
       watching.set(doc, one);
