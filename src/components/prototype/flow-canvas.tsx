@@ -4902,6 +4902,9 @@ export function FlowCanvas({
     />
   );
 
+  // What is outlined as together: while a lasso is drawn, everything it touches, as it will be when let go of; otherwise the group selected.
+  const marked = lasso ? touching(lasso) : bunch;
+
   return (
     <div
       ref={box}
@@ -5180,7 +5183,7 @@ export function FlowCanvas({
       {/* Nothing of the canvas (screens, their placeholders, frames, words) shows behind the loader: it all fades in together when it gives way. */}
       <div ref={worldEl} className={`absolute left-0 top-0 origin-top-left transition-opacity duration-[var(--dur-standard)] ease-[var(--curve-standard)] ${revealed ? "" : "opacity-0"}`} style={{ visibility: size ? undefined : "hidden" }}>
         {(isolated ? [] : worldFrames).map(({ one, clip, hidden, locked }) => {
-          const outline = dropInto === one.id ? "drop" : shape === one.id || bunch.frames.includes(one.id) ? "selected" : undefined;
+          const outline = dropInto === one.id ? "drop" : shape === one.id || marked.frames.includes(one.id) ? "selected" : undefined;
           return <FrameBox key={one.id} one={one} clip={clip} hidden={hidden} locked={locked} outline={outline} scale={outline ? view.scale : 1} popping={popping === one.id} handlers={frameHandlers} hover={hover} camera={camera} />;
         })}
         {standIn ? (
@@ -5214,7 +5217,7 @@ export function FlowCanvas({
           // A component of the studio's own, on its own canvas, is drawn here as itself, and not as a page of its own: see `ComponentBox`.
           const entry = directOf(words, cloud?.slug);
           if (words && entry) {
-            const chosen = selected === id || bunch.copies.includes(id);
+            const chosen = selected === id || marked.copies.includes(id);
             const outlined = chosen && picked?.copyId !== id && tapping !== id;
             const pointed = hoverLayer === id && !chosen;
             return (
@@ -5241,7 +5244,7 @@ export function FlowCanvas({
           }
           // A text is drawn here, as words, and not as a page of its own: see `TextBox`.
           if (words?.kind === "text") {
-            const chosen = selected === id || bunch.copies.includes(id);
+            const chosen = selected === id || marked.copies.includes(id);
             const outlined = chosen && picked?.copyId !== id && tapping !== id;
             const underlined = hoverLayer === id && !chosen;
             return (
@@ -5291,7 +5294,7 @@ export function FlowCanvas({
                 width: widthOf(id),
                 height: heightOf(id),
                 // The frame's outline stays two pixels wide however far in or out you are, and is only for the frame itself: an element picked on it is outlined instead.
-                outline: (selected === id || bunch.copies.includes(id)) && picked?.copyId !== id && tapping !== id ? `${2 / view.scale}px solid ${pieceTone(id)}` : hoverLayer === id && pieceByKey(id)?.kind !== "text" ? `${1 / view.scale}px solid ${pieceTone(id)}` : undefined,
+                outline: (selected === id || marked.copies.includes(id)) && picked?.copyId !== id && tapping !== id ? `${2 / view.scale}px solid ${pieceTone(id)}` : hoverLayer === id && pieceByKey(id)?.kind !== "text" ? `${1 / view.scale}px solid ${pieceTone(id)}` : undefined,
                 outlineOffset: isPiece(id) ? 0 : 3 / view.scale,
                 "--i": Math.min(index, 8),
                 // A screen is there from the moment the canvas is laid out, as its placeholder; a component placed on the canvas is there at once, its page fading in over it.
