@@ -70,7 +70,7 @@ export function useContentOnScreens(content: Pick<ContentUi, "lines" | "show" | 
       }
     };
     run(true);
-    const timer = window.setInterval(() => run(false), 500);
+    const timer = window.setInterval(() => document.hidden || run(false), 500);
     // A screen that is made new (the selected one becoming the live page, the one let go of becoming a copy again) or that draws itself again has its words put back at
     // once: otherwise the original is seen for the moment before the next look.
     const stop = watchBodies(

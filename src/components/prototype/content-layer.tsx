@@ -277,7 +277,7 @@ export function ContentLayer({ frame, scale, picking, show, by, marks, lines, se
       if (doc.body) draw.current.keep([doc], edits(doc));
     };
     run(true);
-    const timer = window.setInterval(() => run(false), 500);
+    const timer = window.setInterval(() => document.hidden || run(false), 500);
     // A page that arrives (another language, a link inside it) or draws itself again has its words put back at once, not at the next look.
     const stop = watchBodies(() => (frame.current?.contentDocument ? [frame.current.contentDocument] : []), () => run(false));
     return () => {
@@ -395,7 +395,7 @@ export function ContentLayer({ frame, scale, picking, show, by, marks, lines, se
       });
     }
     look(true);
-    const timer = window.setInterval(() => look(true), 500);
+    const timer = window.setInterval(() => document.hidden || look(true), 500);
     return () => {
       window.clearInterval(timer);
       window.cancelAnimationFrame(queued);

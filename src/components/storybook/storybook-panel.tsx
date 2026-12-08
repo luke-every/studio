@@ -35,7 +35,7 @@ export function StorybookPanel() {
       if (live) setState((now) => (running ? "on" : now === "checking" ? "off" : now));
     };
     void check();
-    const timer = state === "starting" ? setInterval(check, 1500) : undefined;
+    const timer = state === "starting" ? setInterval(() => document.hidden || void check(), 1500) : undefined;
     // Give up after a minute rather than loading forever.
     const giveUp = state === "starting" ? setTimeout(() => live && setState("off"), 60_000) : undefined;
     return () => {

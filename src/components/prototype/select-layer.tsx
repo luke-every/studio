@@ -70,7 +70,7 @@ export function SelectLayer({
     if (!element.contentDocument) return followPart(element, selector, (heard) => setSeen({ selector, box: heard?.box ?? null }));
     const look = () => void pageOf(element).boxOf(selector).then((box) => setSeen({ selector, box }));
     look();
-    const timer = window.setInterval(look, 200);
+    const timer = window.setInterval(() => document.hidden || look(), 200);
     return () => window.clearInterval(timer);
   }, [frame, selector]);
   const box = selected ? (seen && seen.selector === selector ? seen.box : selected.part.box) : null;

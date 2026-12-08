@@ -1,46 +1,36 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useMemo } from "react";
 
 import { setupOf } from "@/lib/comments";
-import { controlParams, controlsSchema, defaultValues, variantControl, type Controls } from "@/lib/controls";
-import type { EditsFile } from "@/lib/edits";
+import { controlParams, controlsSchema, defaultValues, variantControl } from "@/lib/controls";
+import { useVersionFile } from "@/lib/version-files";
+import { variantsOf } from "./use-version-variants";
 
 export type ReviewChoice = { setup: string; label: string };
-
-type Offer = { made: { id: string; label: string }[]; controls: Controls | null };
-
-/** What each version offered when it was read. A version never changes, so it is read once: asking again, from the dialog, is instant. */
-const known = new Map<string, Offer>();
 
 /**
  * What a version offers to look at, for asking somebody to review it: the prototype as it opens, the variants made in the studio
  * (`edits.json`), and the options of the control that switches between variants (`studio.json`). `ready` is false until both files
  * have answered, so "nothing else to choose" can be told from "not known yet". A setup is a query, empty for the baseline. Used
- * early (by the review menu, as the page opens) so that by the time somebody asks, it is already known.
+ * early (by the review menu, as the page opens) so that by the time somebody asks, it is already known: the files are read once
+ * for the whole page (see `version-files.ts`).
  */
 export function useReviewChoices(url: string | undefined, name: string) {
-  const [, read] = useState(0);
+  const edits = useVersionFile(url, "edits.json");
+  const studio = useVersionFile(url, "studio.json");
+  const here = useMemo(() => {
+    if (edits === undefined || studio === undefined) return null;
+    let json: unknown = null;
+    try {
+      json = studio ? JSON.parse(studio) : null;
+    } catch {
+      // A file half written offers nothing until it is whole.
+    }
+    const parsed = controlsSchema.safeParse(json);
+    return { made: variantsOf(edits), controls: parsed.success && parsed.data.controls.length ? parsed.data : null };
+  }, [edits, studio]);
 
-  useEffect(() => {
-    if (!url || known.has(url)) return;
-    let current = true;
-    const get = <T,>(file: string) =>
-      fetch(`${url}/${file}`)
-        .then((response) => (response.ok ? (response.json() as Promise<T>) : null))
-        .catch(() => null);
-    void Promise.all([get<EditsFile>("edits.json"), get<unknown>("studio.json")]).then(([edits, studio]) => {
-      if (!current) return;
-      const parsed = controlsSchema.safeParse(studio);
-      known.set(url, { made: (edits?.variants ?? []).map(({ id, label }) => ({ id, label })), controls: parsed.success && parsed.data.controls.length ? parsed.data : null });
-      read((count) => count + 1);
-    });
-    return () => {
-      current = false;
-    };
-  }, [url]);
-
-  const here = (url && known.get(url)) || null;
   const ready = !url || !!here;
   const list: ReviewChoice[] = [];
   const add = (setup: string, label: string) => list.some((one) => one.setup === setup) || list.push({ setup, label });

@@ -95,7 +95,7 @@ const ANYWAY_MS = 1000;
   changes.observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
   ["scroll", "transitionend", "animationend", "load"].forEach((name) => document.addEventListener(name, later, LISTEN));
   window.addEventListener("resize", later);
-  window.setInterval(later, ANYWAY_MS);
+  window.setInterval(() => document.hidden || later(), ANYWAY_MS);
 
   // Whether the page has been scrolled down (and not back up since), said when it changes: for an app's bar that shrinks.
   const lastTop = new WeakMap<EventTarget, number>();

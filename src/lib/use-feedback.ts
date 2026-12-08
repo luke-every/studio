@@ -1,8 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-
 import { reviewChanges } from "@/lib/registry/actions";
+import { sharedRead } from "@/lib/shared-read";
 import type { FeedbackReview } from "@/lib/reviews";
 
 /**
@@ -34,37 +33,24 @@ function write(next: Saved) {
   }
 }
 
-export function useFeedback() {
-  const [reviews, setReviews] = useState<FeedbackReview[] | null>(null);
-  const [problem, setProblem] = useState<string | null>(null);
-
-  const check = useCallback(async () => {
+/** Asks only for what changed since this browser last looked, and merges it into what it has. Shared by every part of the page that shows the requests. */
+const requests = sharedRead<FeedbackReview[]>(
+  async () => {
     const have = read();
     const result = await reviewChanges(have?.cursor);
-    if (!result.ok) return setProblem(result.error);
+    if (!result.ok) return result;
     const { full, cursor, reviews: got } = result.value;
     const byId = new Map((full || !have ? [] : have.reviews).map((review) => [review.id, review]));
     for (const review of got) byId.set(review.id, review);
     const next = { cursor, reviews: [...byId.values()].sort((a, b) => b.at.localeCompare(a.at)) };
     write(next);
-    setProblem(null);
-    setReviews(next.reviews);
-  }, []);
-
+    return { ok: true, value: next.reviews };
+  },
   // What is kept shows first; then a look for what is new, on opening and whenever the window is come back to (somebody has probably finished).
-  useEffect(() => {
-    const have = read();
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- the browser's copy can only be read once the page is on screen
-    if (have) setReviews(have.reviews);
-    void check();
-    const again = () => document.visibilityState === "visible" && void check();
-    window.addEventListener("focus", again);
-    document.addEventListener("visibilitychange", again);
-    return () => {
-      window.removeEventListener("focus", again);
-      document.removeEventListener("visibilitychange", again);
-    };
-  }, [check]);
+  { initial: () => read()?.reviews ?? null },
+);
 
-  return { reviews, problem, reload: check };
+export function useFeedback() {
+  const { value: reviews, problem, reload } = requests.use();
+  return { reviews, problem, reload };
 }

@@ -26,7 +26,7 @@ export function PrototypeView() {
 
   useEffect(() => {
     if (prototype) return;
-    const poll = window.setInterval(() => startTransition(() => router.refresh()), EVERY_MS);
+    const poll = window.setInterval(() => document.hidden || startTransition(() => router.refresh()), EVERY_MS);
     const stop = window.setTimeout(() => setGaveUp(true), WAIT_MS);
     return () => {
       window.clearInterval(poll);

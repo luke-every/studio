@@ -1,40 +1,23 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-
 import { COPY_CHANGED } from "@/lib/copy-events";
 import { fromCopy, fromReview, type CollaborateRow } from "@/lib/collaborate";
-import type { CopyRequestView } from "@/lib/copy-requests";
 import { listAllCopyRequests, setCopyClosed, setReviewClosed } from "@/lib/registry/actions";
+import { sharedRead } from "@/lib/shared-read";
 import { useFeedback } from "@/lib/use-feedback";
+
+/** Every copy request in the studio, read once for the page (the sidebar's badge and the Collaborate page), and again when one changes here. */
+const copyRequests = sharedRead(listAllCopyRequests, {
+  listen: (again) => {
+    window.addEventListener(COPY_CHANGED, again);
+    return () => window.removeEventListener(COPY_CHANGED, again);
+  },
+});
 
 /** Every request of both kinds for the Collaborate page, read when it opens and whenever the window is come back to (somebody has probably answered). */
 export function useCollaborate() {
   const { reviews, problem: reviewProblem, reload: reloadReviews } = useFeedback();
-  const [copies, setCopies] = useState<(CopyRequestView & { slug: string })[] | null>(null);
-  const [copyProblem, setCopyProblem] = useState<string | null>(null);
-
-  const loadCopies = useCallback(async () => {
-    const result = await listAllCopyRequests();
-    if (!result.ok) return setCopyProblem(result.error);
-    setCopyProblem(null);
-    setCopies(result.value);
-  }, []);
-
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- the first look, from the store
-    void loadCopies();
-    const again = () => document.visibilityState === "visible" && void loadCopies();
-    const changed = () => void loadCopies();
-    window.addEventListener("focus", again);
-    window.addEventListener(COPY_CHANGED, changed);
-    document.addEventListener("visibilitychange", again);
-    return () => {
-      window.removeEventListener(COPY_CHANGED, changed);
-      window.removeEventListener("focus", again);
-      document.removeEventListener("visibilitychange", again);
-    };
-  }, [loadCopies]);
+  const { value: copies, problem: copyProblem, reload: loadCopies } = copyRequests.use();
 
   const rows: CollaborateRow[] | null = reviews && copies ? [...reviews.map(fromReview), ...copies.map(fromCopy)] : null;
 

@@ -149,7 +149,7 @@ function Menu({ slug, name, githubUrl, notionUrl, variant, onExport, content }: 
     const first = window.setTimeout(() => void load(), 0);
     const timer =
       busy || deleting
-        ? window.setInterval(() => void load(), 2000)
+        ? window.setInterval(() => document.hidden || void load(), 2000)
         : undefined;
     return () => {
       window.clearTimeout(first);

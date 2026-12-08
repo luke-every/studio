@@ -49,7 +49,8 @@ export function freezeMotion(doc: Document) {
   finish();
   const watch = new MutationObserver(finish);
   watch.observe(doc, { subtree: true, childList: true, attributes: true });
-  const timer = window.setInterval(finish, 150);
+  // Nothing moves in a tab nobody can see: the look is skipped until it is seen again.
+  const timer = window.setInterval(() => doc.hidden || finish(), 150);
   return () => {
     style.remove();
     watch.disconnect();

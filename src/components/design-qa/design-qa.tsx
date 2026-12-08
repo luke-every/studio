@@ -44,7 +44,7 @@ export function DesignQa() {
   const preparing = !!items?.some((item) => item.state === "preparing");
   useEffect(() => {
     const first = window.setTimeout(() => void load(), 0);
-    const timer = window.setInterval(() => void load(), preparing ? 2000 : 8000);
+    const timer = window.setInterval(() => document.hidden || void load(), preparing ? 2000 : 8000);
     window.addEventListener("focus", load);
     return () => {
       window.clearTimeout(first);

@@ -1,9 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useSyncExternalStore } from "react";
 
 import type { Activity } from "./activity";
 import { listActivity } from "./registry/actions";
+import { sharedRead } from "./shared-read";
 import { useUser } from "./use-user";
 
 const SEEN_KEY = "proto.activity-seen";
@@ -32,6 +33,17 @@ function useSeen() {
   );
 }
 
+/** The feed, read once for the page however many parts show it (the bell, the notifications page). A push from the service worker reads it again. */
+const feed = sharedRead(listActivity, {
+  every: REFRESH_MS,
+  listen: (again) => {
+    const onPush = (event: MessageEvent) => event.data?.refresh && again();
+    navigator.serviceWorker?.addEventListener("message", onPush);
+    return () => navigator.serviceWorker?.removeEventListener("message", onPush);
+  },
+});
+const NONE: Activity[] = [];
+
 /**
  * What others have done lately, and how much of it this person hasn't looked
  * at. Which of it is read is this browser's own (per-person state stays on
@@ -41,7 +53,7 @@ function useSeen() {
 export function useActivity() {
   const { name } = useUser();
   const seen = useSeen();
-  const [all, setAll] = useState<Activity[]>([]);
+  const all = feed.use().value ?? NONE;
 
   const markSeen = useCallback((at: string) => {
     try {
@@ -50,26 +62,6 @@ export function useActivity() {
       // Blocked storage: everything shows as new again next visit.
     }
     window.dispatchEvent(new Event(CHANGED));
-  }, []);
-
-  useEffect(() => {
-    let current = true;
-    const load = async () => {
-      const result = await listActivity();
-      if (current && result.ok) setAll(result.value);
-    };
-    void load();
-    const visible = () => document.visibilityState === "visible" && void load();
-    document.addEventListener("visibilitychange", visible);
-    const timer = window.setInterval(visible, REFRESH_MS);
-    const onPush = (event: MessageEvent) => event.data?.refresh && void load();
-    navigator.serviceWorker?.addEventListener("message", onPush);
-    return () => {
-      current = false;
-      navigator.serviceWorker?.removeEventListener("message", onPush);
-      document.removeEventListener("visibilitychange", visible);
-      window.clearInterval(timer);
-    };
   }, []);
 
   // A first visit isn't greeted with a backlog: everything already there counts as read.

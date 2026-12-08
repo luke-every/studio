@@ -171,7 +171,7 @@ function ServicesList({ open }: { open: boolean }) {
     if (!open) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the first look, then a look every few seconds while it is open
     void load();
-    const timer = setInterval(() => !busy && void load(), 3000);
+    const timer = setInterval(() => !busy && !document.hidden && void load(), 3000);
     return () => clearInterval(timer);
   }, [open, load, busy]);
 
