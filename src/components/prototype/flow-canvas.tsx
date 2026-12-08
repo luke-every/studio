@@ -489,8 +489,8 @@ export function FlowCanvas({
     const timer = window.setTimeout(() => setRevealed(true), REVEAL_AT_MOST_MS);
     return () => window.clearTimeout(timer);
   }, [revealed, laidOut]);
-  // A flow's screens don't hold it up: each has its breathing placeholder, and its page fades in over it when it has loaded. Waiting for them too made a canvas with flows wait for the slowest of all of them.
-  if (!revealed && copies.every((copy) => readyIds.has(copy.id) || isDrawn(copy.id) || pieceByKey(copy.id)?.kind === "state")) {
+  // A canvas with screens always gives its loader the whole REVEAL_AT_MOST_MS, however soon they are in, so it reads as taking its time to load; one of frames, words and components only (nothing to wait for) is shown at once.
+  if (!revealed && copies.every((copy) => isPiece(copy.id))) {
     setRevealed(true);
   }
   // A text is there as soon as it is drawn. Everything else is a page: it is there once it has loaded.
@@ -5332,7 +5332,8 @@ export function FlowCanvas({
           }
         />
       ) : null}
-      <div ref={worldEl} className="absolute left-0 top-0 origin-top-left" style={{ visibility: size ? undefined : "hidden" }}>
+      {/* Nothing of the canvas (screens, their placeholders, frames, words) shows behind the loader: it all fades in together when it gives way. */}
+      <div ref={worldEl} className={`absolute left-0 top-0 origin-top-left transition-opacity duration-[var(--dur-standard)] ease-[var(--curve-standard)] ${revealed ? "" : "opacity-0"}`} style={{ visibility: size ? undefined : "hidden" }}>
         {(isolated ? [] : worldFrames).map(({ one, clip, hidden, locked }) => {
           const outline = dropInto === one.id ? "drop" : shape === one.id || bunch.frames.includes(one.id) ? "selected" : undefined;
           return <FrameBox key={one.id} one={one} clip={clip} hidden={hidden} locked={locked} outline={outline} scale={outline ? view.scale : 1} popping={popping === one.id} handlers={frameHandlers} hover={hover} camera={camera} />;
