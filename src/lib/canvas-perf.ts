@@ -36,6 +36,8 @@ export const recordRender: ProfilerOnRenderCallback = (_id, _phase, actualDurati
 
 export type Result = {
   kind: "pan" | "zoom";
+  /** What was switched off for it, when anything was. */
+  label?: string;
   frames: number;
   fps: number;
   p50: number;
