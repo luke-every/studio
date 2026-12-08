@@ -18,12 +18,11 @@ export function CanvasProfiler({ children }: { children: ReactNode }) {
 }
 
 /**
- * Ways of moving the world for a test, to find what makes the browser lay out its layers again every frame (Chrome's "Layerize"):
- * the camera as it is, or the transform written straight onto the world, with nothing told (no culling, no names following), in
- * three forms; or the world put inside a wrapper that only ever moves (a pure translation), the world itself only scaled.
- * Each sets itself up, and gives back how to move and how to put everything back. Only for `?perf`.
+ * What in the copies costs a frame: the pan test with one kind of thing in every copy on view made plain, each time. A copy can't be scrolled, so a
+ * scrolling box (a carousel, `overflow: auto`) can be a box that only clips, and a sticky element an ordinary one; pictures are hidden only to measure
+ * them. Each sets itself up, and gives back how to move, how to put everything back, and how many elements it changed. Only for `?perf`.
  */
-type Drive = { label?: string; start: (camera: CanvasCamera, world: HTMLDivElement) => { set: (view: View) => void; end: () => void } };
+type Drive = { label?: string; start: (camera: CanvasCamera, world: HTMLDivElement) => { set: (view: View) => void; end: () => void; changed?: number } };
 const raw = (form: (view: View) => string) => (_camera: CanvasCamera, world: HTMLDivElement) => {
   const before = { transform: world.style.transform, willChange: world.style.willChange, backface: world.style.backfaceVisibility };
   world.style.willChange = "transform";
@@ -36,38 +35,39 @@ const raw = (form: (view: View) => string) => (_camera: CanvasCamera, world: HTM
     },
   };
 };
+type Plain = "scrollers" | "sticky" | "images";
+/** Each element of the copies on view that is of a kind, given an inline style; the elements and what they had, to put back. */
+const plainOf: Record<Plain, { is: (element: Element, style: CSSStyleDeclaration) => boolean; property: string; value: string }> = {
+  scrollers: { is: (_element, style) => /auto|scroll/.test(style.overflowX + style.overflowY), property: "overflow", value: "hidden" },
+  sticky: { is: (_element, style) => style.position === "sticky", property: "position", value: "relative" },
+  images: { is: (element) => element instanceof HTMLImageElement || element instanceof HTMLVideoElement || element.tagName === "PICTURE", property: "visibility", value: "hidden" },
+};
+const plain = (kinds: Plain[]) => (camera: CanvasCamera, world: HTMLDivElement) => {
+  const changed: { element: HTMLElement; property: string; was: string; priority: string }[] = [];
+  for (const copy of world.querySelectorAll<HTMLElement>("[data-copy]")) {
+    if (!copy.shadowRoot || copy.style.contentVisibility === "hidden" || copy.style.display === "none") continue;
+    for (const element of copy.shadowRoot.querySelectorAll<HTMLElement>("*")) {
+      const style = getComputedStyle(element);
+      for (const kind of kinds) {
+        const { is, property, value } = plainOf[kind];
+        if (!is(element, style)) continue;
+        changed.push({ element, property, was: element.style.getPropertyValue(property), priority: element.style.getPropertyPriority(property) });
+        element.style.setProperty(property, value, "important");
+      }
+    }
+  }
+  return {
+    set: (view: View) => camera.set(view),
+    end: () => changed.reverse().forEach(({ element, property, was, priority }) => (was ? element.style.setProperty(property, was, priority) : element.style.removeProperty(property))),
+    changed: changed.length,
+  };
+};
 const RUNS: Drive[] = [
   { start: (camera) => ({ set: (view) => camera.set(view), end: () => {} }) },
-  { label: "matrix3d, nothing told", start: raw((v) => `matrix3d(${v.scale},0,0,0,0,${v.scale},0,0,0,0,1,0,${v.x},${v.y},0,1)`) },
-  { label: "2D translate scale", start: raw((v) => `translate(${v.x}px, ${v.y}px) scale(${v.scale})`) },
-  { label: "translate3d scale", start: raw((v) => `translate3d(${v.x}px, ${v.y}px, 0) scale(${v.scale})`) },
-  {
-    label: "wrapper translates",
-    start: (_camera, world) => {
-      const box = world.parentElement!;
-      const before = { transform: world.style.transform, willChange: world.style.willChange, backface: world.style.backfaceVisibility };
-      const wrap = document.createElement("div");
-      wrap.style.cssText = "position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform";
-      box.insertBefore(wrap, world);
-      wrap.appendChild(world);
-      world.style.willChange = "";
-      world.style.backfaceVisibility = "";
-      let scale = -1;
-      return {
-        set: (view) => {
-          if (view.scale !== scale) world.style.transform = `scale(${(scale = view.scale)})`;
-          wrap.style.transform = `translate(${view.x}px, ${view.y}px)`;
-        },
-        end: () => {
-          box.insertBefore(world, wrap);
-          wrap.remove();
-          world.style.transform = before.transform;
-          world.style.willChange = before.willChange;
-          world.style.backfaceVisibility = before.backface;
-        },
-      };
-    },
-  },
+  { label: "no scrolling boxes", start: plain(["scrollers"]) },
+  { label: "no sticky", start: plain(["sticky"]) },
+  { label: "no pictures", start: plain(["images"]) },
+  { label: "all three plain", start: plain(["scrollers", "sticky", "images"]) },
 ];
 // What the canvas would cost with each screen a picture: every copy's insides skipped and a flat fill drawn in its place (one thing to draw, as an image is).
 RUNS.push({
@@ -137,10 +137,14 @@ export function CanvasPerfHud({ camera, world, limits, base, screenScale, liveSc
     frame.title = "Live screens";
     frame.style.cssText = `position:absolute;left:0;top:0;width:${right}px;height:${bottom}px;border:0;background:transparent;pointer-events:none;transform:scale(${screenScale});transform-origin:0 0`;
     frame.src = address.href;
-    root.prepend(frame);
+    // Over the screens, and the screens' own boxes (their fill, their placeholder) out of sight as well as their copies: the live frame is all there is of them.
+    root.append(frame);
     const copies = [...root.querySelectorAll<HTMLElement>("[data-copy]")];
     const shown = copies.map((one) => one.style.display);
     for (const one of copies) one.style.display = "none";
+    const boxes = [...root.querySelectorAll<HTMLElement>(":scope > [data-screen]")];
+    const seen = boxes.map((one) => one.style.visibility);
+    for (const one of boxes) one.style.visibility = "hidden";
     const onMessage = (event: MessageEvent) => {
       if (event.source !== frame.contentWindow || event.data?.type !== "studio:screens:ready") return;
       window.clearTimeout(never);
@@ -154,6 +158,7 @@ export function CanvasPerfHud({ camera, world, limits, base, screenScale, liveSc
       window.removeEventListener("message", onMessage);
       frame.remove();
       copies.forEach((one, index) => (one.style.display = shown[index]));
+      boxes.forEach((one, index) => (one.style.visibility = seen[index]));
       liveEnd.current = null;
       setLive({ state: "off" });
     };
@@ -212,7 +217,7 @@ export function CanvasPerfHud({ camera, world, limits, base, screenScale, liveSc
       const drive = run.start(camera, root);
       drive.set(base);
       await pause(400);
-      found.push({ ...(await runTest(drive.set, base, "pan", limits)), label: run.label });
+      found.push({ ...(await runTest(drive.set, base, "pan", limits)), label: run.label && drive.changed !== undefined ? `${run.label}, ${drive.changed} elements` : run.label });
       drive.end();
     }
     camera.set(base);
