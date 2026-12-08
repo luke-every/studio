@@ -1,10 +1,9 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import type { DistortionWaveHandle } from "distortion-waves";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
-import { ModalStep, MotionStepModal, StatusStep, playFromBadge } from "@/components/motion";
+import { ModalStep, MotionStepModal, StatusStep } from "@/components/motion";
 import { FlowIcon, LargePhoneIcon } from "@/components/shell/nav-icons";
 import { Button } from "@/components/ui/button";
 import { ChoiceCards } from "@/components/ui/choice-cards";
@@ -16,16 +15,13 @@ import { openTerminalOnArrival, TERMINAL_HOST, type Starts } from "@/lib/termina
 /** What the helper goes through, in order. The last is this page: it opens the new prototype once the helper is done. */
 const STEPS = ["Getting started", "Setting up your prototype", "Getting everything ready", "Almost there", "Opening"];
 
-/** The wave takes about 4.2s end to end, most of it a fading tail: the new prototype opens this long after it leaves, ahead of the tail. */
-const WAVE_OPEN_MS = 3200;
-
 /**
  * Starts a project or a prototype in ~/Claude/prototypes. Step 0 asks which. A project is a name and a team and is made at
  * once: a folder with a canvas, opened on it. A prototype goes on to what to start from (choosing one moves on), its name
  * and the team it belongs to, then the making of it. The local helper (`scripts/terminal-server.mjs`) runs the /newprototype
  * script and tells this which step it is on, which the third step shows as its title, under a badge. When it is done the
- * badge turns to a green tick, a wave opens from behind it and carries the dialog away, and then the page for the new
- * prototype opens with Claude already running in its folder.
+ * badge turns to a green tick, which stays on screen while the page for the new prototype loads, with Claude already
+ * running in its folder.
  */
 export function NewPrototypeDialog({ starts, onClose }: { starts: Starts; onClose: () => void }) {
   const { teams } = useStudio();
@@ -43,9 +39,8 @@ export function NewPrototypeDialog({ starts, onClose }: { starts: Starts; onClos
   const [progress, setProgress] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  // The slug of the new prototype, once the helper is done and the wave is on its way.
+  // The slug of the new prototype, once the helper is done: the badge shows its tick while the new page loads.
   const [done, setDone] = useState<string | null>(null);
-  const wave = useRef<DistortionWaveHandle>(null);
   const left = useRef(false);
 
   const leave = (slug: string) => {
@@ -63,14 +58,12 @@ export function NewPrototypeDialog({ starts, onClose }: { starts: Starts; onClos
     return () => window.removeEventListener("pageshow", restored);
   }, [onClose]);
 
-  // The badge is a tick first, then the wave leaves from behind it.
+  // The badge turns to a tick, and the new page is asked for at once: this one, tick and all, stays until it arrives.
   useEffect(() => {
-    if (!done) return;
-    playFromBadge(wave.current);
-    window.setTimeout(() => leave(done), WAVE_OPEN_MS);
+    if (done) leave(done);
   }, [done]);
 
-  // Settles only with a problem: on success the wave plays and the page is replaced.
+  // Settles only with a problem: on success the page is replaced.
   const create = (chosen: string) =>
     new Promise<string>((resolve) => {
       const socket = new WebSocket(`ws://${TERMINAL_HOST}/new?${new URLSearchParams({ name: name.trim(), template: chosen, team, ...(project ? { kind: "project" } : notion.trim() ? { notion: notion.trim() } : {}) })}`);
@@ -86,7 +79,7 @@ export function NewPrototypeDialog({ starts, onClose }: { starts: Starts; onClos
         if (message.error) fail(message.error);
         if (message.done) {
           settled = true;
-          // A project has nothing to wave away: its canvas opens at once.
+          // A project has no terminal to open: its canvas opens at once.
           if (project) return leave(message.done.slug);
           openTerminalOnArrival(message.done.slug);
           setDone(message.done.slug);
@@ -210,7 +203,7 @@ export function NewPrototypeDialog({ starts, onClose }: { starts: Starts; onClos
   );
 
   return (
-    <MotionStepModal open onClose={onClose} label="New" step={step} tallSteps={[1]} formSteps={project ? [] : [2]} waveRef={wave} onWaveFinish={() => done && leave(done)}>
+    <MotionStepModal open onClose={onClose} label="New" step={step} tallSteps={[1]} formSteps={project ? [] : [2]}>
       {[kinds, first, second, third]}
     </MotionStepModal>
   );

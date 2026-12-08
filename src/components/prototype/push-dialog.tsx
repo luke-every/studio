@@ -2,9 +2,8 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
-import type { DistortionWaveHandle } from "distortion-waves";
 
-import { ModalStep, MotionStepModal, StatusStep, playFromBadge } from "@/components/motion";
+import { ModalStep, MotionStepModal, StatusStep } from "@/components/motion";
 import { UploadIcon } from "@/components/shell/nav-icons";
 import { Button } from "@/components/ui/button";
 import { fieldClass } from "@/components/ui/dialog-form";
@@ -42,16 +41,10 @@ export function PushDialog({ slug, onClose }: { slug: string; onClose: () => voi
   const [done, setDone] = useState<string | null>(null);
   const [checks, setChecks] = useState<string | null>(null);
   const titleField = useRef<HTMLInputElement>(null);
-  const wave = useRef<DistortionWaveHandle>(null);
 
   useEffect(() => {
     if (step === 0) titleField.current?.focus({ preventScroll: true });
   }, [step]);
-
-  // The badge is a tick first, then the wave leaves from behind it.
-  useEffect(() => {
-    if (done) playFromBadge(wave.current);
-  }, [done]);
 
   const wanted = version.trim();
   const versionProblem = !VERSION.test(wanted) ? "Versions look like v0.8." : taken.includes(wanted) ? `${wanted} is already in the studio. Pick another number.` : null;
@@ -162,7 +155,7 @@ export function PushDialog({ slug, onClose }: { slug: string; onClose: () => voi
   );
 
   return (
-    <MotionStepModal open onClose={onClose} label="Push" step={step} tallSteps={[0]} waveRef={wave}>
+    <MotionStepModal open onClose={onClose} label="Push" step={step} tallSteps={[0]}>
       {[first, second]}
     </MotionStepModal>
   );

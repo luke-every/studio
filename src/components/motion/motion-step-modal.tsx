@@ -1,17 +1,14 @@
 "use client";
 
-import { DistortionWave, type DistortionWaveHandle } from "distortion-waves";
-import { useState, type FormEvent, type ReactNode, type Ref } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 
 import { CheckIcon, CloseIcon } from "@/components/shell/nav-icons";
-
-import { captureWithBorders } from "@/lib/motion/wave-capture";
 
 import { MotionModal } from "./motion-modal";
 
 /** What the card of a stepped dialog is for a step: its height (one of three, by what the step holds), how it eases between them, and its corners. Shared by the dialog and by the design system, which draws the card in place. */
-export const stepsPanelClass = (step: number, tallSteps: number[], formSteps: number[], wave: boolean) =>
-  `${tallSteps.includes(step) ? "h-[var(--modal-steps-height-tall)]" : formSteps.includes(step) ? "h-[var(--modal-steps-height-form)]" : "h-[var(--modal-steps-height)]"} transition-[height] duration-[var(--dur-standard)] ease-[var(--curve-standard)] !overflow-hidden !rounded-[var(--r-modal-steps)] ${wave ? "!p-0" : ""}`;
+export const stepsPanelClass = (step: number, tallSteps: number[], formSteps: number[]) =>
+  `${tallSteps.includes(step) ? "h-[var(--modal-steps-height-tall)]" : formSteps.includes(step) ? "h-[var(--modal-steps-height-form)]" : "h-[var(--modal-steps-height)]"} transition-[height] duration-[var(--dur-standard)] ease-[var(--curve-standard)] !overflow-hidden !rounded-[var(--r-modal-steps)]`;
 
 /**
  * MotionStepModal — a dialog that takes its decision in steps.
@@ -24,9 +21,6 @@ export const stepsPanelClass = (step: number, tallSteps: number[], formSteps: nu
  * still moving simply sends it that way: nothing waits.
  *
  * `children` is one node per step, `step` the index of the one showing.
- *
- * `waveRef` lets the caller send a distortion wave across the whole dialog (`play()` on it) and `onWaveFinish` hears when
- * it has passed. The wave's element takes over the dialog's padding, so the wave covers the dialog edge to edge.
  */
 export function MotionStepModal({
   open,
@@ -36,8 +30,6 @@ export function MotionStepModal({
   tallSteps = [],
   formSteps = [],
   successor,
-  waveRef,
-  onWaveFinish,
   children,
 }: {
   open: boolean;
@@ -50,20 +42,11 @@ export function MotionStepModal({
   formSteps?: number[];
   /** Handing over to another modal as this closes: the backdrop stays for it (see `MotionModal`). */
   successor?: boolean;
-  waveRef?: Ref<DistortionWaveHandle>;
-  onWaveFinish?: () => void;
   children: ReactNode[];
 }) {
-  const steps = <MotionSteps step={step}>{children}</MotionSteps>;
   return (
-    <MotionModal open={open} onClose={onClose} label={label} successor={successor} className={stepsPanelClass(step, tallSteps, formSteps, !!waveRef)}>
-      {waveRef ? (
-        <DistortionWave ref={waveRef} type="center" capture={captureWithBorders} onFinish={onWaveFinish} className="h-full rounded-[var(--r-modal-steps)] p-6">
-          {steps}
-        </DistortionWave>
-      ) : (
-        steps
-      )}
+    <MotionModal open={open} onClose={onClose} label={label} successor={successor} className={stepsPanelClass(step, tallSteps, formSteps)}>
+      <MotionSteps step={step}>{children}</MotionSteps>
     </MotionModal>
   );
 }
@@ -140,7 +123,7 @@ export function ModalStep({
 /**
  * A step that is a piece of work being done: a badge at the top (the icon of the work, a green tick when it is done, a red
  * cross when it failed), the title below it saying what is happening now (it cross-fades as the work moves on), and a line
- * under that. The wave of a dialog with `waveRef` leaves from behind the badge (`playFromBadge`).
+ * under that.
  */
 export function StatusStep({
   icon,
@@ -161,7 +144,6 @@ export function StatusStep({
     <form onSubmit={(event) => event.preventDefault()} className="flex h-full flex-col gap-5">
       <div data-step-body className="flex min-h-0 flex-1 flex-col items-center justify-center gap-6 text-center">
         <span
-          data-badge=""
           className={`relative grid size-16 place-items-center rounded-[var(--r-full)] transition-colors duration-[var(--dur-standard)] ease-[var(--curve-standard)] ${
             state === "done" ? "bg-success text-success-foreground" : state === "failed" ? "bg-destructive text-destructive-foreground" : "bg-surface-inset text-foreground-subtle"
           }`}
@@ -190,14 +172,4 @@ export function StatusStep({
       {footer ? <div data-step-fixed className="flex shrink-0 items-center justify-end gap-2">{footer}</div> : null}
     </form>
   );
-}
-
-/** Sends the dialog's wave out from behind the badge of its `StatusStep`; from the middle of the dialog if there is none. */
-export function playFromBadge(handle: DistortionWaveHandle | null) {
-  const element = handle?.element;
-  if (!handle || !element) return;
-  const box = element.getBoundingClientRect();
-  const badge = element.querySelector("[data-badge]")?.getBoundingClientRect();
-  const { x, y, width, height } = badge ?? { x: box.left + box.width / 2 - 24, y: box.top + box.height / 2 - 24, width: 48, height: 48 };
-  handle.play({ source: { x: x - box.left, y: y - box.top, w: width, h: height } });
 }

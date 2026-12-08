@@ -212,7 +212,7 @@ export const STAGE: StageEntry[] = [
       const at = Number(step) || 0;
       return (
         <div style={{ width: 512 }}>
-          <ModalPanel label={String(title)} className={stepsPanelClass(at, tall ? [at] : [], [], false)}>
+          <ModalPanel label={String(title)} className={stepsPanelClass(at, tall ? [at] : [], [])}>
             {at === 0 ? (
               <ModalStep title={String(title)} subtitle={String(subtitle)} footer={<Button variant="primary">Continue</Button>}>
                 <ChoiceCards options={[{ label: "Blank", about: "Start empty", icon: <PlusIcon />, onClick: () => undefined }, { label: "Template", about: "Start from one", icon: <PencilIcon />, onClick: () => undefined }]} />
