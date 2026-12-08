@@ -47,3 +47,6 @@ next-env.d.ts
 # Built from src/lib/anchor.ts by scripts/build-anchor.ts
 /public/studio-anchor.js
 /public/studio-comments.js
+
+# Git worktrees made for side work (each a full checkout of its own)
+/.claude/worktrees/
