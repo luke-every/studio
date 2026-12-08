@@ -246,6 +246,8 @@ const MEASURE_AT_MS = [600, 1800];
 const DOUBLE_TAP_MS = 320;
 /** A page counts as ready this long after it loads: measured, and its own entrance animations played out of sight. */
 const READY_AFTER_LOAD_MS = 700;
+/** Below this zoom the copies are drawn without their blurs: see where `flat` is set. */
+const FLAT_BELOW = 1;
 /** The longest the canvas waits behind its loader for its screens: after it, it is shown with whatever has arrived. */
 const REVEAL_AT_MOST_MS = 2000;
 /** What the loader says while the pages load; one is picked each time the canvas opens. */
@@ -674,6 +676,8 @@ export function FlowCanvas({
   // A copy that is well out of the window isn't drawn: the browser builds a layer for everything that is drawn, which for fifty copies is most of what a pan costs.
   // Told by the camera each frame, and after anything else is drawn (a screen moved, a copy arrived). A margin of two windows on every side has it drawn before it is seen, even when a fast zoom out brings in a lot at once.
   // The screens' boxes are read once per render (not per frame), so a camera frame is arithmetic and then, only for a copy that crossed the edge, a write.
+  // Whether the copies are drawn without their blurs just now: see the effect that sets it.
+  const flat = useRef(false);
   const cullBoxes = useRef<{ copy: HTMLElement; left: number; top: number; right: number; bottom: number; out: boolean }[]>([]);
   const readCullBoxes = useCallback(() => {
     const world = worldEl.current;
@@ -684,6 +688,8 @@ export function FlowCanvas({
         if (!(copy instanceof HTMLElement) || !copy.hasAttribute("data-copy")) continue;
         const { offsetLeft: left, offsetTop: top } = screen;
         boxes.push({ copy, left, top, right: left + screen.offsetWidth, bottom: top + screen.offsetHeight, out: copy.style.visibility === "hidden" });
+        // A copy come since the canvas went flat (see below) is flat too.
+        copy.toggleAttribute("data-moving", flat.current);
       }
     cullBoxes.current = boxes;
   }, []);
@@ -712,26 +718,32 @@ export function FlowCanvas({
     }
   }, [camera]);
   useEffect(() => camera.subscribeFrame(cullCopies), [camera, cullCopies]);
-  // Blurs (a backdrop blur, a blurred glow) cost the compositor a pass each frame: while the canvas moves the copies are drawn without them (the sheet in `dom-snapshot.ts` says how), and they come back when it has been still for a moment.
+  // Blurs (a backdrop blur, a blurred glow) are each a layer of their own, and every change on the page (a hover in the toolbar) has the browser plan its
+  // layers again against every copy's elements: with a hundred screens of blurred badges that was 125ms a time, idle. So the copies are drawn without
+  // them (the sheet in `dom-snapshot.ts` says how) while the canvas moves, and whenever it is zoomed out past FLAT_BELOW, where a few pixels of blur on
+  // a screen drawn at half size are less than one; they are back when it is still and close. Every copy, culled or not, so one coming into view is right.
   useEffect(() => {
     let timer = 0;
     let moving = false;
-    const set = (on: boolean) => {
-      moving = on;
-      for (const one of cullBoxes.current) {
-        if (on && !one.out) one.copy.setAttribute("data-moving", "");
-        else one.copy.removeAttribute("data-moving");
-      }
+    const update = () => {
+      const on = moving || camera.current.scale < FLAT_BELOW;
+      if (on === flat.current) return;
+      flat.current = on;
+      for (const one of cullBoxes.current) one.copy.toggleAttribute("data-moving", on);
     };
+    update();
     const off = camera.subscribeFrame(() => {
-      if (!moving) set(true);
+      moving = true;
+      update();
       window.clearTimeout(timer);
-      timer = window.setTimeout(() => set(false), 160);
+      timer = window.setTimeout(() => {
+        moving = false;
+        update();
+      }, 160);
     });
     return () => {
       off();
       window.clearTimeout(timer);
-      set(false);
     };
   }, [camera]);
   const [selected, setSelected] = useState<string | null>(null);
