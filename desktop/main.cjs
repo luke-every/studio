@@ -177,6 +177,29 @@ async function stopAll() {
   for (let tries = 0; tries < 40 && (await answers(STUDIO_PORT)); tries++) await pause(250);
 }
 
+/**
+ * `next dev` makes each kind of page the first time it is asked for (about a second, and the list of prototypes once): asked by a click,
+ * that second is a click that hangs. So the app asks first. Home, a prototype and a team before the studio is shown, while the bar is
+ * up; the other pages a click leads to straight after. Only pages that start nothing (not Storybook, design QA or the live servers).
+ */
+async function warm() {
+  const get = (path) =>
+    fetch(`http://127.0.0.1:${STUDIO_PORT}${path}`, { signal: AbortSignal.timeout(60_000) }).then(
+      (response) => response.text(),
+      () => "",
+    );
+  const home = await get("/");
+  const first = (pattern) => pattern.exec(home)?.[1] ?? null;
+  const prototype = first(/href="(\/prototypes\/[a-z0-9-]+)"/);
+  const team = first(/href="(\/teams\/[a-z0-9-]+)"/);
+  const project = first(/href="(\/teams\/[a-z0-9-]+\/projects\/[a-z0-9-]+)"/);
+  await Promise.all([prototype, team].filter(Boolean).map(get));
+  const later = [prototype && `${prototype}/copy`, prototype && `${prototype}/reviews`, project, "/collaborate", "/notifications", "/me", "/search", "/archive"];
+  void (async () => {
+    for (const path of later.filter(Boolean)) await get(path);
+  })();
+}
+
 async function startStudio(say) {
   await stopAll();
   if (await answers(STUDIO_PORT)) throw new Error(`Something else is using port ${STUDIO_PORT}. Quit it, then open Studio again.`);
@@ -186,7 +209,10 @@ async function startStudio(say) {
   let exited = false;
   studio.once("exit", () => (exited = true));
   for (let waited = 0; waited < 120_000 && !exited; waited += 500) {
-    if (await answers(STUDIO_PORT)) return `http://localhost:${STUDIO_PORT}/`;
+    if (await answers(STUDIO_PORT)) {
+      await warm();
+      return `http://localhost:${STUDIO_PORT}/`;
+    }
     await pause(500);
   }
   throw new Error(`The studio didn't start. What it printed is in ${join(LOGS, "studio.log").replace(HOME, "~")}.`);
