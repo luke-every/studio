@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { directOf, isPiece, isMaster } from "./helpers";
-import { STUDIO_COMPONENTS, STUDIO_CANVAS } from "@/lib/design-system/components";
+import { STUDIO_COMPONENTS } from "@/lib/design-system/components";
 import { PropSpec } from "@/lib/registry/design-system";
 import { designSystemOf } from "@/lib/registry/actions";
 import type { FramePage } from "@/components/prototype/frame-page";
@@ -30,19 +30,21 @@ export function useComponentProps({ cloud, pageFor, pagesSeen, picked, pieceByKe
         }
       : null;
   const propsShown = directProps ?? rootProps;
-  // On the studio's own canvas, what each prop of the selected component can be (the options of a `variant`, say), read from the component's own file.
+  // What each prop of the selected component can be (the options of a `variant`, say), read from the component's own file: the studio's, or the
+  // prototype's own and the website's.
   const [propSpecs, setPropSpecs] = useState<{ name: string; specs: PropSpec[] } | null>(null);
   const specsOf = propsShown?.name;
+  const specsFrom = cloud?.slug;
   useEffect(() => {
-    if (cloud?.slug !== STUDIO_CANVAS || !specsOf) return undefined;
+    if (!specsFrom || !specsOf) return undefined;
     let stale = false;
-    void designSystemOf(STUDIO_CANVAS, specsOf).then((result) => {
+    void designSystemOf(specsFrom, specsOf).then((result) => {
       if (!stale && result.ok) setPropSpecs({ name: specsOf, specs: result.value.props });
     });
     return () => {
       stale = true;
     };
-  }, [cloud?.slug, specsOf]);
+  }, [specsFrom, specsOf]);
   const optionsOf = (key: string) => {
     const spec = propSpecs && propSpecs.name === propsShown?.name ? propSpecs.specs.find((one) => one.name === key) : undefined;
     return spec?.kind === "options" ? spec.options : undefined;
