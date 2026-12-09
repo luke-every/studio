@@ -9,6 +9,10 @@ export type StudioApp = {
   version: () => Promise<string | null>;
   /** Moves the studio to the newest main, fetching and rewriting only what changed. */
   update: () => Promise<UpdateResult>;
+  /** The commit team-conventions (the conventions and the team's skills) is on, short. */
+  conventions: () => Promise<string | null>;
+  /** Pulls the newest conventions and skills; never over edits that aren't pushed. */
+  updateConventions: () => Promise<UpdateResult>;
 };
 
 declare global {

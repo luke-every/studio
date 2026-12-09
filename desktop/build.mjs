@@ -44,6 +44,10 @@ writeFileSync(join(STUDIO, ".studio-build"), `${build}\n`);
 
 step(`Taking Node ${process.version}`);
 cpSync(process.execPath, join(STAGE, "node"));
+// npm and corepack (pnpm) from beside it: a Mac without its own gets these (setup.cjs makes them commands).
+const lib = join(dirname(dirname(process.execPath)), "lib", "node_modules");
+rmSync(join(STAGE, "node-lib"), { recursive: true, force: true });
+for (const name of ["npm", "corepack"]) cpSync(join(lib, name), join(STAGE, "node-lib", name), { recursive: true, dereference: true });
 
 step("Packaging Studio.app");
 const [out] = await packager({
@@ -55,7 +59,7 @@ const [out] = await packager({
   appBundleId: "com.every.studio",
   appCategoryType: "public.app-category.developer-tools",
   icon: join(DESKTOP, "icon.icns"),
-  extraResource: [STUDIO, join(STAGE, "node")],
+  extraResource: [STUDIO, join(STAGE, "node"), join(STAGE, "node-lib")],
   // Only the main process goes in the app itself; the studio and Node are resources beside it.
   ignore: [/^\/\.stage($|\/)/, /^\/out($|\/)/, /^\/build\.mjs$/, /^\/icon\.icns$/],
 });

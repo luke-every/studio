@@ -20,6 +20,8 @@ const fs = require("node:fs");
 const { homedir } = require("node:os");
 const { join } = require("node:path");
 
+const { makeSetup } = require("./setup.cjs");
+
 const HOME = homedir();
 const ROOT = join(HOME, "Library", "Studio");
 const STUDIO = join(ROOT, "studio");
@@ -44,6 +46,9 @@ const BRANCH = "main";
 /** What the app carries (see build.mjs): the studio, checked out and installed, and the Node it runs on. */
 const BUNDLE = join(process.resourcesPath, "studio");
 const NODE = join(process.resourcesPath, "node");
+
+/** What the Mac needs before the studio runs (Git, Claude Code, GitHub, the workspace, the skills): setup.cjs. */
+const setup = makeSetup({ ROOT, STUDIO, WORKSPACE, SETTINGS, NODE, LOGS });
 
 app.setPath("userData", join(ROOT, "browser"));
 app.setName("Studio");
@@ -402,6 +407,10 @@ ipcMain.handle("studio-app:update", async (event) => {
   const page = pages.get(event.sender.id);
   return page ? update(page) : { status: "failed", message: "No window." };
 });
+ipcMain.handle("studio-app:conventions", async (event) => (fromStudio(event) ? setup.conventions(env) : null));
+ipcMain.handle("studio-app:update-conventions", async (event) =>
+  fromStudio(event) ? setup.updateConventions(env) : { status: "failed", message: "Not from the studio." },
+);
 // The page's background, so the strip above it is the same colour. Only a colour is taken.
 ipcMain.on("studio-app:background", (event, colour) => {
   const page = pages.get(event.sender.id);
@@ -426,7 +435,8 @@ app.whenReady().then(async () => {
   try {
     env = {
       ...process.env,
-      PATH: await loginPath(),
+      // The person's own tools first; the app's Node, npm and pnpm (and where Claude Code installs) for a Mac without them.
+      PATH: [await loginPath(), ...setup.tools()].join(":"),
       STUDIO_LOCAL: "1",
       STUDIO_HOME: WORKSPACE,
       STUDIO_DATA: join(WORKSPACE, "catalogue"),
@@ -439,6 +449,9 @@ app.whenReady().then(async () => {
     delete env.ELECTRON_RUN_AS_NODE;
     await setUpWorkspace(say);
     await setUpStudio(say);
+    Object.assign(env, await setup.setUp(win, env));
+    if (fs.existsSync(SETTINGS)) fs.copyFileSync(SETTINGS, join(STUDIO, ".env.local"));
+    if (!win.webContents.getURL().startsWith("data:")) await win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(LOADING)}`);
     studioUrl = await startStudio(say);
     if (!win.isDestroyed()) await win.loadURL(studioUrl);
   } catch (error) {

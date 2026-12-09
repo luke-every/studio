@@ -444,7 +444,10 @@ let controlsLine = "Controls: none";
 // With neither flag, a flow.json in the prototype's own folder is the flow: it is kept there for exactly this, and a push that forgot to name it would leave the version with no screens on its canvas.
 const flowArg = flag("flow") ?? (!args.includes("--no-flow") && existsSync(join(root, "flow.json")) ? join(root, "flow.json") : undefined);
 // Without --flow, the previous version's flow (sent back by the studio) is carried forward; --no-flow drops it.
-let carried = !flowArg && !args.includes("--no-flow") && start.previousFlow?.flow?.screens?.length ? start.previousFlow : null;
+// A flow in the folder's own public/studio.json is the flow (the documented place for it): it wins over the previous version's, which would otherwise overwrite screens added since.
+const folderFlow = !flowArg && readManifest().flow?.screens?.length ? readManifest().flow : null;
+if (folderFlow) console.log(`Flow: ${folderFlow.screens.length} screens, from the folder's studio.json`);
+let carried = !flowArg && !folderFlow && !args.includes("--no-flow") && start.previousFlow?.flow?.screens?.length ? start.previousFlow : null;
 // Only if it still applies: every parameter its screens open on must still be read by something.
 if (carried) {
   const stale = [...new Set(carried.flow.screens.flatMap((screen) => Object.keys(screen.params ?? {})))].filter((key) => !readsParam(key));

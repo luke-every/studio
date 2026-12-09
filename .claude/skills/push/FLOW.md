@@ -10,16 +10,21 @@ per tap. **The script carries the previous version's flow forward by itself**
 
 A single screen has no flow. Don't ask the person about any of this.
 
-Then write a scratch file outside the prototype folder and pass it with `--flow`
-(it replaces the carried one). `--no-flow` drops the flow instead.
+Then put the flow in the prototype's own `public/studio.json`, under `flow`, beside
+`controls`. Edit the file, never replace it: change only `flow` and keep the rest. The studio
+shows a new screen as soon as the file is saved, and a push uses it as it is. (`--flow <file>`
+pushes a different one instead; `--no-flow` drops it.)
 
 ```json
 {
-  "screens": [
-    { "id": "home", "name": "Homepage", "params": {} },
-    { "id": "q1", "name": "Question 1", "params": { "step": "0" } }
-  ],
-  "edges": [{ "from": "home", "to": "q1", "label": "Find your routine" }]
+  "controls": [],
+  "flow": {
+    "screens": [
+      { "id": "home", "name": "Homepage", "params": {} },
+      { "id": "q1", "name": "Question 1", "params": { "step": "0" } }
+    ],
+    "edges": [{ "from": "home", "to": "q1", "label": "Find your routine" }]
+  }
 }
 ```
 

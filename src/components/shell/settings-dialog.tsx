@@ -6,7 +6,7 @@ import { ModalStep, MotionStepModal } from "@/components/motion";
 import { Button, IconButton } from "@/components/ui/button";
 import { fieldClass } from "@/components/ui/dialog-form";
 import { Toggle } from "@/components/ui/toggle";
-import { useDesktopApp } from "@/lib/desktop-app";
+import { useDesktopApp, type UpdateResult } from "@/lib/desktop-app";
 import { saveSlackId, slackState, testSlack } from "@/lib/registry/actions";
 import { blockedMessage, usePush } from "@/lib/use-push";
 import { useUser } from "@/lib/use-user";
@@ -121,28 +121,35 @@ function SlackRow() {
 }
 
 /** In the desktop app: the commit its studio is on, and Update, which brings it to the newest main if it isn't already. */
-function AppUpdateRow() {
+/** The app's Update rows: the studio itself, and the team's conventions and skills. Only in the Mac app. */
+function AppUpdateRows() {
   const studioApp = useDesktopApp();
+  if (!studioApp) return null;
+  return (
+    <>
+      <UpdateRow label="App" version={studioApp.version} update={studioApp.update} />
+      <UpdateRow label="Conventions" version={studioApp.conventions} update={studioApp.updateConventions} />
+    </>
+  );
+}
+
+function UpdateRow({ label, version, update: run }: { label: string; version: () => Promise<string | null>; update: () => Promise<UpdateResult> }) {
   const [commit, setCommit] = useState<string | null>(null);
   const [state, setState] = useState<"idle" | "working" | "current">("idle");
   const [problem, setProblem] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!studioApp) return;
     let live = true;
-    void studioApp.version().then((found) => live && setCommit(found));
+    void version().then((found) => live && setCommit(found));
     return () => {
       live = false;
     };
-  }, [studioApp]);
-
-  if (!studioApp) return null;
+  }, [version]);
 
   async function update() {
-    if (!studioApp) return;
     setState("working");
     setProblem(null);
-    const result = await studioApp.update().catch(() => ({ status: "failed" as const, message: "The app didn't answer. Try again." }));
+    const result = await run().catch(() => ({ status: "failed" as const, message: "The app didn't answer. Try again." }));
     if (result.status === "failed") setProblem(result.message);
     if (result.status === "current" || result.status === "updated") setCommit(result.commit);
     setState(result.status === "current" ? "current" : "idle");
@@ -152,7 +159,7 @@ function AppUpdateRow() {
     <div className="flex flex-col gap-1">
       <div className={row}>
         <span className="flex min-w-0 items-center gap-2">
-          <span className="text-12 text-foreground">App</span>
+          <span className="text-12 text-foreground">{label}</span>
           <span className="truncate text-11 text-foreground-muted">{state === "current" ? "Up to date" : state === "working" ? "Checking" : commit}</span>
         </span>
         <Button onClick={() => void update()} loading={state === "working"} disabled={state === "working"}>
@@ -278,7 +285,7 @@ export function SettingsBody({ onSetup }: { onSetup: () => void }) {
         <span className="text-12 text-foreground">Setup</span>
         <Button onClick={onSetup}>Open</Button>
       </div>
-      <AppUpdateRow />
+      <AppUpdateRows />
       <VersionRow />
       {process.env.NODE_ENV !== "production" ? (
         <div className="flex flex-col gap-1">
@@ -327,7 +334,7 @@ export function SettingsDialog({ open, onClose, onSetup }: { open: boolean; onCl
                 <ChevronRightIcon className="size-4 text-foreground-muted" />
               </button>
             ) : null}
-            <AppUpdateRow />
+            <AppUpdateRows />
             <VersionRow />
           </div>
         </ModalStep>,

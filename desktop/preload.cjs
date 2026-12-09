@@ -5,6 +5,13 @@ const { contextBridge, ipcRenderer } = require("electron");
 contextBridge.exposeInMainWorld("studioApp", {
   version: () => ipcRenderer.invoke("studio-app:version"),
   update: () => ipcRenderer.invoke("studio-app:update"),
+  conventions: () => ipcRenderer.invoke("studio-app:conventions"),
+  updateConventions: () => ipcRenderer.invoke("studio-app:update-conventions"),
+});
+
+// The setup page (setup.html): a button pressed, or the password given. The app listens only while it is showing that page.
+contextBridge.exposeInMainWorld("studioSetup", {
+  act: (action, value) => ipcRenderer.send("studio-setup:act", String(action), typeof value === "string" ? value : ""),
 });
 
 // The page's background colour, for the strip above it (main.cjs): said when the page loads and whenever its theme may have changed.
