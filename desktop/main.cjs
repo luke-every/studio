@@ -146,6 +146,8 @@ async function setUpStudio(say) {
     fs.rmSync(STUDIO, { recursive: true, force: true });
     fs.renameSync(copy, STUDIO);
     fs.writeFileSync(BUNDLED, `${bundled}\n`);
+    // Where the first builds of the app kept a copy of the studio per build.
+    fs.rmSync(join(ROOT, "server"), { recursive: true, force: true });
   }
   if (fs.existsSync(SETTINGS)) fs.copyFileSync(SETTINGS, join(STUDIO, ".env.local"));
 }
