@@ -6,3 +6,30 @@ contextBridge.exposeInMainWorld("studioApp", {
   version: () => ipcRenderer.invoke("studio-app:version"),
   update: () => ipcRenderer.invoke("studio-app:update"),
 });
+
+// The page's background colour, for the strip above it (main.cjs): said when the page loads and whenever its theme may have changed.
+// A theme change can ease from one colour to the other, so it is said again once that has settled.
+const CLEAR = "rgba(0, 0, 0, 0)";
+const colour = () => {
+  const body = document.body && getComputedStyle(document.body).backgroundColor;
+  return body && body !== CLEAR ? body : getComputedStyle(document.documentElement).backgroundColor;
+};
+let said = null;
+const say = () => {
+  const now = colour();
+  if (!now || now === CLEAR || now === said) return;
+  said = now;
+  ipcRenderer.send("studio-app:background", now);
+};
+const sayAgain = () => {
+  say();
+  setTimeout(say, 600);
+};
+
+window.addEventListener("DOMContentLoaded", () => {
+  say();
+  const watch = new MutationObserver(sayAgain);
+  watch.observe(document.documentElement, { attributes: true });
+  if (document.body) watch.observe(document.body, { attributes: true });
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", sayAgain);
+});

@@ -14,7 +14,7 @@
  * The first time, the workspace and the settings are copied from where the studio ran before (~/Claude). They are only ever read
  * there: that studio may still be running from them.
  */
-const { app, BrowserWindow, dialog, ipcMain, shell } = require("electron");
+const { app, BaseWindow, dialog, ipcMain, nativeTheme, shell, WebContentsView } = require("electron");
 const { execFile, spawn } = require("node:child_process");
 const fs = require("node:fs");
 const { homedir } = require("node:os");
@@ -239,7 +239,7 @@ async function update(win) {
       await startStudio(say);
       await win.loadURL(back);
       const message = error instanceof Error ? error.message.split("\n")[0] : String(error);
-      void dialog.showMessageBox(win, { type: "warning", message: "The update didn't work", detail: `${message}\n\nStudio is still on ${was.slice(0, 7)}.` });
+      void dialog.showMessageBox(win.window, { type: "warning", message: "The update didn't work", detail: `${message}\n\nStudio is still on ${was.slice(0, 7)}.` });
       return { status: "failed", message };
     }
     await win.loadURL(back);
@@ -300,40 +300,79 @@ const fromStudio = (event) => {
   }
 };
 
+/**
+ * The window has no title bar: the traffic lights sit in a strip of their own above the page, the colour of the page (see preload.cjs),
+ * so the window reads as one surface. The strip goes in full screen, where there are no traffic lights. It is the window's own, so it
+ * drags the window as a title bar does.
+ */
+const STRIP = 32;
+/** Until the page says its colour: what the loading page shows (Chromium's own canvas colours). */
+const startColour = () => (nativeTheme.shouldUseDarkColors ? "#121212" : "#ffffff");
+
+/** page -> what is shown in it, by its web contents' id. */
+const pages = new Map();
+
+/** A window, and the page in it: what the rest of this file loads, asks and reloads. */
 function makeWindow() {
-  const win = new BrowserWindow({
+  const window = new BaseWindow({
     width: 1440,
     height: 900,
     minWidth: 800,
     minHeight: 560,
     title: "Studio",
-    webPreferences: { contextIsolation: true, sandbox: true, preload: join(__dirname, "preload.cjs") },
+    titleBarStyle: "hidden",
+    trafficLightPosition: { x: 16, y: 10 },
+    backgroundColor: startColour(),
   });
-  // The studio and the prototypes it runs stay in the app; anything else (GitHub, Slack, a shared link) opens in the browser.
-  win.webContents.setWindowOpenHandler(({ url }) => {
-    if (isStudio(url)) return { action: "allow" };
-    void shell.openExternal(url);
+  const view = new WebContentsView({ webPreferences: { contextIsolation: true, sandbox: true, preload: join(__dirname, "preload.cjs") } });
+  window.contentView.addChildView(view);
+  const layout = () => {
+    const strip = window.isFullScreen() ? 0 : STRIP;
+    const { width, height } = window.getContentBounds();
+    view.setBounds({ x: 0, y: strip, width, height: height - strip });
+  };
+  layout();
+  for (const change of ["resize", "enter-full-screen", "leave-full-screen"]) window.on(change, layout);
+
+  const { webContents } = view;
+  const page = { window, webContents, loadURL: (url) => webContents.loadURL(url), isDestroyed: () => window.isDestroyed() || webContents.isDestroyed() };
+  pages.set(webContents.id, page);
+  window.on("closed", () => {
+    pages.delete(webContents.id);
+    webContents.close();
+  });
+
+  // The studio and the prototypes it runs stay in the app, a new window for a new one; anything else (GitHub, Slack, a shared link)
+  // opens in the browser.
+  webContents.setWindowOpenHandler(({ url }) => {
+    if (isStudio(url)) void makeWindow().loadURL(url);
+    else void shell.openExternal(url);
     return { action: "deny" };
   });
-  win.webContents.on("will-navigate", (event, url) => {
+  webContents.on("will-navigate", (event, url) => {
     if (isStudio(url)) return;
     event.preventDefault();
     void shell.openExternal(url);
   });
-  return win;
+  return page;
 }
 
 ipcMain.handle("studio-app:version", async (event) => (fromStudio(event) ? (await git("rev-parse", "--short", "HEAD").catch(() => null)) : null));
 ipcMain.handle("studio-app:update", async (event) => {
   if (!fromStudio(event)) return { status: "failed", message: "Not from the studio." };
-  const win = BrowserWindow.fromWebContents(event.sender);
-  return win ? update(win) : { status: "failed", message: "No window." };
+  const page = pages.get(event.sender.id);
+  return page ? update(page) : { status: "failed", message: "No window." };
+});
+// The page's background, so the strip above it is the same colour. Only a colour is taken.
+ipcMain.on("studio-app:background", (event, colour) => {
+  const page = pages.get(event.sender.id);
+  if (page && !page.window.isDestroyed() && typeof colour === "string" && /^rgba?\([\d.,\s%]+\)$/.test(colour)) page.window.setBackgroundColor(colour);
 });
 
 if (!app.requestSingleInstanceLock()) app.quit();
 
 app.on("second-instance", () => {
-  const [win] = BrowserWindow.getAllWindows();
+  const [win] = BaseWindow.getAllWindows();
   if (win) {
     if (win.isMinimized()) win.restore();
     win.focus();
@@ -371,7 +410,7 @@ app.whenReady().then(async () => {
 // Closing the window leaves the studio running, as a Mac app does; the Dock icon opens it again.
 app.on("window-all-closed", () => {});
 app.on("activate", () => {
-  if (studioUrl && BrowserWindow.getAllWindows().length === 0) void makeWindow().loadURL(studioUrl);
+  if (studioUrl && BaseWindow.getAllWindows().length === 0) void makeWindow().loadURL(studioUrl);
 });
 
 let quitting = false;
