@@ -1137,7 +1137,7 @@ export function FlowCanvas({
   const deletePageNow = useRef<((screen: { id: string; name: string }) => void) | undefined>(undefined);
   const pageNow = useRef<(() => { id: string; name: string } | null) | null>(null);
   const deleteGroupNow = useRef<(together: { copies: string[]; frames: string[] }) => void>(() => {});
-  const movingShape = useRef<{ id: string; x: number; y: number; from: { x: number; y: number }; scale: number; group?: GroupBase; dup?: Chosen; /** What a copy would be of, kept from the press: Alt pressed later, during the drag, makes it then. */ canDup?: Chosen; copied?: boolean; moved?: boolean } | null>(null);
+  const movingShape = useRef<{ id: string; x: number; y: number; from: { x: number; y: number }; scale: number; group?: GroupBase; dup?: Chosen; /** What a copy would be of, kept from the press: Alt pressed later, during the drag, makes it then. */ canDup?: Chosen; copied?: boolean; moved?: boolean; /** Pressed with Shift while already selected: let go of without moving, it leaves the selection. */ shifted?: boolean } | null>(null);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
@@ -1399,7 +1399,9 @@ export function FlowCanvas({
     // With Space held a press pans, wherever it is: the canvas hears it.
     if (space.current || event.button === 1) return;
     event.stopPropagation();
-    if (event.shiftKey) return toggleSelected(undefined, one.id);
+    // Shift on a frame not yet selected adds it; on one that is, a drag moves it (Shift keeps the move to one axis) and a click takes it out.
+    const chosen = shape === one.id || bunch.frames.includes(one.id);
+    if (event.shiftKey && !chosen) return toggleSelected(undefined, one.id);
     event.currentTarget.setPointerCapture(event.pointerId);
     const together = bunch.frames.includes(one.id);
     if (!together) {
@@ -1412,7 +1414,7 @@ export function FlowCanvas({
     }
     // What a copy would be of is kept even without Alt: pressed during the drag, it is made then, as if it had been held from the start. A flow is moved, not copied.
     const canDup = !viewOnly && !isFlow(one) ? (together ? selectedPieces() : { keys: childrenOf(one.id), frames: [one.id, ...framesIn(one.id)] }) : undefined;
-    movingShape.current = { id: one.id, x: event.clientX, y: event.clientY, from: { x: one.x, y: one.y }, scale: camera.target.scale, group: together ? groupBase() : undefined, dup: event.altKey ? canDup : undefined, canDup };
+    movingShape.current = { id: one.id, x: event.clientX, y: event.clientY, from: { x: one.x, y: one.y }, scale: camera.target.scale, group: together ? groupBase() : undefined, dup: event.altKey ? canDup : undefined, canDup, shifted: event.shiftKey };
   };
   const frameMove = (event: React.PointerEvent<HTMLElement>, one: CanvasFrame) => {
     const move = movingShape.current;
@@ -1461,6 +1463,7 @@ export function FlowCanvas({
       setSettle((now) => now + 1);
     }
     setDropInto(null);
+    if (move?.shifted && !move.moved) toggleSelected(undefined, move.id);
     // Frames let go of together: each one that was not carried in another of them is in the frame it is over now (never one of those moving with it).
     if (move?.moved && move.group) {
       const together = new Set(Object.keys(move.group.frames));
