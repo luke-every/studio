@@ -12,7 +12,6 @@ import { expectCopy, giveUpCopy, hasStyledCopy, readThroughBridge, seedCopy } fr
 import type { Snapshot } from "@/lib/dom-snapshot";
 import { FlowsButton } from "./flow-routes";
 import { FlowViewer } from "./flow-viewer";
-import { copyShareLink } from "./share-menu";
 import type { RecordedFlow } from "@/lib/recorded-flows";
 import type { Mark } from "@/lib/handoff";
 import type { SourceEl } from "@/lib/handoff-clip";
@@ -58,7 +57,7 @@ import { childrenIn, type PageTree } from "@/lib/page-tree";
 import { useVariants, variantLabel } from "@/lib/use-variants";
 import { usePinWatch } from "./use-pin-watch";
 import { useStudioActions } from "@/lib/data/studio-store";
-import { COMMENT_CURSOR, NOTE_CURSOR, SCREEN_SCALE, EDGE_GRIP, PROPERTIES_MIN, PROPERTIES_MAX, PROPERTIES_KEY, LAYERS_MIN, LAYERS_MAX, LAYERS_KEY, MENU_MARGIN, DUPLICATE_GAP, whole, STICKY_SIZE, GAP, LABEL_HEIGHT, DEVICE_GAP, FLOW_NOTE_GAP, NOTE_ROOM, NOTE_TEXT, flowSectionHeight, ISOLATE_WIDTHS, MIN_ZOOM, MAX_ZOOM, INSET, DOUBLE_CLICK_ZOOM, SETTLE_MS, INTERACT_MS, DOUBLE_TAP_MS } from "./canvas/constants";
+import { COMMENT_CURSOR, NOTE_CURSOR, SCREEN_SCALE, EDGE_GRIP, PROPERTIES_MIN, PROPERTIES_MAX, PROPERTIES_KEY, LAYERS_MIN, LAYERS_MAX, LAYERS_KEY, DUPLICATE_GAP, whole, STICKY_SIZE, GAP, LABEL_HEIGHT, DEVICE_GAP, FLOW_NOTE_GAP, NOTE_ROOM, NOTE_TEXT, flowSectionHeight, ISOLATE_WIDTHS, MIN_ZOOM, MAX_ZOOM, INSET, DOUBLE_CLICK_ZOOM, SETTLE_MS, INTERACT_MS, DOUBLE_TAP_MS } from "./canvas/constants";
 import { FRAME_OPTIONS, SHAPE_OPTIONS } from "./canvas/tool-options";
 import { isMaster, isPiece, pieceDevice, directOf, onVersion, pieceScreen, pictures, pictureOf, componentRoots, Box, GroupBase, Move, View, byIdOf, groupByParent, stateThrough, clipThrough, type Snap, type Area, type Chosen, type MenuItem } from "./canvas/helpers";
 import { FrameHandlers, FrameBox, TextHandlers, NO_PAGE, TextBox, ComponentBox } from "./canvas/layer-boxes";
@@ -83,6 +82,7 @@ import { useArrangeKeys } from "./canvas/use-arrange-keys";
 import { useFrameLayout } from "./canvas/use-frame-layout";
 import { useFlows } from "./canvas/use-flows";
 import { useDevPicking } from "./canvas/use-dev-picking";
+import { useCanvasMenu } from "./canvas/use-canvas-menu";
 
 /**
  * The flow of a prototype as a canvas: every screen, live, with an arrow for
@@ -2585,89 +2585,12 @@ export function FlowCanvas({
   const autoLayoutNow = useRef(autoLayout);
   const actsNow = useRef({ flipSelected, reorderSelected });
   const {  } = useArrangeKeys({ actsNow, autoLayout, autoLayoutNow, box, detachInstance, detachNow, flipSelected, reorderSelected, selectedNow, unwrap, unwrapNow, wrap, wrapNow });
-  // The menu under the right button: on what is pressed, which is selected first unless it is already part of the selection.
-  const [menu, setMenu] = useState<{ x: number; y: number; client: { x: number; y: number }; paste: boolean; bare: boolean } | null>(null);
   const { notify } = useStudioActions();
   // A link copied for an engineer's agent: made while the tap is still the tap (Safari only lets a page write the clipboard straight from one), so the clipboard is handed a promise of it.
   // The menu stays in view: where it was opened unless that would take it past an edge of what can be seen of the canvas (the window, and the part of it the canvas has), and as tall as the
   // room there is, scrolling when its sections are taller. Placed after it is drawn, and again as its size changes (what is picked arrives a moment later and adds to it).
   const menuBox = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const element = menuBox.current;
-    const canvas = box.current;
-    if (!menu || !element || !canvas) return undefined;
-    const place = () => {
-      const room = canvas.getBoundingClientRect();
-      const [left, top] = [Math.max(room.left, 0) + MENU_MARGIN, Math.max(room.top, 0) + MENU_MARGIN];
-      const [right, bottom] = [Math.min(room.right, window.innerWidth) - MENU_MARGIN, Math.min(room.bottom, window.innerHeight) - MENU_MARGIN];
-      element.style.maxHeight = `${Math.max(bottom - top, 80)}px`;
-      const [width, height] = [element.offsetWidth, element.offsetHeight];
-      const at = { x: Math.min(Math.max(room.left + menu.x, left), Math.max(left, right - width)), y: Math.min(Math.max(room.top + menu.y, top), Math.max(top, bottom - height)) };
-      element.style.left = `${at.x - room.left}px`;
-      element.style.top = `${at.y - room.top}px`;
-    };
-    place();
-    const watching = new ResizeObserver(place);
-    watching.observe(element);
-    return () => watching.disconnect();
-  }, [menu]);
   const nearNotes = useRef<string[]>([]);
-  const copyLink = (loc: string) => {
-    if (!agentLink) return;
-    const link = agentLink(loc, nearNotes.current);
-    const copied =
-      typeof ClipboardItem === "undefined"
-        ? link.then((text) => navigator.clipboard.writeText(text))
-        : navigator.clipboard.write([new ClipboardItem({ "text/plain": link.then((text) => new Blob([text], { type: "text/plain" })) })]);
-    copied.then(
-      () => notify("Copied the link for an agent"),
-      () => notify("Couldn't copy the link", true),
-    );
-  };
-  // A link to one screen or flow: this page, on its canvas, with the layer to go to.
-  const copyDeepLink = (id: string) => {
-    // A share link, so it opens without the password or a name: pinned to this version, on its canvas, at the layer. On a share page the address already is one.
-    if (!viewOnly && cloud) return copyShareLink(cloud.slug, notify, "Copied the link", { key: cloud.version, focus: id });
-    const url = new URL(window.location.href);
-    url.searchParams.set("canvas", "1");
-    url.searchParams.set("focus", id);
-    url.searchParams.delete("find");
-    url.hash = viewOnly ? "#canvas" : "";
-    void copyWords(url.toString(), "Copied the link");
-  };
-  const copyWords = (text: string, done: string) => navigator.clipboard.writeText(text).then(() => notify(done), () => notify("Couldn't copy", true));
-  const openMenu = (event: React.MouseEvent, on: { copy?: string; frame?: string }) => {
-    event.preventDefault();
-    event.stopPropagation();
-    // Looking at the code (Dev, or a share page): nothing is changed from the menu, but what is pressed is picked so it can be copied from it.
-    if (viewOnly) {
-      const rect = box.current!.getBoundingClientRect();
-      if (picking && !on.frame) void pick(event.clientX, event.clientY, true);
-      return setMenu({ x: event.clientX - rect.left, y: event.clientY - rect.top, client: { x: event.clientX, y: event.clientY }, paste: false, bare: !on.copy && !on.frame });
-    }
-    const now = bunchNow.current;
-    if (!(on.copy && now.copies.includes(on.copy)) && !(on.frame && now.frames.includes(on.frame))) {
-      setBunch({ copies: [], frames: [] });
-      setSelected(on.copy ?? null);
-      setShape(on.frame ?? null);
-    }
-    const rect = box.current!.getBoundingClientRect();
-    // On the bare canvas there is nothing selected to act on: the menu is only for putting down what was copied.
-    const paste = lastCopied.current === "part" ? !!heldPart.current : !!held.current;
-    setMenu({ x: event.clientX - rect.left, y: event.clientY - rect.top, client: { x: event.clientX, y: event.clientY }, paste, bare: !on.copy && !on.frame });
-  };
-  useEffect(() => {
-    if (!menu) return undefined;
-    const close = (event: Event) => {
-      if (event instanceof KeyboardEvent ? event.key === "Escape" : !(event.target as Element).closest("[data-menu]")) setMenu(null);
-    };
-    window.addEventListener("pointerdown", close, true);
-    window.addEventListener("keydown", close, true);
-    return () => {
-      window.removeEventListener("pointerdown", close, true);
-      window.removeEventListener("keydown", close, true);
-    };
-  }, [menu]);
   // A frame with a layout keeps what is in it laid out: in the order it sits in, spaced and lined up as the layout says, and the
   // frame as big as that. Not while something is being dragged (it follows the pointer), and again when it is let go.
   const holdLayout = useRef(false);
@@ -3192,6 +3115,7 @@ export function FlowCanvas({
     if (part) void echo(found.copy, part.selector, (frame) => selectorBox(frame, part.selector));
     if (part || picking.target) picking.onPick(found.frame, part, found.frame ? null : found.page.scope);
   };
+  const { copyDeepLink, copyLink, copyWords, menu, openMenu, setMenu } = useCanvasMenu({ agentLink, box, bunchNow, cloud, held, heldPart, lastCopied, menuBox, nearNotes, notify, pick, picking, setBunch, setSelected, setShape, viewOnly });
   // Which notes for the developers are about what is picked: those left on something inside it, found by where that element is on the same screen (the page says, a copy or a live
   // one), not by its words, which a translation key can hide. Carried by the link for an agent, so the brief has only those.
   const pickedKey = picked ? `${picked.copyId}|${picked.part.selector}` : "";
