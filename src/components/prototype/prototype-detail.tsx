@@ -18,6 +18,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactN
 
 import { LanguageMenu } from "@/components/prototype/language-menu";
 import { setLanguage } from "@/lib/use-language";
+import { useLiveParam } from "@/components/prototype/use-live-param";
 import { ViewMenu } from "@/components/prototype/view-menu";
 import { ControlsPanel, PagePicker, VariantPicker, VariantsDropdown } from "@/components/prototype/controls-panel";
 import { useVersionVariants } from "@/components/prototype/use-version-variants";
@@ -159,13 +160,15 @@ export function PrototypeDetail({ prototype }: { prototype: Prototype }) {
   // Each Enter in the page field makes the address new, so the frame loads it again in place, as it does for a new path. (Starting the frame over instead left a blank one.)
   const [qaLoads, setQaLoads] = useState(0);
   const extra = qaGo ? { ...placed, go: qaGo, ...(qaLoads ? { "qa-load": String(qaLoads) } : {}) } : placed;
-  const withVariant = (url: string) => (variant ? withParams(url, { [VARIANT_PARAM]: variant }) : url);
   const controlled = selected.url ? withParams(applyControls(selected.url, offered, values), extra) : undefined;
   // A project with no prototype yet has nothing to serve: its canvas opens on an address that is never loaded, with no screens.
   const canvasOnly = !!selected.blank;
   const editComponent = useEditComponent(prototype.slug, canvasOnly, (message) => notify(message, true));
   // A project's first template makes it a prototype; after that, a template is another page in the running prototype.
   const addTemplate = useAddTemplate(prototype.slug, canvasOnly || !!selected.live, !canvasOnly, (message) => notify(message, true));
+  // The variant in the frame's address: the chosen one, or, once the page can change variant as it is, the one it was loaded with (it is told the rest).
+  const addressVariant = useLiveParam(selected.url ? `${selected.url}|${reload}` : undefined, variant, "variant", "studio:variant");
+  const withVariant = (url: string) => (addressVariant ? withParams(url, { [VARIANT_PARAM]: addressVariant }) : url);
   const address = controlled ? withVariant(controlled) : canvasOnly ? `/p/${prototype.slug}/v0-0` : undefined;
 
   // Comments are listed for the whole version; choosing one left on another setup puts the prototype in that setup.
@@ -260,7 +263,7 @@ export function PrototypeDetail({ prototype }: { prototype: Prototype }) {
   }, [flowOpen]);
   const showingFlow = flowOpen && !!address;
   // What the iframe is given: the address with `studio=1`, held still once the prototype can take control changes as messages.
-  const live = useLiveControls(address, `${selected.url}|${variant ?? ""}|${reload}`, { ...controlParams(offered, values), ...extra }, showingFlow);
+  const live = useLiveControls(address, `${selected.url}|${addressVariant ?? ""}|${reload}`, { ...controlParams(offered, values), ...extra }, showingFlow);
   const frameUrl = live.src;
   // Commenting with the list (the comment button, or C) brings the list over the prototype, so the controls step aside.
   const side = (mode === "view" || (mode === "comment" && !listing)) && !showingFlow;

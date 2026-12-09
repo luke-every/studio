@@ -71,6 +71,7 @@ import {
   type ControlValues,
 } from "@/lib/controls";
 import { VARIANT_PARAM } from "@/lib/edits";
+import { useLiveParam } from "@/components/prototype/use-live-param";
 import { withParams, type Flow } from "@/lib/flow";
 import type { Person } from "@/lib/registry/types";
 import type { Anchor } from "@/lib/comments";
@@ -193,8 +194,10 @@ function Shared({
     setPicked({});
     setExtra(rest);
   };
+  // The variant in the frame's address: the chosen one, or, once the page can change variant as it is, the one it was loaded with (it is told the rest).
+  const addressVariant = useLiveParam(version.url, variant, "variant", "studio:variant");
   const withVariant = (url: string) =>
-    variant ? withParams(url, { [VARIANT_PARAM]: variant }) : url;
+    addressVariant ? withParams(url, { [VARIANT_PARAM]: addressVariant }) : url;
   const controlled = withParams(
     applyControls(version.url, offered, values),
     extra,
@@ -240,7 +243,7 @@ function Shared({
   }, []);
   const live = useLiveControls(
     phone ? address : chosenAddress,
-    `${version.url}|${variant ?? ""}|${phone}`,
+    `${version.url}|${addressVariant ?? ""}|${phone}`,
     { ...controlParams(offered, values), ...extra },
     flowOpen,
   );

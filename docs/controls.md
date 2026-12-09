@@ -67,3 +67,16 @@ it as `studio:controls`.
 A prototype that doesn't do this still works; the studio only knows the place it
 put the prototype in, so a comment left after clicking through to somewhere else
 can't be taken back there.
+
+## Language and variants, in place
+
+The studio's language dropdown and a variant made in the studio are in the
+address too (`lang`, `studio-variant`), and a change reloads the page, unless
+the page has said it can take it as it shows:
+`{ type: "studio:can", what: "language" | "variant" }`. From then on the
+address is held and the change is posted instead (`studio:language` /
+`studio:variant`, `value` a language or variant id, or null for English /
+the baseline), so it changes in place, scrolled where it is
+(`src/components/prototype/use-live-param.ts`). The variant script
+(`studio-edits.js`) always says it can; the starter's `studio-lang.ts` does for
+language, and the account kit takes its switches as `studio:controls`.

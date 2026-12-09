@@ -109,16 +109,12 @@ export function describeEdits(edits: Edit[]) {
  * An element that is no longer there is skipped, never an error.
  */
 export function applierScript(always: Edit[], variants: EditVariant[] = []) {
-  return `(function (always, variants) {
-  var asked = new URLSearchParams(location.search).get(${JSON.stringify(VARIANT_PARAM)});
-  var chosen = variants.filter(function (v) { return v.id === asked; })[0];
-  var edits = chosen ? always.concat(chosen.edits) : always;
-  var rules = edits.filter(function (e) { return e.kind === "style"; }).map(function (e) {
-    return e.selector + "{" + Object.keys(e.css).map(function (p) { return p + ":" + e.css[p] + " !important"; }).join(";") + "}";
-  }).join("\\n");
+  return `(function (always, variants, PARAM) {
+  var edits = [];
   var style = document.createElement("style");
-  style.textContent = rules;
   document.head.appendChild(style);
+  // What each element was before an edit changed it, so another variant can put it back.
+  var originals = new Map();
 
   function read(el) {
     var out = "";
@@ -130,28 +126,64 @@ export function applierScript(always: Edit[], variants: EditVariant[] = []) {
       return i ? [document.createElement("br"), document.createTextNode(line)] : [document.createTextNode(line)];
     }));
   }
+  function remember(node, kind, value) {
+    var seen = originals.get(node) || {};
+    if (!(kind in seen)) seen[kind] = value;
+    originals.set(node, seen);
+  }
   function apply() {
     edits.forEach(function (e) {
       var el = document.querySelector(e.selector);
       if (!el) return;
       if (e.kind === "text" && e.node !== undefined) {
         var piece = el.childNodes[e.node];
-        if (piece && piece.nodeType === 3 && piece.textContent !== e.text) piece.textContent = e.text;
-      } else if (e.kind === "text" && read(el) !== e.text) write(el, e.text);
+        if (piece && piece.nodeType === 3 && piece.textContent !== e.text) { remember(piece, "piece", piece.textContent); piece.textContent = e.text; }
+      } else if (e.kind === "text" && read(el) !== e.text) { remember(el, "text", read(el)); write(el, e.text); }
       if (e.kind === "image") {
         if (el.tagName === "IMG") {
-          if (el.getAttribute("src") !== e.src) { el.removeAttribute("srcset"); el.setAttribute("src", e.src); }
+          if (el.getAttribute("src") !== e.src) { remember(el, "src", [el.getAttribute("src"), el.getAttribute("srcset")]); el.removeAttribute("srcset"); el.setAttribute("src", e.src); }
         } else {
+          remember(el, "background", el.style.getPropertyValue("background-image"));
           el.style.setProperty("background-image", 'url("' + e.src + '")', "important");
         }
       }
     });
   }
+  // Puts back everything the edits changed, then puts on the ones for this variant (none: the baseline).
+  function choose(id) {
+    originals.forEach(function (was, node) {
+      if (!node.isConnected) return;
+      if ("piece" in was) node.textContent = was.piece;
+      if ("text" in was) write(node, was.text);
+      if ("src" in was) { node.setAttribute("src", was.src[0] || ""); if (was.src[1]) node.setAttribute("srcset", was.src[1]); }
+      if ("background" in was) { if (was.background) node.style.setProperty("background-image", was.background); else node.style.removeProperty("background-image"); }
+    });
+    originals.clear();
+    var chosen = variants.filter(function (v) { return v.id === id; })[0];
+    edits = chosen ? always.concat(chosen.edits) : always;
+    style.textContent = edits.filter(function (e) { return e.kind === "style"; }).map(function (e) {
+      return e.selector + "{" + Object.keys(e.css).map(function (p) { return p + ":" + e.css[p] + " !important"; }).join(";") + "}";
+    }).join("\\n");
+    apply();
+  }
   var queued = 0;
   function soon() { if (!queued) queued = requestAnimationFrame(function () { queued = 0; apply(); }); }
-  apply();
+  choose(new URLSearchParams(location.search).get(PARAM));
   document.addEventListener("DOMContentLoaded", apply);
   new MutationObserver(soon).observe(document.documentElement, { childList: true, subtree: true });
-})(${JSON.stringify(always)}, ${JSON.stringify(variants)});
+
+  // The studio changes the variant without loading the page again (see useLiveParam): it says which, and the address keeps it for a reload.
+  if (window.parent !== window && variants.length) {
+    window.addEventListener("message", function (event) {
+      if (event.source !== window.parent || !event.data || event.data.type !== "studio:variant") return;
+      var id = event.data.value || null;
+      var at = new URL(location.href);
+      if (id) at.searchParams.set(PARAM, id); else at.searchParams.delete(PARAM);
+      history.replaceState(history.state, "", at);
+      choose(id);
+    });
+    window.parent.postMessage({ type: "studio:can", what: "variant" }, "*");
+  }
+})(${JSON.stringify(always)}, ${JSON.stringify(variants)}, ${JSON.stringify(VARIANT_PARAM)});
 `;
 }

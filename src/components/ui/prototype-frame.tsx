@@ -13,6 +13,7 @@ import { useStudioActions } from "@/lib/data/studio-store";
 import { setPrototypeFrame } from "@/lib/prototype-frame-ref";
 import { syncFrame } from "@/lib/frame-sync";
 import { useLanguage } from "@/lib/use-language";
+import { useLiveParam } from "@/components/prototype/use-live-param";
 import { useEditSession } from "@/components/prototype/use-edit-session";
 import type { CommentGroup } from "@/components/prototype/comments-panel";
 import { useComments, useOtherComments, useShowComments } from "@/components/prototype/use-comments";
@@ -301,10 +302,12 @@ export function PrototypeFrame({
   // Opening a screen from it shows the prototype on that screen; both belong to one address.
   const [opened, setOpened] = useState<{ address?: string; screen: FlowScreen | null }>({ screen: null });
   const screen = opened.address === addressed ? opened.screen : null;
-  // The language the page is shown in (English is the page as it is): it is part of the address, so choosing another loads the page again in it.
+  // The language the page is shown in (English is the page as it is). It is part of the address, so choosing another loads the page again in it, unless
+  // the page has said it can change language as it is (see useLiveParam): then it is told, and changes in place.
   const language = useLanguage();
   const onScreen = addressed && screen ? withParams(addressed, screen.params) : addressed;
-  const url = onScreen && language !== "en" ? withParams(onScreen, { lang: language }) : onScreen;
+  const addressLanguage = useLiveParam(onScreen, language === "en" ? null : language, "language", "studio:language");
+  const url = onScreen && addressLanguage ? withParams(onScreen, { lang: addressLanguage }) : onScreen;
   // The canvas: the flow if there is one, the variants if there are, and a switch between them when there are both.
   // The options beside the prototype: open to start with, folded away to a button when they are in the way.
   const [sideOpen, setSideOpen] = useState(true);
