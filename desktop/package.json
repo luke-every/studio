@@ -1,0 +1,15 @@
+{
+  "name": "studio-desktop",
+  "productName": "Studio",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The studio as a Mac app: a window, its own Node, and the studio and its terminal helper running from its own folder.",
+  "main": "main.cjs",
+  "scripts": {
+    "package": "node build.mjs"
+  },
+  "devDependencies": {
+    "@electron/packager": "^20.3.1",
+    "electron": "^45.6.2"
+  }
+}
