@@ -1,3 +1,4 @@
+import type { FramePage } from "../frame-page";
 import { formatGradient } from "@/lib/css-look";
 import { fillsOf, type CanvasFrame, type Offsets, type Piece } from "@/lib/canvas-saved";
 import type { SourceEl } from "@/lib/handoff-clip";
@@ -144,3 +145,5 @@ export type Snap = { offsets: Offsets; pieces: Piece[]; shapes: CanvasFrame[] };
 export type Area = { x: number; y: number; width: number; height: number };
 export type Chosen = { keys: string[]; frames: string[] };
 export type MenuItem = { label: string; keys?: string; run: () => void; off?: boolean; danger?: boolean };
+/** A press on the canvas, from where it began: what it is moving, panning, drawing, pulling or dragging inside a screen. */
+export type CanvasDrag = { x: number; y: number; from: View; moved: boolean; pan: boolean; /** Pressed with Space (or the middle button): only moves the view, and leaves the selection as it is. */ spaced?: boolean; lasso?: boolean; screen?: string; origin?: { x: number; y: number }; group?: GroupBase; /** Pressed with Alt: a copy is left behind once it is dragged. */ dup?: Chosen; /** What a copy would be of, kept from the press: Alt pressed later, during the drag, makes it then. */ canDup?: Chosen; /** The copy has been left: how far this goes is what ⌘D then repeats. */ copied?: boolean; /** Pressed with Alt on an element of a screen: it is being pulled out onto the canvas. */ pull?: { copyId: string; /** Alt and Shift: made into a component of the project (a fork), not a snapshot. */ fork?: boolean }; /** Pressed on the picked element of a screen: it is being dragged among its siblings (the page draws it, see `drag-move.ts`). */ lift?: { copyId: string; selector: string; page: FramePage; state: "idle" | "starting" | "live" | "refused"; released: boolean; last: { x: number; y: number } | null } };

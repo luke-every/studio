@@ -41,7 +41,7 @@ import { exportLayer } from "@/lib/export-layer";
 import { BunchPanel, FramePanel, MultiPanel, PiecePanel, type AlignMode, type MultiPatch, type MultiTarget, type TextStyle } from "./frame-panel";
 import { PagePanel } from "./page-panel";
 import { STUDIO_CANVAS, stageOf } from "@/lib/design-system/components";
-import { readInstance, settleLinks, toLayers } from "@/lib/detach-instance";
+import { readInstance, toLayers } from "@/lib/detach-instance";
 import { TYPE_SIZES } from "@/lib/design-system/type-scale";
 import { typeStylesNow } from "@/lib/design-system/type-styles";
 import { createHoverStore } from "@/lib/hover-store";
@@ -56,7 +56,7 @@ import { usePinWatch } from "./use-pin-watch";
 import { useStudioActions } from "@/lib/data/studio-store";
 import { COMMENT_CURSOR, NOTE_CURSOR, SCREEN_SCALE, EDGE_GRIP, PROPERTIES_MIN, PROPERTIES_MAX, PROPERTIES_KEY, LAYERS_MIN, LAYERS_MAX, LAYERS_KEY, DUPLICATE_GAP, whole, STICKY_SIZE, GAP, LABEL_HEIGHT, DEVICE_GAP, FLOW_NOTE_GAP, NOTE_ROOM, NOTE_TEXT, flowSectionHeight, ISOLATE_WIDTHS, MIN_ZOOM, MAX_ZOOM, INSET, DOUBLE_CLICK_ZOOM, SETTLE_MS, INTERACT_MS, DOUBLE_TAP_MS } from "./canvas/constants";
 import { FRAME_OPTIONS, SHAPE_OPTIONS } from "./canvas/tool-options";
-import { isMaster, isPiece, pieceDevice, directOf, onVersion, pieceScreen, pictures, pictureOf, componentRoots, Box, GroupBase, Move, View, byIdOf, groupByParent, stateThrough, clipThrough, type Snap, type Area, type Chosen, type MenuItem } from "./canvas/helpers";
+import { isMaster, isPiece, pieceDevice, directOf, onVersion, pieceScreen, pictures, pictureOf, componentRoots, Box, GroupBase, Move, View, byIdOf, groupByParent, stateThrough, clipThrough, type Snap, type Area, type Chosen, type MenuItem, type CanvasDrag } from "./canvas/helpers";
 import { FrameHandlers, FrameBox, TextHandlers, NO_PAGE, TextBox, ComponentBox } from "./canvas/layer-boxes";
 import { CameraLayer } from "./canvas/camera-layer";
 import { ScreenSurface } from "./canvas/screen-frame";
@@ -82,6 +82,7 @@ import { useCanvasMenu } from "./canvas/use-canvas-menu";
 import { useArrange } from "./canvas/use-arrange";
 import { useLayerRows } from "./canvas/use-layer-rows";
 import { useComponentProps } from "./canvas/use-component-props";
+import { usePullOut } from "./canvas/use-pull-out";
 
 /**
  * The flow of a prototype as a canvas: every screen, live, with an arrow for
@@ -962,7 +963,7 @@ export function FlowCanvas({
   // A press on a screen or its name moves that screen (`screen`, from where it was: `origin`), and only that screen (or all that are
   // selected together, if it is one of them). One on the canvas around them draws a box that selects what it touches; with Space
   // held, a press anywhere pans instead, as in Figma.
-  const drag = useRef<{ x: number; y: number; from: View; moved: boolean; pan: boolean; /** Pressed with Space (or the middle button): only moves the view, and leaves the selection as it is. */ spaced?: boolean; lasso?: boolean; screen?: string; origin?: { x: number; y: number }; group?: GroupBase; /** Pressed with Alt: a copy is left behind once it is dragged. */ dup?: Chosen; /** What a copy would be of, kept from the press: Alt pressed later, during the drag, makes it then. */ canDup?: Chosen; /** The copy has been left: how far this goes is what ⌘D then repeats. */ copied?: boolean; /** Pressed with Alt on an element of a screen: it is being pulled out onto the canvas. */ pull?: { copyId: string; /** Alt and Shift: made into a component of the project (a fork), not a snapshot. */ fork?: boolean }; /** Pressed on the picked element of a screen: it is being dragged among its siblings (the page draws it, see `drag-move.ts`). */ lift?: { copyId: string; selector: string; page: FramePage; state: "idle" | "starting" | "live" | "refused"; released: boolean; last: { x: number; y: number } | null } } | null>(null);
+  const drag = useRef<CanvasDrag | null>(null);
   const space = useRef(false);
   const [panning, setPanning] = useState(false);
   useEffect(() => {
@@ -2150,71 +2151,6 @@ export function FlowCanvas({
   const pullPicked = useRef<{ left: number; top: number; width: number; height: number } | null>(null);
   /** Where the outline that follows the pointer is, its top left in the window: where the piece is put down. */
   const ghostAt = useRef<{ x: number; y: number; grip: { x: number; y: number } } | null>(null);
-  const [pulling, setPulling] = useState<{ x: number; y: number; width: number; height: number; /** Where on it the pointer holds it, 0 to 1 across and down: what it grows round. */ grip: { x: number; y: number }; busy: boolean } | null>(null);
-  const findPulled = async (copyId: string, clientX: number, clientY: number) => {
-    const found = pointIn(clientX, clientY);
-    if (!found || found.copy.id !== copyId) return { part: null, copyId };
-    const inside = picked && picked.copyId === copyId ? picked.part.box : null;
-    const chosen = inside && found.x >= inside.left && found.x <= inside.left + inside.width && found.y >= inside.top && found.y <= inside.top + inside.height ? picked!.part : null;
-    return { part: chosen ?? (await found.page.partAt(found.x, found.y, false)), copyId, page: found.page };
-  };
-  /**
-   * Let go of a pull, by default: the element is taken as it looks (see `readInstance`) and put on the canvas as layers of its own: a frame for each element, its words as
-   * text, its pictures kept with the canvas. No code is written and nothing is forked, so it works for anything on the page, production's own parts too; it is a picture of
-   * the element to work on here, not a link back to its code. The top left goes where the element was held (or the middle of it, where it was pasted).
-   */
-  const snapshotPulled = async (part: Part, page: FramePage | undefined, clientX: number, clientY: number) => {
-    const held = ghostAt.current;
-    const [width, height] = [Math.max(part.box.width, 8) * SCREEN_SCALE, Math.max(part.box.height, 8) * SCREEN_SCALE];
-    const size = { width: width * camera.target.scale, height: height * camera.target.scale };
-    setPulling({ x: held?.x ?? clientX - size.width / 2, y: held?.y ?? clientY - size.height / 2, ...size, grip: held?.grip ?? { x: 0.5, y: 0.5 }, busy: true });
-    const read = page ? await page.snapshot(part.selector).catch(() => null) : null;
-    setPulling(null);
-    if (!read) return picking?.onRefuse?.("That part couldn't be read off the page. Restart the project's server if it is a live one, then try again.");
-    const where = held ? worldAt(held.x, held.y) : worldAt(clientX - size.width / 2, clientY - size.height / 2);
-    const name = part.tag === "svg" || !part.tag ? "Element" : part.tag.toLowerCase();
-    const made = toLayers(settleLinks(read.tree), where, { scale: SCREEN_SCALE, parent: frameAt(where.x + width / 2, where.y + height / 2), name, id: rand, picture: storeDataUrl });
-    setShapes((was) => [...was, ...made.frames]);
-    setPieces((was) => [...was, ...made.pieces.map((one) => one.piece)]);
-    setOffsets((was) => ({ ...was, ...Object.fromEntries(made.pieces.map((one) => [copyKey("stage", one.piece.id), { x: one.x, y: one.y - LABEL_HEIGHT }])) }));
-    setBunch({ copies: [], frames: [] });
-    setSelected(null);
-    setShape(made.root);
-  };
-  /** Let go of a pull: the element is taken out (a moment, with the place it will be pulsing), and put down where the pointer is, as a fork. */
-  const finishPull = async (clientX: number, clientY: number, fork = false) => {
-    const found = await pullFind.current;
-    pullFind.current = null;
-    if (!found?.part) return;
-    if (!fork) return void snapshotPulled(found.part, found.page, clientX, clientY);
-    if (!editComponent) return;
-    const part = found.part;
-    // What the page has it as now: the component it is the top of, if it is, and the ones that drew it, each with what it was given.
-    const captured = part && found.page ? await found.page.capture(part.selector) : null;
-    if (!part || (!part.loc && !captured?.top && !captured?.markup)) {
-      editComponent.problem("Restart the project's server, then try again: it tags its elements as it starts. (An element of production's own code can't be taken out: fork its component instead.)");
-      return;
-    }
-    const [width, height] = [Math.max(Math.round(part.box.width), 48), Math.max(Math.round(part.box.height), 32)];
-    // It pulses where it was let go, and the piece takes that place: the element's own top left, as it was held.
-    const held = ghostAt.current;
-    const size = { width: width * SCREEN_SCALE * camera.target.scale, height: height * SCREEN_SCALE * camera.target.scale };
-    setPulling({ x: held?.x ?? clientX - size.width / 2, y: held?.y ?? clientY - size.height / 2, ...size, grip: held?.grip ?? { x: 0.5, y: 0.5 }, busy: true });
-    // The top of a component the page uses is taken as that use: the one it is, where there are several.
-    const made = await editComponent.extract({ loc: part.loc, top: captured?.top ?? undefined, owners: captured?.owners, markup: captured?.markup });
-    setPulling(null);
-    if (!made) return;
-    const piece: Piece = { id: newId(), story: made.id, label: made.label, component: made.label, fork: made.label, ...(made.existing || made.shared ? { instance: true } : {}), props: {}, width, height };
-    piece.dropped = { width, height };
-    putDown(piece, held ? worldAt(held.x, held.y) : worldAt(clientX, clientY), !held);
-  };
-  /** Let go of an element being dragged among its siblings: the move it makes goes to the edits, or why it can't be made. */
-  const endLift = async (lift: NonNullable<NonNullable<typeof drag.current>["lift"]>) => {
-    const dropped = await lift.page.dragEnd();
-    if (!dropped) return;
-    if ("why" in dropped) picking?.onRefuse?.(dropped.why);
-    else picking?.onMove?.(dropped);
-  };
   const grab = (event: React.PointerEvent, id: string) => {
     // With Space held, a press on a screen pans like anywhere else.
     if (placing || space.current) return;
@@ -2683,6 +2619,7 @@ export function FlowCanvas({
     const spot = at(copy.id);
     return { copy, frame, page, x: (world.x - spot.x) / SCREEN_SCALE, y: (world.y - spot.y) / SCREEN_SCALE };
   };
+  const { endLift, findPulled, finishPull, pulling, setPulling } = usePullOut({ camera, editComponent, frameAt, ghostAt, newId, picked, picking, pointIn, pullFind, putDown, rand, setBunch, setOffsets, setPieces, setSelected, setShape, setShapes, storeDataUrl, worldAt });
   const place = async (event: React.MouseEvent<HTMLDivElement>) => {
     // Letting go of a drag isn't a click on anything.
     if (drag.current?.moved || !comments) return;
