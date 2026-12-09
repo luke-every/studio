@@ -2608,6 +2608,8 @@ export function FlowCanvas({
           setBunch((now) => (now.copies.length || now.frames.length ? { copies: [], frames: [] } : now));
         }
         drag.current = { x: event.clientX, y: event.clientY, from: camera.target, moved: false, pan, spaced, lasso: !pan && event.button === 0 };
+        // A box being drawn is the canvas's until it is let go of, wherever that is: over a panel (which keeps its presses to itself) it would never end.
+        if (drag.current.lasso) event.currentTarget.setPointerCapture(event.pointerId);
         // A drag on the canvas draws a box or pans; it never selects the screens' words. Only while pressed: Safari won't type into a field under `user-select: none`.
         if (!(event.target as Element).closest("input, textarea, [contenteditable]")) {
           const canvas = event.currentTarget;
