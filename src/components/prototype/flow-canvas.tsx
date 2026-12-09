@@ -40,12 +40,10 @@ import { keepOriginal, originalSwaps } from "@/lib/canvas-originals";
 import { exportLayer } from "@/lib/export-layer";
 import { BunchPanel, FramePanel, MultiPanel, PiecePanel, type AlignMode, type MultiPatch, type MultiTarget, type TextStyle } from "./frame-panel";
 import { PagePanel } from "./page-panel";
-import { STUDIO_CANVAS, STUDIO_COMPONENTS, stageOf } from "@/lib/design-system/components";
+import { STUDIO_CANVAS, stageOf } from "@/lib/design-system/components";
 import { readInstance, settleLinks, toLayers } from "@/lib/detach-instance";
 import { TYPE_SIZES } from "@/lib/design-system/type-scale";
 import { typeStylesNow } from "@/lib/design-system/type-styles";
-import { designSystemOf } from "@/lib/registry/actions";
-import type { PropSpec } from "@/lib/registry/design-system";
 import { createHoverStore } from "@/lib/hover-store";
 import { StickyTool } from "./sticky-tool";
 import { ToolGroup } from "./tool-group";
@@ -83,6 +81,7 @@ import { useDevPicking } from "./canvas/use-dev-picking";
 import { useCanvasMenu } from "./canvas/use-canvas-menu";
 import { useArrange } from "./canvas/use-arrange";
 import { useLayerRows } from "./canvas/use-layer-rows";
+import { useComponentProps } from "./canvas/use-component-props";
 
 /**
  * The flow of a prototype as a canvas: every screen, live, with an arrow for
@@ -2447,59 +2446,6 @@ export function FlowCanvas({
     return copyPages.current.get(id) ?? (frame ? pageOf(frame) : isDrawn(id) ? NO_PAGE : null);
   };
   const { hoverRow, layerRows, rowBox, selectLayer, setFolded, setUnfolded, trees } = useLayerRows({ basePiece, bunch, copyOf, devices, echo, frames, framesByParent, hoverLayer, isComponentPiece, isoPieces, isolated, kept, letGoInspect, pageFor, pagesSeen, picked, picking, pickingNow, pieceByKey, pieces, selected, setBunch, setEchoes, setHoverLayer, setHoverShape, setPickedOn, setSelected, setShape, shape, shapes, toggleSelected });
-  // A selected component's own props (what it was drawn with, read from the page), so they can be changed from its panel.
-  const [rootProps, setRootProps] = useState<{ id: string; name: string; values: Record<string, string | number | boolean> } | null>(null);
-  // A component drawn directly has no page to ask: its props are its baseline with what was changed laid over (the plain ones, which is what a field can show).
-  const selectedEntry = selected ? directOf(pieceByKey(selected), cloud?.slug) : undefined;
-  const directProps =
-    selected && selectedEntry
-      ? {
-          id: selected,
-          name: STUDIO_COMPONENTS.find((one) => one.id === selectedEntry.id)?.label ?? selectedEntry.id,
-          values: Object.fromEntries(Object.entries({ ...selectedEntry.props, ...pieceByKey(selected)?.props }).filter(([key, value]) => key !== "theme" && ["string", "number", "boolean"].includes(typeof value))) as Record<string, string | number | boolean>,
-        }
-      : null;
-  const propsShown = directProps ?? rootProps;
-  // On the studio's own canvas, what each prop of the selected component can be (the options of a `variant`, say), read from the component's own file.
-  const [propSpecs, setPropSpecs] = useState<{ name: string; specs: PropSpec[] } | null>(null);
-  const specsOf = propsShown?.name;
-  useEffect(() => {
-    if (cloud?.slug !== STUDIO_CANVAS || !specsOf) return undefined;
-    let stale = false;
-    void designSystemOf(STUDIO_CANVAS, specsOf).then((result) => {
-      if (!stale && result.ok) setPropSpecs({ name: specsOf, specs: result.value.props });
-    });
-    return () => {
-      stale = true;
-    };
-  }, [cloud?.slug, specsOf]);
-  const optionsOf = (key: string) => {
-    const spec = propSpecs && propSpecs.name === propsShown?.name ? propSpecs.specs.find((one) => one.name === key) : undefined;
-    return spec?.kind === "options" ? spec.options : undefined;
-  };
-  const propsComponent = selected && isPiece(selected) && !picked && pieceByKey(selected) && !pieceByKey(selected)!.kind && !isMaster(pieceByKey(selected)) ? selected : null;
-  const propsKey = JSON.stringify(pieceByKey(propsComponent ?? "")?.props ?? null);
-  useEffect(() => {
-    if (!propsComponent) return undefined;
-    let stale = false;
-    // A moment for the page to have drawn (it may have just loaded again with new props).
-    const timer = window.setTimeout(async () => {
-      const page = pageFor(propsComponent);
-      const tree = await page?.tree();
-      if (!page || !tree) return;
-      for (let at = 0; at < Math.min(tree.selector.length, 8); at++) {
-        const part = await page.partOf(tree.selector[at], pieceComponent(propsComponent));
-        if (stale) return;
-        if (part?.component) return setRootProps({ id: propsComponent, name: part.component.name, values: part.component.props });
-      }
-      setRootProps(null);
-    }, 350);
-    return () => {
-      stale = true;
-      window.clearTimeout(timer);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [propsComponent, propsKey, pagesSeen]);
 
   // A text or an image put on the canvas: a piece like a component, drawn by public/canvas-layer.html. In a frame when it is put in one.
   const putDown = (piece: Piece, world: { x: number; y: number }, centred: boolean) => {
@@ -2899,6 +2845,7 @@ export function FlowCanvas({
     );
   };
   const { asCopies, draftAt, enterFork, enteredNow, inWindow, isLayer, measuredNow, onCanvas, oneApp, openAt, openComment, pickHolding, pieceComponent, point, probed, screensAddress, screensTo, setTarget, target, wheeledAt } = useDevPicking({ alt, altNow, at, base, camera, comments, copies, copiesChosen, copyOf, cursor, found, frames, framing, heightOf, inspect, interact, isComponentPiece, openInteract, origin, pageFor, parentOf, picked, pickedOn, pickingNow, pieceByKey, pinOn, placed, placing, pointIn, selected, selecting, setPickedOn, setTapping, shape, shapes, toScreen, widthOf, writeOn, zoomControls });
+  const { optionsOf, propsShown } = useComponentProps({ cloud, pageFor, pagesSeen, picked, pieceByKey, pieceComponent, selected });
   // Any other working copy runs on a dev server the studio can't look into: a few hidden frames read its screens through the prototype's bridge, in turn, instead of every screen being a live app at once.
   // The one-app page makes the screens of the flow; recorded screens (addresses of their own) are still read through the bridge.
   const bridgeOn = probed && base.endsWith("/v0-0");
