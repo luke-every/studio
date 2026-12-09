@@ -11,7 +11,8 @@
     "terminal": "node scripts/terminal-server.mjs",
     "lint": "eslint",
     "check": "sh scripts/check.sh",
-    "skill:install": "tsx scripts/install-skill.ts"
+    "skill:install": "tsx scripts/install-skill.ts",
+    "dev:beside": "node scripts/dev-beside.mjs"
   },
   "dependencies": {
     "@tiptap/core": "^3.35.1",

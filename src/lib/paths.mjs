@@ -8,8 +8,8 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-/** Everything the studio keeps for the person, in one folder. `STUDIO_HOME` moves all of it. */
-export const STUDIO_HOME = process.env.STUDIO_HOME ?? join(homedir(), "Claude");
+/** Everything the studio keeps for the person, in one folder: the Mac app's workspace, which a studio run from a checkout shares. `STUDIO_HOME` moves all of it. */
+export const STUDIO_HOME = process.env.STUDIO_HOME ?? join(homedir(), "Library", "Studio", "workspace");
 
 /** Working copies: a folder per prototype. */
 export const PROTOTYPES = process.env.PROTOTYPES_DIR ?? join(STUDIO_HOME, "prototypes");
@@ -23,4 +23,4 @@ export const PRODUCTION = process.env.EVERY_WEBSITE_DIR ?? join(STUDIO_HOME, "ev
 export const WEBSITE_REPO = join(STUDIO_HOME, "every-website");
 
 /** What the studio makes and can make again (the components catalogue's pictures). */
-export const STUDIO_DATA = process.env.STUDIO_DATA ?? join(homedir(), ".prototype-studio");
+export const STUDIO_DATA = process.env.STUDIO_DATA ?? join(STUDIO_HOME, "catalogue");
