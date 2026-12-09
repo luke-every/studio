@@ -3,7 +3,6 @@
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
-import { LivePreview } from "@/components/home/live-preview";
 import { ModalStep, MotionStepModal } from "@/components/motion";
 import { PlusIcon } from "@/components/shell/nav-icons";
 import { Button } from "@/components/ui/button";
@@ -19,6 +18,7 @@ import { useUser } from "@/lib/use-user";
 
 import { PeoplePicker, rememberSent, type Picked } from "./people-picker";
 import { useReviewChoices } from "./use-review-choices";
+import { VariationCards } from "./variation-cards";
 
 /**
  * Asking people to review a version, in two steps. First what they should look at: every variation the version has, each as
@@ -110,36 +110,7 @@ export function RequestReviewDialog({ prototype, version, onDone, onClose }: { p
           </label>
         ) : null}
 
-        {!ready ? (
-          <div aria-label="Loading variations" className="grid grid-cols-2 gap-3">
-            {[0, 1].map((index) => (
-              <div key={index} className="pulse-soft aspect-[3/4] rounded-[var(--r-md)] border border-border bg-surface-inset" />
-            ))}
-          </div>
-        ) : (
-        <div role="group" aria-label="Variations" className="grid grid-cols-2 gap-3">
-          {choices.map((one) => {
-            const on = several ? chosen.includes(one.setup) : true;
-            return (
-              <button
-                key={`${picked}:${one.setup || "baseline"}`}
-                type="button"
-                role="checkbox"
-                aria-checked={on}
-                disabled={!several}
-                onClick={() => setChosen((now) => (now.includes(one.setup) ? now.filter((was) => was !== one.setup) : [...now, one.setup]))}
-                className={`group flex flex-col overflow-hidden rounded-[var(--r-md)] border text-left transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] focus-visible:border-border-strong focus-visible:outline-none ${on && several ? "border-border-strong" : "border-border"} ${several ? "hover:bg-[var(--control-hover)]" : "col-span-2 mx-auto w-1/2"}`}
-              >
-                <span className="relative block aspect-[3/4] w-full overflow-hidden border-b border-border bg-surface-inset">
-                  {url ? <LivePreview src={`${url}${one.setup ? `?${one.setup}` : ""}`} title={one.label} /> : null}
-                  {several ? <CheckMark on={on} solid className="absolute right-2 top-2 size-5" /> : null}
-                </span>
-                <span className="truncate px-2.5 py-2 text-14">{one.label}</span>
-              </button>
-            );
-          })}
-        </div>
-        )}
+        <VariationCards url={url} ready={ready} choices={choices} chosen={chosen} onChange={setChosen} />
       </div>
     </ModalStep>
   );

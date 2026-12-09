@@ -134,12 +134,12 @@ export async function pushedVersion(slug: string) {
   return version;
 }
 
-/** What the person sending a prototype to a copywriter chooses from: every line of the pushed version, and the lines chosen last time. */
+/** What the person sending a prototype to a copywriter chooses from: every line of the pushed version, the lines chosen last time, and where the version is served, to read which lines each of its variations shows. */
 export async function copyChoices(slug: string) {
   const version = await pushedVersion(slug);
   const sections = await readCopyFile(slug, version.key);
   if (!sections) throw new Error("This version was pushed without its source, so its words can't be listed.");
-  return { sections, saved: await readScope(slug, version.key, true) };
+  return { sections, saved: await readScope(slug, version.key, true), url: version.url as string };
 }
 
 /** What to choose from for the copy document's lines: every line of the version, and the lines it shows now (null: all of them). */

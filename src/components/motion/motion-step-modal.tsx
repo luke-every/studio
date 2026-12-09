@@ -7,8 +7,8 @@ import { CheckIcon, CloseIcon } from "@/components/shell/nav-icons";
 import { MotionModal } from "./motion-modal";
 
 /** What the card of a stepped dialog is for a step: its height (one of three, by what the step holds), how it eases between them, and its corners. Shared by the dialog and by the design system, which draws the card in place. */
-export const stepsPanelClass = (step: number, tallSteps: number[], formSteps: number[]) =>
-  `${tallSteps.includes(step) ? "h-[var(--modal-steps-height-tall)]" : formSteps.includes(step) ? "h-[var(--modal-steps-height-form)]" : "h-[var(--modal-steps-height)]"} transition-[height] duration-[var(--dur-standard)] ease-[var(--curve-standard)] !overflow-hidden !rounded-[var(--r-modal-steps)]`;
+export const stepsPanelClass = (step: number, tallSteps: number[], formSteps: number[], fillSteps: number[] = []) =>
+  `${fillSteps.includes(step) ? "h-[var(--modal-steps-height-fill)]" : tallSteps.includes(step) ? "h-[var(--modal-steps-height-tall)]" : formSteps.includes(step) ? "h-[var(--modal-steps-height-form)]" : "h-[var(--modal-steps-height)]"} transition-[height] duration-[var(--dur-standard)] ease-[var(--curve-standard)] !overflow-hidden !rounded-[var(--r-modal-steps)]`;
 
 /**
  * MotionStepModal — a dialog that takes its decision in steps.
@@ -29,6 +29,7 @@ export function MotionStepModal({
   step,
   tallSteps = [],
   formSteps = [],
+  fillSteps = [],
   successor,
   children,
 }: {
@@ -40,12 +41,14 @@ export function MotionStepModal({
   tallSteps?: number[];
   /** Steps that hold a form of a few fields: between the one height and the taller one. */
   formSteps?: number[];
+  /** Steps that hold a long list: as tall as the window allows (`--modal-steps-height-fill`), the list scrolling inside. */
+  fillSteps?: number[];
   /** Handing over to another modal as this closes: the backdrop stays for it (see `MotionModal`). */
   successor?: boolean;
   children: ReactNode[];
 }) {
   return (
-    <MotionModal open={open} onClose={onClose} label={label} successor={successor} className={stepsPanelClass(step, tallSteps, formSteps)}>
+    <MotionModal open={open} onClose={onClose} label={label} successor={successor} className={stepsPanelClass(step, tallSteps, formSteps, fillSteps)}>
       <MotionSteps step={step}>{children}</MotionSteps>
     </MotionModal>
   );

@@ -60,7 +60,7 @@ export function DocLinesDialog({ slug, version, name, onClose }: { slug: string;
             </>
           }
         >
-          <LinePicker heading="Lines in the doc" sections={sections} chosen={chosen} onChange={setChosen} seen={seen} problem={problem} />
+          <LinePicker sections={sections} chosen={chosen} onChange={setChosen} seen={seen} problem={problem} />
         </ModalStep>,
       ]}
     </MotionStepModal>

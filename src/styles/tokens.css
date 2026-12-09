@@ -135,6 +135,8 @@
   --modal-steps-height: 18.75rem;
   --modal-steps-height-form: 27rem;
   --modal-steps-height-tall: 32rem;
+  /* A step that holds a long list: as tall as the window allows, up to a point. */
+  --modal-steps-height-fill: min(48rem, calc(100dvh - 6rem));
   /* A handoff's list of findings, beside the one open. */
   --handoff-queue-width: 16rem;
   /* What is written under a prototype: narrow enough to read. */

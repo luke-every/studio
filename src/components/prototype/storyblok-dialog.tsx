@@ -187,7 +187,7 @@ export function StoryblokDialog({ slug, onClose }: { slug: string; onClose: () =
           {plural(total - unavailable.size, "line")} of {total} can be sent. The rest have no field in the story.
         </p>
       )}
-      <LinePicker sections={pickerSections} chosen={chosen} onChange={setChosen} seen={null} problem={null} unavailable={unavailable} heading="Lines to send" />
+      <LinePicker sections={pickerSections} chosen={chosen} onChange={setChosen} seen={null} problem={null} unavailable={unavailable} />
     </ModalStep>
   );
 
