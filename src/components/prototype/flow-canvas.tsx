@@ -39,7 +39,6 @@ import type { EditComponent } from "./use-fork";
 import { keepOriginal, originalSwaps } from "@/lib/canvas-originals";
 import { exportLayer } from "@/lib/export-layer";
 import { BunchPanel, FramePanel, MultiPanel, PiecePanel, type AlignMode, type MultiPatch, type MultiTarget, type TextStyle } from "./frame-panel";
-import { type LayerRow } from "./layers-panel";
 import { PagePanel } from "./page-panel";
 import { STUDIO_CANVAS, STUDIO_COMPONENTS, stageOf } from "@/lib/design-system/components";
 import { readInstance, settleLinks, toLayers } from "@/lib/detach-instance";
@@ -53,7 +52,7 @@ import { ToolGroup } from "./tool-group";
 import { deviceIcons } from "./view-menu";
 import { publishZoom } from "@/lib/canvas-zoom";
 import { boxOfTexts } from "@/lib/section-box";
-import { childrenIn, type PageTree } from "@/lib/page-tree";
+import { childrenIn } from "@/lib/page-tree";
 import { useVariants, variantLabel } from "@/lib/use-variants";
 import { usePinWatch } from "./use-pin-watch";
 import { useStudioActions } from "@/lib/data/studio-store";
@@ -83,6 +82,7 @@ import { useFlows } from "./canvas/use-flows";
 import { useDevPicking } from "./canvas/use-dev-picking";
 import { useCanvasMenu } from "./canvas/use-canvas-menu";
 import { useArrange } from "./canvas/use-arrange";
+import { useLayerRows } from "./canvas/use-layer-rows";
 
 /**
  * The flow of a prototype as a canvas: every screen, live, with an arrow for
@@ -2442,90 +2442,11 @@ export function FlowCanvas({
   // Each pinned layer's distances to its frame's edges, and the frame as it was when they were read; what it was last sent to, until it gets there.
   const pinMemo = useRef(new Map<string, { parent: { x: number; y: number; width: number; height: number }; left: number; right: number; top: number; bottom: number; cx: number; cy: number; sent?: { x: number; y: number; width: number; height: number; at: number } }>());
   const { frameMode, setSettle } = useFrameLayout({ at, byId, childrenOf, copyOf, fitComponent, fitText, framesByParent, framesIn, heightOf, holdLayout, offsets, pieceByKey, pieces, pinMemo, realBox, setOffsets, setPieces, setShapes, shapes, widthOf });
-
-  // The layers: frames with what is in them, then what is on its own, then the prototype's screens. Folded frames are kept here.
-  const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
-  // A screen's elements, and each of them, are folded until opened (or until one in them is selected).
-  const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
-  const layerRows = (): LayerRow[] => {
-    const rows: LayerRow[] = [];
-    const frameIds = new Set(shapes.map((one) => one.id));
-    const piecesByFrame = groupByParent(pieces.filter((piece) => copyOf.has(copyKey("stage", piece.id))));
-    // The elements of a page, from where its real content starts (`start`: -1 for the whole page), each folded until opened.
-    const nodeRows = (id: string, tree: PageTree, start: number, depth: number, pickedIx: number) => {
-      const add = (ix: number, level: number) => {
-        const kids = childrenIn(tree, ix);
-        const here = unfolded.has(`node:${id}:${tree.selector[ix]}`);
-        rows.push({ id: `${id}:${ix}`, kind: "node", name: tree.name[ix], depth: level, expandable: kids.length > 0, open: here, selected: ix === pickedIx, copy: id, ix, ...(tree.component?.[ix] ? { component: true } : {}) });
-        if (here) for (const kid of kids.slice(0, 200)) add(kid, level + 1);
-      };
-      for (const root of childrenIn(tree, start)) add(root, depth);
-    };
-    // A component's page is the stage with the component in it: the layers start inside whatever wrappers hold nothing else (as picking does), so the stage is never seen.
-    const contentStart = (tree: PageTree) => {
-      let at = -1;
-      for (let kids = childrenIn(tree, at); kids.length === 1; kids = childrenIn(tree, at)) at = kids[0];
-      return at;
-    };
-    const pieceRows = (piece: Piece, depth: number) => {
-      const id = copyKey("stage", piece.id);
-      const text = String(piece.props.text ?? "").replace(/\s+/g, " ").trim();
-      const row: LayerRow = { id, kind: piece.kind === "state" ? "screen" : (piece.kind ?? "component"), name: piece.kind === "text" ? text || "Text" : piece.label, depth, own: true, hovered: hoverLayer === id, hidden: piece.hidden, locked: piece.locked, selected: selected === id || bunch.copies.includes(id), ...(piece.fork ? { fork: true } : {}), ...(isMaster(piece) ? { master: true } : {}) };
-      if (piece.kind && piece.kind !== "state") return void rows.push(row);
-      const tree = trees[id];
-      const pickedHere = picked?.copyId === id ? picked.part.selector : null;
-      const pickedIx = tree && pickedHere ? tree.selector.indexOf(pickedHere) : -1;
-      const open = unfolded.has(`screen:${id}`);
-      // A fork is code, and all of it is its own: its layers begin at its top element (the `<section>` of a section), not inside the wrappers that hold one thing.
-      const start = piece.kind === "state" ? -1 : tree ? (isMaster(piece) && tree.stage !== undefined ? tree.stage : contentStart(tree)) : -1;
-      // What is picked below the component's root is what is selected, not the component; the root itself (or a wrapper above it) is the component.
-      let below = false;
-      if (tree && pickedIx >= 0) {
-        below = true;
-        for (let at = start; at >= 0; at = tree.parent[at]) if (at === pickedIx) below = false;
-      }
-      rows.push({ ...row, selected: row.selected && !below, expandable: !tree || childrenIn(tree, start).length > 0, open });
-      if (open && tree) nodeRows(id, tree, start, depth + 1, pickedIx);
-    };
-    // Frames, with the frames and pieces in them beneath, however deep.
-    const frameRows = (frame: CanvasFrame, depth: number) => {
-      const kids = [...(piecesByFrame.get(frame.id) ?? [])].reverse();
-      const inner = [...(framesByParent.get(frame.id) ?? [])].reverse();
-      const open = !folded.has(frame.id);
-      rows.push({ id: frame.id, kind: "frame", shape: frame.shape, name: frame.name, depth, own: true, hidden: frame.hidden, locked: frame.locked, expandable: kids.length + inner.length > 0, open, selected: shape === frame.id || bunch.frames.includes(frame.id) });
-      if (!open) return;
-      for (const one of inner) frameRows(one, depth + 1);
-      for (const piece of kids) pieceRows(piece, depth + 1);
-    };
-    if (!isolated) for (const frame of [...shapes].reverse()) if (!frame.parent || !frameIds.has(frame.parent)) frameRows(frame, 0);
-    for (const piece of isolated ? [basePiece, ...isoPieces].filter((one): one is Piece => !!one) : [...pieces].reverse()) if ((isolated || !piece.parent || !frameIds.has(piece.parent)) && copyOf.has(copyKey("stage", piece.id))) pieceRows(piece, 0);
-    for (const one of kept) {
-      if (isPiece(one.id) || !copyOf.has(one.id) || isolated) continue;
-      const tree = trees[one.id];
-      const pickedHere = picked?.copyId === one.id ? picked.part.selector : null;
-      const pickedIx = tree && pickedHere ? tree.selector.indexOf(pickedHere) : -1;
-      const open = unfolded.has(`screen:${one.id}`);
-      rows.push({ id: one.id, kind: "screen", name: devices.length > 1 ? `${one.screen.name} · ${one.device.name}` : one.screen.name, depth: 0, expandable: true, open, selected: (selected === one.id || bunch.copies.includes(one.id)) && pickedIx < 0, device: one.device.id });
-      if (open && tree) nodeRows(one.id, tree, -1, 1, pickedIx);
-    }
-    // What is inside a selected layer is tinted too, more lightly, as part of the selection.
-    let inside = -1;
-    for (const row of rows) {
-      if (inside >= 0 && row.depth > inside) row.within = true;
-      else inside = row.selected ? row.depth : -1;
-    }
-    // Everything under a component (its root row, or a component dropped on the canvas) is the component's, so it is tinted as one.
-    let held = -1;
-    for (const row of rows) {
-      if (held >= 0 && row.depth > held) row.inside = true;
-      else held = (row.kind === "component" && !row.master) || row.component ? row.depth : -1;
-    }
-    return rows;
-  };
   const pageFor = (id: string) => {
     const frame = frames.current.get(id);
     return copyPages.current.get(id) ?? (frame ? pageOf(frame) : isDrawn(id) ? NO_PAGE : null);
   };
+  const { hoverRow, layerRows, rowBox, selectLayer, setFolded, setUnfolded, trees } = useLayerRows({ basePiece, bunch, copyOf, devices, echo, frames, framesByParent, hoverLayer, isComponentPiece, isoPieces, isolated, kept, letGoInspect, pageFor, pagesSeen, picked, picking, pickingNow, pieceByKey, pieces, selected, setBunch, setEchoes, setHoverLayer, setHoverShape, setPickedOn, setSelected, setShape, shape, shapes, toggleSelected });
   // A selected component's own props (what it was drawn with, read from the page), so they can be changed from its panel.
   const [rootProps, setRootProps] = useState<{ id: string; name: string; values: Record<string, string | number | boolean> } | null>(null);
   // A component drawn directly has no page to ask: its props are its baseline with what was changed laid over (the plain ones, which is what a field can show).
@@ -2579,91 +2500,6 @@ export function FlowCanvas({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [propsComponent, propsKey, pagesSeen]);
-  // The layers' trees, read from each screen that is open (and again when a page loads or comes), one page at a time.
-  const [trees, setTrees] = useState<Record<string, PageTree>>({});
-  const openScreens = kept.filter((one) => (!pieceByKey(one.id)?.kind || pieceByKey(one.id)?.kind === "state") && (unfolded.has(`screen:${one.id}`) || picked?.copyId === one.id)).map((one) => one.id).join(" ");
-  useEffect(() => {
-    let stale = false;
-    const timers: number[] = [];
-    // A live page may not be there yet: it is asked again a few times.
-    const read = (id: string, tries: number) => {
-      void pageFor(id)
-        ?.tree()
-        .then((tree) => {
-          if (stale) return;
-          if (tree?.parent.length) setTrees((now) => ({ ...now, [id]: tree }));
-          else if (tries > 0) timers.push(window.setTimeout(() => read(id, tries - 1), 600));
-        });
-    };
-    for (const id of openScreens ? openScreens.split(" ") : []) read(id, 8);
-    return () => {
-      stale = true;
-      timers.forEach((timer) => window.clearTimeout(timer));
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [openScreens, pagesSeen]);
-  // An element picked on the canvas is shown: what leads to it is opened, once, and can be closed again by hand.
-  const pickedSelector = picked?.part.selector;
-  const pickedScreen = picked?.copyId;
-  const pickedTree = pickedScreen ? trees[pickedScreen] : undefined;
-  useEffect(() => {
-    if (!pickedScreen || !pickedSelector || !pickedTree) return undefined;
-    const frame = requestAnimationFrame(() => {
-      const keys = [`screen:${pickedScreen}`];
-      for (let at = pickedTree.parent[pickedTree.selector.indexOf(pickedSelector)]; at !== undefined && at >= 0; at = pickedTree.parent[at]) keys.push(`node:${pickedScreen}:${pickedTree.selector[at]}`);
-      setUnfolded((now) => (keys.every((key) => now.has(key)) ? now : new Set([...now, ...keys])));
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [pickedScreen, pickedSelector, pickedTree]);
-  // The pointer over a row outlines what it stands for on the canvas, as hovering that would.
-  const [rowBox, setRowBox] = useState<{ copyId: string; box: Box } | null>(null);
-  const rowAsk = useRef(0);
-  const hoverRow = (row: LayerRow | null) => {
-    rowAsk.current++;
-    const ask = rowAsk.current;
-    setHoverShape(row?.kind === "frame" ? row.id : null);
-    setHoverLayer(row && row.kind !== "frame" && row.kind !== "node" ? row.id : null);
-    const selector = row?.kind === "node" && row.copy !== undefined && row.ix !== undefined ? trees[row.copy]?.selector[row.ix] : undefined;
-    const page = row?.copy ? pageFor(row.copy) : null;
-    if (!row?.copy || !selector || !page) return setRowBox(null);
-    void page.boxOf(selector).then((box) => ask === rowAsk.current && setRowBox(box ? { copyId: row.copy!, box: row.component || row.inside ? { ...box, component: true } : box } : null));
-  };
-  const selectLayer = async (row: LayerRow, shift: boolean) => {
-    if (row.kind === "node" && row.copy !== undefined && row.ix !== undefined && isComponentPiece(row.copy)) {
-      // An element inside a component instance is shown in the layers, but what is selected is the instance: its elements are not edited as a page (that would change every instance).
-      setBunch({ copies: [], frames: [] });
-      setShape(null);
-      setPickedOn(null);
-      if (pickingNow.current?.target) pickingNow.current.onPick(null, null);
-      letGoInspect.current();
-      setSelected(row.copy);
-      return;
-    }
-    if (row.kind === "node" && row.copy !== undefined && row.ix !== undefined) {
-      // An element of a screen: picked as a tap on it would, for the edit panel.
-      const page = pageFor(row.copy);
-      const selector = trees[row.copy]?.selector[row.ix];
-      const part = page && selector ? await page.partOf(selector) : null;
-      const copy = copyOf.get(row.copy);
-      if (!page || !part || !copy) return;
-      setBunch({ copies: [], frames: [] });
-      setShape(null);
-      setSelected(row.copy);
-      setPickedOn({ selector: part.selector, copyId: row.copy });
-      setEchoes([]);
-      void echo(copy, part.selector, (frame) => selectorBox(frame, part.selector));
-      // As a tap on it would: a live screen is handed over as its frame, a copy as its document.
-      const frame = frames.current.get(row.copy) ?? null;
-      picking?.onPick(frame, part, frame ? null : page.scope);
-      return;
-    }
-    if (shift) return row.kind === "frame" ? toggleSelected(undefined, row.id) : toggleSelected(row.id);
-    setBunch({ copies: [], frames: [] });
-    if (pickingNow.current?.target) pickingNow.current.onPick(null, null);
-    letGoInspect.current();
-    setSelected(row.kind === "frame" ? null : row.id);
-    setShape(row.kind === "frame" ? row.id : null);
-  };
 
   // A text or an image put on the canvas: a piece like a component, drawn by public/canvas-layer.html. In a frame when it is put in one.
   const putDown = (piece: Piece, world: { x: number; y: number }, centred: boolean) => {
