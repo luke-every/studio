@@ -4,11 +4,10 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, us
 import { ChevronDownIcon, CodeIcon, ComponentIcon, ExpandIcon, IsolateIcon, PlayIcon, PointerIcon, StopIcon, TextIcon } from "@/components/shell/nav-icons";
 import { zoomAbout } from "@/lib/canvas-camera";
 import { dataUrlOf, encodeImage } from "@/lib/image";
-import { detectLayout, flow as flowLayout, paddingOf, type Layout } from "@/lib/canvas-layout";
+import { detectLayout, type Layout } from "@/lib/canvas-layout";
 import { copiedFill } from "@/lib/canvas-clipboard";
 import { fillsOf, readCanvas, STICKY_COLORS, writeCanvas, type CanvasFrame, type CanvasPage, type CanvasShape, type ExportSetting, type Offsets, type Piece } from "@/lib/canvas-saved";
 import { COMPONENT_DRAG_TYPE } from "./components-panel";
-import { useVersionFile } from "@/lib/version-files";
 import { expectCopy, giveUpCopy, hasStyledCopy, readThroughBridge, seedCopy } from "@/lib/screen-copies";
 import type { Snapshot } from "@/lib/dom-snapshot";
 import { FlowsButton } from "./flow-routes";
@@ -28,7 +27,7 @@ import { DEVICES, type Device, type InApp } from "@/lib/phone";
 import { handoffPartBox, handoffSourceAt, pageOf, selectorBox, type FramePage } from "./frame-page";
 import { CanvasPerfHud } from "./canvas-perf-hud";
 import { perfOn, stressed } from "@/lib/canvas-perf";
-import { controlParams, describeValues, PREVIEW_QUERY, variantControl, type ControlValues, type Controls } from "@/lib/controls";
+import { controlParams, PREVIEW_QUERY, variantControl, type ControlValues, type Controls } from "@/lib/controls";
 import { ComponentsFrame } from "./components-frame";
 import { DraftPin, NOTE_GAP, NOTE_WIDTH, NoteMark, noteHeight, noteScale, Pin, PinTarget, type CommentsUi } from "./comment-parts";
 import type { DragMove } from "@/lib/drag-move";
@@ -42,8 +41,6 @@ import { keepOriginal, originalSwaps } from "@/lib/canvas-originals";
 import { exportLayer } from "@/lib/export-layer";
 import { BunchPanel, FramePanel, MultiPanel, PiecePanel, type AlignMode, type MultiPatch, type MultiTarget, type TextStyle } from "./frame-panel";
 import { type LayerRow } from "./layers-panel";
-import { selectorFor } from "@/lib/edit-dom";
-import { pressedOf, wordsOf, writtenBetween, type Address, type Step } from "@/lib/state-replay";
 import { PagePanel } from "./page-panel";
 import { STUDIO_CANVAS, STUDIO_COMPONENTS, stageOf } from "@/lib/design-system/components";
 import { readInstance, settleLinks, toLayers } from "@/lib/detach-instance";
@@ -56,15 +53,14 @@ import { StickyTool } from "./sticky-tool";
 import { ToolGroup } from "./tool-group";
 import { deviceIcons } from "./view-menu";
 import { publishZoom } from "@/lib/canvas-zoom";
-import { measure, snapResize, type Rect } from "@/lib/canvas-geometry";
 import { boxOfTexts } from "@/lib/section-box";
 import { childrenIn, type PageTree } from "@/lib/page-tree";
 import { useVariants, variantLabel } from "@/lib/use-variants";
 import { usePinWatch } from "./use-pin-watch";
 import { useStudioActions } from "@/lib/data/studio-store";
-import { COMMENT_CURSOR, NOTE_CURSOR, SCREEN_SCALE, EDGE_GRIP, PROPERTIES_MIN, PROPERTIES_MAX, PROPERTIES_KEY, LAYERS_MIN, LAYERS_MAX, LAYERS_KEY, MENU_MARGIN, DUPLICATE_GAP, whole, RESIZE_SNAP_PX, STICKY_SIZE, STICKY_WIDE, STICKY_POP, GAP, LABEL_HEIGHT, MIN_SIZE, DEVICE_GAP, FLOW_NOTE_GAP, NOTE_ROOM, NOTE_TEXT, flowSectionHeight, ISOLATE_WIDTHS, MIN_ZOOM, MAX_ZOOM, INSET, DOUBLE_CLICK_ZOOM, SETTLE_MS, INTERACT_MS, DOUBLE_TAP_MS } from "./canvas/constants";
+import { COMMENT_CURSOR, NOTE_CURSOR, SCREEN_SCALE, EDGE_GRIP, PROPERTIES_MIN, PROPERTIES_MAX, PROPERTIES_KEY, LAYERS_MIN, LAYERS_MAX, LAYERS_KEY, MENU_MARGIN, DUPLICATE_GAP, whole, STICKY_SIZE, GAP, LABEL_HEIGHT, DEVICE_GAP, FLOW_NOTE_GAP, NOTE_ROOM, NOTE_TEXT, flowSectionHeight, ISOLATE_WIDTHS, MIN_ZOOM, MAX_ZOOM, INSET, DOUBLE_CLICK_ZOOM, SETTLE_MS, INTERACT_MS, DOUBLE_TAP_MS } from "./canvas/constants";
 import { FRAME_OPTIONS, SHAPE_OPTIONS } from "./canvas/tool-options";
-import { isMaster, isPiece, pieceDevice, directOf, onVersion, pieceScreen, pictures, pictureOf, componentRoots, Box, GroupBase, Move, addressOf, View, byIdOf, groupByParent, stateThrough, clipThrough, type Snap, type Area, type Chosen, type MenuItem } from "./canvas/helpers";
+import { isMaster, isPiece, pieceDevice, directOf, onVersion, pieceScreen, pictures, pictureOf, componentRoots, Box, GroupBase, Move, View, byIdOf, groupByParent, stateThrough, clipThrough, type Snap, type Area, type Chosen, type MenuItem } from "./canvas/helpers";
 import { FrameHandlers, FrameBox, TextHandlers, NO_PAGE, TextBox, ComponentBox } from "./canvas/layer-boxes";
 import { CameraLayer } from "./canvas/camera-layer";
 import { ScreenSurface } from "./canvas/screen-frame";
@@ -82,6 +78,11 @@ import { useCanvasSaving } from "./canvas/use-canvas-saving";
 import { useSnapGuides } from "./canvas/use-snap-guides";
 import { useLayerActions } from "./canvas/use-layer-actions";
 import { useZoomBox } from "./canvas/use-zoom-box";
+import { useFrameResize } from "./canvas/use-frame-resize";
+import { useArrangeKeys } from "./canvas/use-arrange-keys";
+import { useFrameLayout } from "./canvas/use-frame-layout";
+import { useFlows } from "./canvas/use-flows";
+import { useDevPicking } from "./canvas/use-dev-picking";
 
 /**
  * The flow of a prototype as a canvas: every screen, live, with an arrow for
@@ -1489,216 +1490,7 @@ export function FlowCanvas({
   // Resizing from the eight handles on a selected frame or image, as in Figma: a corner keeps its opposite one still, an edge moves only itself, Shift keeps
   // the proportions (from a corner) and Alt grows it from the middle. A frame follows the pointer; an image shows its new box and takes it on letting go.
   const resizeFrom = useRef<{ id: string; image: boolean; handle: [number, number]; px: number; py: number; start: Area; base: number } | null>(null);
-  const [resizeDraft, setResizeDraft] = useState<Area | null>(null);
-  // The sticky note being pulled wide or square: its width goes over a moment, so the change is seen as a pop.
-  const [popping, setPopping] = useState<string | null>(null);
-  const areaOf = (start: Area, [hx, hy]: [number, number], dx: number, dy: number, keep: boolean, centre: boolean): Area => {
-    const grow = centre ? 2 : 1;
-    let width = start.width + (hx === 1 ? dx : hx === 0 ? -dx : 0) * grow;
-    let height = start.height + (hy === 1 ? dy : hy === 0 ? -dy : 0) * grow;
-    if (keep && hx !== 0.5 && hy !== 0.5) {
-      const by = Math.max(width / start.width, height / start.height);
-      width = start.width * by;
-      height = start.height * by;
-    }
-    width = Math.max(MIN_SIZE, width);
-    height = Math.max(MIN_SIZE, height);
-    const x = centre ? start.x + (start.width - width) / 2 : hx === 0 ? start.x + start.width - width : start.x;
-    const y = centre ? start.y + (start.height - height) / 2 : hy === 0 ? start.y + start.height - height : start.y;
-    return { x, y, width, height };
-  };
-  const startResize = (event: React.PointerEvent<HTMLElement>, id: string, image: boolean, handle: [number, number], start: Area) => {
-    event.stopPropagation();
-    event.preventDefault();
-    event.currentTarget.setPointerCapture(event.pointerId);
-    resizeFrom.current = { id, image, handle, px: event.clientX, py: event.clientY, start, base: shapes.find((one) => one.id === id)?.base ?? Math.min(start.width, start.height) };
-  };
-  // A text's width is put on the words where they are drawn, so they reflow as it is dragged, with nothing loaded again (the width is not part of the layer's address).
-  // Its height follows the lines, read back from there.
-  const fitText = (id: string, width?: number) => {
-    const layer = (textEls.current.get(id) ?? copyPages.current.get(id)?.scope?.querySelector("#layer") ?? frames.current.get(id)?.contentDocument?.getElementById("layer")) as HTMLElement | null | undefined;
-    const wide = width ?? Number(pieceByKey(id)?.props.w);
-    if (!layer || !wide) return;
-    layer.style.width = `${wide}px`;
-    layer.style.maxWidth = "none";
-    layer.style.whiteSpace = "pre-wrap";
-    const height = Math.ceil(layer.offsetHeight);
-    if (height) setPieces((all) => all.map((piece) => (copyKey("stage", piece.id) === id && piece.height !== height ? { ...piece, height } : piece)));
-  };
-  // A component's size is put on its outermost element where it is drawn, as a text's width is on its words: it reflows as it is dragged, nothing loads again, and the box
-  // round it then takes the size it really came to (a component can refuse to be smaller than what it holds).
-  const fitComponent = (id: string, width?: number, height?: number) => {
-    const piece = pieceByKey(id);
-    // Drawn directly: its fixed sizes are what it is drawn with, and it reports the size it turns out to be (see `ComponentBox`).
-    if (directOf(piece, cloud?.slug)) return;
-    const stage = (copyPages.current.get(id)?.scope?.querySelector("[data-stage]") ?? frames.current.get(id)?.contentDocument?.querySelector("[data-stage]")) as HTMLElement | null | undefined;
-    const root = stage?.firstElementChild as HTMLElement | null | undefined;
-    const [w, h] = [width ?? piece?.fixedWidth, height ?? piece?.fixedHeight];
-    if (piece && (!stage || !root)) {
-      // A copy drawn from its project's own dev server is on another address, which can't be reached into: the page is told the size (`studio:stage-fit`) and the layer is that size here.
-      const across = frames.current.get(id);
-      if (across?.contentWindow) {
-        across.contentWindow.postMessage({ type: "studio:stage-fit", width: w ?? 0, height: h ?? 0 }, "*");
-        if (w || h) setPieces((all) => all.map((one) => (copyKey("stage", one.id) === id && ((w && one.width !== w) || (h && one.height !== h)) ? { ...one, ...(w ? { width: w } : {}), ...(h ? { height: h } : {}) } : one)));
-      }
-      return;
-    }
-    if (!stage || !root || !piece) return;
-    root.style.width = w ? `${w}px` : "";
-    root.style.height = h ? `${h}px` : "";
-    root.style.maxWidth = w ? "none" : "";
-    root.style.boxSizing = w || h ? "border-box" : "";
-    // A side that was just given a size is that size: reading it back off the page would give the frame's old width (a header fills whatever it is in), and put it back.
-    const [seenW, seenH] = [w ? w : Math.ceil(stage.offsetWidth), h ? h : Math.ceil(stage.offsetHeight)];
-    if (seenW && seenH) setPieces((all) => all.map((one) => (copyKey("stage", one.id) === id && (one.width !== seenW || one.height !== seenH) ? { ...one, width: seenW, height: seenH } : one)));
-  };
-  // After an undo or a redo each component has the size it was given put on it again, or taken off: what was put on its page directly is not state, so restoring state alone leaves it.
-  refit.current = (list) =>
-    requestAnimationFrame(() => {
-      for (const piece of list) if (!piece.kind) fitComponent(copyKey("stage", piece.id), piece.fixedWidth ?? 0, piece.fixedHeight ?? 0);
-    });
-  // What a placed piece was given for a size is put on it again when its page comes or loads again.
-  // A component drawn directly is as big as it comes out (or as it was given): the size it reports is the size of its layer.
-  const measureDirect = (id: string, width: number, height: number) => {
-    if (!width || !height) return;
-    setPieces((all) => all.map((one) => (copyKey("stage", one.id) === id && (one.width !== width || one.height !== height) ? { ...one, width, height } : one)));
-  };
-  // A text with no width of its own is as big as its words come to, and is measured again whenever how they are set changes (the line height, the size, the style): the layer follows.
-  const fitHug = (id: string) => {
-    const layer = textEls.current.get(id);
-    if (!layer) return;
-    layer.style.width = "";
-    layer.style.whiteSpace = "pre";
-    layer.style.maxWidth = "none";
-    const [width, height] = [Math.ceil(layer.offsetWidth), Math.ceil(layer.offsetHeight)];
-    if (!width || !height) return;
-    setPieces((all) => all.map((piece) => (copyKey("stage", piece.id) === id && (piece.width !== width || piece.height !== height) ? { ...piece, width, height } : piece)));
-  };
-  const applyFixed = (id: string) => {
-    const piece = pieceByKey(id);
-    if (piece?.kind === "text") {
-      if (piece.props.w) fitText(id);
-      else fitHug(id);
-    } else if (piece && !piece.kind && (piece.fixedWidth || piece.fixedHeight)) fitComponent(id);
-  };
-  // Twice on a handle: that side goes back to hugging what the component holds.
-  const hugComponent = (id: string, [hx, hy]: [number, number]) => {
-    setPieces((all) => all.map((one) => (copyKey("stage", one.id) === id ? { ...one, ...(hx !== 0.5 ? { fixedWidth: undefined } : {}), ...(hy !== 0.5 ? { fixedHeight: undefined } : {}) } : one)));
-    requestAnimationFrame(() => fitComponent(id, hx !== 0.5 ? 0 : undefined, hy !== 0.5 ? 0 : undefined));
-  };
-  // A text with no width of its own: as wide as its words, as tall as its lines.
-  const fitWords = (id: string) => {
-    const layer = (textEls.current.get(id) ?? copyPages.current.get(id)?.scope?.querySelector("#layer") ?? frames.current.get(id)?.contentDocument?.getElementById("layer")) as HTMLElement | null | undefined;
-    if (!layer) return;
-    layer.style.width = "";
-    layer.style.whiteSpace = "pre";
-    layer.style.maxWidth = "none";
-    const [width, height] = [Math.ceil(layer.offsetWidth), Math.ceil(layer.offsetHeight)];
-    if (!width || !height) return;
-    setPieces((all) => all.map((piece) => (copyKey("stage", piece.id) === id ? { ...piece, width, height, sizing: { ...piece.sizing, width: undefined }, props: Object.fromEntries(Object.entries(piece.props).filter(([key]) => key !== "w")) } : piece)));
-  };
-  // A frame drawn tight round what is in it, in the way of the handle (with its layout's padding kept): width, height or both. Its contents stay where they are.
-  const fitFrame = (id: string, [hx, hy]: [number, number]) => {
-    const frame = shapes.find((one) => one.id === id);
-    if (!frame) return;
-    const boxes = [
-      ...pieces.filter((piece) => piece.parent === id && copyOf.has(copyKey("stage", piece.id))).map((piece) => {
-        const key = copyKey("stage", piece.id);
-        const spot = at(key);
-        return { x: spot.x, y: spot.y, width: widthOf(key), height: heightOf(key) };
-      }),
-      ...shapes.filter((one) => one.parent === id),
-    ];
-    if (!boxes.length) return;
-    const pad = (frame.layout?.padding ?? 0) * SCREEN_SCALE;
-    const left = Math.min(...boxes.map((box) => box.x)) - pad;
-    const top = Math.min(...boxes.map((box) => box.y)) - pad;
-    const right = Math.max(...boxes.map((box) => box.x + box.width)) + pad;
-    const bottom = Math.max(...boxes.map((box) => box.y + box.height)) + pad;
-    // And it keeps hugging: that side is set to follow what is in it from now on.
-    setShapes((all) => all.map((one) => (one.id !== id ? one : { ...one, ...(hx !== 0.5 ? { x: left, width: right - left } : {}), ...(hy !== 0.5 ? { y: top, height: bottom - top } : {}), sizing: { ...one.sizing, ...(hx !== 0.5 ? { width: "hug" as const } : {}), ...(hy !== 0.5 ? { height: "hug" as const } : {}) } })));
-  };
-  const moveResize = (event: React.PointerEvent<HTMLElement>) => {
-    const now = resizeFrom.current;
-    if (!now) return;
-    // A sticky note has two shapes, square and wide. Pulled from its right edge it goes from one to the other as the pull passes the middle of the way, at once;
-    // pulled from a corner it is scaled as a whole (its words with it), keeping the shape it has.
-    const sticky = !now.image && shapes.find((one) => one.id === now.id)?.shape === "sticky";
-    if (sticky && now.handle[0] === 1 && now.handle[1] === 0.5) {
-      const reach = now.start.width + (event.clientX - now.px) / view.scale;
-      const width = now.base * (reach > now.base * STICKY_POP ? STICKY_WIDE : 1);
-      clearGuides();
-      setPopping(now.id);
-      setShapes((all) => all.map((one) => (one.id === now.id ? { ...one, width } : one)));
-      return;
-    }
-    const keep = event.shiftKey || (sticky && now.handle[0] !== 0.5 && now.handle[1] !== 0.5);
-    let area = areaOf(now.start, now.handle, (event.clientX - now.px) / view.scale, (event.clientY - now.py) / view.scale, keep, event.altKey);
-    // The edges pulled line up with other things' edges and middles (the frame it is in too), as a moved layer does; ⌘ or Ctrl turns that off, and Alt (from the middle) keeps to its own.
-    // With Shift held at a corner the proportions are kept: each pulled edge is tried on its own, the nearer one wins, and both sides follow it.
-    if (!(event.metaKey || event.ctrlKey || event.altKey)) {
-      const skip = now.image ? new Set([now.id]) : new Set([`frame:${now.id}`, ...childrenOf(now.id), ...framesIn(now.id).map((id) => `frame:${id}`)]);
-      const targets = everythingBut(skip);
-      const near = RESIZE_SNAP_PX / camera.target.scale;
-      const [hx, hy] = now.handle;
-      if (keep && hx !== 0.5 && hy !== 0.5) {
-        const [alongX, alongY] = [snapResize({ id: now.id, ...area }, [hx, 0.5], targets, near).area, snapResize({ id: now.id, ...area }, [0.5, hy], targets, near).area];
-        const [offX, offY] = [Math.abs(alongX.width - area.width), Math.abs(alongY.height - area.height)];
-        const by = offX > 0 && (offY === 0 || offX <= offY) ? alongX.width / area.width : offY > 0 ? alongY.height / area.height : 1;
-        if (by !== 1) {
-          const [width, height] = [area.width * by, area.height * by];
-          if (width >= MIN_SIZE && height >= MIN_SIZE) area = { x: hx === 0 ? now.start.x + now.start.width - width : now.start.x, y: hy === 0 ? now.start.y + now.start.height - height : now.start.y, width, height };
-        }
-        setGuides(snapResize({ id: now.id, ...area }, now.handle, targets, 0.01).guides);
-      } else {
-        const snapped = snapResize({ id: now.id, ...area }, now.handle, targets, near);
-        if (snapped.area.width >= MIN_SIZE && snapped.area.height >= MIN_SIZE) area = { x: snapped.area.x, y: snapped.area.y, width: snapped.area.width, height: snapped.area.height };
-        setGuides(snapped.guides);
-      }
-    } else clearGuides();
-    area = { x: whole(area.x), y: whole(area.y), width: Math.max(whole(area.width), MIN_SIZE), height: Math.max(whole(area.height), MIN_SIZE) };
-    if (now.image && pieceByKey(now.id) && !pieceByKey(now.id)!.kind) {
-      const [width, height] = [Math.round(area.width / SCREEN_SCALE), Math.round(area.height / SCREEN_SCALE)];
-      const spot = placed.get(now.id) ?? { x: 0, y: 0 };
-      const [pullW, pullH] = [now.handle[0] !== 0.5, now.handle[1] !== 0.5];
-      setPieces((all) => all.map((piece) => (copyKey("stage", piece.id) === now.id ? { ...piece, ...(pullW ? { fixedWidth: width, width } : {}), ...(pullH ? { fixedHeight: height, height } : {}), sizing: { ...piece.sizing, ...(pullW ? { width: undefined } : {}), ...(pullH ? { height: undefined } : {}) } } : piece)));
-      setOffsets((all) => ({ ...all, [now.id]: { x: area.x - spot.x, y: area.y - LABEL_HEIGHT - spot.y } }));
-      fitComponent(now.id, pullW ? width : undefined, pullH ? height : undefined);
-      return;
-    }
-    if (now.image && pieceByKey(now.id)?.kind === "text") {
-      const width = Math.round(area.width / SCREEN_SCALE);
-      const spot = placed.get(now.id) ?? { x: 0, y: 0 };
-      setPieces((all) => all.map((piece) => (copyKey("stage", piece.id) === now.id ? { ...piece, width, sizing: { ...piece.sizing, width: undefined }, props: { ...piece.props, w: width } } : piece)));
-      setOffsets((all) => ({ ...all, [now.id]: { x: area.x - spot.x, y: all[now.id]?.y ?? 0 } }));
-      fitText(now.id, width);
-      return;
-    }
-    if (now.image) return setResizeDraft(area);
-    // By hand now: the sides pulled are its own size from here on (a hugging frame stops hugging that side).
-    const [hx, hy] = now.handle;
-    setShapes((all) => all.map((one) => (one.id === now.id ? { ...one, ...area, ...(sticky ? { base: now.base * (area.width / now.start.width) } : {}), sizing: { ...one.sizing, ...(hx !== 0.5 ? { width: "fixed" as const } : {}), ...(hy !== 0.5 ? { height: "fixed" as const } : {}) } } : one)));
-  };
-  const endResize = () => {
-    const now = resizeFrom.current;
-    resizeFrom.current = null;
-    clearGuides();
-    setPopping(null);
-    const area = resizeDraft;
-    setResizeDraft(null);
-    if (!now?.image || !area) return;
-    const spot = placed.get(now.id) ?? { x: 0, y: 0 };
-    const [width, height] = [Math.round(area.width / SCREEN_SCALE), Math.round(area.height / SCREEN_SCALE)];
-    setOffsets((all) => ({ ...all, [now.id]: { x: area.x - spot.x, y: area.y - LABEL_HEIGHT - spot.y } }));
-    // A text takes only its width (it wraps there, and is as tall as its words); an image its whole box.
-    setPieces((all) => all.map((piece) => (copyKey("stage", piece.id) !== now.id ? piece : piece.kind === "text" ? { ...piece, width, props: { ...piece.props, w: width } } : { ...piece, width, height, props: { ...piece.props, w: width, h: height } })));
-    // A flow's screen pulled taller (or shorter) by its bottom edge: its section is as tall as its tallest screen.
-    const owner = pieceByKey(now.id);
-    if (owner?.kind === "state" && owner.parent) {
-      const mine = pieces.filter((piece) => piece.parent === owner.parent && piece.kind === "state").map((piece) => ({ tall: piece.id === owner.id ? height * SCREEN_SCALE : heightOf(copyKey("stage", piece.id)), noted: !!piece.story }));
-      setShapes((all) => all.map((one) => (one.id === owner.parent ? { ...one, height: flowSectionHeight(mine) } : one)));
-    }
-  };
+  const { applyFixed, childrenOf, endResize, fitComponent, fitFrame, fitText, fitWords, framesIn, hugComponent, measureDirect, moveResize, popping, resizeDraft, startResize } = useFrameResize({ at, camera, clearGuides, cloud, copyOf, copyPages, everythingBut, frames, framesByParent, heightOf, pieceByKey, pieces, placed, refit, resizeFrom, setGuides, setOffsets, setPieces, setShapes, shapes, textEls, view, widthOf });
   // A note written (or taken away): kept on the screen, and its section has the room for it, or has it back.
   const keepNote = (id: string, text: string) => {
     const note = text.trim();
@@ -1853,14 +1645,6 @@ export function FlowCanvas({
         ))}
       </Fragment>
     );
-  };
-  // A frame's changes, and what goes with it: what is in a frame moves with it, and goes with it.
-  // The frames inside a frame, at any depth.
-  const framesIn = (id: string): string[] => (framesByParent.get(id) ?? []).flatMap((one) => [one.id, ...framesIn(one.id)]);
-  // What is in a frame, however deep: its own pieces and those of the frames in it.
-  const childrenOf = (frameId: string) => {
-    const within = new Set([frameId, ...framesIn(frameId)]);
-    return pieces.filter((piece) => piece.parent && within.has(piece.parent)).map((piece) => copyKey("stage", piece.id));
   };
   // The frame a frame would go into if let go with its middle at (x, y): the one drawn last that holds the point, never itself or what is in it.
   const frameTarget = (id: string, x: number, y: number) => {
@@ -2797,43 +2581,7 @@ export function FlowCanvas({
   const detachNow = useRef<() => void>(() => {});
   const autoLayoutNow = useRef(autoLayout);
   const actsNow = useRef({ flipSelected, reorderSelected });
-  useEffect(() => {
-    wrapNow.current = wrap;
-    unwrapNow.current = unwrap;
-    detachNow.current = () => {
-      const key = selectedNow.current;
-      if (key) void detachInstance(key);
-    };
-    autoLayoutNow.current = autoLayout;
-    actsNow.current = { flipSelected, reorderSelected };
-  });
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement | null;
-      if (target?.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target?.tagName ?? "") || box.current?.closest("[inert]") || event.repeat) return;
-      if (event.code === "KeyG" && event.altKey && (event.metaKey || event.ctrlKey)) {
-        event.preventDefault();
-        wrapNow.current(false);
-      } else if (event.code === "KeyB" && event.altKey && (event.metaKey || event.ctrlKey)) {
-        event.preventDefault();
-        detachNow.current();
-      } else if (event.code === "KeyG" && event.shiftKey && !event.altKey && (event.metaKey || event.ctrlKey)) {
-        // Always the canvas's: the browser would take it for "find previous".
-        event.preventDefault();
-        unwrapNow.current();
-      } else if (event.code === "KeyA" && event.shiftKey && !event.metaKey && !event.ctrlKey && !event.altKey) {
-        autoLayoutNow.current();
-      } else if ((event.code === "KeyH" || event.code === "KeyL") && event.shiftKey && !event.altKey && (event.metaKey || event.ctrlKey)) {
-        // Hide and lock, as Figma has them: always the canvas's, the browser would open its history, or take the address bar.
-        event.preventDefault();
-        actsNow.current.flipSelected(event.code === "KeyH" ? "hidden" : "locked");
-      } else if ((event.code === "BracketRight" || event.code === "BracketLeft") && !event.shiftKey && !event.altKey && !event.metaKey && !event.ctrlKey) {
-        actsNow.current.reorderSelected(event.code === "BracketRight");
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  const {  } = useArrangeKeys({ actsNow, autoLayout, autoLayoutNow, box, detachInstance, detachNow, flipSelected, reorderSelected, selectedNow, unwrap, unwrapNow, wrap, wrapNow });
   // The menu under the right button: on what is pressed, which is selected first unless it is already part of the selection.
   const [menu, setMenu] = useState<{ x: number; y: number; client: { x: number; y: number }; paste: boolean; bare: boolean } | null>(null);
   const { notify } = useStudioActions();
@@ -2922,193 +2670,7 @@ export function FlowCanvas({
   const holdLayout = useRef(false);
   // Each pinned layer's distances to its frame's edges, and the frame as it was when they were read; what it was last sent to, until it gets there.
   const pinMemo = useRef(new Map<string, { parent: { x: number; y: number; width: number; height: number }; left: number; right: number; top: number; bottom: number; cx: number; cy: number; sent?: { x: number; y: number; width: number; height: number; at: number } }>());
-  const [, setSettle] = useState(0);
-  // How a frame is sized along each side: its own number, or hugging what is in it. A frame with a layout hugs unless it was given a size.
-  const frameMode = (frame: CanvasFrame, side: "width" | "height") => frame.sizing?.[side] ?? (frame.layout ? "hug" : "fixed");
-  useEffect(() => {
-    if (holdLayout.current) return undefined;
-    const moves: Record<string, { x: number; y: number }> = {};
-    const shifts: Record<string, { dx: number; dy: number }> = {};
-    const frames: Record<string, Partial<Area>> = {};
-    const sized: Record<string, { width?: number; height?: number }> = {};
-    // What is laid out in a frame is its pieces and the frames directly in it. A frame is looked at after the one it is in: if that moved or sized
-    // anything this time, what is inside waits for the next, when it is where it will stay.
-    // This runs after every render, the camera's steps too, so what is in each frame is found by lookup and not by reading every layer for every frame.
-    const depth = (frame: CanvasFrame) => {
-      let at = 0;
-      for (let up = frame.parent; up; up = byId.get(up)?.parent) at++;
-      return at;
-    };
-    const depths = new Map(shapes.map((one) => [one.id, depth(one)]));
-    const piecesIn = groupByParent(pieces.filter((piece) => copyOf.has(copyKey("stage", piece.id))));
-    const touched = new Set<string>();
-    const waiting = (frame: CanvasFrame) => {
-      for (let up = frame.parent; up; up = byId.get(up)?.parent) if (touched.has(up)) return true;
-      return false;
-    };
-    for (const frame of [...shapes].sort((a, b) => depths.get(a.id)! - depths.get(b.id)!)) {
-      if (waiting(frame)) continue;
-      const hugW = frameMode(frame, "width") === "hug";
-      const hugH = frameMode(frame, "height") === "hug";
-      const mine = piecesIn.get(frame.id) ?? [];
-      const inside = framesByParent.get(frame.id) ?? [];
-      if (!mine.length && !inside.length) continue;
-      let patch: Partial<Area> = {};
-      if (frame.layout) {
-        const layout = frame.layout;
-        // A grid has no one direction, so nothing fills in it: each box keeps its own size and the grid is as big as they make it.
-        const grid = layout.direction === "grid";
-        const row = layout.direction === "row";
-        const pad = paddingOf(layout);
-        const [mainHug, crossHug] = row ? [hugW, hugH] : [hugH, hugW];
-        const [padMain, padCross] = row ? [pad.x, pad.y] : [pad.y, pad.x];
-        const [along, across] = row ? (["width", "height"] as const) : (["height", "width"] as const);
-        type Item = { id: string; box: { id: string; x: number; y: number; width: number; height: number }; fill: { width: boolean; height: boolean }; sizable: "both" | "width" | "none"; frame?: CanvasFrame };
-        const items: Item[] = [
-          ...mine.map((piece): Item => {
-            const key = copyKey("stage", piece.id);
-            return { id: key, box: realBox(key), fill: { width: piece.sizing?.width === "fill", height: piece.sizing?.height === "fill" }, sizable: piece.kind === "text" ? "width" : "both" };
-          }),
-          ...inside.map((one): Item => ({ id: `frame:${one.id}`, box: { id: `frame:${one.id}`, x: one.x / SCREEN_SCALE, y: one.y / SCREEN_SCALE, width: one.width / SCREEN_SCALE, height: one.height / SCREEN_SCALE }, fill: { width: one.sizing?.width === "fill", height: one.sizing?.height === "fill" }, sizable: "both", frame: one })),
-        ];
-        const innerMain = (row ? frame.width : frame.height) / SCREEN_SCALE - padMain * 2;
-        const innerCross = (row ? frame.height : frame.width) / SCREEN_SCALE - padCross * 2;
-        // What fills takes what the rest leaves (shared evenly along the layout, all of it across it); where the frame hugs that side there is nothing to fill.
-        const fillsMain = items.filter((item) => !grid && !mainHug && item.fill[along] && (item.sizable === "both" || (item.sizable === "width" && along === "width")));
-        const taken = items.filter((item) => !fillsMain.includes(item)).reduce((sum, item) => sum + item.box[along], 0) + layout.gap * (items.length - 1);
-        const share = fillsMain.length ? Math.max(8, (innerMain - taken) / fillsMain.length) : 0;
-        for (const item of items) {
-          const want: { width?: number; height?: number } = {};
-          if (fillsMain.includes(item)) want[along] = share;
-          if (!grid && !crossHug && item.fill[across] && (item.sizable === "both" || (item.sizable === "width" && across === "width"))) want[across] = Math.max(8, innerCross);
-          for (const side of ["width", "height"] as const) {
-            const next = want[side];
-            if (next === undefined || Math.abs(next - item.box[side]) <= 0.5) continue;
-            item.box[side] = next;
-            if (item.frame) frames[item.frame.id] = { ...frames[item.frame.id], [side]: next * SCREEN_SCALE };
-            else sized[item.id] = { ...sized[item.id], [side]: next };
-            touched.add(frame.id);
-          }
-        }
-        const result = flowLayout(items.map((item) => item.box), layout, { cross: crossHug ? 0 : innerCross, main: mainHug ? undefined : innerMain });
-        for (const item of items) {
-          const to = { x: frame.x + result.positions[item.id].x * SCREEN_SCALE, y: frame.y + result.positions[item.id].y * SCREEN_SCALE };
-          if (item.frame) {
-            const [dx, dy] = [to.x - item.frame.x, to.y - item.frame.y];
-            if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) {
-              shifts[item.frame.id] = { dx, dy };
-              touched.add(frame.id);
-            }
-          } else {
-            const now = at(item.id);
-            if (Math.abs(to.x - now.x) > 0.5 || Math.abs(to.y - now.y) > 0.5) {
-              moves[item.id] = { x: (offsets[item.id]?.x ?? 0) + to.x - now.x, y: (offsets[item.id]?.y ?? 0) + to.y - now.y };
-              touched.add(frame.id);
-            }
-          }
-        }
-        const [width, height] = [result.width * SCREEN_SCALE, result.height * SCREEN_SCALE];
-        if (hugW && Math.abs(width - frame.width) > 0.5) patch.width = width;
-        if (hugH && Math.abs(height - frame.height) > 0.5) patch.height = height;
-      } else if (hugW || hugH) {
-        // No layout: it is drawn tight round what is in it, where that is.
-        const boxes = [...mine.map((piece) => ({ x: at(copyKey("stage", piece.id)).x, y: at(copyKey("stage", piece.id)).y, width: widthOf(copyKey("stage", piece.id)), height: heightOf(copyKey("stage", piece.id)) })), ...inside];
-        const [left, top] = [Math.min(...boxes.map((box) => box.x)), Math.min(...boxes.map((box) => box.y))];
-        const [right, bottom] = [Math.max(...boxes.map((box) => box.x + box.width)), Math.max(...boxes.map((box) => box.y + box.height))];
-        if (hugW && (Math.abs(left - frame.x) > 0.5 || Math.abs(right - left - frame.width) > 0.5)) patch = { ...patch, x: left, width: right - left };
-        if (hugH && (Math.abs(top - frame.y) > 0.5 || Math.abs(bottom - top - frame.height) > 0.5)) patch = { ...patch, y: top, height: bottom - top };
-      }
-      // Pinned layers in a frame with no layout: where the frame has just been resized they follow it by their pins, and otherwise their distances to its edges are re-read from where they are
-      // (so moving one by hand is what sets them). A layer is looked at again only once it has got where it was sent.
-      if (!frame.layout) {
-        const parentBox = { x: frame.x, y: frame.y, width: frame.width, height: frame.height };
-        type Child = { id: string; pin: NonNullable<CanvasFrame["pin"]>; box: { x: number; y: number; width: number; height: number }; piece?: Piece; frame?: CanvasFrame };
-        const children: Child[] = [
-          ...mine.filter((piece) => piece.pin).map((piece): Child => ({ id: copyKey("stage", piece.id), pin: piece.pin!, box: { x: at(copyKey("stage", piece.id)).x, y: at(copyKey("stage", piece.id)).y, width: widthOf(copyKey("stage", piece.id)), height: heightOf(copyKey("stage", piece.id)) }, piece })),
-          ...inside.filter((one) => one.pin).map((one): Child => ({ id: `frame:${one.id}`, pin: one.pin!, box: { x: one.x, y: one.y, width: one.width, height: one.height }, frame: one })),
-        ];
-        for (const child of children) {
-          const memo = pinMemo.current.get(child.id);
-          const [px, py, pw, ph] = [parentBox.x, parentBox.y, parentBox.width, parentBox.height];
-          const grew = !memo || Math.abs(memo.parent.width - pw) > 0.5 || Math.abs(memo.parent.height - ph) > 0.5;
-          const waitingOn = memo?.sent && performance.now() - memo.sent.at < 300 && (Math.abs(child.box.x - memo.sent.x) > 0.5 || Math.abs(child.box.y - memo.sent.y) > 0.5 || Math.abs(child.box.width - memo.sent.width) > 0.5 || Math.abs(child.box.height - memo.sent.height) > 0.5);
-          if (waitingOn) continue;
-          if (!memo || !grew) {
-            // Not resized: where it is now is where it is pinned.
-            pinMemo.current.set(child.id, { parent: parentBox, left: child.box.x - px, right: px + pw - (child.box.x + child.box.width), top: child.box.y - py, bottom: py + ph - (child.box.y + child.box.height), cx: child.box.x + child.box.width / 2 - (px + pw / 2), cy: child.box.y + child.box.height / 2 - (py + ph / 2) });
-            continue;
-          }
-          const next = { ...child.box };
-          const stretch: { width?: number; height?: number } = {};
-          if (!hugW && child.pin.x) {
-            if (child.pin.x === "start") next.x = px + memo.left;
-            else if (child.pin.x === "end") next.x = px + pw - memo.right - child.box.width;
-            else if (child.pin.x === "center") next.x = px + pw / 2 + memo.cx - child.box.width / 2;
-            else {
-              next.x = px + memo.left;
-              next.width = Math.max(MIN_SIZE, pw - memo.left - memo.right);
-              stretch.width = next.width;
-            }
-          }
-          if (!hugH && child.pin.y) {
-            if (child.pin.y === "start") next.y = py + memo.top;
-            else if (child.pin.y === "end") next.y = py + ph - memo.bottom - child.box.height;
-            else if (child.pin.y === "center") next.y = py + ph / 2 + memo.cy - child.box.height / 2;
-            else if (child.piece?.kind !== "text") {
-              next.y = py + memo.top;
-              next.height = Math.max(MIN_SIZE, ph - memo.top - memo.bottom);
-              stretch.height = next.height;
-            }
-          }
-          pinMemo.current.set(child.id, { ...memo, parent: parentBox, sent: { ...next, at: performance.now() } });
-          const [dx, dy] = [next.x - child.box.x, next.y - child.box.y];
-          if (child.frame) {
-            if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) shifts[child.frame.id] = { dx, dy };
-            if (stretch.width !== undefined || stretch.height !== undefined) frames[child.frame.id] = { ...frames[child.frame.id], ...stretch };
-          } else {
-            if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) moves[child.id] = { x: (offsets[child.id]?.x ?? 0) + dx, y: (offsets[child.id]?.y ?? 0) + dy };
-            if (stretch.width !== undefined || stretch.height !== undefined) sized[child.id] = { width: stretch.width !== undefined ? stretch.width / SCREEN_SCALE : undefined, height: stretch.height !== undefined ? stretch.height / SCREEN_SCALE : undefined };
-          }
-          touched.add(frame.id);
-        }
-      }
-      if (Object.keys(patch).length) frames[frame.id] = { ...frames[frame.id], ...patch };
-    }
-    if (!Object.keys(moves).length && !Object.keys(frames).length && !Object.keys(sized).length && !Object.keys(shifts).length) return undefined;
-    // On the next frame, so a render never sets what it is drawn from.
-    const frame = requestAnimationFrame(() => {
-      // A frame carried along carries what is in it, however deep.
-      const carried: Record<string, { x: number; y: number }> = {};
-      const carriedFrames: Record<string, { dx: number; dy: number }> = {};
-      for (const [id, shift] of Object.entries(shifts)) {
-        carriedFrames[id] = shift;
-        for (const nested of framesIn(id)) carriedFrames[nested] = shift;
-        for (const key of childrenOf(id)) carried[key] = { x: shift.dx, y: shift.dy };
-      }
-      if (Object.keys(moves).length || Object.keys(carried).length) setOffsets((now) => ({ ...now, ...moves, ...Object.fromEntries(Object.entries(carried).map(([key, by]) => [key, { x: (now[key]?.x ?? 0) + by.x, y: (now[key]?.y ?? 0) + by.y }])) }));
-      if (Object.keys(frames).length || Object.keys(carriedFrames).length) setShapes((now) => now.map((one) => ({ ...one, ...(carriedFrames[one.id] ? { x: one.x + carriedFrames[one.id].dx, y: one.y + carriedFrames[one.id].dy } : {}), ...(frames[one.id] ?? {}) })));
-      if (Object.keys(sized).length) {
-        setPieces((now) =>
-          now.map((piece) => {
-            const key = copyKey("stage", piece.id);
-            const change = sized[key];
-            if (!change) return piece;
-            const width = change.width !== undefined ? Math.round(change.width) : piece.width;
-            const height = change.height !== undefined ? Math.round(change.height) : piece.height;
-            if (piece.kind === "text") return { ...piece, width, props: { ...piece.props, w: width } };
-            // A component's size is not a prop of it: it is put on the component where it is drawn.
-            if (!piece.kind) return { ...piece, width, height, fixedWidth: change.width !== undefined ? width : piece.fixedWidth, fixedHeight: change.height !== undefined ? height : piece.fixedHeight };
-            return { ...piece, width, height, props: { ...piece.props, w: width, h: height } };
-          }),
-        );
-        for (const [key, change] of Object.entries(sized)) {
-          if (change.width !== undefined && pieceByKey(key)?.kind === "text") fitText(key, Math.round(change.width));
-          else if (!pieceByKey(key)?.kind) fitComponent(key, change.width !== undefined ? Math.round(change.width) : undefined, change.height !== undefined ? Math.round(change.height) : undefined);
-        }
-      }
-    });
-    return () => cancelAnimationFrame(frame);
-  });
+  const { frameMode, setSettle } = useFrameLayout({ at, byId, childrenOf, copyOf, fitComponent, fitText, framesByParent, framesIn, heightOf, holdLayout, offsets, pieceByKey, pieces, pinMemo, realBox, setOffsets, setPieces, setShapes, shapes, widthOf });
 
   // The layers: frames with what is in them, then what is on its own, then the prototype's screens. Folded frames are kept here.
   const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
@@ -3396,270 +2958,7 @@ export function FlowCanvas({
   const previewScreen = interact ? copyOf.get(interact.id)?.screen : undefined;
   const previewParams = previewControls && previewScreen ? JSON.stringify({ ...previewScreen.params, ...controlParams(previewControls.controls, previewControls.values) }) : null;
   const previewFrame = useRef<HTMLIFrameElement | null>(null);
-  const [previewOptions, setPreviewOptions] = useState(false);
-  useEffect(() => {
-    const frame = previewFrame.current;
-    if (!frame?.contentWindow || previewParams === null) return undefined;
-    const send = (origin: string) => frame.contentWindow?.postMessage({ type: "studio:controls", params: JSON.parse(previewParams) }, origin);
-    send("*");
-    const onMessage = (event: MessageEvent) => {
-      if (event.data?.type === "studio:ready" && event.source === frame.contentWindow) send(event.origin);
-    };
-    window.addEventListener("message", onMessage);
-    return () => window.removeEventListener("message", onMessage);
-  }, [previewParams, loadedId]);
-  const pageIs = useRef<{ window: Window; origin: string } | null>(null);
-  const latestParams = useRef<string | null>(null);
-  useEffect(() => {
-    pageIs.current = null;
-    const frame = usingId ? frames.current.get(usingId) : undefined;
-    if (!frame || toldParams === null) return undefined;
-    // A page that is already there said it was long ago: it is told at once (a page still loading misses this, and is told when it says it is there). "*": the page may be
-    // on a dev server of its own, and what is sent is only the values of its controls.
-    if (frame.contentWindow) {
-      pageIs.current = { window: frame.contentWindow, origin: "*" };
-      frame.contentWindow.postMessage({ type: "studio:controls", params: JSON.parse(toldParams) }, "*");
-    }
-    const onMessage = (event: MessageEvent) => {
-      if (event.data?.type !== "studio:ready" || !frame.contentWindow || event.source !== frame.contentWindow) return;
-      pageIs.current = { window: frame.contentWindow, origin: event.origin };
-      if (latestParams.current) pageIs.current.window.postMessage({ type: "studio:controls", params: JSON.parse(latestParams.current) }, event.origin);
-    };
-    window.addEventListener("message", onMessage);
-    return () => window.removeEventListener("message", onMessage);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [usingId, toldParams === null]);
-  useEffect(() => {
-    const changed = latestParams.current !== toldParams;
-    latestParams.current = toldParams;
-    if (changed && toldParams !== null) pageIs.current?.window.postMessage({ type: "studio:controls", params: JSON.parse(toldParams) }, pageIs.current.origin);
-  }, [toldParams]);
-  // Open for the screen being used, so it is shut for the next one.
-  const [optionsFor, setOptionsFor] = useState<string | null>(null);
-  const optionsOpen = !!usingId && optionsFor === usingId;
-  const setOptionsOpen = (on: boolean | ((was: boolean) => boolean)) => setOptionsFor((on instanceof Function ? on(optionsOpen) : on) ? usingId : null);
-  const recorded = useRef<Step[]>([]);
-  // What each press was on, in words (a button's label), so a kept state can be named after what led to it.
-  const recordedWords = useRef<string[]>([]);
-  const [recordedCount, setRecordedCount] = useState(0);
-  // Where the used screen's page was when using it began: Keep state compares it with where the presses left it.
-  const addressBefore = useRef<Address | null>(null);
-  // Each screen used starts a record of its own.
-  const [recordedFor, setRecordedFor] = useState<string | null>(null);
-  if (recordedFor !== usingId) {
-    setRecordedFor(usingId);
-    setRecordedCount(0);
-  }
-  useEffect(() => {
-    recorded.current = [];
-    recordedWords.current = [];
-    const frame = usingId ? frames.current.get(usingId) : undefined;
-    addressBefore.current = addressOf(frame);
-    if (!frame) return undefined;
-    let watched: Document | null = null;
-    const pressed = (event: MouseEvent) => {
-      // Not `instanceof Element`: the target belongs to the frame's window, whose `Element` is not the studio's.
-      const target = event.target as Element | null;
-      if (!event.isTrusted || target?.nodeType !== 1) return;
-      const control = pressedOf(target);
-      recorded.current.push({ click: selectorFor(control), words: wordsOf(control) });
-      recordedWords.current.push((control.getAttribute("aria-label") || control.textContent || "").replace(/\s+/g, " ").trim().slice(0, 32));
-      setRecordedCount(recorded.current.length);
-    };
-    const attach = () => {
-      watched?.removeEventListener("click", pressed, true);
-      try {
-        watched = frame.contentDocument;
-      } catch {
-        watched = null;
-      }
-      watched?.addEventListener("click", pressed, true);
-    };
-    attach();
-    // The page loading again (a press that goes to another page) is watched too.
-    frame.addEventListener("load", attach);
-    return () => {
-      watched?.removeEventListener("click", pressed, true);
-      frame.removeEventListener("load", attach);
-    };
-  }, [usingId]);
-  // What the page is in now, kept as a screen beside the one it began from: the same page, and the steps that reach it, played again each time it is drawn so it stays
-  // as current as the code. Using it ends; the new screen is selected, to be picked from, its layers read, and lifted out of like any other.
-  const keepState = (id: string) => {
-    const copy = copyOf.get(id);
-    const mine = pieceByKey(id);
-    if (!copy || !recorded.current.length) return;
-    const began = mine?.kind === "state" && mine.state ? mine.state : null;
-    // A page that keeps what is open in its address (`useStudioState`, team-conventions) has written it there: the state is then those settings, a declared
-    // screen, with nothing pressed to reach it, so it is drawn like any other screen (the screens page included) and a link opens it. A page that wrote
-    // nothing, or went to another page, is kept as before: its presses, played again each time.
-    const before = addressBefore.current;
-    const now = addressOf(frames.current.get(id));
-    const written = writtenBetween(before, now);
-    const declared = Object.keys(written).length > 0;
-    const settings = Object.fromEntries(Object.entries({ ...(began?.params ?? copy.screen.params), ...written }).filter((entry): entry is [string, string] => entry[1] !== null));
-    const origin = began?.origin ?? id;
-    const beside = pieces.filter((piece) => piece.kind === "state" && piece.state?.origin === origin).length;
-    // Named after the last thing pressed that has words ("Payment · Add card"), and numbered only when it has none or the name is taken.
-    const after = [...recordedWords.current].reverse().find(Boolean);
-    const taken = new Set(pieces.map((piece) => piece.label));
-    const named = after ? `${copy.screen.name} · ${after}` : `${copy.screen.name} · state ${beside + 1}`;
-    let label = named;
-    for (let n = 2; taken.has(label); n++) label = `${named} ${n}`;
-    const state: Piece = {
-      id: newId(),
-      kind: "state",
-      story: "",
-      label,
-      props: {},
-      width: copy.device.width,
-      height: Math.round(pageHeight(origin)),
-      state: declared ? { url: began?.url ?? copy.screen.url ?? base, params: settings, steps: began?.steps ?? [], origin } : { url: began?.url ?? copy.screen.url ?? base, params: began?.params ?? copy.screen.params, steps: [...(began?.steps ?? []), ...recorded.current], origin },
-    };
-    setUsing(null);
-    const world = { x: at(origin).x + (beside + 1) * (widthOf(origin) + DEVICE_GAP), y: at(origin).y };
-    const kept = putDown(state, world, false);
-    // The result is shown and its name is ready to be typed over: Return keeps the name it was given.
-    bringIntoView({ ...world, width: widthOf(origin), height: state.height * SCREEN_SCALE });
-    setRenaming(kept);
-  };
-  // The screen being previewed, as it is now (the page and every option chosen), put on the canvas beside it: the same page with the options as its address, so it is as
-  // live as the prototype and nothing is a picture. Said in a line, since the preview stays open for the next one.
-  const copyToCanvas = () => {
-    if (!interact) return;
-    const copy = copyOf.get(interact.id);
-    const mine = pieceByKey(interact.id);
-    if (!copy) return;
-    const began = mine?.kind === "state" && mine.state ? mine.state : null;
-    const origin = began?.origin ?? interact.id;
-    const params = { ...(began?.params ?? copy.screen.params), ...(prototypeControls ? controlParams(prototypeControls.controls, prototypeControls.values) : {}) };
-    delete params["studio-state"];
-    const said = describeValues(prototypeControls?.controls ?? null, prototypeControls?.values ?? {});
-    const taken = new Set(pieces.map((piece) => piece.label));
-    const named = said.length ? `${copy.screen.name} · ${said.join(" · ")}` : `${copy.screen.name} · copy`;
-    let label = named;
-    for (let n = 2; taken.has(label); n++) label = `${named} ${n}`;
-    const state: Piece = {
-      id: newId(),
-      kind: "state",
-      story: "",
-      label,
-      props: {},
-      width: copy.device.width,
-      height: Math.round(pageHeight(origin)),
-      state: { url: began?.url ?? copy.screen.url ?? base, params, steps: began?.steps ?? [], origin },
-    };
-    // Beside the screen it is of, past anything already there.
-    const [w, h] = [widthOf(origin), state.height * SCREEN_SCALE];
-    const y = at(origin).y;
-    const blocked = (x: number) =>
-      copies.some(({ id }) => {
-        const spot = at(id);
-        return x < spot.x + widthOf(id) + DEVICE_GAP / 2 && x + w > spot.x - DEVICE_GAP / 2 && y < spot.y + heightOf(id) && y + h > spot.y;
-      });
-    let x = at(origin).x + w + DEVICE_GAP;
-    for (let tries = 0; blocked(x) && tries < 80; tries++) x += w + DEVICE_GAP;
-    putDown(state, { x, y }, false);
-    notify(`Added ${label}`);
-  };
-  // A recorded flow put on the canvas: a section named for it, and in it each screen live (the prototype at its address, a dialog's presses played), one after another, each at
-  // the height it needs and joined to the one before by an arrow that says what was pressed. Below everything already there.
-  // The breakpoint a flow on the canvas was made at: its screens' width, else the canvas's.
-  const deviceOfFlow = (section: CanvasFrame | null | undefined) => {
-    const width = section ? pieces.find((piece) => piece.parent === section.id && piece.kind === "state")?.width : undefined;
-    return DEVICES.find((one) => one.width === width) ?? device;
-  };
-  const placeFlow = (made: RecordedFlow, existing?: CanvasFrame, on?: Device) => {
-    const origin = copyKey(devices[0].id, flow.screens[0]?.id ?? "");
-    if (!made.screens.length || !copyOf.has(origin)) return;
-    // The breakpoint the flow was made at, which is its screens' size; the canvas's own first device when none was chosen.
-    const size = on ?? copyOf.get(origin)!.device;
-    const wide = size.width * SCREEN_SCALE;
-    const phone = size.height;
-    // Each screen is a phone tall; pulling its bottom edge (or twice on it) opens it out to the page's full height.
-    const heights = made.screens.map(() => phone);
-    const pad = DEVICE_GAP;
-    // A flow changed in the viewer goes where it was; a new one goes below everything there.
-    const left = existing ? existing.x + pad : at(origin).x;
-    const top = existing ? existing.y + pad + LABEL_HEIGHT : Math.max(...copies.map((one) => at(one.id).y + heightOf(one.id)), 0) + DEVICE_GAP * 3 + LABEL_HEIGHT;
-    const section: CanvasFrame = {
-      ...existing,
-      id: existing?.id ?? `frame-${Math.random().toString(36).slice(2, 8)}`,
-      section: true,
-      name: made.name,
-      x: left - pad,
-      y: top - LABEL_HEIGHT - pad,
-      width: made.screens.length * wide + (made.screens.length - 1) * DEVICE_GAP + pad * 2,
-      height: flowSectionHeight(made.screens.map((screen, index) => ({ tall: heights[index] * SCREEN_SCALE, noted: !!screen.note }))),
-    };
-    const made_: Piece[] = made.screens.map((screen, index) => ({
-      id: newId(),
-      kind: "state",
-      story: screen.note,
-      label: screen.label,
-      props: {},
-      width: size.width,
-      height: heights[index],
-      parent: section.id,
-      state: { url: screen.url, params: screen.params, steps: screen.steps, origin, ...(screen.height > phone ? { full: Math.round(screen.height) } : {}), ...(screen.via ? { via: { words: screen.via.words, selector: screen.via.selector } } : {}) },
-    }));
-    made_.forEach((piece, index) => {
-      const words = made.screens[index].via?.words;
-      if (index && piece.state) piece.state.follows = { id: made_[index - 1].id, label: words ? `Tap ${words}` : "" };
-    });
-    // The screens it had before are replaced by these.
-    const gone = new Set(existing ? pieces.filter((piece) => piece.parent === existing.id && piece.kind === "state").map((piece) => piece.id) : []);
-    setShapes((was) => (existing ? was.map((one) => (one.id === existing.id ? section : one)) : [...was, section]));
-    setOffsets((was) => ({ ...Object.fromEntries(Object.entries(was).filter(([key]) => ![...gone].some((old) => key === copyKey("stage", old)))), ...Object.fromEntries(made_.map((piece, index) => [copyKey("stage", piece.id), { x: left + index * (wide + DEVICE_GAP), y: top - LABEL_HEIGHT }])) }));
-    setPieces((was) => [...was.filter((piece) => !gone.has(piece.id)), ...made_]);
-    bringIntoView({ x: section.x, y: section.y, width: section.width, height: section.height });
-  };
-  // A recorded flow's section has the same padding above its screens as the others: one made with room for a heading that is no longer there is trimmed to that. And one
-  // that was locked (it was, for a while) is let go of, so it and its screens can be selected.
-  useEffect(() => {
-    if (viewOnly) return;
-    const fixes = new Map<string, number>();
-    for (const one of shapes) {
-      if (!one.section) continue;
-      const states = pieces.filter((piece) => piece.parent === one.id && piece.kind === "state");
-      if (!states.length) continue;
-      const tops = states.map((piece) => offsets[copyKey("stage", piece.id)]?.y).filter((y): y is number => typeof y === "number");
-      const extra = tops.length ? Math.round(Math.min(...tops) - one.y - DEVICE_GAP) : 0;
-      if (one.locked || extra > 1) fixes.set(one.id, extra > 1 ? extra : 0);
-    }
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (fixes.size) setShapes((was) => was.map((one) => (fixes.has(one.id) ? { ...one, locked: false, y: one.y + fixes.get(one.id)!, height: one.height - fixes.get(one.id)! } : one)));
-  }, [shapes, pieces, offsets, viewOnly]);
-  // The flows sit below the prototype's own screens, which are laid out from what is measured of their pages: when those grow (or the canvas comes to a version with more of
-  // them than there were when the flow was put down) a flow can end up under them. It goes down, with its screens, to just clear of them.
-  useEffect(() => {
-    if (viewOnly || !revealed) return;
-    const map = copies.filter(({ id }) => !isPiece(id) && placed.has(id));
-    const flows = shapes.filter((one) => isFlow(one) && !one.parent);
-    if (!map.length || !flows.length) return;
-    const left = Math.min(...map.map(({ id }) => at(id).x));
-    const right = Math.max(...map.map(({ id }) => at(id).x + widthOf(id)));
-    const top = Math.min(...map.map(({ id }) => at(id).y));
-    const bottom = Math.max(...map.map(({ id }) => at(id).y + heightOf(id)));
-    const under = flows.filter((one) => one.x < right && one.x + one.width > left && one.y + one.height > top);
-    const need = Math.round(bottom + DEVICE_GAP * 2 - Math.min(...under.map((one) => one.y)));
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (under.length && need > 1) moveBy(Object.fromEntries(under.map((one) => [`frame:${one.id}`, { dx: 0, dy: need }])));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [revealed, viewOnly, shapes, offsets, pageHeights]);
-  // Playing a flow is using its first screen, as the Interact button does: the prototype opens, centred and large, from the start.
-  const playFlow = (section: CanvasFrame) => {
-    const first = pieces.filter((piece) => piece.parent === section.id && piece.kind === "state").sort((a, b) => at(copyKey("stage", a.id)).x - at(copyKey("stage", b.id)).x)[0];
-    if (first) openInteract(copyKey("stage", first.id));
-  };
-  // A flow taken off the canvas: its section and the screens in it.
-  const deleteFlow = (section: CanvasFrame) => {
-    const gone = new Set(pieces.filter((piece) => piece.parent === section.id).map((piece) => piece.id));
-    setShapes((was) => was.filter((one) => one.id !== section.id));
-    setPieces((was) => was.filter((piece) => !gone.has(piece.id)));
-    setOffsets((was) => Object.fromEntries(Object.entries(was).filter(([key]) => ![...gone].some((id) => key === copyKey("stage", id)))));
-    setSelected((now) => (now && [...gone].some((id) => now === copyKey("stage", id)) ? null : now));
-  };
+  const { bringIntoView, copyToCanvas, deleteFlow, deviceOfFlow, keepState, optionsOpen, placeFlow, playFlow, previewOptions, recordedCount, setOptionsOpen, setPreviewOptions } = useFlows({ at, base, box, camera, copies, copyOf, device, devices, dock, flow, frames, heightOf, interact, isFlow, loadedId, moveBy, newId, notify, offsets, openInteract, pageHeight, pageHeights, pieceByKey, pieces, placed, previewFrame, previewParams, prototypeControls, putDown, revealed, setOffsets, setPieces, setRenaming, setSelected, setShapes, setUsing, shapes, toldParams, usingId, viewOnly, widthOf });
   // A flow on the canvas as the viewer opens it: its states left to right, each with what was pressed to come to it.
   const flowOf = (section: CanvasFrame): RecordedFlow => {
     const states = pieces.filter((piece) => piece.parent === section.id && piece.kind === "state" && piece.state).sort((a, b) => at(copyKey("stage", a.id)).x - at(copyKey("stage", b.id)).x);
@@ -3677,18 +2976,6 @@ export function FlowCanvas({
         via: piece.state!.via ? { ...piece.state!.via, from: piece.state!.follows?.id ?? null } : null,
       })),
     };
-  };
-  // Pans, as little as it takes, so a rectangle of the canvas is in the room the panels leave; one wider or taller than the room has its top left in view.
-  const bringIntoView = (world: { x: number; y: number; width: number; height: number }) => {
-    const rect = box.current?.getBoundingClientRect();
-    if (!rect) return;
-    const now = camera.target;
-    const room = { left: dock.left + INSET.side, right: rect.width - dock.right - INSET.side, top: INSET.top, bottom: rect.height - INSET.side };
-    const shown = { left: world.x * now.scale + now.x, top: world.y * now.scale + now.y };
-    const size = { width: world.width * now.scale, height: world.height * now.scale };
-    const across = shown.left < room.left || size.width > room.right - room.left ? room.left - shown.left : shown.left + size.width > room.right ? room.right - (shown.left + size.width) : 0;
-    const down = shown.top < room.top || size.height > room.bottom - room.top ? room.top - shown.top : shown.top + size.height > room.bottom ? room.bottom - (shown.top + size.height) : 0;
-    if (across || down) camera.set({ ...now, x: now.x + across, y: now.y + down }, { glide: true });
   };
   const addText = (clientX: number, clientY: number) => {
     const id = putDown({ id: newId(), kind: "text", story: "", label: "Text", props: { text: "Text" }, width: 120, height: 32 }, worldAt(clientX, clientY), false);
@@ -4002,200 +3289,7 @@ export function FlowCanvas({
       </Fragment>
     );
   };
-  // While placing, the element a click would pin to is outlined under the pointer, in its screen's own pixels so it
-  // stays on it as the canvas moves. Asked for at most once a frame; a late answer is shown and the pointer's new place asked for.
-  const [aimed, setTarget] = useState<{ copyId: string; box: Box } | null>(null);
-  const target = aimed && copyOf.has(aimed.copyId) ? aimed : null;
-  const pointer = useRef<{ x: number; y: number } | null>(null);
-  const asking = useRef(0);
-  /** When the canvas was last scrolled: a pointer that hasn't moved but has screens sliding under it isn't asked what is beneath it. */
-  const wheeledAt = useRef(0);
-  // ⌘ held: reach the element at the very bottom, not the top-level group (as in Figma).
-  const reaching = useRef(false);
-  // A text or an image put on the canvas is one thing: pointing at or tapping it is the layer, never the element it happens to be drawn with.
-  // A component put on the canvas is one thing too, until it is entered (a double tap) to reach what it is made of.
-  const [entered, setEntered] = useState<string | null>(null);
-  const enteredNow = useRef<string | null>(null);
-  useEffect(() => {
-    if (entered && selected !== entered && !picked) {
-      const frame = requestAnimationFrame(() => {
-        enteredNow.current = null;
-        setEntered(null);
-      });
-      return () => cancelAnimationFrame(frame);
-    }
-    return undefined;
-  });
-  const pieceComponent = (id: string) => {
-    const piece = pieceByKey(id);
-    return piece && !piece.kind && !isMaster(piece) ? [piece.component ?? piece.label] : undefined;
-  };
-  // A text, an image or a component put on the canvas is one thing: an instance, selected whole (its width and height handles, its props, its place in the layers),
-  // and moved, resized and changed on its own, whatever else of the same component is on the canvas. Its inside is reached by entering it (a double tap) or with ⌘ held (`deep`).
-  // A fork is the same: a tap selects it whole, and a double tap goes in one layer (to its top element); then a double tap goes in again, as with groups.
-  const isLayer = (id: string, deep = false) => {
-    const piece = pieceByKey(id);
-    // A fork with an element picked in it is entered, however that came about (a layer chosen, not a double tap): hovering and tapping reach its other elements.
-    const inside = isMaster(piece) && picked?.copyId === id;
-    return !!piece && piece.kind !== "state" && (!!piece.kind || (enteredNow.current !== id && !deep && !inside));
-  };
-  // Goes into a fork one layer: its top element (what its own layers begin with) is picked, and what is pressed inside it is picked from here on.
-  const enterFork = async (id: string) => {
-    const page = pageFor(id);
-    const part = await page?.partOf("[data-stage] > :first-child");
-    if (!page || !part) return;
-    const frame = frames.current.get(id) ?? null;
-    enteredNow.current = id;
-    setEntered(id);
-    setPickedOn({ selector: part.selector, copyId: id });
-    pickingNow.current?.onPick(frame, part, frame ? null : page.scope);
-  };
-  const pickHolding = async (id: string, picking: Promise<void>) => {
-    // Nothing is found under a tap on a fork that is selected whole: there is nothing to hold the panel back for.
-    if (!isMaster(pieceByKey(id)) || isLayer(id)) return picking;
-    setTapping(id);
-    await picking.finally(() => setTapping(null));
-  };
-  const point = (at: { x: number; y: number } | null, deep = false) => {
-    pointer.current = at;
-    reaching.current = deep;
-    if (!at) {
-      cancelAnimationFrame(asking.current);
-      asking.current = 0;
-      setTarget(null);
-      return;
-    }
-    if (asking.current) return;
-    asking.current = requestAnimationFrame(() => {
-      asking.current = 0;
-      if (performance.now() - wheeledAt.current < 150) return;
-      const now = pointer.current;
-      const found = now && pointIn(now.x, now.y);
-      if (!found || isLayer(found.copy.id, reaching.current)) return setTarget(null);
-      // Components are told by where the handoff found them, as a page's React tree can't say for the ones the server draws.
-      const wholes = inspect ? componentRoots(inspect.elements) : [];
-      // Placing a comment pins to the deepest element, and handoff picks by section, so both reach all the way in; only editing starts at the group.
-      const deep = reaching.current || placing || !!inspect || altNow.current || writeOn;
-      void Promise.all([found.page.boxAt(found.x, found.y, { deep, groups: !placing, from: picked && !deep && picked.copyId === found.copy.id ? { selector: picked.part.selector } : undefined }), wholes.length && found.frame ? handoffSourceAt(found.frame, found.x, found.y, wholes) : null]).then(([box, whole]) => {
-        // Gone from the canvas meanwhile. Otherwise it is shown even if the pointer has moved on (a page on another address answers a moment later, and dropping every late answer would leave the outline behind until the pointer stopped), and asked again.
-        if (!pointer.current) return;
-        const master = pieceByKey(found.copy.id);
-        const shown = whole ? { ...whole.box, component: true } : box && isComponentPiece(found.copy.id) ? { ...box, component: true } : box ?? (isMaster(master) ? { left: 0, top: 0, width: master!.width, height: master!.height } : null);
-        setTarget(shown ? { copyId: found.copy.id, box: shown } : null);
-        if (pointer.current !== now) repoint.current(pointer.current, reaching.current);
-      });
-    });
-  };
-  useEffect(() => () => cancelAnimationFrame(asking.current), []);
-  // Pressing or letting go of ⌘ with the pointer still re-picks under it. Kept current by an effect, as `point` closes over the view.
-  const repoint = useRef(point);
-  useEffect(() => {
-    repoint.current = point;
-  });
-  // A new selection changes what the pointer's outline means (it was read against the one before): it is asked again.
-  useEffect(() => {
-    if (pointer.current) repoint.current(pointer.current, reaching.current);
-  }, [pickedOn]);
-  useEffect(() => {
-    if (!selecting || placing) return;
-    const change = (event: KeyboardEvent | FocusEvent) => {
-      if (event instanceof KeyboardEvent && event.key !== "Meta" && event.key !== "Control" && event.key !== "Alt") return;
-      if (pointer.current) repoint.current(pointer.current, event instanceof KeyboardEvent && event.type === "keydown");
-    };
-    window.addEventListener("keydown", change);
-    window.addEventListener("keyup", change);
-    window.addEventListener("blur", change);
-    return () => {
-      window.removeEventListener("keydown", change);
-      window.removeEventListener("keyup", change);
-      window.removeEventListener("blur", change);
-    };
-  }, [selecting, placing]);
-  if (!placing && !selecting && aimed) setTarget(null);
-  // Where a spot inside a screen is, on the canvas as it is now and in the window.
-  const onCanvas = (copyId: string, spot: Spot) => toScreen(at(copyId).x + spot.x * SCREEN_SCALE, at(copyId).y + spot.y * SCREEN_SCALE);
-  const inWindow = (point: { x: number; y: number }) => ({ left: origin.left + point.x, top: origin.top + point.y });
-  const openComment = comments?.list.find((item) => item.id === comments.focus?.id);
-  const openAt = found.find((item) => item.id === openComment?.id && pinOn?.id === item.id && pinOn.copyId === item.copyId) ?? found.find((item) => item.id === openComment?.id);
-  const draftAt = found.find((item) => item.key === "draft");
-  // A comment is placed on a copy, from where its elements are (`anchorAt` on a copy page). Only the handoff's inspector reads the running page, and wakes the one screen it is used on.
-  // What Alt shows: from what is selected (an element picked inside a screen, else a screen, else a frame) to what the pointer is over (an element in a
-  // screen, else a screen or a frame). Over nothing, or over the selection itself, it is the room round the selection inside its parent: the frame it is
-  // in, or for an element its screen. All in the canvas's own units; the labels are in pixels of the design.
-  const measuredNow = () => {
-    if (!alt || !cursor) return null;
-    const frameRect = (one: CanvasFrame): Rect => ({ id: `frame:${one.id}`, x: one.x, y: one.y, width: one.width, height: one.height });
-    const screenRect = (id: string): Rect => ({ id, ...at(id), width: widthOf(id), height: heightOf(id) });
-    const inScreen = (id: string, within: Box): Rect => {
-      const spot = at(id);
-      return { id: `part:${id}`, x: spot.x + within.left * SCREEN_SCALE, y: spot.y + within.top * SCREEN_SCALE, width: within.width * SCREEN_SCALE, height: within.height * SCREEN_SCALE };
-    };
-    let from: Rect | null = null;
-    let parent: Rect | null = null;
-    if (picked) {
-      from = inScreen(picked.copyId, picked.part.box);
-      parent = screenRect(picked.copyId);
-    } else if (selected && copyOf.has(selected)) {
-      from = screenRect(selected);
-      const owner = shapes.find((one) => one.id === parentOf(selected));
-      parent = owner ? frameRect(owner) : null;
-    } else if (shape) {
-      const one = shapes.find((item) => item.id === shape);
-      from = one ? frameRect(one) : null;
-    }
-    if (!from) return null;
-    const over = (rect: Rect) => cursor.x >= rect.x && cursor.x <= rect.x + rect.width && cursor.y >= rect.y && cursor.y <= rect.y + rect.height;
-    let to: Rect | null = null;
-    if (target && over(screenRect(target.copyId))) to = inScreen(target.copyId, target.box);
-    else to = [...copies].reverse().map((copy) => screenRect(copy.id)).find(over) ?? [...shapes].reverse().map(frameRect).find(over) ?? null;
-    const itself = !!to && [to.x - from.x, to.y - from.y, to.width - from.width, to.height - from.height].every((n) => Math.abs(n) < 0.5);
-    const pointed = to && !itself ? to : null;
-    const against = pointed ?? parent;
-    return against ? { pointed, spans: measure(from, against) } : null;
-  };
-  // The screen the play button opens: the one selected, or the one an element selected is in (nothing else going on).
-  const interactTarget = picked?.copyId ?? selected;
-  const interactWith = interactTarget && placed.has(interactTarget) && !placing && !interact && !framing ? interactTarget : null;
-  // Zoom and play are offered to the bar above the canvas; play opens whatever is current when it is pressed.
-  const playNow = useRef<() => void>(() => {});
-  useEffect(() => {
-    playNow.current = () => interactWith && openInteract(interactWith);
-  });
-  const canPlay = !!interactWith;
-  useEffect(() => {
-    // Told again only when the zoom changed: a pan leaves it as it was, and the menu that reads it isn't drawn again for nothing.
-    let told = 0;
-    const publish = () => {
-      if (camera.target.scale === told) return;
-      told = camera.target.scale;
-      publishZoom({ scale: camera.target.scale * SCREEN_SCALE, zoomIn: () => zoomControls.current.zoomIn(), zoomOut: () => zoomControls.current.zoomOut(), reset: () => zoomControls.current.reset(), fit: () => zoomControls.current.fit(), play: canPlay ? () => playNow.current() : null });
-    };
-    publish();
-    return camera.subscribeFrame(publish);
-  }, [camera, canPlay]);
-  // Pins and notes already there are placed on copies as well, from where the element they name is in the copy.
-  const asCopies = copiesChosen;
-  // A working copy's screens are made by ONE running app (the prototype's own /screens page, out of sight) instead of an app each: it reads each screen into a
-  // copy, and is let go of when they are all in. The screens are drawn from the copies, as everywhere else on the canvas.
-  // A prototype says it has the page (`"screensPage": true` in its studio.json), for a working copy and a pushed version alike: a pushed one is a static
-  // export, its /screens page a file of its own. Nothing is loaded for its screens until its studio.json has been read, so none starts down the slower way first.
-  const working = base.endsWith("/v0-0");
-  const studioText = useVersionFile(base, "studio.json");
-  const screensPage = useMemo(() => {
-    try {
-      return (JSON.parse(studioText ?? "null") as { screensPage?: unknown } | null)?.screensPage === true;
-    } catch {
-      return false;
-    }
-  }, [studioText]);
-  const oneApp = screensPage;
-  // Known once its studio.json has been read: until then no screen starts loading, in case it is to come from the one app.
-  const probed = studioText !== undefined;
-  // Where the one app is: a working copy's dev server, reached through the studio (`go`), or the pushed version's own file.
-  const snapshotScript = `${typeof window === "undefined" ? "" : window.location.origin}/studio-snapshot.js`;
-  const screensAddress = working ? `${base}?go=${encodeURIComponent(`/screens?studio&snapshot=${snapshotScript}`)}` : `${base.replace(/\/$/, "")}/screens?studio&snapshot=${encodeURIComponent(snapshotScript)}`;
-  // Where a copy's fonts are asked for: a dev server's through the studio, which says they may be used; a pushed version's are on the studio's own address already.
-  const screensTo = (origin: string) => (working ? base.replace(/\/$/, "") : origin);
+  const { asCopies, draftAt, enterFork, enteredNow, inWindow, isLayer, measuredNow, onCanvas, oneApp, openAt, openComment, pickHolding, pieceComponent, point, probed, screensAddress, screensTo, setTarget, target, wheeledAt } = useDevPicking({ alt, altNow, at, base, camera, comments, copies, copiesChosen, copyOf, cursor, found, frames, framing, heightOf, inspect, interact, isComponentPiece, openInteract, origin, pageFor, parentOf, picked, pickedOn, pickingNow, pieceByKey, pinOn, placed, placing, pointIn, selected, selecting, setPickedOn, setTapping, shape, shapes, toScreen, widthOf, writeOn, zoomControls });
   // Any other working copy runs on a dev server the studio can't look into: a few hidden frames read its screens through the prototype's bridge, in turn, instead of every screen being a live app at once.
   // The one-app page makes the screens of the flow; recorded screens (addresses of their own) are still read through the bridge.
   const bridgeOn = probed && base.endsWith("/v0-0");
