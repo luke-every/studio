@@ -1,0 +1,229 @@
+// The studio's star, in 3D: a soft four-pointed star with a pearly, iridescent finish, drawn by one WebGL shader with no
+// library. Plain JavaScript, so the Mac app's loading page (desktop/main.cjs) can put the same file inline before the
+// studio is running; in the studio it is used through components/ui/studio-star.tsx.
+//
+// The shape is made the way the picture is: a flat outline first (four tapered arms joined by smooth curved sides, each
+// tip leaning a little clockwise), then inflated, puffy in the middle and a round tube at each tip. The colour is a
+// lavender-silver base whose sheen shifts through pink, cyan and mint with the angle of the surface, under soft studio
+// lights, so it changes as the star turns.
+//
+// Motion: it sways gently and every SPIN_EVERY it turns once round, easing in and out. With reduced motion it holds
+// still at a slight angle and only its sheen drifts.
+
+/** One full turn, then a rest, in seconds. */
+const SPIN_EVERY = 2.6;
+/** How long the turn itself takes, in seconds. */
+const SPIN_TAKES = 1.5;
+
+const VERTEX = `attribute vec2 p; void main() { gl_Position = vec4(p, 0.0, 1.0); }`;
+
+const FRAGMENT = `
+precision highp float;
+uniform vec2 u_res;
+uniform float u_time;
+uniform float u_yaw;
+uniform float u_pitch;
+
+mat2 rot(float a) { float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
+
+float smin(float a, float b, float k) {
+  float h = max(k - abs(a - b), 0.0) / k;
+  return min(a, b) - h * h * k * 0.25;
+}
+
+// A 2D capsule along +y from the origin (radius r1) to h (radius r2).
+float arm(vec2 p, float r1, float r2, float h) {
+  p.x = abs(p.x);
+  float b = (r1 - r2) / h;
+  float a = sqrt(1.0 - b * b);
+  float k = dot(p, vec2(-b, a));
+  if (k < 0.0) return length(p) - r1;
+  if (k > a * h) return length(p - vec2(0.0, h)) - r2;
+  return dot(p, vec2(a, b)) - r1;
+}
+
+// The outline: four arms, the vertical pair a touch longer, joined smoothly so the sides curve in.
+float outline(vec2 q) {
+  float k = 0.34;
+  float d = arm(q, 0.25, 0.052, 1.0);
+  d = smin(d, arm(-q, 0.25, 0.052, 1.0), k);
+  d = smin(d, arm(vec2(q.y, q.x), 0.25, 0.052, 0.96), k);
+  d = smin(d, arm(vec2(q.y, -q.x), 0.25, 0.052, 0.96), k);
+  return d;
+}
+
+float map(vec3 p) {
+  p.yz = rot(u_pitch) * p.yz;
+  p.xz = rot(u_yaw) * p.xz;
+  vec2 q = p.xy;
+  // Tilted a little, as the picture is, and swirled so each tip leans clockwise.
+  q = rot(-0.12) * q;
+  q = rot(-0.2 * length(q)) * q;
+  float d2 = outline(q);
+  // Inflated: thick in the middle, a round tube at the tips.
+  float r = 0.05 + 0.2 * exp(-dot(q, q) * 2.6);
+  float e = d2 + r;
+  float d = (e > 0.0 ? length(vec2(e, p.z)) : abs(p.z)) - r;
+  return d * 0.7;
+}
+
+vec3 normalAt(vec3 p) {
+  vec2 e = vec2(0.0015, 0.0);
+  return normalize(vec3(
+    map(p + e.xyy) - map(p - e.xyy),
+    map(p + e.yxy) - map(p - e.yxy),
+    map(p + e.yyx) - map(p - e.yyx)));
+}
+
+// A soft studio: bright from above, two long highlights, a cool floor.
+float studio(vec3 r) {
+  float e = 0.42 + 0.5 * smoothstep(-0.35, 0.85, r.y);
+  e += 1.1 * pow(max(dot(r, normalize(vec3(-0.55, 0.65, 0.55))), 0.0), 14.0);
+  e += 0.7 * pow(max(dot(r, normalize(vec3(0.75, -0.15, 0.65))), 0.0), 28.0);
+  e += 0.35 * pow(max(dot(r, normalize(vec3(0.1, 0.2, 1.0))), 0.0), 6.0);
+  return e;
+}
+
+void main() {
+  vec2 uv = (gl_FragCoord.xy * 2.0 - u_res) / min(u_res.x, u_res.y);
+  vec3 ro = vec3(0.0, 0.0, 3.4);
+  vec3 rd = normalize(vec3(uv * 0.4, -1.0));
+  float t = 0.0;
+  float closest = 1e9;
+  bool hit = false;
+  for (int i = 0; i < 96; i++) {
+    float d = map(ro + rd * t);
+    closest = min(closest, d);
+    if (d < 0.0008 * t) { hit = true; break; }
+    t += d;
+    if (t > 6.0) break;
+  }
+  // The edge, smoothed over about a pixel, against a clear background.
+  float pixel = 2.0 * 0.4 * 3.4 / min(u_res.x, u_res.y);
+  float alpha = hit ? 1.0 : 1.0 - smoothstep(0.0, pixel * 1.4, closest / 0.7);
+  if (alpha <= 0.0) { gl_FragColor = vec4(0.0); return; }
+
+  vec3 p = ro + rd * t;
+  vec3 n = normalAt(p);
+  vec3 v = -rd;
+  vec3 r = reflect(rd, n);
+  float facing = clamp(dot(n, v), 0.0, 1.0);
+  float fresnel = pow(1.0 - facing, 3.0);
+  // How tucked in a point is: the curves where the arms meet are a little darker.
+  float ao = clamp(0.55 + 0.45 * map(p + n * 0.12) / 0.084, 0.0, 1.0);
+
+  float env = studio(r);
+  // The sheen: a hue that turns with the surface's angle to you and to the lights, drifting slowly.
+  float h = facing * 1.35 + r.x * 0.32 + r.y * 0.22 + u_time * 0.03;
+  vec3 sheen = 0.5 + 0.5 * cos(6.28318 * (h + vec3(0.0, 0.33, 0.67)));
+  sheen = mix(sheen, vec3(1.0), 0.42);
+  vec3 base = vec3(0.8, 0.78, 0.94);
+
+  vec3 col = base * (0.38 + 0.6 * env);
+  col = mix(col, sheen * (0.55 + 0.55 * env), 0.5);
+  col *= mix(0.78, 1.0, ao);
+  col += vec3(1.0, 0.98, 1.0) * pow(max(dot(r, normalize(vec3(-0.55, 0.65, 0.55))), 0.0), 60.0) * 0.9;
+  col = mix(col, vec3(0.86, 0.9, 1.0), fresnel * 0.45);
+  col = clamp(col, 0.0, 1.0);
+  gl_FragColor = vec4(col * alpha, alpha);
+}
+`;
+
+function easeInOutExpo(x) {
+  if (x <= 0) return 0;
+  if (x >= 1) return 1;
+  return x < 0.5 ? Math.pow(2, 20 * x - 10) / 2 : (2 - Math.pow(2, -20 * x + 10)) / 2;
+}
+
+function compile(gl, type, source) {
+  const shader = gl.createShader(type);
+  gl.shaderSource(shader, source);
+  gl.compileShader(shader);
+  if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(shader) || "shader");
+  return shader;
+}
+
+/**
+ * Draws the star into `canvas`, filling it, until stop(). running(false) holds it on the frame it shows (while it fades
+ * out, say) and running(true) carries on. Returns null where WebGL isn't available, so the caller can show the flat
+ * picture instead.
+ * @param {HTMLCanvasElement} canvas
+ * @returns {null | { stop: () => void, running: (on: boolean) => void }}
+ */
+export function mountStar(canvas) {
+  const gl = canvas.getContext("webgl", { premultipliedAlpha: true, alpha: true, antialias: false });
+  if (!gl) return null;
+  let program;
+  try {
+    program = gl.createProgram();
+    gl.attachShader(program, compile(gl, gl.VERTEX_SHADER, VERTEX));
+    gl.attachShader(program, compile(gl, gl.FRAGMENT_SHADER, FRAGMENT));
+    gl.linkProgram(program);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return null;
+  } catch {
+    return null;
+  }
+  gl.useProgram(program);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+  const at = gl.getAttribLocation(program, "p");
+  gl.enableVertexAttribArray(at);
+  gl.vertexAttribPointer(at, 2, gl.FLOAT, false, 0, 0);
+  const res = gl.getUniformLocation(program, "u_res");
+  const time = gl.getUniformLocation(program, "u_time");
+  const yaw = gl.getUniformLocation(program, "u_yaw");
+  const pitch = gl.getUniformLocation(program, "u_pitch");
+
+  const still = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const size = () => {
+    const ratio = Math.min(window.devicePixelRatio || 1, 2);
+    const width = Math.max(1, Math.round(canvas.clientWidth * ratio));
+    const height = Math.max(1, Math.round(canvas.clientHeight * ratio));
+    if (canvas.width !== width || canvas.height !== height) {
+      canvas.width = width;
+      canvas.height = height;
+    }
+    gl.viewport(0, 0, width, height);
+    gl.uniform2f(res, width, height);
+  };
+  const resized = new ResizeObserver(size);
+  resized.observe(canvas);
+  size();
+
+  const started = performance.now();
+  let frame = 0;
+  let on = true;
+  const draw = (now) => {
+    if (!on) return;
+    const seconds = (now - started) / 1000;
+    if (still.matches) {
+      gl.uniform1f(yaw, 0.35);
+      gl.uniform1f(pitch, 0.12);
+    } else {
+      const turn = easeInOutExpo(((seconds % SPIN_EVERY) / SPIN_TAKES));
+      gl.uniform1f(yaw, turn * Math.PI * 2 + 0.3 * Math.sin(seconds * 0.9));
+      gl.uniform1f(pitch, 0.12 + 0.08 * Math.sin(seconds * 0.7));
+    }
+    gl.uniform1f(time, seconds);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    frame = requestAnimationFrame(draw);
+  };
+  frame = requestAnimationFrame(draw);
+
+  return {
+    stop() {
+      on = false;
+      cancelAnimationFrame(frame);
+      resized.disconnect();
+      gl.getExtension("WEBGL_lose_context")?.loseContext();
+    },
+    running(next) {
+      if (next === on) return;
+      on = next;
+      cancelAnimationFrame(frame);
+      if (on) frame = requestAnimationFrame(draw);
+    },
+  };
+}
