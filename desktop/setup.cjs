@@ -6,8 +6,10 @@
  *
  *   Git            Apple's developer tools, which Studio and every prototype use
  *   Claude Code    the Claude panel runs it; it asks for its own sign-in the first time the panel opens
- *   GitHub         a sign-in as yourself (GitHub's device flow): the content, the conventions and the website, and pushes in your name
  *   Studio password  the shared one: it fetches the settings a studio on a Mac shares with the deployed one (src/app/skill/app)
+ *   GitHub         a sign-in as yourself (GitHub's device flow): the content, the conventions and the website, and pushes in your name.
+ *                  Someone not yet let into the studio's repositories asks from here; whoever owns them allows it from the studio's
+ *                  notifications, and the invitations are accepted by themselves.
  *   Workspace      team-conventions and the website, cloned with that sign-in, and the website's packages
  *   Skills         the team's skills linked into ~/.claude/skills, so Update changes them at once
  */
@@ -18,7 +20,7 @@ const { homedir } = require("node:os");
 const { join } = require("node:path");
 
 /** Studio's GitHub app (an OAuth app with Device Flow on). Public: a device-flow app has no secret. */
-const GITHUB_CLIENT_ID = "";
+const GITHUB_CLIENT_ID = "Ov23li6kjTK3dqgtnBRj";
 /** The deployed studio: links made on a Mac point at it, and its password unlocks the shared settings. */
 const LIVE = "every-studio.vercel.app";
 /** Where prototypes are kept. The rest of the repositories a person needs are cloned below. */
@@ -30,8 +32,8 @@ const WEBSITE_REPO = "Every-Foods/every-website";
 const STEPS = [
   { id: "git", label: "Git" },
   { id: "claude", label: "Claude Code" },
-  { id: "github", label: "GitHub" },
   { id: "password", label: "Studio password" },
+  { id: "github", label: "GitHub" },
   { id: "workspace", label: "Conventions and the website" },
   { id: "skills", label: "Skills" },
 ];
@@ -200,12 +202,12 @@ function makeSetup({ ROOT, STUDIO, WORKSPACE, SETTINGS, NODE, LOGS }) {
         return new Promise((resolve) => (waiting = { actions, resolve }));
       },
       /** Waits for a button, or until `check` comes true (it is asked every few seconds). */
-      async waitOr(check, ...actions) {
+      async waitOr(check, every, ...actions) {
         const pressed = this.wait(...actions);
         let done = false;
         const polled = (async () => {
           while (!done) {
-            await pause(3000);
+            await pause(every);
             if (!done && (await check())) return { action: "checked" };
           }
           return null;
@@ -232,7 +234,7 @@ function makeSetup({ ROOT, STUDIO, WORKSPACE, SETTINGS, NODE, LOGS }) {
       await ui.show();
       for (;;) {
         ui.set("git", { state: "you", detail: "Studio and every prototype use Git. It comes with Apple's developer tools.", action: { id: "git-install", label: "Install" } });
-        const { action } = await ui.waitOr(() => works(env, "git", ["--version"]), "git-install");
+        const { action } = await ui.waitOr(() => works(env, "git", ["--version"]), 3000, "git-install");
         if (action === "checked") return;
         void run(env, "/usr/bin/xcode-select", ["--install"]).catch(() => {});
         ui.set("git", { state: "doing", detail: "Finish installing in the window Apple opened. Studio carries on by itself." });
@@ -283,23 +285,42 @@ function makeSetup({ ROOT, STUDIO, WORKSPACE, SETTINGS, NODE, LOGS }) {
           saveToken(token);
           login = (await (await github("/user", token)).json()).login;
         }
-        const missing = [];
-        for (const repo of [CONTENT_REPO, CONVENTIONS_REPO, WEBSITE_REPO]) {
-          const response = await github(`/repos/${repo}`, token).catch(() => null);
-          if (!response?.ok) missing.push(repo);
-        }
+        const missing = await cannotOpen(token);
         if (!missing.length) {
           done(token);
           return `Signed in as ${login}`;
         }
         await ui.show();
-        ui.set("github", {
-          state: "you",
-          detail: `Signed in as ${login}, who can't open ${missing.join(", ")} yet. Ask to be added to ${missing.length === 1 ? "it" : "them"} on GitHub, then check again.`,
-          action: { id: "github-check", label: "Check again" },
-          second: { id: "github-other", label: "Use another account" },
-        });
-        const { action } = await ui.wait("github-check", "github-other");
+        const ours = missing.filter((repo) => repo !== WEBSITE_REPO);
+        let action;
+        if (missing.includes(WEBSITE_REPO)) {
+          // The website is the company's: nobody in the studio can let them in.
+          ui.set("github", {
+            state: "you",
+            detail: `Signed in as ${login}, who can't open ${WEBSITE_REPO} from Studio. If you can open it on github.com, an Every-Foods owner needs to allow Studio (the org's third-party access); otherwise ask for access to it. Then check again.`,
+            action: { id: "github-check", label: "Check again" },
+            second: { id: "github-other", label: "Use another account" },
+          });
+          ({ action } = await ui.wait("github-check", "github-other"));
+        } else {
+          ui.set("github", { state: "doing", detail: "Asking to join the studio" });
+          const asked = await fetch(`https://${LIVE}/skill/app/access`, {
+            method: "POST",
+            headers: { "x-studio-password": readSettings().STUDIO_LINK_KEY ?? "", "content-type": "application/json" },
+            body: JSON.stringify({ token }),
+            signal: AbortSignal.timeout(15_000),
+          }).then((response) => response.ok, () => false);
+          ui.set("github", {
+            state: "you",
+            detail: asked
+              ? `Signed in as ${login}. You've asked to join the studio: once you're let in, Studio carries on by itself.`
+              : `Signed in as ${login}, who can't open ${ours.join(" or ")} yet, and the ask to join didn't go through. Check you're online, then try again.`,
+            action: asked ? undefined : { id: "github-check", label: "Try again" },
+            second: { id: "github-other", label: "Use another account" },
+          });
+          // Invitations are accepted as they come; GitHub is asked every 10 seconds, well inside what it allows.
+          ({ action } = asked ? await ui.waitOr(async () => !(await cannotOpen(token)).length, 10_000, "github-other") : await ui.wait("github-check", "github-other"));
+        }
         if (action === "github-other") {
           fs.rmSync(TOKEN, { force: true });
           token = null;
@@ -377,6 +398,32 @@ function makeSetup({ ROOT, STUDIO, WORKSPACE, SETTINGS, NODE, LOGS }) {
       }
     },
   };
+
+  /**
+   * The repositories this sign-in can't open yet. Invitations to them waiting for this person are accepted first: an ask that has been
+   * allowed arrives as one.
+   */
+  async function cannotOpen(token) {
+    const wanted = [CONTENT_REPO, CONVENTIONS_REPO, WEBSITE_REPO];
+    const invitations = await github("/user/repository_invitations", token)
+      .then((response) => (response.ok ? response.json() : []))
+      .catch(() => []);
+    for (const invitation of invitations) {
+      if (wanted.includes(invitation.repository?.full_name)) {
+        await fetch(`https://api.github.com/user/repository_invitations/${invitation.id}`, {
+          method: "PATCH",
+          headers: { authorization: `Bearer ${token}`, accept: "application/vnd.github+json", "user-agent": "Studio" },
+          signal: AbortSignal.timeout(15_000),
+        }).catch(() => {});
+      }
+    }
+    const missing = [];
+    for (const repo of wanted) {
+      const response = await github(`/repos/${repo}`, token).catch(() => null);
+      if (!response?.ok) missing.push(repo);
+    }
+    return missing;
+  }
 
   async function signIn(ui) {
     if (!GITHUB_CLIENT_ID) {

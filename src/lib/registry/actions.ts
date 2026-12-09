@@ -9,6 +9,7 @@ import { LATEST, mintShareToken, resolveShareToken } from "@/lib/share";
 
 import { EDIT_IMAGE_DIR, editsSchema, type Edit } from "@/lib/edits";
 
+import * as access from "./access";
 import * as activity from "./activity";
 import * as canvases from "./canvas";
 import * as comments from "./comments";
@@ -546,6 +547,17 @@ export async function registryStamp() {
 
 export async function listActivity() {
   return attempt(() => activity.readActivity(), []);
+}
+
+/** Who has asked from the Mac app's setup to be let into the studio's repositories, and hasn't been yet. */
+export async function listAccessRequests() {
+  return attempt(async () => (await access.readAccessRequests()).filter((ask) => !ask.allowed), []);
+}
+
+/** Lets them in: invites them to the repositories with this studio's GitHub sign-in (their app accepts by itself). */
+export async function allowAccessRequest(login: string) {
+  if (!/^[a-z\d](?:[a-z\d-]{0,38})$/i.test(login)) return { ok: false as const, error: "That isn't a GitHub username." };
+  return attempt(() => access.allowAccess(login), []);
 }
 
 /** Sends this device a test notification, so a refusal can be seen. */

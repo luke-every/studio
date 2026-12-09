@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 
 import type { Activity } from "./activity";
-import { listActivity } from "./registry/actions";
+import type { AccessRequest } from "./registry/access";
+import { allowAccessRequest, listAccessRequests, listActivity } from "./registry/actions";
 import { sharedRead } from "./shared-read";
 import { useUser } from "./use-user";
 
@@ -43,6 +44,9 @@ const feed = sharedRead(listActivity, {
   },
 });
 const NONE: Activity[] = [];
+/** Who is waiting to be let into the studio's repositories (from the Mac app's setup). */
+const asking = sharedRead(listAccessRequests, { every: REFRESH_MS });
+const NO_ASKS: AccessRequest[] = [];
 
 /**
  * What others have done lately, and how much of it this person hasn't looked
@@ -54,6 +58,7 @@ export function useActivity() {
   const { name } = useUser();
   const seen = useSeen();
   const all = feed.use().value ?? NONE;
+  const asks = asking.use().value ?? NO_ASKS;
 
   const markSeen = useCallback((at: string) => {
     try {
@@ -74,7 +79,16 @@ export function useActivity() {
   const isNew = (item: Activity) => seen !== null && item.at > seen;
   return {
     items: others,
-    unread: others.filter(isNew).length,
+    // An ask waits for an answer, so it counts until it has one.
+    unread: others.filter(isNew).length + asks.length,
+    asks,
+    /** Lets someone in. Says what went wrong, or null. */
+    allow: async (login: string) => {
+      const result = await allowAccessRequest(login);
+      if (!result.ok) return result.error;
+      asking.reload();
+      return null;
+    },
     isNew,
     /** Everything shown so far is now read. */
     readAll: () => all.length && markSeen(all[0].at),
