@@ -35,9 +35,9 @@ const BEFORE_SETTINGS = join(BEFORE, "Studio", ".env.local");
 const BEFORE_CATALOGUE = join(HOME, ".prototype-studio");
 const FOLDERS = ["prototypes", "team-conventions", "every-website-main", "every-website", "design-qa"];
 
-/** Beside the studio on :4747 and its helper on :4748 while the app is tried out. */
-const STUDIO_PORT = 4790;
-const TERMINAL_PORT = 4791;
+/** The studio's own addresses (src/lib/ports.mjs): links to it from a phone, Slack or a review keep working. */
+const STUDIO_PORT = 4747;
+const TERMINAL_PORT = 4748;
 /** What Update follows. */
 const BRANCH = "main";
 
