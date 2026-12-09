@@ -6,6 +6,7 @@ import { MotionPopover } from "@/components/motion";
 import { CodeIcon, ExternalIcon, LinkIcon, ShareIcon, UploadIcon } from "@/components/shell/nav-icons";
 import { IconButton } from "@/components/ui/button";
 import { useStudioActions } from "@/lib/data/studio-store";
+import { publicOrigin } from "@/lib/public-origin";
 import { shareLink } from "@/lib/registry/actions";
 
 import { menuItem } from "@/components/ui/menu-item";
@@ -19,7 +20,7 @@ const item = `${menuItem} text-foreground`;
 export function copyShareLink(slug: string, notify: (message: string, error?: boolean) => void, done: string, { key, canvas, dev, focus }: { key?: string; canvas?: boolean; dev?: boolean; /** A screen or flow of the canvas to open on (the canvas opens too). */ focus?: string } = {}) {
   const link = shareLink(slug, key, dev).then((result) => {
     if (!result.ok) throw new Error(result.error);
-    return `${window.location.origin}${result.value}${focus ? `?focus=${encodeURIComponent(focus)}` : ""}${canvas || focus ? "#canvas" : ""}`;
+    return `${publicOrigin()}${result.value}${focus ? `?focus=${encodeURIComponent(focus)}` : ""}${canvas || focus ? "#canvas" : ""}`;
   });
   const copied =
     typeof ClipboardItem === "undefined"

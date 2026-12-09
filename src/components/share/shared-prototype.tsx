@@ -74,6 +74,7 @@ import { VARIANT_PARAM } from "@/lib/edits";
 import { withParams, type Flow } from "@/lib/flow";
 import type { Person } from "@/lib/registry/types";
 import type { Anchor } from "@/lib/comments";
+import { publicOrigin } from "@/lib/public-origin";
 import { addSharedComment } from "@/lib/registry/actions";
 import { variantOf, type ReviewRequest } from "@/lib/reviews";
 import { useMediaQuery } from "@/lib/use-media-query";
@@ -704,7 +705,7 @@ function Shared({
     onName: user.choose,
   });
   const shareDoc = () => {
-    const link = `${window.location.origin}/d/${token}${languages.length ? `?l=${languages.join(",")}` : ""}`;
+    const link = `${publicOrigin()}/d/${token}${languages.length ? `?l=${languages.join(",")}` : ""}`;
     void navigator.clipboard.writeText(link).then(
       () => notify("Link to the doc copied"),
       () => notify("Couldn't copy the link. Try again.", true),

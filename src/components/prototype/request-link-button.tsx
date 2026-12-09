@@ -6,6 +6,7 @@ import { CheckIcon, LinkIcon } from "@/components/shell/nav-icons";
 import { IconButton } from "@/components/ui/button";
 import { useStudioActions } from "@/lib/data/studio-store";
 import { writeClipboard } from "@/lib/clipboard";
+import { publicOrigin } from "@/lib/public-origin";
 import { requestLink } from "@/lib/registry/actions";
 
 /**
@@ -20,7 +21,7 @@ export function RequestLinkButton({ kind, slug, id, name }: { kind: "review" | "
     const link = requestLink(kind, slug, id, name).then((result) => {
       if (!result.ok) throw new Error(result.error);
       // Where the live address isn't known the link is a path, which is only good on this studio.
-      return result.value.startsWith("/") ? `${window.location.origin}${result.value}` : result.value;
+      return result.value.startsWith("/") ? `${publicOrigin()}${result.value}` : result.value;
     });
     writeClipboard(link).then(
       () => {

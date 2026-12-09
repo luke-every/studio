@@ -2,6 +2,8 @@ import "server-only";
 
 import { createHmac, timingSafeEqual } from "node:crypto";
 
+import { linkSecret } from "@/lib/link-secret";
+
 /**
  * Review links: what a QR code carries so a phone can leave comments.
  *
@@ -15,7 +17,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 const LIFETIME_SECONDS = 60 * 60 * 24;
 
 function sign(slug: string, version: string, expires: number) {
-  const secret = process.env.STUDIO_PASSWORD?.trim() || "studio-open";
+  const secret = linkSecret();
   return createHmac("sha256", secret).update(`review:${slug}:${version}:${expires}`).digest("base64url");
 }
 

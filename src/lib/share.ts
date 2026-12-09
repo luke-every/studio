@@ -2,6 +2,7 @@ import "server-only";
 
 import { createHmac, timingSafeEqual } from "node:crypto";
 
+import { linkSecret } from "@/lib/link-secret";
 import { getPrototype } from "@/lib/registry";
 
 /**
@@ -13,7 +14,7 @@ import { getPrototype } from "@/lib/registry";
  * looking at that version and nothing else in the studio.
  */
 function sign(payload: string, key?: string) {
-  const secret = key || process.env.STUDIO_PASSWORD?.trim() || "studio-open";
+  const secret = key || linkSecret();
   return createHmac("sha256", secret).update(`share:${payload}`).digest("base64url");
 }
 

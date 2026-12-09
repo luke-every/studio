@@ -19,6 +19,8 @@ const nextConfig: NextConfig = {
     NEXT_PUBLIC_STUDIO_CHANGE: (process.env.VERCEL_GIT_COMMIT_MESSAGE ?? "").split("\n")[0],
     NEXT_PUBLIC_STUDIO_REPO: repo,
     NEXT_PUBLIC_STUDIO_BUILT: new Date().toISOString(),
+    // The deployed studio's address, for links made on a Mac (see src/lib/public-origin.ts).
+    NEXT_PUBLIC_STUDIO_URL: (process.env.VERCEL_PROJECT_PRODUCTION_URL ?? "").trim().replace(/^https?:\/\//, "").replace(/\/+$/, ""),
   },
   /**
    * The seed registry in `registry/` is read at runtime whenever the store
