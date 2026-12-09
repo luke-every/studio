@@ -9,7 +9,7 @@ import { useStarts } from "@/lib/terminal";
 import { useUser } from "@/lib/use-user";
 
 import { Logo } from "./logo";
-import { ArchiveIcon, BellIcon, CheckCircleIcon, ComponentIcon, HomeIcon, PlusIcon, ReviewIcon, SearchIcon, SidebarIcon } from "./nav-icons";
+import { ArchiveIcon, BellIcon, CheckCircleIcon, HomeIcon, PlusIcon, ReviewIcon, SearchIcon, SidebarIcon } from "./nav-icons";
 import { groupRows } from "@/lib/collaborate";
 import { useCollaborate } from "@/lib/use-collaborate";
 
@@ -37,8 +37,8 @@ export function hasSidebar(pathname: string) {
   );
 }
 
-/** Local only, like the tabs they replace. */
-const SHOW_TOOLS = process.env.NODE_ENV === "development";
+/** Local only: design QA works on the every-website checkout on this machine. */
+const DESIGN_QA = process.env.NODE_ENV === "development";
 
 // Open or collapsed is the person's, kept in this browser. The server and the first paint are open.
 const KEY = "studio.sidebar";
@@ -218,6 +218,7 @@ export function Sidebar({
               badge={<UnreadBadge count={unread} />}
             />
             <SidebarItem icon={<ReviewIcon />} label="Collaborate" href="/collaborate" active={pathname === "/collaborate"} badge={<UnreadBadge count={needYou} />} />
+            {DESIGN_QA ? <SidebarItem icon={<CheckCircleIcon />} label="Design QA" href="/design-qa" active={pathname.startsWith("/design-qa")} /> : null}
           </div>
 
           <div className="-mx-2 flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-2 [scrollbar-width:none]">
@@ -240,14 +241,6 @@ export function Sidebar({
                 />
               ))}
             </div>
-
-            {SHOW_TOOLS ? (
-              <div className="flex flex-col gap-0.5">
-                <Heading>Tools</Heading>
-                <SidebarItem icon={<CheckCircleIcon />} label="Design QA" href="/design-qa" active={pathname.startsWith("/design-qa")} />
-                <SidebarItem icon={<ComponentIcon />} label="Design system" href="/design-system" active={pathname === "/design-system"} />
-              </div>
-            ) : null}
           </div>
         </nav>
 
