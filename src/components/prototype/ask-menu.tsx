@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import dynamic from "next/dynamic";
 import { createPortal } from "react-dom";
 
 import { CheckIcon, GlobeIcon, ImportIcon, PencilIcon, PlusIcon, ReviewIcon, UndoIcon } from "@/components/shell/nav-icons";
@@ -8,6 +9,7 @@ import { UnreadBadge } from "@/components/shell/notifications-menu";
 import { UserAvatar } from "@/components/shell/user-avatar";
 import { Button, IconButton } from "@/components/ui/button";
 import { Chip, type Tone } from "@/components/ui/chip";
+import { DialogForm } from "@/components/ui/dialog-form";
 import { Stamp } from "@/components/ui/stamp";
 import { languageName } from "@/lib/languages";
 import type { ProcessStep } from "@/lib/process";
@@ -22,6 +24,7 @@ import { keep, kept } from "@/lib/kept";
 import { StepModal, type StepTarget } from "./step-modal";
 
 type RequestKind = "review" | "copy";
+const PushDialog = dynamic(() => import("./push-dialog").then((m) => m.PushDialog), { ssr: false });
 import { useReviews } from "./review-list";
 import { SendCopyDialog } from "./send-copy-dialog";
 import { StoryblokDialog } from "./storyblok-dialog";
@@ -83,6 +86,9 @@ export function WorkflowProvider({ prototype, version, open, children }: { proto
   const [adding, setAdding] = useState(false);
   const [translating, setTranslating] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  // A step that needs a pushed version was picked before there was one: the dialog says so, and its button goes on to the push.
+  const [needsPush, setNeedsPush] = useState(false);
+  const [pushing, setPushing] = useState(false);
   // Read from the start, not only when the menu is open: the count on the icon says whether something has come back.
   const { reviews, reload: reloadReviews } = useReviews(prototype.slug);
   const { requests: copies, reload: reloadCopies } = useCopyRequests(prototype.slug);
@@ -119,6 +125,7 @@ export function WorkflowProvider({ prototype, version, open, children }: { proto
     await loadSteps();
   };
   const pick = (id: (typeof ADD)[number]["id"]) => {
+    if (!pushed.some((one) => one.url)) return setNeedsPush(true);
     if (id === "copy" || id === "review") return setDialog(id);
     if (id === "storyblok") return setStoryblok(true);
     if (id === "translations") return setTranslating(true);
@@ -160,6 +167,8 @@ export function WorkflowProvider({ prototype, version, open, children }: { proto
     <Flow.Provider value={value}>
       {children}
       {/* Drawn on the body: inside the bar they would sit in the frame's own stacking, under its resize handle. */}
+      {needsPush ? createPortal(<DialogForm title="Push first" description={`${prototype.name} isn't in the studio yet. Push a version, then add this step.`} submitLabel="Push" onSubmit={() => setPushing(true)} onClose={() => setNeedsPush(false)} />, document.body) : null}
+      {pushing ? createPortal(<PushDialog slug={prototype.slug} onClose={() => setPushing(false)} />, document.body) : null}
       {dialog === "review" ? createPortal(<RequestReviewDialog prototype={prototype} version={version} onDone={() => undefined} onClose={() => setDialog(null)} />, document.body) : null}
       {translating ? createPortal(<SendCopyDialog slug={prototype.slug} name={prototype.name} translations onDone={() => undefined} onClose={() => setTranslating(false)} />, document.body) : null}
       {dialog === "copy" ? createPortal(<SendCopyDialog slug={prototype.slug} name={prototype.name} onDone={() => undefined} onClose={() => setDialog(null)} />, document.body) : null}
