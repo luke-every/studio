@@ -10,7 +10,7 @@ import { ChoiceCards } from "@/components/ui/choice-cards";
 import { fieldClass } from "@/components/ui/dialog-form";
 import { useStudioData } from "@/lib/data/studio-store";
 import { linkProblem } from "@/lib/links";
-import { openTerminalOnArrival, TERMINAL_HOST, type Area, type Starts } from "@/lib/terminal";
+import { TERMINAL_HOST, type Area, type Starts } from "@/lib/terminal";
 
 /** What the helper goes through, in order. The last is this page: it opens the new prototype once the helper is done. */
 const STEPS = ["Getting started", "Setting up your prototype", "Getting everything ready", "Almost there", "Opening"];
@@ -21,8 +21,8 @@ const STEPS = ["Getting started", "Setting up your prototype", "Getting everythi
  * on it. A prototype goes on to what to start from (that part of the site's templates, and blank; choosing one moves on), its name
  * and the team it belongs to, then the making of it. The local helper (`scripts/terminal-server.mjs`) runs the /newprototype
  * script and tells this which step it is on, which the third step shows as its title, under a badge. When it is done the
- * badge turns to a green tick, which stays on screen while the page for the new prototype loads, with Claude already
- * running in its folder.
+ * badge turns to a green tick, which stays on screen while the page for the new prototype loads. The agent panel stays
+ * closed: it opens when asked for.
  */
 export function NewPrototypeDialog({ starts, onClose }: { starts: Starts; onClose: () => void }) {
   const { teams } = useStudioData();
@@ -83,7 +83,6 @@ export function NewPrototypeDialog({ starts, onClose }: { starts: Starts; onClos
           settled = true;
           // A project has no terminal to open: its canvas opens at once.
           if (project) return leave(message.done.slug);
-          openTerminalOnArrival(message.done.slug);
           setDone(message.done.slug);
         }
       };
