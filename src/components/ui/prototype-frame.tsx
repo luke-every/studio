@@ -1914,6 +1914,8 @@ function FrameBody({
         }}
         src={entry.url}
         title={title}
+        // A prototype may copy (a link, a code, the error overlay's Copy): the frame lets it write to the clipboard.
+        allow="clipboard-write"
         data-frame={entry.key}
         data-waiting={entry.active ? undefined : ""}
         onLoad={onFrameLoad}

@@ -17,6 +17,8 @@ export function FullPrototype({ slug, version }: { slug: string; version: string
     <iframe
       src={src}
       title={`${slug} ${version}`}
+      // A prototype may copy (a link, a code, the error overlay's Copy): the frame lets it write to the clipboard.
+      allow="clipboard-write"
       className="block h-dvh w-screen border-0"
       sandbox="allow-scripts allow-forms allow-popups allow-modals allow-same-origin"
     />

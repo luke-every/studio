@@ -1362,6 +1362,8 @@ function GrowingFrame({
       ref={frame}
       src={src}
       title={title}
+      // A prototype may copy (a link, a code, the error overlay's Copy): the frame lets it write to the clipboard.
+      allow="clipboard-write"
       scrolling="no"
       style={{ height: height ?? "100dvh" }}
       className="block w-full border-0 bg-surface"
