@@ -41,7 +41,6 @@ import { exportLayer } from "@/lib/export-layer";
 import { BunchPanel, FramePanel, MultiPanel, PiecePanel, type AlignMode, type MultiPatch, type MultiTarget, type TextStyle } from "./frame-panel";
 import { PagePanel } from "./page-panel";
 import { STUDIO_CANVAS, stageOf } from "@/lib/design-system/components";
-import { readInstance, toLayers } from "@/lib/detach-instance";
 import { TYPE_SIZES } from "@/lib/design-system/type-scale";
 import { typeStylesNow } from "@/lib/design-system/type-styles";
 import { createHoverStore } from "@/lib/hover-store";
@@ -54,7 +53,7 @@ import { childrenIn } from "@/lib/page-tree";
 import { useVariants, variantLabel } from "@/lib/use-variants";
 import { usePinWatch } from "./use-pin-watch";
 import { useStudioActions } from "@/lib/data/studio-store";
-import { COMMENT_CURSOR, NOTE_CURSOR, SCREEN_SCALE, EDGE_GRIP, PROPERTIES_MIN, PROPERTIES_MAX, PROPERTIES_KEY, LAYERS_MIN, LAYERS_MAX, LAYERS_KEY, DUPLICATE_GAP, whole, STICKY_SIZE, GAP, LABEL_HEIGHT, DEVICE_GAP, FLOW_NOTE_GAP, NOTE_ROOM, NOTE_TEXT, flowSectionHeight, ISOLATE_WIDTHS, MIN_ZOOM, MAX_ZOOM, INSET, DOUBLE_CLICK_ZOOM, SETTLE_MS, INTERACT_MS, DOUBLE_TAP_MS } from "./canvas/constants";
+import { COMMENT_CURSOR, NOTE_CURSOR, SCREEN_SCALE, EDGE_GRIP, PROPERTIES_MIN, PROPERTIES_MAX, PROPERTIES_KEY, LAYERS_MIN, LAYERS_MAX, LAYERS_KEY, whole, STICKY_SIZE, GAP, LABEL_HEIGHT, DEVICE_GAP, FLOW_NOTE_GAP, NOTE_ROOM, NOTE_TEXT, flowSectionHeight, ISOLATE_WIDTHS, MIN_ZOOM, MAX_ZOOM, INSET, DOUBLE_CLICK_ZOOM, SETTLE_MS, INTERACT_MS, DOUBLE_TAP_MS } from "./canvas/constants";
 import { FRAME_OPTIONS, SHAPE_OPTIONS } from "./canvas/tool-options";
 import { isMaster, isPiece, pieceDevice, directOf, onVersion, pieceScreen, pictures, pictureOf, componentRoots, Box, GroupBase, Move, View, byIdOf, groupByParent, stateThrough, clipThrough, type Snap, type Area, type Chosen, type MenuItem, type CanvasDrag } from "./canvas/helpers";
 import { FrameHandlers, FrameBox, TextHandlers, NO_PAGE, TextBox, ComponentBox } from "./canvas/layer-boxes";
@@ -83,6 +82,7 @@ import { useArrange } from "./canvas/use-arrange";
 import { useLayerRows } from "./canvas/use-layer-rows";
 import { useComponentProps } from "./canvas/use-component-props";
 import { usePullOut } from "./canvas/use-pull-out";
+import { useClipboard } from "./canvas/use-clipboard";
 
 /**
  * The flow of a prototype as a canvas: every screen, live, with an arrow for
@@ -1208,7 +1208,7 @@ export function FlowCanvas({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [stickyNow]);
   deletePageNow.current = onDeletePage;
   pageNow.current = () => {
     const keys = bunchNow.current.copies.length ? bunchNow.current.copies : selectedNow.current ? [selectedNow.current] : [];
@@ -1809,40 +1809,7 @@ export function FlowCanvas({
   // Copying, cutting, pasting and duplicating what is on the canvas: placed components, text and images, and frames with what is in them.
   // The prototype's own screens stay as they are.
   const held = useRef<{ pieces: { piece: Piece; offset: { x: number; y: number } }[]; frames: CanvasFrame[] } | null>(null);
-  const pastes = useRef(0);
-  /** What is selected that can be copied: the group, the frame, or the piece. */
-  const selectedPieces = (): Chosen => {
-    const keys = new Set<string>();
-    const frames = new Set<string>();
-    if (bunch.copies.length || bunch.frames.length) {
-      bunch.copies.filter(isPiece).forEach((key) => keys.add(key));
-      bunch.frames.forEach((id) => frames.add(id));
-    } else if (shape) frames.add(shape);
-    else if (selected && isPiece(selected)) keys.add(selected);
-    for (const id of [...frames]) framesIn(id).forEach((nested) => frames.add(nested));
-    for (const id of frames) childrenOf(id).forEach((key) => keys.add(key));
-    return { keys: [...keys], frames: [...frames] };
-  };
-  const readHeld = (sel: Chosen) => ({
-    pieces: pieces.filter((piece) => sel.keys.includes(copyKey("stage", piece.id))).map((piece) => ({ piece, offset: offsets[copyKey("stage", piece.id)] ?? { x: 0, y: 0 } })),
-    frames: shapes.filter((one) => sel.frames.includes(one.id)),
-  });
   const rand = (prefix: string) => `${prefix}-${Math.random().toString(36).slice(2, 8)}`;
-  /** Puts a copy of what was read down, `dx` and `dy` along; with `rehome`, what is not in a frame of its own goes into the frame it lands over. Returns what the copies are. */
-  const spawn = (data: NonNullable<typeof held.current>, dx: number, dy: number, rehome: boolean) => {
-    const frameIds = new Map(data.frames.map((one) => [one.id, rand("frame")]));
-    const madeFrames = data.frames.map((one) => ({ ...one, id: frameIds.get(one.id)!, parent: one.parent && frameIds.has(one.parent) ? frameIds.get(one.parent) : rehome ? undefined : one.parent, x: one.x + dx, y: one.y + dy }));
-    const made = data.pieces.map(({ piece, offset }) => {
-      const spot = { x: offset.x + dx, y: offset.y + dy };
-      const inOwn = piece.parent ? frameIds.get(piece.parent) : undefined;
-      const parent = inOwn ?? (rehome ? frameAt(spot.x + (piece.width * SCREEN_SCALE) / 2, spot.y + LABEL_HEIGHT + (piece.height * SCREEN_SCALE) / 2) : piece.parent);
-      return { piece: { ...piece, id: rand("piece"), props: { ...piece.props }, parent, ...(isMaster(piece) ? { instance: true } : {}) }, spot, own: !!inOwn };
-    });
-    setPieces((now) => [...now, ...made.map((one) => one.piece)]);
-    setOffsets((now) => ({ ...now, ...Object.fromEntries(made.map((one) => [copyKey("stage", one.piece.id), one.spot])) }));
-    setShapes((now) => [...now, ...madeFrames]);
-    return { loose: made.filter((one) => !one.own).map((one) => copyKey("stage", one.piece.id)), frames: data.frames.flatMap((one, at) => (one.parent && frameIds.has(one.parent) ? [] : [madeFrames[at].id])) };
-  };
   // A picture kept in this browser under a name, from the data it is already (an icon read off a component); the canvas sends it with the rest.
   const storeDataUrl = (data: string) => {
     const name = newId();
@@ -1854,209 +1821,10 @@ export function FlowCanvas({
     }
     return name;
   };
-  // Detach instance (⌥⌘B): a component drawn on the canvas as itself is taken apart into the layers it is made of (see `lib/detach-instance.ts`): a frame for each element,
-  // as grouped as the code is, with its words as text and its icons as pictures, each of which can be picked and changed. It goes where the component was, in the frame it was in.
-  const detachInstance = async (key: string) => {
-    const piece = pieceByKey(key);
-    const root = textEls.current.get(key)?.firstElementChild;
-    if (viewOnly || !piece || !directOf(piece, cloud?.slug) || !(root instanceof HTMLElement)) return;
-    const { tree, theme } = await readInstance(root);
-    const made = toLayers(tree, at(key), { scale: SCREEN_SCALE, parent: piece.parent, name: piece.label, theme, id: rand, picture: storeDataUrl });
-    setShapes((was) => [...was, ...made.frames]);
-    setPieces((was) => [...was.filter((one) => copyKey("stage", one.id) !== key), ...made.pieces.map((one) => one.piece)]);
-    setOffsets((was) => {
-      const next = { ...was };
-      delete next[key];
-      for (const one of made.pieces) next[copyKey("stage", one.piece.id)] = { x: one.x, y: one.y - LABEL_HEIGHT };
-      return next;
-    });
-    setBunch({ copies: [], frames: [] });
-    setSelected(null);
-    setShape(made.root);
-  };
-  /** A copy left where the original is, for when the original is dragged away with Alt held. */
-  const leaveCopy = (sel: Chosen) => {
-    if (sel.keys.length || sel.frames.length) spawn(readHeld(sel), 0, 0, false);
-  };
   // An element picked inside a screen (or a state) is what ⌘C takes, and ⌘V pulls it out onto the canvas the way an Alt drag does: as a fork of its own, put down in the
   // middle of the view. Layers are copied as before. Whichever was copied last is what ⌘V puts down.
   const heldPart = useRef<{ copyId: string; part: Part } | null>(null);
   const lastCopied = useRef<"layers" | "part">("layers");
-  const copyChosen = (): Chosen | null => {
-    if (picked && !viewOnly) {
-      heldPart.current = { copyId: picked.copyId, part: picked.part };
-      lastCopied.current = "part";
-      pastes.current = 0;
-      void navigator.clipboard?.writeText("studio layers").catch(() => {});
-      return { keys: [], frames: [] };
-    }
-    return copyLayers();
-  };
-  const copyLayers = () => {
-    const sel = selectedPieces();
-    if (!sel.keys.length && !sel.frames.length) return null;
-    held.current = readHeld(sel);
-    heldPart.current = null;
-    lastCopied.current = "layers";
-    pastes.current = 0;
-    // The system clipboard stops holding a fill that was copied before, so ⌘V puts down what was copied last.
-    void navigator.clipboard?.writeText("studio layers").catch(() => {});
-    return sel;
-  };
-  const cutChosen = () => {
-    const sel = copyLayers();
-    if (!sel || sel.keys.some(isFlowScreen)) return false;
-    deleteGroupNow.current({ copies: sel.keys, frames: sel.frames });
-    setSelected(null);
-    setShape(null);
-    return true;
-  };
-  /** What was just put down becomes the selection: the one thing, or the group of them. */
-  const chooseMade = (made: ReturnType<typeof spawn>) => {
-    if (pickingNow.current?.target) pickingNow.current.onPick(null, null);
-    letGoInspect.current();
-    if (made.frames.length === 1 && !made.loose.length) {
-      setBunch({ copies: [], frames: [] });
-      setSelected(null);
-      setShape(made.frames[0]);
-    } else if (made.loose.length === 1 && !made.frames.length) {
-      setBunch({ copies: [], frames: [] });
-      setShape(null);
-      setSelected(made.loose[0]);
-    } else {
-      setShape(null);
-      setSelected(null);
-      setBunch({ copies: made.loose, frames: made.frames });
-    }
-  };
-  // The element copied, pulled out as if it had been dragged: taken from its screen's page as it is now and put down in the middle of the view, each paste a little further along.
-  const pastePart = () => {
-    const taken = heldPart.current;
-    if (!taken || !box.current || !copyOf.has(taken.copyId)) return false;
-    const rect = box.current.getBoundingClientRect();
-    pastes.current += 1;
-    const step = 24 * (pastes.current - 1);
-    pullFind.current = Promise.resolve({ part: taken.part, copyId: taken.copyId, page: pageFor(taken.copyId) ?? undefined });
-    ghostAt.current = null;
-    void finishPull(rect.left + rect.width / 2 + step, rect.top + rect.height / 2 + step);
-    return true;
-  };
-  // "Paste here" in the menu: what was copied put down with its top left where the right button was pressed. Layers keep how they sit with each other; an element is pulled out
-  // as in `pastePart`, held by its top left as an Alt drag holds it by the place it was taken from.
-  const pasteAt = (client: { x: number; y: number }) => {
-    if (lastCopied.current === "part" && heldPart.current) {
-      const taken = heldPart.current;
-      if (!copyOf.has(taken.copyId)) return false;
-      pullFind.current = Promise.resolve({ part: taken.part, copyId: taken.copyId, page: pageFor(taken.copyId) ?? undefined });
-      ghostAt.current = { x: client.x, y: client.y, grip: { x: 0, y: 0 } };
-      void finishPull(client.x, client.y);
-      return true;
-    }
-    const data = held.current;
-    if (!data) return false;
-    const world = worldAt(client.x, client.y);
-    // A layer's top is where its box starts, below the name a screen carries: `LABEL_HEIGHT` on from the offset it is kept at.
-    const left = Math.min(...data.pieces.map(({ offset }) => offset.x), ...data.frames.map((one) => one.x));
-    const top = Math.min(...data.pieces.map(({ offset }) => offset.y + LABEL_HEIGHT), ...data.frames.map((one) => one.y));
-    chooseMade(spawn(data, world.x - left, world.y - top, true));
-    return true;
-  };
-  const pasteHeld = () => {
-    if (lastCopied.current === "part" && heldPart.current) return pastePart();
-    const data = held.current;
-    if (!data) return false;
-    // Each paste lands a little further along, so copies don't sit unseen on each other.
-    pastes.current += 1;
-    const step = 16 * pastes.current;
-    chooseMade(spawn(data, step, step, true));
-    return true;
-  };
-  // ⌘D: a copy of what is selected, put where it can be seen at once. Where an Alt drag last put a copy from its original (or the last ⌘D did), the next goes the
-  // same way, so a row of them is a press each; with none, it goes beside the original, a gap to its right. The copy is selected, so pressing again carries on from it.
-  const lastDuplicate = useRef<{ dx: number; dy: number } | null>(null);
-  const noteDuplicate = (dx: number, dy: number) => {
-    if (Math.hypot(dx, dy) >= 1) lastDuplicate.current = { dx, dy };
-  };
-  const duplicateChosen = () => {
-    const sel = selectedPieces();
-    if ((!sel.keys.length && !sel.frames.length) || sel.keys.some(isFlowScreen)) return false;
-    const [lefts, rights] = [
-      [...sel.keys.map((key) => at(key).x), ...shapes.filter((one) => sel.frames.includes(one.id)).map((one) => one.x)],
-      [...sel.keys.map((key) => at(key).x + widthOf(key)), ...shapes.filter((one) => sel.frames.includes(one.id)).map((one) => one.x + one.width)],
-    ];
-    const beside = { dx: Math.max(...rights) - Math.min(...lefts) + DUPLICATE_GAP, dy: 0 };
-    const { dx, dy } = lastDuplicate.current ?? beside;
-    // It stays in the frame the original is in (and so in its layout, where it has one).
-    chooseMade(spawn(readHeld(sel), dx, dy, false));
-    return true;
-  };
-  // ⌘A: everything at the level in focus. That is the frame the selection is in (when all of it is in the one), or the canvas itself when nothing is selected
-  // or the selection is spread over several levels: the layers directly in it (and, on the canvas, the prototype's screens), not the hidden or locked ones.
-  const selectAllHere = () => {
-    if (viewOnly || pickingNow.current?.target) return false;
-    const inFocus = bunch.copies.length || bunch.frames.length
-      ? [...bunch.copies.map((key) => pieceByKey(key)?.parent), ...bunch.frames.map((id) => shapes.find((one) => one.id === id)?.parent)]
-      : shape
-        ? [shapes.find((one) => one.id === shape)?.parent]
-        : selected
-          ? [pieceByKey(selected)?.parent]
-          : [];
-    const parents = new Set(inFocus);
-    const level = parents.size === 1 ? [...parents][0] : undefined;
-    const frames = shapes.filter((one) => one.parent === level && !frameState(one.id, "hidden") && !frameState(one.id, "locked")).map((one) => one.id);
-    const copies = [
-      ...pieces.map((piece) => copyKey("stage", piece.id)).filter((key) => pieceByKey(key)?.parent === level && copyOf.has(key) && !stateOfKey(key, "hidden") && !stateOfKey(key, "locked")),
-      ...(level === undefined && !isolated ? kept.filter((one) => !isPiece(one.id) && copyOf.has(one.id)).map((one) => one.id) : []),
-    ];
-    if (frames.length || copies.length) chooseMade({ loose: copies, frames });
-    return true;
-  };
-  // Enter on a selected component: its words are typed over, found at the middle of it. The same as a double-click on them, by the keyboard, so it does not
-  // depend on where the pointer lands or how quickly it is pressed twice.
-  const typeIntoSelected = () => {
-    const id = selected;
-    if (viewOnly || !id || !isComponentPiece(id) || !box.current || !copyOf.has(id)) return false;
-    const rect = box.current.getBoundingClientRect();
-    const now = camera.target;
-    const spot = at(id);
-    void type(rect.left + now.x + (spot.x + widthOf(id) / 2) * now.scale, rect.top + now.y + (spot.y + heightOf(id) / 2) * now.scale);
-    return true;
-  };
-  const enterNow = useRef(typeIntoSelected);
-  useEffect(() => {
-    enterNow.current = typeIntoSelected;
-  });
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement | null;
-      if (event.key !== "Enter" || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || event.repeat || target?.isContentEditable || ["INPUT", "TEXTAREA", "SELECT", "BUTTON"].includes(target?.tagName ?? "") || box.current?.closest("[inert]")) return;
-      if (enterNow.current()) event.preventDefault();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
-  const clipNow = useRef({ copy: copyChosen, cut: cutChosen, paste: pasteHeld, duplicate: duplicateChosen, selectAll: selectAllHere });
-  useEffect(() => {
-    clipNow.current = { copy: copyChosen, cut: cutChosen, paste: pasteHeld, duplicate: duplicateChosen, selectAll: selectAllHere };
-  });
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey || viewOnly) return;
-      const target = event.target as HTMLElement | null;
-      if (target?.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target?.tagName ?? "") || box.current?.closest("[inert]")) return;
-      if (event.code === "KeyC" && clipNow.current.copy()) event.preventDefault();
-      else if (event.code === "KeyX" && clipNow.current.cut()) event.preventDefault();
-      else if (event.code === "KeyV" && clipNow.current.paste()) event.preventDefault();
-      else if (event.code === "KeyA" && clipNow.current.selectAll()) event.preventDefault();
-      // Always the canvas's: the browser would bookmark the page.
-      else if (event.code === "KeyD") {
-        event.preventDefault();
-        clipNow.current.duplicate();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [viewOnly]);
   const { marquee, setMarquee, zoomTo, zooming } = useZoomBox({ boxRef: box, camera, size, touch });
   // Isolate: the one fork alone, at each width, the camera taken to them; leaving puts the camera back where it was. The rest of the canvas is only hidden.
   const enterIsolation = (key: string) => {
@@ -2680,7 +2448,6 @@ export function FlowCanvas({
     if (part || picking.target) picking.onPick(found.frame, part, found.frame ? null : found.page.scope);
   };
   const { copyDeepLink, copyLink, copyWords, menu, openMenu, setMenu } = useCanvasMenu({ agentLink, box, bunchNow, cloud, held, heldPart, lastCopied, menuBox, nearNotes, notify, pick, picking, setBunch, setSelected, setShape, viewOnly });
-  const { autoLayout, changedInstance, deleteSelected, flipSelected, forkPiece, instances, layersSelected, removeLayout, reorderSelected, resetInstances, ungroupable, unwrap, wrap } = useArrange({ at, box, bunchNow, childrenOf, chooseMade, copyOf, deleteGroupNow, detachInstance, editComponent, framesIn, heightOf, isComponentPiece, isFlow, isFlowScreen, pieceByKey, pieces, selectedNow, setBunch, setMenu, setPieces, setSelected, setSettle, setShape, setShapes, shapeNow, shapes, viewOnly, widthOf });
   // Which notes for the developers are about what is picked: those left on something inside it, found by where that element is on the same screen (the page says, a copy or a live
   // one), not by its words, which a translation key can hide. Carried by the link for an agent, so the brief has only those.
   const pickedKey = picked ? `${picked.copyId}|${picked.part.selector}` : "";
@@ -2767,6 +2534,8 @@ export function FlowCanvas({
     setTyping({ part, copyId: found.copy.id });
     return true;
   };
+  const { chooseMade, clipNow, detachInstance, leaveCopy, noteDuplicate, pasteAt, readHeld, selectedPieces, spawn } = useClipboard({ at, box, bunch, camera, childrenOf, cloud, copyOf, deleteGroupNow, finishPull, frameAt, frameState, framesIn, ghostAt, heightOf, held, heldPart, isComponentPiece, isFlowScreen, isolated, kept, lastCopied, letGoInspect, offsets, pageFor, picked, pickingNow, pieceByKey, pieces, pullFind, rand, selected, setBunch, setOffsets, setPieces, setSelected, setShape, setShapes, shape, shapes, stateOfKey, storeDataUrl, textEls, type, viewOnly, widthOf, worldAt });
+  const { autoLayout, changedInstance, deleteSelected, flipSelected, forkPiece, instances, layersSelected, removeLayout, reorderSelected, resetInstances, ungroupable, unwrap, wrap } = useArrange({ at, box, bunchNow, childrenOf, chooseMade, copyOf, deleteGroupNow, detachInstance, editComponent, framesIn, heightOf, isComponentPiece, isFlow, isFlowScreen, pieceByKey, pieces, selectedNow, setBunch, setMenu, setPieces, setSelected, setSettle, setShape, setShapes, shapeNow, shapes, viewOnly, widthOf });
   // An element's box in its screen's own pixels, outlined on the canvas as it is now.
   const outline = (key: string, copyId: string, box: Box, component?: boolean) => {
     const corner = onCanvas(copyId, { x: box.left, y: box.top });
