@@ -14,7 +14,7 @@
  * The first time, the workspace and the settings are copied from where the studio ran before (~/Claude). They are only ever read
  * there: that studio may still be running from them.
  */
-const { app, BaseWindow, dialog, ipcMain, nativeTheme, shell, WebContentsView } = require("electron");
+const { app, BrowserWindow, dialog, ipcMain, nativeTheme, shell, WebContentsView } = require("electron");
 const { execFile, spawn } = require("node:child_process");
 const fs = require("node:fs");
 const { homedir } = require("node:os");
@@ -254,17 +254,19 @@ async function update(win) {
   }
 }
 
-/** The window shown while the studio starts or updates: what it is doing, and how far it has got. */
+/** The page shown while the studio starts or updates: a bar, and words only when something went wrong (what, and what to do). */
 const LOADING = `<!doctype html><meta charset="utf-8"><title>Studio</title>
 <style>
   :root { color-scheme: light dark; font: 13px/20px -apple-system, system-ui, sans-serif; }
-  body { margin: 0; height: 100vh; display: grid; place-items: center; background: Canvas; color: CanvasText; -webkit-app-region: drag; user-select: none; }
+  body { margin: 0; height: 100vh; display: grid; place-items: center; background: Canvas; color: CanvasText; user-select: none; }
   main { display: grid; gap: 8px; justify-items: center; max-width: 400px; text-align: center; }
   p { margin: 0; }
   #more { opacity: 0.56; }
-  .bar { width: 160px; height: 2px; margin-bottom: 8px; border-radius: 1px; overflow: hidden; background: color-mix(in srgb, CanvasText 12%, transparent); transition: opacity 0.2s; }
+  .bar { width: 160px; height: 2px; border-radius: 1px; overflow: hidden; background: color-mix(in srgb, CanvasText 12%, transparent); }
+  p { display: none; }
+  .failed p { display: block; }
   .bar i { display: block; width: 40%; height: 100%; background: CanvasText; opacity: 0.56; animation: go 1.2s ease-in-out infinite; }
-  .failed .bar { opacity: 0; }
+  .failed .bar { display: none; }
   @keyframes go { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
   @media (prefers-reduced-motion: reduce) { .bar i { animation: none; width: 100%; opacity: 0.24; } }
 </style>
@@ -301,20 +303,27 @@ const fromStudio = (event) => {
 };
 
 /**
- * The window has no title bar: the traffic lights sit in a strip of their own above the page, the colour of the page (see preload.cjs),
- * so the window reads as one surface. The strip goes in full screen, where there are no traffic lights. It is the window's own, so it
- * drags the window as a title bar does.
+ * The window has no title bar: the traffic lights sit in a strip above the page, the colour of the page (see preload.cjs), so the window
+ * reads as one surface. The strip is the window's own page, all of it a drag region, so it moves and zooms the window as a title bar does;
+ * the studio is a view below it, which gets its own clicks and keys. The strip goes in full screen, where there are no traffic lights.
  */
 const STRIP = 32;
 /** Until the page says its colour: what the loading page shows (Chromium's own canvas colours). */
 const startColour = () => (nativeTheme.shouldUseDarkColors ? "#121212" : "#ffffff");
+
+/** The strip: nothing but a drag region, in the page's colour. */
+const STRIP_PAGE = `<!doctype html><style>html { height: 100%; } body { margin: 0; height: ${STRIP}px; -webkit-app-region: drag; user-select: none; }</style>`;
+const paintStrip = (window, colour) => {
+  window.setBackgroundColor(colour);
+  void window.webContents.executeJavaScript(`document.documentElement.style.background = ${JSON.stringify(colour)}`).catch(() => {});
+};
 
 /** page -> what is shown in it, by its web contents' id. */
 const pages = new Map();
 
 /** A window, and the page in it: what the rest of this file loads, asks and reloads. */
 function makeWindow() {
-  const window = new BaseWindow({
+  const window = new BrowserWindow({
     width: 1440,
     height: 900,
     minWidth: 800,
@@ -323,7 +332,9 @@ function makeWindow() {
     titleBarStyle: "hidden",
     trafficLightPosition: { x: 16, y: 10 },
     backgroundColor: startColour(),
+    webPreferences: { contextIsolation: true, sandbox: true },
   });
+  void window.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(STRIP_PAGE)}`).then(() => paintStrip(window, startColour()));
   const view = new WebContentsView({ webPreferences: { contextIsolation: true, sandbox: true, preload: join(__dirname, "preload.cjs") } });
   window.contentView.addChildView(view);
   const layout = () => {
@@ -333,6 +344,8 @@ function makeWindow() {
   };
   layout();
   for (const change of ["resize", "enter-full-screen", "leave-full-screen"]) window.on(change, layout);
+  // Keys go to the studio, not the strip.
+  window.on("focus", () => view.webContents.focus());
 
   const { webContents } = view;
   const page = { window, webContents, loadURL: (url) => webContents.loadURL(url), isDestroyed: () => window.isDestroyed() || webContents.isDestroyed() };
@@ -366,13 +379,13 @@ ipcMain.handle("studio-app:update", async (event) => {
 // The page's background, so the strip above it is the same colour. Only a colour is taken.
 ipcMain.on("studio-app:background", (event, colour) => {
   const page = pages.get(event.sender.id);
-  if (page && !page.window.isDestroyed() && typeof colour === "string" && /^rgba?\([\d.,\s%]+\)$/.test(colour)) page.window.setBackgroundColor(colour);
+  if (page && !page.window.isDestroyed() && typeof colour === "string" && /^rgba?\([\d.,\s%]+\)$/.test(colour)) paintStrip(page.window, colour);
 });
 
 if (!app.requestSingleInstanceLock()) app.quit();
 
 app.on("second-instance", () => {
-  const [win] = BaseWindow.getAllWindows();
+  const [win] = BrowserWindow.getAllWindows();
   if (win) {
     if (win.isMinimized()) win.restore();
     win.focus();
@@ -410,7 +423,7 @@ app.whenReady().then(async () => {
 // Closing the window leaves the studio running, as a Mac app does; the Dock icon opens it again.
 app.on("window-all-closed", () => {});
 app.on("activate", () => {
-  if (studioUrl && BaseWindow.getAllWindows().length === 0) void makeWindow().loadURL(studioUrl);
+  if (studioUrl && BrowserWindow.getAllWindows().length === 0) void makeWindow().loadURL(studioUrl);
 });
 
 let quitting = false;
