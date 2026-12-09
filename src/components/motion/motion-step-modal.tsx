@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 
 import { CheckIcon, CloseIcon } from "@/components/shell/nav-icons";
 
@@ -20,6 +20,9 @@ export const stepsPanelClass = (step: number, tallSteps: number[], formSteps: nu
  * (`step-in-*` / `step-out-*` in motion.css; with reduced motion they only fade). Choosing another step while one is
  * still moving simply sends it that way: nothing waits.
  *
+ * With `hug`, the dialog is instead as tall as the step showing (up to `--modal-steps-height-fill`, beyond which it
+ * scrolls), easing to each step's height as it arrives.
+ *
  * `children` is one node per step, `step` the index of the one showing.
  */
 export function MotionStepModal({
@@ -30,6 +33,7 @@ export function MotionStepModal({
   tallSteps = [],
   formSteps = [],
   fillSteps = [],
+  hug = false,
   successor,
   children,
 }: {
@@ -43,14 +47,77 @@ export function MotionStepModal({
   formSteps?: number[];
   /** Steps that hold a long list: as tall as the window allows (`--modal-steps-height-fill`), the list scrolling inside. */
   fillSteps?: number[];
+  /** As tall as the step showing, instead of the fixed heights. */
+  hug?: boolean;
   /** Handing over to another modal as this closes: the backdrop stays for it (see `MotionModal`). */
   successor?: boolean;
   children: ReactNode[];
 }) {
+  if (hug) {
+    return (
+      <MotionModal open={open} onClose={onClose} label={label} successor={successor} className="!overflow-hidden !rounded-[var(--r-modal-steps)]">
+        <HugSteps step={step}>{children}</HugSteps>
+      </MotionModal>
+    );
+  }
   return (
     <MotionModal open={open} onClose={onClose} label={label} successor={successor} className={stepsPanelClass(step, tallSteps, formSteps, fillSteps)}>
       <MotionSteps step={step}>{children}</MotionSteps>
     </MotionModal>
+  );
+}
+
+/**
+ * How tall a step's content is, whatever the room it has now: its body's children and gaps (the body itself stretches to
+ * fill the step, so its own height says nothing), then the problem and buttons below it.
+ */
+function contentHeight(step: HTMLElement) {
+  const form = step.querySelector("form");
+  const body = form?.querySelector<HTMLElement>("[data-step-body]");
+  if (!form || !body) return step.scrollHeight;
+  const gap = (element: HTMLElement) => parseFloat(getComputedStyle(element).rowGap) || 0;
+  const inBody = [...body.children] as HTMLElement[];
+  const fixed = [...form.children].filter((child) => child.hasAttribute("data-step-fixed")) as HTMLElement[];
+  const bodyHeight = inBody.reduce((sum, child) => sum + child.offsetHeight, 0) + gap(body) * Math.max(0, inBody.length - 1);
+  return bodyHeight + fixed.reduce((sum, child) => sum + child.offsetHeight + gap(form), 0);
+}
+
+/** The steps in a box as tall as the one showing: measured before it is painted, and again whenever what it holds changes size. */
+function HugSteps({ step, children }: { step: number; children: ReactNode[] }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [height, setHeight] = useState<number | null>(null);
+
+  useLayoutEffect(() => {
+    const showing = box.current?.querySelector<HTMLElement>("[data-step-showing]");
+    if (!showing) return;
+    const measure = () => setHeight(Math.ceil(contentHeight(showing)));
+    measure();
+    const sizes = new ResizeObserver(measure);
+    const watch = () => {
+      sizes.disconnect();
+      showing.querySelectorAll("[data-step-body] > *, [data-step-fixed]").forEach((element) => sizes.observe(element));
+    };
+    watch();
+    // A problem shown, a field added: what is watched changes with it.
+    const changes = new MutationObserver(() => {
+      watch();
+      measure();
+    });
+    changes.observe(showing, { childList: true, subtree: true });
+    return () => {
+      sizes.disconnect();
+      changes.disconnect();
+    };
+  }, [step]);
+
+  return (
+    <div
+      ref={box}
+      style={height === null ? undefined : { height: `min(${height}px, var(--modal-steps-height-fill))` }}
+      className="transition-[height] duration-[var(--dur-standard)] ease-[var(--curve-standard)]"
+    >
+      <MotionSteps step={step}>{children}</MotionSteps>
+    </div>
   );
 }
 
@@ -78,7 +145,7 @@ function MotionSteps({ step, children }: { step: number; children: ReactNode[] }
           {children[leaving]}
         </div>
       ) : null}
-      <div key={shown} className={`absolute inset-0 ${leaving === null ? "" : forward ? "step-in-right" : "step-in-left"}`}>
+      <div key={shown} data-step-showing className={`absolute inset-0 ${leaving === null ? "" : forward ? "step-in-right" : "step-in-left"}`}>
         {children[shown]}
       </div>
     </div>

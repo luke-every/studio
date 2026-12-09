@@ -214,7 +214,7 @@ export function NewPrototypeDialog({ starts, onClose }: { starts: Starts; onClos
   );
 
   return (
-    <MotionStepModal open onClose={onClose} label="New" step={step} tallSteps={[1]} formSteps={project ? [] : [2]}>
+    <MotionStepModal open onClose={onClose} label="New" step={step} hug>
       {[kinds, first, second, third]}
     </MotionStepModal>
   );
