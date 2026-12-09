@@ -1,15 +1,15 @@
 "use client";
 
-import { Fragment, useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState, useMemo } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, useMemo } from "react";
 import { ChevronDownIcon, CodeIcon, ComponentIcon, ExpandIcon, IsolateIcon, PlayIcon, PointerIcon, StopIcon, TextIcon } from "@/components/shell/nav-icons";
-import { CanvasCamera, zoomAbout } from "@/lib/canvas-camera";
+import { zoomAbout } from "@/lib/canvas-camera";
 import { dataUrlOf, encodeImage } from "@/lib/image";
 import { detectLayout, flow as flowLayout, paddingOf, type Layout } from "@/lib/canvas-layout";
 import { copiedFill } from "@/lib/canvas-clipboard";
 import { fillsOf, readCanvas, STICKY_COLORS, writeCanvas, type CanvasFrame, type CanvasPage, type CanvasShape, type ExportSetting, type Offsets, type Piece } from "@/lib/canvas-saved";
 import { COMPONENT_DRAG_TYPE } from "./components-panel";
 import { useVersionFile } from "@/lib/version-files";
-import { expectCopy, giveUpCopy, hasStyledCopy, readThroughBridge, seedCopy, useCopiesChoice, useScreenKindLabels } from "@/lib/screen-copies";
+import { expectCopy, giveUpCopy, hasStyledCopy, readThroughBridge, seedCopy } from "@/lib/screen-copies";
 import type { Snapshot } from "@/lib/dom-snapshot";
 import { FlowsButton } from "./flow-routes";
 import { FlowViewer } from "./flow-viewer";
@@ -65,7 +65,7 @@ import { useCloudCanvas } from "./use-cloud-canvas";
 import { useSharedComments } from "./shared-comments";
 import { useStudioActions } from "@/lib/data/studio-store";
 import { useUser } from "@/lib/use-user";
-import { COMMENT_CURSOR, NOTE_CURSOR, SCREEN_SCALE, EDGE_GRIP, PROPERTIES_MIN, PROPERTIES_MAX, PROPERTIES_KEY, LAYERS_MIN, LAYERS_MAX, LAYERS_KEY, MENU_MARGIN, DUPLICATE_GAP, whole, SNAP_PX, RESIZE_SNAP_PX, STICKY_SIZE, STICKY_WIDE, STICKY_POP, GAP, LABEL_HEIGHT, MIN_SIZE, DEVICE_GAP, FLOW_NOTE_GAP, NOTE_ROOM, NOTE_TEXT, flowSectionHeight, ISOLATE_WIDTHS, MIN_ZOOM, LABEL_MIN_ZOOM, MAX_ZOOM, INSET, DOUBLE_CLICK_ZOOM, SETTLE_MS, INTERACT_MS, DOUBLE_TAP_MS, FLAT_BELOW, REVEAL_AT_MOST_MS, LOADING_LINES } from "./canvas/constants";
+import { COMMENT_CURSOR, NOTE_CURSOR, SCREEN_SCALE, EDGE_GRIP, PROPERTIES_MIN, PROPERTIES_MAX, PROPERTIES_KEY, LAYERS_MIN, LAYERS_MAX, LAYERS_KEY, MENU_MARGIN, DUPLICATE_GAP, whole, SNAP_PX, RESIZE_SNAP_PX, STICKY_SIZE, STICKY_WIDE, STICKY_POP, GAP, LABEL_HEIGHT, MIN_SIZE, DEVICE_GAP, FLOW_NOTE_GAP, NOTE_ROOM, NOTE_TEXT, flowSectionHeight, ISOLATE_WIDTHS, MIN_ZOOM, MAX_ZOOM, INSET, DOUBLE_CLICK_ZOOM, SETTLE_MS, INTERACT_MS, DOUBLE_TAP_MS } from "./canvas/constants";
 import { FRAME_OPTIONS, SHAPE_OPTIONS } from "./canvas/tool-options";
 import { isMaster, isPiece, pieceDevice, directOf, onVersion, pieceScreen, pictures, pictureOf, componentRoots, Box, GroupBase, Move, addressOf, View, byIdOf, groupByParent, stateThrough, clipThrough } from "./canvas/helpers";
 import { FrameHandlers, FrameBox, TextHandlers, NO_PAGE, TextBox, ComponentBox } from "./canvas/layer-boxes";
@@ -78,6 +78,9 @@ import { InteractOverlay } from "./canvas/interact-overlay";
 import { DrawingPreviews } from "./canvas/drawing-previews";
 import { LayersCard } from "./canvas/layers-card";
 import { ZoomMarquee } from "./canvas/zoom-marquee";
+import { useCanvasLoading } from "./canvas/use-canvas-loading";
+import { useCanvasCamera } from "./canvas/use-canvas-camera";
+import { useCopyCulling } from "./canvas/use-copy-culling";
 
 /**
  * The flow of a prototype as a canvas: every screen, live, with an arrow for
@@ -297,40 +300,7 @@ export function FlowCanvas({
   const isText = (id: string) => pieceByKey(id)?.kind === "text";
   // What is drawn here and not as a page: a text, and a component of the studio's own on its own canvas. Nothing to load, so ready as soon as it is there.
   const isDrawn = (id: string) => isText(id) || !!directOf(pieceByKey(id), cloud?.slug);
-  // Nothing is shown while the pages load: a quiet loader, then every screen arrives together, left to right, at the size it will stay.
-  // That is once. A device switched on later has its screens put in place at once, each a breathing placeholder that
-  // its page fades in over when it has loaded, so the room made for it is never blank; the rest stay as they are.
-  const [readyIds, setReadyIds] = useState<ReadonlySet<string>>(new Set());
-  const [saying] = useState(() => LOADING_LINES[Math.floor(Math.random() * LOADING_LINES.length)]);
-  const [revealed, setRevealed] = useState(false);
-  // The canvas is on show once it has measured its room and been fitted: each screen is there from then, as its placeholder, and gives way to its page as that arrives.
-  const [laidOut, setLaidOut] = useState(false);
-  // The loader is there for REVEAL_AT_MOST_MS at most: then the canvas is shown as it is, a screen still on its way as its breathing placeholder, its copy fading in when it comes.
-  // Counted from when the loader appears (the canvas mounting), not from when it has measured itself.
-  const [loaderFrom] = useState(() => performance.now());
-  const [waited, setWaited] = useState(false);
-  useEffect(() => {
-    const timer = window.setTimeout(() => setWaited(true), Math.max(0, REVEAL_AT_MOST_MS - (performance.now() - loaderFrom)));
-    return () => window.clearTimeout(timer);
-  }, [loaderFrom]);
-  if (!revealed && waited && laidOut) {
-    setRevealed(true);
-    if (perfOn()) console.info(`[canvas] loader shown ${Math.round(performance.now() - loaderFrom)}ms`);
-  }
-  // A canvas with screens always gives its loader the whole REVEAL_AT_MOST_MS, however soon they are in, so it reads as taking its time to load; one of frames, words and components only (nothing to wait for) is shown at once.
-  if (!revealed && copies.every((copy) => isPiece(copy.id))) {
-    setRevealed(true);
-  }
-  // A text is there as soon as it is drawn. Everything else is a page: it is there once it has loaded.
-  const arrived = (id: string) => isDrawn(id) || readyIds.has(id);
-  // The loader is for a prototype's screens, which are placeholders until their pages are in. A canvas of frames, words and components has nothing to wait for.
-  const loadingScreens = !revealed && copies.some((copy) => !isPiece(copy.id));
-  const without = (ids: ReadonlySet<string>, id: string) => {
-    if (!ids.has(id)) return ids;
-    const next = new Set(ids);
-    next.delete(id);
-    return next;
-  };
+  const { arrived, laidOut, loadingScreens, readyIds, revealed, saying, setLaidOut, setReadyIds, without } = useCanvasLoading({ copies, isDrawn });
   // Every screen is a whole page: as tall as it turns out to be once it has loaded, so none is cut off.
   const [pageHeights, setPageHeights] = useState<Record<string, number>>({});
   // What of a placed component shows, when the frame it is in clips: the frame's edge, as an inset from the component's own box.
@@ -438,135 +408,10 @@ export function FlowCanvas({
     const moved = offsets[id] ?? { x: 0, y: 0 };
     return { x: spot.x + moved.x, y: spot.y + LABEL_HEIGHT + moved.y };
   };
-
   const box = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState<{ width: number; height: number } | null>(null);
-  // The camera owns the view and writes it to the world and the dot grid itself, once per frame (see lib/canvas-camera.ts); React
-  // reads where it is, so everything drawn from the view still follows it. A glide is the browser's own transition, set by the camera.
-  const camera = useMemo(
-    () =>
-      new CanvasCamera(
-        { x: 0, y: 0, scale: 1 },
-        {
-          limits: { min: MIN_ZOOM, max: MAX_ZOOM },
-          glideTransition: {
-            world: "transform var(--dur-deliberate) var(--curve-standard)",
-            grid: "background-position var(--dur-deliberate) var(--curve-standard), background-size var(--dur-deliberate) var(--curve-standard)",
-          },
-        },
-      ),
-    [],
-  );
-  // Read, never subscribed to: a step of a pan or zoom doesn't draw the canvas again. What has to follow the camera frame by frame is drawn by a `CameraLayer`;
-  // what is only right once the view has stopped (the width of an outline in the world) is drawn again when it has.
-  const view = useMemo(
-    () => ({
-      get x() {
-        return camera.target.x;
-      },
-      get y() {
-        return camera.target.y;
-      },
-      get scale() {
-        return camera.target.scale;
-      },
-    }),
-    [camera],
-  );
-  const labelled = (scale = view.scale) => scale >= LABEL_MIN_ZOOM;
-  const [, drawAgain] = useReducer((n: number) => n + 1, 0);
-  useEffect(() => {
-    let wait = 0;
-    const off = camera.subscribeFrame(() => {
-      window.clearTimeout(wait);
-      wait = window.setTimeout(drawAgain, 120);
-    });
-    return () => {
-      window.clearTimeout(wait);
-      off();
-    };
-  }, [camera]);
-  const worldEl = useRef<HTMLDivElement>(null);
-  // Whether screens are drawn as static copies of their pages (lib/screen-copies.ts) instead of the pages running. Only while developing, for now.
-  const [copiesChosen] = useCopiesChoice();
-  const [kindLabels] = useScreenKindLabels();
-  useLayoutEffect(() => {
-    camera.attach({ world: worldEl.current, grid: box.current, gridStep: 24 }, Math.max(window.innerWidth, window.innerHeight));
-    return () => camera.detach();
-  }, [camera]);
-  // A copy that is well out of the window isn't drawn: the browser builds a layer for everything that is drawn, which for fifty copies is most of what a pan costs.
-  // Told by the camera each frame, and after anything else is drawn (a screen moved, a copy arrived). A margin of two windows on every side has it drawn before it is seen, even when a fast zoom out brings in a lot at once.
-  // The screens' boxes are read once per render (not per frame), so a camera frame is arithmetic and then, only for a copy that crossed the edge, a write.
-  // Whether the copies are drawn without their blurs just now: see the effect that sets it.
-  const flat = useRef(false);
-  const cullBoxes = useRef<{ copy: HTMLElement; left: number; top: number; right: number; bottom: number; out: boolean }[]>([]);
-  const readCullBoxes = useCallback(() => {
-    const world = worldEl.current;
-    const boxes: typeof cullBoxes.current = [];
-    if (world)
-      for (const screen of world.querySelectorAll<HTMLElement>(":scope > [data-screen]")) {
-        const copy = screen.firstElementChild;
-        if (!(copy instanceof HTMLElement) || !copy.hasAttribute("data-copy")) continue;
-        const { offsetLeft: left, offsetTop: top } = screen;
-        boxes.push({ copy, left, top, right: left + screen.offsetWidth, bottom: top + screen.offsetHeight, out: copy.style.visibility === "hidden" });
-        // A copy come since the canvas went flat (see below) is flat too.
-        copy.toggleAttribute("data-moving", flat.current);
-      }
-    cullBoxes.current = boxes;
-  }, []);
-  const cullCopies = useCallback(() => {
-    const win = box.current;
-    if (!win) return;
-    const { x, y, scale } = camera.current;
-    // Half a window beyond each edge: what is further off is not drawn.
-    const left = (-x - win.clientWidth * 0.5) / scale;
-    const top = (-y - win.clientHeight * 0.5) / scale;
-    const right = (-x + win.clientWidth * 1.5) / scale;
-    const bottom = (-y + win.clientHeight * 1.5) / scale;
-    const changed: typeof cullBoxes.current = [];
-    for (const one of cullBoxes.current) {
-      const out = one.left > right || one.right < left || one.top > bottom || one.bottom < top;
-      if (out !== one.out) {
-        one.out = out;
-        changed.push(one);
-      }
-    }
-    // Hidden, and skipped: `visibility` alone still has the browser walk all of an off-screen copy's thousand elements every frame of a pan, which with
-    // a hundred screens was most of the frame. `content-visibility` has it skip what is inside, keeping what it worked out for when it comes back.
-    for (const one of changed) {
-      one.copy.style.visibility = one.out ? "hidden" : "";
-      one.copy.style.contentVisibility = one.out ? "hidden" : "";
-    }
-  }, [camera]);
-  useEffect(() => camera.subscribeFrame(cullCopies), [camera, cullCopies]);
-  // Blurs (a backdrop blur, a blurred glow) are each a layer of their own, and every change on the page (a hover in the toolbar) has the browser plan its
-  // layers again against every copy's elements: with a hundred screens of blurred badges that was 125ms a time, idle. So the copies are drawn without
-  // them (the sheet in `dom-snapshot.ts` says how) while the canvas moves, and whenever it is zoomed out past FLAT_BELOW, where a few pixels of blur on
-  // a screen drawn at half size are less than one; they are back when it is still and close. Every copy, culled or not, so one coming into view is right.
-  useEffect(() => {
-    let timer = 0;
-    let moving = false;
-    const update = () => {
-      const on = moving || camera.current.scale < FLAT_BELOW;
-      if (on === flat.current) return;
-      flat.current = on;
-      for (const one of cullBoxes.current) one.copy.toggleAttribute("data-moving", on);
-    };
-    update();
-    const off = camera.subscribeFrame(() => {
-      moving = true;
-      update();
-      window.clearTimeout(timer);
-      timer = window.setTimeout(() => {
-        moving = false;
-        update();
-      }, 160);
-    });
-    return () => {
-      off();
-      window.clearTimeout(timer);
-    };
-  }, [camera]);
+  const { camera, labelled, view } = useCanvasCamera();
+  const { copiesChosen, cullCopies, kindLabels, readCullBoxes, worldEl } = useCopyCulling({ boxRef: box, camera });
   const [selected, setSelected] = useState<string | null>(null);
   // The selected screen can be used where it stands: its page takes the pointer, so an accordion opens and a form works, and the
   // canvas keeps showing it as it was left. Only the selected one; selecting another, or pressing the canvas, ends it.
@@ -750,7 +595,6 @@ export function FlowCanvas({
   // And kept fitted as the room or the row changes (a page turning out taller), until somebody moves it.
   useEffect(() => {
     if (size && !touched.current) camera.set(fitted(size), { glide: revealed });
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (size) setLaidOut(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [size, width, height]);
