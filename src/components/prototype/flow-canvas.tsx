@@ -1,28 +1,23 @@
 "use client";
 
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, useMemo } from "react";
-import { ChevronDownIcon, CodeIcon, ComponentIcon, ExpandIcon, IsolateIcon, PlayIcon, PointerIcon, StopIcon, TextIcon } from "@/components/shell/nav-icons";
+import { CodeIcon, ComponentIcon, ExpandIcon, IsolateIcon, PlayIcon, StopIcon } from "@/components/shell/nav-icons";
 import { zoomAbout } from "@/lib/canvas-camera";
 import { dataUrlOf, encodeImage } from "@/lib/image";
-import { detectLayout } from "@/lib/canvas-layout";
 import { copiedFill } from "@/lib/canvas-clipboard";
 import { fillsOf, readCanvas, STICKY_COLORS, writeCanvas, type CanvasFrame, type CanvasPage, type CanvasShape, type ExportSetting, type Offsets, type Piece } from "@/lib/canvas-saved";
 import { COMPONENT_DRAG_TYPE } from "./components-panel";
 import { expectCopy, giveUpCopy, hasStyledCopy, readThroughBridge, seedCopy } from "@/lib/screen-copies";
 import type { Snapshot } from "@/lib/dom-snapshot";
-import { FlowsButton } from "./flow-routes";
-import { FlowViewer } from "./flow-viewer";
 import type { RecordedFlow } from "@/lib/recorded-flows";
 import type { Mark } from "@/lib/handoff";
 import type { SourceEl } from "@/lib/handoff-clip";
 import { targetOf, type Selection } from "@/lib/handoff-selection";
-import { controlOn, IconButton } from "@/components/ui/button";
-import { ControlsPanel } from "@/components/prototype/controls-panel";
-import { MotionPopover } from "@/components/motion";
+import { IconButton } from "@/components/ui/button";
 import type { Spot } from "@/lib/anchor";
 import { setupOf, type Anchor, type Comment } from "@/lib/comments";
 import { copyKey, fitView, followShift, layoutFlow, screenOfCopy, spreadCopies, withParams, type Flow, type FlowScreen } from "@/lib/flow";
-import { DEVICES, type Device, type InApp } from "@/lib/phone";
+import { type Device, type InApp } from "@/lib/phone";
 import { handoffPartBox, handoffSourceAt, pageOf, selectorBox, type FramePage } from "./frame-page";
 import { CanvasPerfHud } from "./canvas-perf-hud";
 import { perfOn, stressed } from "@/lib/canvas-perf";
@@ -38,24 +33,18 @@ import type { Where } from "@/lib/content";
 import type { EditComponent } from "./use-fork";
 import { keepOriginal, originalSwaps } from "@/lib/canvas-originals";
 import { exportLayer } from "@/lib/export-layer";
-import { BunchPanel, FramePanel, MultiPanel, PiecePanel, type AlignMode, type MultiPatch, type MultiTarget, type TextStyle } from "./frame-panel";
-import { PagePanel } from "./page-panel";
-import { STUDIO_CANVAS, stageOf } from "@/lib/design-system/components";
-import { TYPE_SIZES } from "@/lib/design-system/type-scale";
-import { typeStylesNow } from "@/lib/design-system/type-styles";
+import { type AlignMode, type MultiPatch, type MultiTarget, type TextStyle } from "./frame-panel";
+import { stageOf } from "@/lib/design-system/components";
 import { createHoverStore } from "@/lib/hover-store";
 import { StickyTool } from "./sticky-tool";
-import { ToolGroup } from "./tool-group";
-import { deviceIcons } from "./view-menu";
 import { publishZoom } from "@/lib/canvas-zoom";
 import { boxOfTexts } from "@/lib/section-box";
 import { childrenIn } from "@/lib/page-tree";
-import { useVariants, variantLabel } from "@/lib/use-variants";
+import { useVariants } from "@/lib/use-variants";
 import { usePinWatch } from "./use-pin-watch";
 import { useStudioActions } from "@/lib/data/studio-store";
 import { COMMENT_CURSOR, NOTE_CURSOR, SCREEN_SCALE, EDGE_GRIP, PROPERTIES_MIN, PROPERTIES_MAX, PROPERTIES_KEY, LAYERS_MIN, LAYERS_MAX, LAYERS_KEY, whole, STICKY_SIZE, GAP, LABEL_HEIGHT, DEVICE_GAP, FLOW_NOTE_GAP, NOTE_ROOM, NOTE_TEXT, flowSectionHeight, ISOLATE_WIDTHS, MIN_ZOOM, MAX_ZOOM, INSET, DOUBLE_CLICK_ZOOM, SETTLE_MS, INTERACT_MS, DOUBLE_TAP_MS } from "./canvas/constants";
-import { FRAME_OPTIONS, SHAPE_OPTIONS } from "./canvas/tool-options";
-import { isMaster, isPiece, pieceDevice, directOf, onVersion, pieceScreen, pictures, pictureOf, componentRoots, Box, GroupBase, Move, View, byIdOf, groupByParent, stateThrough, clipThrough, type Snap, type Area, type Chosen, type MenuItem, type CanvasDrag } from "./canvas/helpers";
+import { isMaster, isPiece, pieceDevice, directOf, onVersion, pieceScreen, pictures, componentRoots, Box, GroupBase, Move, View, byIdOf, groupByParent, stateThrough, clipThrough, type Snap, type Area, type Chosen, type MenuItem, type CanvasDrag } from "./canvas/helpers";
 import { FrameHandlers, FrameBox, TextHandlers, NO_PAGE, TextBox, ComponentBox } from "./canvas/layer-boxes";
 import { CameraLayer } from "./canvas/camera-layer";
 import { ScreenSurface } from "./canvas/screen-frame";
@@ -87,6 +76,8 @@ import { useDrawingTools } from "./canvas/use-drawing-tools";
 import { useToolKeys } from "./canvas/use-tool-keys";
 import { useFramePointer } from "./canvas/use-frame-pointer";
 import { useAltMeasure } from "./canvas/use-alt-measure";
+import { PropertiesCard } from "./canvas/properties-card";
+import { CanvasToolbar } from "./canvas/canvas-toolbar";
 
 /**
  * The flow of a prototype as a canvas: every screen, live, with an arrow for
@@ -3628,126 +3619,7 @@ export function FlowCanvas({
       <CommentsLayer camera={camera} comments={comments} copyOf={copyOf} draft={draft} draftAt={draftAt} inWindow={inWindow} onCanvas={onCanvas} openAt={openAt} openComment={openComment} retry={retry} setDraft={setDraft} setRetry={setRetry} setups={setups} visible={visible} />
 
       {/* One card at the top right: the zoom, play and share, and under them the properties of whatever is selected. */}
-      <div data-ui="" className={`pointer-events-none absolute z-[var(--z-raised)] hidden cursor-default flex-col items-end transition-[top,right,bottom] duration-[var(--dur-standard)] ease-[var(--curve-standard)] sm:flex ${docked ? "inset-y-0 right-0" : "bottom-16 right-4 top-4"} ${!topRight && !(sidePanel || hasProperties || showsPage) ? "!hidden" : ""}`}>
-        <div
-          inert={uiHidden}
-          onPointerDown={(event) => event.stopPropagation()}
-          onPointerUp={(event) => event.stopPropagation()}
-          onWheel={(event) => event.stopPropagation()}
-          data-properties={sidePanel || hasProperties || showsPage ? "" : undefined}
-          style={sidePanel || hasProperties || showsPage || docked ? { width: `clamp(var(--properties-min-width), ${cardWidth}px, var(--properties-max-width))` } : undefined}
-          className={`pointer-events-auto relative flex max-h-full flex-col border-border bg-surface-elevated transition-[opacity,border-radius] duration-[var(--dur-standard)] ease-[var(--curve-standard)] ${docked ? "h-full rounded-none border-l" : "rounded-[var(--r-tile)] border shadow-floating"} ${sidePanel && sideFull ? "h-full" : ""} ${uiHidden ? "pointer-events-none opacity-0" : ""}`}
-        >
-          {sidePanel || hasProperties || showsPage || docked ? (
-            // Its left edge is the handle: drag it left for a wider card, right for a narrower one.
-            <div
-              role="separator"
-              aria-orientation="vertical"
-              aria-label="Resize the properties"
-              aria-valuemin={PROPERTIES_MIN}
-              aria-valuemax={PROPERTIES_MAX}
-              aria-valuenow={cardWidth}
-              className="absolute inset-y-2 -left-1 z-[var(--z-raised)] w-2 cursor-ew-resize touch-none"
-              onPointerDown={(event) => {
-                event.preventDefault();
-                event.currentTarget.setPointerCapture(event.pointerId);
-                resizeCard.current = { x: event.clientX, width: cardWidth };
-              }}
-              onPointerMove={(event) => {
-                const start = resizeCard.current;
-                if (start) setCardWidth(Math.min(PROPERTIES_MAX, Math.max(PROPERTIES_MIN, Math.round(start.width + start.x - event.clientX))));
-              }}
-              onPointerUp={() => {
-                resizeCard.current = null;
-                try {
-                  window.localStorage.setItem(PROPERTIES_KEY, String(cardWidth));
-                } catch {
-                  // Not kept: it is the width for now.
-                }
-              }}
-            />
-          ) : null}
-          {topRight ? <div className="flex shrink-0 items-center justify-end gap-1 p-1.5">{topRight}</div> : null}
-          <div data-scroll="" className={`flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain border-t border-divider [scrollbar-width:thin] ${sidePanel || hasProperties || showsPage ? "" : "hidden"}`}>
-            {sidePanel}
-            {showsPage ? <PagePanel page={page} onChange={setPage} /> : null}
-            <div className={`w-full ${hasProperties ? "" : "hidden"}`}>
-      {/* A selected frame's properties, beside the canvas. */}
-      {(() => {
-        // A text, image or component that is selected: where it is, from its frame's corner when it is in one.
-        const piece = selectedPiece;
-        if (!piece || !selected) return null;
-        const frame = piece.parent ? shapes.find((one) => one.id === piece.parent) : undefined;
-        const spot = at(selected);
-        const origin = frame ?? { x: 0, y: 0 };
-        return (
-          <div>
-            <PiecePanel
-              label={piece.kind === "text" ? "Text" : piece.kind === "image" ? "Image" : piece.label}
-              width={piece.width}
-              height={piece.height}
-              resize={piece.kind === "text" ? "width" : "both"}
-              onSize={(width, height, only) => sizePiece(selected, width, height, only)}
-              sizing={(() => {
-                const filling = !!frame?.layout;
-                const fill = (side: "width" | "height") => piece.sizing?.[side] === "fill";
-                if (piece.kind === "state") return { width: "fixed", height: "fixed", widthModes: ["fixed"], heightModes: ["fixed"] } as const;
-                if (piece.kind === "text") return { width: fill("width") ? "fill" : piece.props.w ? "fixed" : "hug", height: "hug", widthModes: filling ? ["fixed", "hug", "fill"] : ["fixed", "hug"], heightModes: ["hug"] } as const;
-                if (piece.kind === "image") return { width: fill("width") ? "fill" : "fixed", height: fill("height") ? "fill" : "fixed", widthModes: filling ? ["fixed", "fill"] : ["fixed"], heightModes: filling ? ["fixed", "fill"] : ["fixed"] } as const;
-                // A component is as big as it comes (hug), or given a size of its own, or takes what an auto layout leaves.
-                return { width: fill("width") ? "fill" : piece.fixedWidth ? "fixed" : "hug", height: fill("height") ? "fill" : piece.fixedHeight ? "fixed" : "hug", widthModes: filling ? ["fixed", "hug", "fill"] : ["fixed", "hug"], heightModes: filling ? ["fixed", "hug", "fill"] : ["fixed", "hug"] } as const;
-              })()}
-              onSizing={(side, mode) => modePiece(selected, side, mode)}
-              exporting={{
-                name: piece.kind === "text" ? "Text" : piece.kind === "image" ? "Image" : piece.label,
-                settings: piece.exports,
-                onChange: (exports) => setPieces((all) => all.map((one) => (copyKey("stage", one.id) === selected ? { ...one, exports } : one))),
-                onExport: (settings) => exportBox({ x: spot.x, y: spot.y, width: piece.width * SCREEN_SCALE, height: piece.height * SCREEN_SCALE }, piece.kind === "text" ? "Text" : piece.kind === "image" ? "Image" : piece.label, settings),
-              }}
-              onAlign={frame ? alignSelected : undefined}
-              pin={frame && !frame.layout ? { x: piece.pin?.x ?? "none", y: piece.pin?.y ?? "none", onChange: (axis, value) => pinLayer(selected, axis, value) } : undefined}
-              look={{ radius: piece.radius, opacity: piece.opacity, fill: piece.fill, stroke: piece.stroke, strokeWidth: piece.strokeWidth, lockRatio: piece.lockRatio }}
-              onLook={(patch) => setPieces((all) => all.map((one) => (copyKey("stage", one.id) === selected ? { ...one, ...patch } : one)))}
-              fork={piece.fork}
-              instance={!!piece.instance}
-              component={!piece.kind && !isMaster(piece) ? { onFork: editComponent && !piece.fork && !directOf(piece, cloud?.slug) ? () => forkPiece(piece) : undefined, onDetach: directOf(piece, cloud?.slug) ? () => void detachInstance(selected) : undefined, forking: editComponent?.busy, props: propsShown?.id === selected ? Object.entries(propsShown.values).map(([key, value]) => ({ key, value, changed: key in piece.props, options: optionsOf(key) })) : [], onProp: (key, value) => setPieces((all) => all.map((one) => (copyKey("stage", one.id) === selected ? { ...one, props: { ...one.props, [key]: value } } : one))), variants: variants.map((one) => ({ id: one.id, label: variantLabel(one.name) })), current: piece.story, changed: Object.keys(piece.props).length > 0, onVariant: (story) => showVariant(selected, story), onReset: () => showVariant(selected, piece.story) } : undefined}
-              image={piece.kind === "image" ? { fit: piece.props.fit === "fit" || piece.props.fit === "stretch" ? piece.props.fit : "fill", onFit: (fit) => setPieces((all) => all.map((one) => (copyKey("stage", one.id) === selected ? { ...one, props: { ...one.props, fit } } : one))), onReplace: (file) => replaceImage(selected, file) } : undefined}
-              text={piece.kind === "text" ? { size: Number(piece.props.size) || 24, typeStyle: typeof piece.props.typeStyle === "string" ? piece.props.typeStyle : undefined, sizeVar: typeof piece.props.sizeVar === "string" ? piece.props.sizeVar : undefined, weight: Number(piece.props.weight) || 400, color: String(piece.props.color ?? "#111111"), align: (piece.props.align as TextStyle["align"]) ?? "left", italic: !!piece.props.italic, decoration: typeof piece.props.decoration === "string" && piece.props.decoration ? piece.props.decoration : undefined, textShadow: typeof piece.props.textShadow === "string" && piece.props.textShadow ? piece.props.textShadow : undefined, family: piece.props.family ? String(piece.props.family) : undefined, lineHeight: Number(piece.props.lineHeight) || undefined, letterSpacing: Number(piece.props.letterSpacing) || undefined } : undefined}
-              onText={(patch) => styleText(selected, patch)}
-              typeStyles={cloud?.slug === STUDIO_CANVAS ? typeStylesNow() : undefined}
-              sizeTokens={cloud?.slug === STUDIO_CANVAS ? TYPE_SIZES.map((px) => ({ name: `text-${px}`, value: `--fs-${px}`, px })) : undefined}
-              x={spot.x - origin.x}
-              y={spot.y - origin.y}
-              inFrame={frame?.name}
-              unit={1 / SCREEN_SCALE}
-              onMove={(x, y) => setOffsets((now) => ({ ...now, [selected]: { x: (now[selected]?.x ?? 0) + origin.x + x - spot.x, y: (now[selected]?.y ?? 0) + origin.y + y - spot.y } }))}
-            />
-          </div>
-        );
-      })()}
-      {grouped ? (
-        <div>
-          {multi ? (
-            <MultiPanel targets={multi} onAlign={alignSelected} onChange={(patch) => multi.forEach((one) => one.apply(patch))} />
-          ) : (
-            <BunchPanel count={bunch.copies.length + bunch.frames.length} onAlign={alignSelected} />
-          )}
-        </div>
-      ) : null}
-      {frameSelected ? (
-        <div>
-          <FramePanel origin={(() => { const parent = shapes.find((one) => one.id === shapes.find((item) => item.id === shape)?.parent); return parent ? { x: parent.x, y: parent.y } : undefined; })()} exporting={(() => { const own = shapes.find((one) => one.id === shape)!; return { name: own.name, settings: own.exports, onChange: (exports: ExportSetting[] | undefined) => updateFrame(shape!, { exports }), onExport: (settings: ExportSetting[]) => exportBox({ x: own.x, y: own.y, width: own.width, height: own.height }, own.name, settings) }; })()} frame={shapes.find((one) => one.id === shape)!} onFillImage={(file, at) => fillWith(shape!, file, at)} pictures={pictureOf} onAlign={shapes.find((one) => one.id === shape)?.parent ? alignSelected : undefined} pin={(() => { const own = shapes.find((one) => one.id === shape); const parent = shapes.find((one) => one.id === own?.parent); return own && parent && !parent.layout ? { x: own.pin?.x ?? "none", y: own.pin?.y ?? "none", onChange: (axis: "x" | "y", value: "none" | "start" | "end" | "both" | "center") => pinLayer(`frame:${own.id}`, axis, value) } : undefined; })()} inLayout={!!shapes.find((one) => one.id === shapes.find((item) => item.id === shape)?.parent)?.layout} unit={1 / SCREEN_SCALE} surface="#ffffff" onChange={(patch) => {
-                const current = shapes.find((one) => one.id === shape);
-                if (patch.sizing?.width === "fill" && current?.sizing?.width !== "fill") roomToFill(current?.parent, "width");
-                if (patch.sizing?.height === "fill" && current?.sizing?.height !== "fill") roomToFill(current?.parent, "height");
-                updateFrame(shape!, patch);
-              }} onAutoLayout={(direction) => { const boxes = [...pieces.filter((piece) => piece.parent === shape && copyOf.has(copyKey("stage", piece.id))).map((piece) => realBox(copyKey("stage", piece.id))), ...shapes.filter((one) => one.parent === shape).map((one) => ({ id: one.id, x: one.x / SCREEN_SCALE, y: one.y / SCREEN_SCALE, width: one.width / SCREEN_SCALE, height: one.height / SCREEN_SCALE }))]; updateFrame(shape!, { layout: { ...detectLayout(boxes), ...(direction ? { direction } : {}) } }); }} />
-        </div>
-      ) : null}
-            </div>
-          </div>
-        </div>
-      </div>
+      <PropertiesCard alignSelected={alignSelected} at={at} bunch={bunch} cardWidth={cardWidth} cloud={cloud} copyOf={copyOf} detachInstance={detachInstance} docked={docked} editComponent={editComponent} exportBox={exportBox} fillWith={fillWith} forkPiece={forkPiece} frameSelected={frameSelected} grouped={grouped} hasProperties={hasProperties} modePiece={modePiece} multi={multi} optionsOf={optionsOf} page={page} pieces={pieces} pinLayer={pinLayer} propsShown={propsShown} realBox={realBox} replaceImage={replaceImage} resizeCardRef={resizeCard} roomToFill={roomToFill} selected={selected} selectedPiece={selectedPiece} setCardWidth={setCardWidth} setOffsets={setOffsets} setPage={setPage} setPieces={setPieces} shape={shape} shapes={shapes} showVariant={showVariant} showsPage={showsPage} sideFull={sideFull} sidePanel={sidePanel} sizePiece={sizePiece} styleText={styleText} topRight={topRight} uiHidden={uiHidden} updateFrame={updateFrame} variants={variants} />
 
 
       {/* A screen opened to be used: it grows from where it stood into the middle of the canvas, over a blurred scrim, with Done above it. The selected screen's page is kept ready here, out of sight, so opening it shows no loading. */}
@@ -3777,169 +3649,7 @@ export function FlowCanvas({
           Offline, will retry
         </p>
       ) : null}
-      <div
-        inert={!!interact || uiHidden}
-        style={{ zIndex: "var(--z-sticky)" }}
-        // A press on the bar is not a press on the canvas: letting go of one would count as a tap there, and let go of the selection the bar is about.
-        onPointerDown={(event) => event.stopPropagation()}
-        onPointerUp={(event) => event.stopPropagation()}
-        data-ui=""
-        className={`pointer-events-none absolute inset-x-0 bottom-4 flex cursor-default flex-col items-center gap-2 transition-opacity duration-[var(--dur-standard)] ease-[var(--curve-standard)] ${interact || uiHidden ? "opacity-0" : ""}`}
-      >
-        <div
-          inert={!framing || framingKind !== "frame"}
-          role="group"
-          aria-label="Frame sizes"
-          className={`flex origin-bottom items-stretch gap-1 rounded-[var(--r-tile)] border border-border bg-surface-elevated p-1 shadow-floating transition-[opacity,translate,scale] duration-[var(--dur-standard)] ease-[var(--curve-standard)] motion-reduce:transition-none ${framing && framingKind === "frame" ? "pointer-events-auto" : "pointer-events-none translate-y-2 scale-95 opacity-0"}`}
-        >
-          {DEVICES.map((on) => {
-            const Icon = deviceIcons[on.id];
-            return (
-              <button
-                key={on.id}
-                type="button"
-                onClick={() => placeDevice(on)}
-                className="flex min-w-32 items-center gap-2.5 rounded-[var(--r-control)] px-3 py-2 text-left transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] hover:bg-surface-inset"
-              >
-                <Icon className="size-5 shrink-0 text-foreground-muted" />
-                <span className="flex flex-col gap-0.5">
-                  <span className="text-11 font-medium text-foreground">{on.name}</span>
-                  <span className="text-11 text-foreground-subtle">{`${on.width} × ${on.height}`}</span>
-                </span>
-              </button>
-            );
-          })}
-        </div>
-        {usingId ? (
-          <div role="toolbar" aria-label="Interacting" className="pointer-events-auto flex items-center gap-1 rounded-[var(--r-tile)] border border-border bg-surface-elevated p-1 shadow-floating">
-            <IconButton tooltipSide="above" label="Stop interacting (⌘I)" variant="ghost" className="gap-1.5 px-3" onClick={() => setUsing(null)}>
-              <StopIcon className="size-[1.125rem]" />
-              <span>Stop</span>
-            </IconButton>
-            {adjustableOn && adjustable && prototypeControls ? (
-              <MotionPopover
-                open={optionsOpen}
-                onClose={() => setOptionsOpen(false)}
-                above
-                align="end"
-                className="w-72"
-                trigger={
-                  <IconButton label="Options" tooltip={false} variant="ghost" className="gap-1.5 px-3" aria-haspopup="menu" aria-expanded={optionsOpen} onClick={() => setOptionsOpen((on) => !on)}>
-                    <span>Options</span>
-                    <ChevronDownIcon className="size-3.5 text-foreground-subtle" />
-                  </IconButton>
-                }
-              >
-                <div className="max-h-[60dvh] overflow-y-auto p-3">
-                  <ControlsPanel controls={adjustable} values={prototypeControls.values} onChange={prototypeControls.onChange} />
-                </div>
-              </MotionPopover>
-            ) : null}
-            {/* What the page is in now can be kept as a screen of its own beside this one. It is the one primary action here, and it is there from the first press. */}
-            {!viewOnly && usingId ? (
-              <>
-                <span aria-hidden className="mx-1 h-5 w-px bg-border" />
-                <span aria-live="polite" className="px-2 text-12 tabular-nums text-foreground-muted">
-                  {recordedCount === 0 ? "Press something" : `${recordedCount} ${recordedCount === 1 ? "press" : "presses"}`}
-                </span>
-                <IconButton tooltip={false} label="Keep state" variant="primary" className="gap-1.5 px-3" disabled={recordedCount === 0} onClick={() => keepState(usingId)}>
-                  <span>Keep state</span>
-                </IconButton>
-              </>
-            ) : null}
-          </div>
-        ) : null}
-        {viewing ? <FlowViewer key={viewing.at} open flow={viewing.section ? flowOf(viewing.section) : null} prototype={base} device={deviceOfFlow(viewing.section)} devices={DEVICES} onClose={() => setViewing(null)} onSave={(made, on) => { placeFlow(made, viewing.section ?? undefined, on); setViewing(null); }} onDelete={viewing.section && !viewOnly ? () => { deleteFlow(viewing.section!); setViewing(null); } : undefined} /> : null}
-        <div role="toolbar" aria-label="Canvas tools" inert={!!usingId} style={usingId ? { display: "none" } : undefined} className="pointer-events-auto flex items-center gap-3 rounded-[var(--r-control)] border border-border bg-surface-elevated p-1 shadow-floating [&_button:not([role=radio])]:rounded-[var(--r-xl)] [&_button:not([role=radio],[aria-haspopup])]:min-w-8 [&_button:not([role=radio],[aria-haspopup])]:px-2">
-          <div className="flex items-center gap-1">
-          <IconButton
-            tooltipSide="above"
-            label="Move (V)"
-            variant="ghost"
-            aria-pressed={moving}
-            className={moving ? controlOn : ""}
-            onClick={() => {
-              // Moving is what is left when nothing else is in hand, comments included.
-              if (placing) comments?.onLeave();
-              setSketch(null);
-              setFraming(false);
-              setTexting(false);
-              setShaping(null);
-              setPenned([]);
-            }}
-          >
-            <PointerIcon className="size-[1.125rem]" />
-          </IconButton>
-          {viewOnly ? null : (
-            <ToolGroup
-              options={FRAME_OPTIONS}
-              current={framingKind}
-              active={framing}
-              onActivate={() => pickFraming(framingKind)}
-              onChoose={(id) => pickFraming(id as "frame" | "section", true)}
-            />
-          )}
-          {viewOnly && stickies ? stickyTool : null}
-          {viewOnly ? null : (
-            <>
-              {tools}
-              <IconButton
-                tooltipSide="above"
-                label="Text (T)"
-                variant="ghost"
-                aria-pressed={texting}
-                className={texting ? controlOn : ""}
-                onClick={() => {
-                  setShape(null);
-                  setSketch(null);
-                  setFraming(false);
-                  setShaping(null);
-                  setPenned([]);
-                  setTexting((on) => !on);
-                }}
-              >
-                <TextIcon className="size-[1.125rem]" />
-              </IconButton>
-              <ToolGroup
-                options={SHAPE_OPTIONS}
-                current={shapeKind}
-                active={!!shaping && shaping !== "path" && shaping !== "sticky"}
-                onActivate={() => pickShape(shapeKind)}
-                onChoose={(id) => pickShape(id as CanvasShape, true)}
-              />
-              {stickyTool}
-            </>
-          )}
-          </div>
-          {recordable && !isolated ? (
-            <>
-              <span aria-hidden className="h-5 w-px shrink-0 bg-border" />
-              <FlowsButton
-                flows={shapes.filter((one) => one.section).flatMap((one) => { const count = pieces.filter((piece) => piece.parent === one.id && piece.kind === "state").length; return count ? [{ id: one.id, name: one.name, count }] : []; })}
-                onNew={() => setViewing({ at: Date.now(), section: null })}
-                onOpen={(id) => {
-                  const one = shapes.find((shape) => shape.id === id);
-                  if (!one) return;
-                  bringIntoView({ x: one.x, y: one.y, width: one.width, height: one.height });
-                  setViewing({ at: Date.now(), section: one });
-                }}
-              />
-            </>
-          ) : null}
-          {bar ? (
-            <>
-              <span aria-hidden className="h-5 w-px shrink-0 bg-border" />
-              <div className="flex items-center gap-1">{bar}</div>
-            </>
-          ) : null}
-          {viewToggle ? (
-            <>
-              <span aria-hidden className="h-5 w-px shrink-0 bg-border" />
-              <div className="flex items-center [--toggle-radius:var(--r-xl)]">{viewToggle}</div>
-            </>
-          ) : null}
-        </div>
-      </div>
+      <CanvasToolbar adjustable={adjustable} adjustableOn={adjustableOn} bar={bar} base={base} bringIntoView={bringIntoView} comments={comments} deleteFlow={deleteFlow} deviceOfFlow={deviceOfFlow} flowOf={flowOf} framing={framing} framingKind={framingKind} interact={interact} isolated={isolated} keepState={keepState} moving={moving} optionsOpen={optionsOpen} pickFraming={pickFraming} pickShape={pickShape} pieces={pieces} placeDevice={placeDevice} placeFlow={placeFlow} placing={placing} prototypeControls={prototypeControls} recordable={recordable} recordedCount={recordedCount} setFraming={setFraming} setOptionsOpen={setOptionsOpen} setPenned={setPenned} setShape={setShape} setShaping={setShaping} setSketch={setSketch} setTexting={setTexting} setUsing={setUsing} setViewing={setViewing} shapeKind={shapeKind} shapes={shapes} shaping={shaping} stickies={stickies} stickyTool={stickyTool} texting={texting} tools={tools} uiHidden={uiHidden} usingId={usingId} viewOnly={viewOnly} viewToggle={viewToggle} viewing={viewing} />
       <ZoomMarquee framing={framing} marquee={marquee} setMarquee={setMarquee} zoomAt={zoomAt} zoomTo={zoomTo} zooming={zooming} />
     </div>
   );
