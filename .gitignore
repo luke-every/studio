@@ -55,3 +55,5 @@ next-env.d.ts
 /desktop/node_modules
 /desktop/.stage
 /desktop/out
+# what desktop/build.mjs stamps the app's studio with
+.studio-build

@@ -1,7 +1,7 @@
 /**
- * Packages Studio.app (`npm run package` in desktop/): the studio as it is in this checkout, with everything it installs, and the
- * Node that runs this script, inside an Electron app. The app copies the studio out to ~/Library/Studio/server and runs it there
- * (see main.cjs). Lands in desktop/out/Studio-darwin-<arch>/Studio.app, signed for this Mac only (no Developer ID).
+ * Packages Studio.app (`npm run package` in desktop/): the studio as committed in this checkout (a git checkout of it, with everything it
+ * installs) and the Node that runs this script, inside an Electron app. The app copies the studio out to ~/Library/Studio/studio and runs
+ * it there; Settings' Update moves it on from GitHub (see main.cjs). Lands in desktop/out/Studio-darwin-<arch>/Studio.app, signed for this Mac only (no Developer ID).
  */
 import { execFileSync } from "node:child_process";
 import { chmodSync, cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
@@ -15,19 +15,16 @@ const REPO = join(DESKTOP, "..");
 const STAGE = join(DESKTOP, ".stage");
 const STUDIO = join(STAGE, "studio");
 
-/** What the studio reads or runs while it runs: its code, its scripts, the seed registry, and the skills it hands out. */
-const PARTS = ["package.json", "package-lock.json", "next.config.ts", "tsconfig.json", "postcss.config.mjs", "src", "public", "scripts", "registry", join(".claude", "skills")];
-
 const step = (text) => console.log(`\n· ${text}`);
 const sh = (command, args, cwd) => execFileSync(command, args, { cwd, stdio: "inherit" });
 
-step("Staging the studio");
+// The studio as committed here, as a git checkout whose origin is GitHub: Settings' Update fetches only what is new on main.
+step("Checking out the studio");
 rmSync(STAGE, { recursive: true, force: true });
-mkdirSync(STUDIO, { recursive: true });
-for (const part of PARTS) {
-  if (!existsSync(join(REPO, part))) throw new Error(`${part} is missing from the checkout.`);
-  cpSync(join(REPO, part), join(STUDIO, part), { recursive: true, verbatimSymlinks: true });
-}
+mkdirSync(STAGE);
+if (execFileSync("git", ["status", "--porcelain"], { cwd: REPO, encoding: "utf8" }).trim()) console.warn("  Uncommitted changes here are not in the app: it takes what is committed.");
+sh("git", ["clone", "--quiet", "--depth", "1", `file://${REPO}`, STUDIO], DESKTOP);
+sh("git", ["remote", "set-url", "origin", execFileSync("git", ["remote", "get-url", "origin"], { cwd: REPO, encoding: "utf8" }).trim()], STUDIO);
 
 step("Installing its packages");
 sh("npm", ["ci", "--no-audit", "--no-fund"], STUDIO);
@@ -41,7 +38,7 @@ for (const arch of ["darwin-arm64", "darwin-x64"]) {
 step("Building the comment scripts");
 sh(join(STUDIO, "node_modules", ".bin", "tsx"), ["scripts/build-anchor.ts"], STUDIO);
 
-const commit = execFileSync("git", ["rev-parse", "--short", "HEAD"], { cwd: REPO, encoding: "utf8" }).trim();
+const commit = execFileSync("git", ["rev-parse", "--short", "HEAD"], { cwd: STUDIO, encoding: "utf8" }).trim();
 const build = `${commit}-${new Date().toISOString().replace(/[:.]/g, "-")}`;
 writeFileSync(join(STUDIO, ".studio-build"), `${build}\n`);
 
