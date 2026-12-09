@@ -23,4 +23,4 @@ export const PRODUCTION = process.env.EVERY_WEBSITE_DIR ?? join(STUDIO_HOME, "ev
 export const WEBSITE_REPO = join(STUDIO_HOME, "every-website");
 
 /** What the studio makes and can make again (the components catalogue's pictures). */
-export const STUDIO_DATA = join(homedir(), ".prototype-studio");
+export const STUDIO_DATA = process.env.STUDIO_DATA ?? join(homedir(), ".prototype-studio");

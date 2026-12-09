@@ -50,3 +50,8 @@ next-env.d.ts
 
 # Git worktrees made for side work (each a full checkout of its own)
 /.claude/worktrees/
+
+# the desktop app (desktop/build.mjs)
+/desktop/node_modules
+/desktop/.stage
+/desktop/out
