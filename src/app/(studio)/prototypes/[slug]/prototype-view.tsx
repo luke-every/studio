@@ -4,6 +4,7 @@ import { notFound, useParams, useRouter } from "next/navigation";
 import { startTransition, useEffect, useState } from "react";
 
 import { PrototypeDetail } from "@/components/prototype/prototype-detail";
+import { PrototypeSkeleton } from "@/components/shell/page-skeletons";
 import { useStudioData } from "@/lib/data/studio-store";
 
 /** How long a prototype that isn't in the snapshot yet is waited for (a new one is still being made), and how often the snapshot is fetched again. */
@@ -36,12 +37,7 @@ export function PrototypeView() {
 
   if (!prototype) {
     if (gaveUp) notFound();
-    return (
-      <div role="status" aria-label="Opening the prototype" className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-6 py-10">
-        <span aria-hidden className="pulse-soft h-6 w-48 rounded-[var(--r-control)] bg-surface-hover" />
-        <span aria-hidden className="pulse-soft h-[min(32rem,60dvh)] w-full rounded-[var(--r-lg)] bg-surface-hover" />
-      </div>
-    );
+    return <PrototypeSkeleton />;
   }
 
   return <PrototypeDetail prototype={prototype} />;

@@ -7,8 +7,10 @@ import { useEffect, useState, type ReactNode } from "react";
 import { RouteTransition } from "@/components/motion";
 import { useStudioData, useStudioStatus, useStudioActions } from "@/lib/data/studio-store";
 import { useActivity } from "@/lib/use-activity";
+import { usePendingPath } from "@/lib/use-pending-path";
 import { useUser } from "@/lib/use-user";
 
+import { PageSkeleton } from "./page-skeletons";
 import { useShellDialogs } from "./shell-dialogs";
 import { hasSidebar, Sidebar } from "./sidebar";
 import { TabBar } from "./tab-bar";
@@ -28,9 +30,12 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [switching, setSwitching] = useState(false);
   const feed = useActivity();
   const pathname = usePathname();
-  const side = hasSidebar(pathname);
+  // Where a click is going, from the click on: the frame is already that page's, with its skeleton, until the page is there.
+  const pending = usePendingPath();
+  const shown = pending ?? pathname;
+  const side = hasSidebar(shown);
   // A prototype's own page has no top bar: it wants the whole window, and its bar carries the way back.
-  const bare = /^\/prototypes\/[^/]+\/?$/.test(pathname);
+  const bare = /^\/prototypes\/[^/]+\/?$/.test(shown);
   const { actions, dialogs } = useShellDialogs();
   useEffect(() => trackPage(pathname), [pathname]);
 
@@ -63,7 +68,11 @@ export function AppShell({ children }: { children: ReactNode }) {
         ) : null}
 
         <main className={`min-w-0 flex-1 ${side ? "lg:pt-6" : ""}`}>
-          <RouteTransition>{children}</RouteTransition>
+          {pending ? <PageSkeleton path={pending} /> : null}
+          {/* Kept while a click is on its way, only hidden: a move that doesn't happen leaves the page as it was. */}
+          <div className={pending ? "hidden" : "contents"}>
+            <RouteTransition>{children}</RouteTransition>
+          </div>
         </main>
 
         <TabBar unread={feed.unread} />

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 import { Logo } from "./logo";
+import { PageSkeleton } from "./page-skeletons";
 import { hasSidebar, Sidebar } from "./sidebar";
 import { TabBar } from "./tab-bar";
 
@@ -34,14 +35,7 @@ export function ShellSkeleton() {
           </header>
         )}
         <main aria-busy className={`min-w-0 flex-1 ${side ? "lg:pt-6" : ""}`}>
-          <div className="grid w-full grid-cols-1 gap-y-8 px-5 pb-8 pt-2 sm:grid-cols-2 sm:gap-x-4 sm:px-8 md:grid-cols-3 md:gap-x-6 md:gap-y-10">
-            {[0, 1, 2].map((tile) => (
-              <div key={tile} className="flex flex-col gap-4">
-                <div className="pulse-soft h-80 rounded-[var(--r-tile)] bg-surface md:h-[var(--tile-height)]" />
-                <div className="pulse-soft h-4 w-1/3 rounded-[var(--r-tag)] bg-surface" />
-              </div>
-            ))}
-          </div>
+          <PageSkeleton path={pathname} />
         </main>
         <TabBar />
       </div>
