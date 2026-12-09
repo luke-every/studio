@@ -86,6 +86,7 @@ import { useClipboard } from "./canvas/use-clipboard";
 import { useDrawingTools } from "./canvas/use-drawing-tools";
 import { useToolKeys } from "./canvas/use-tool-keys";
 import { useFramePointer } from "./canvas/use-frame-pointer";
+import { useAltMeasure } from "./canvas/use-alt-measure";
 
 /**
  * The flow of a prototype as a canvas: every screen, live, with an arrow for
@@ -1052,43 +1053,9 @@ export function FlowCanvas({
       .map((copy) => copy.id);
     return { copies: screens, frames };
   };
-  // Alt held: measures from what is selected to what the pointer is over, as Figma's redlines do (see `measured` below). The pointer's place is kept
-  // as it moves (in the canvas's own units), so pressing Alt with it still shows at once.
-  const [alt, setAlt] = useState(false);
   const altNow = useRef(false);
   const lastPointer = useRef<{ x: number; y: number } | null>(null);
-  const [cursor, setCursor] = useState<{ x: number; y: number } | null>(null);
-  const worldOf = (clientX: number, clientY: number) => {
-    const rect = box.current!.getBoundingClientRect();
-    const now = camera.target;
-    return { x: (clientX - rect.left - now.x) / now.scale, y: (clientY - rect.top - now.y) / now.scale };
-  };
-  useEffect(() => {
-    const hold = (on: boolean) => {
-      altNow.current = on;
-      setAlt(on);
-      if (on && lastPointer.current && box.current) setCursor(worldOf(lastPointer.current.x, lastPointer.current.y));
-    };
-    const down = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement | null;
-      if (event.key !== "Alt" || target?.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target?.tagName ?? "")) return;
-      // A canvas that is closed stays loaded out of sight: its keys are not for it then.
-      if (box.current?.closest("[inert]")) return;
-      if (!event.repeat) hold(true);
-    };
-    const up = (event: KeyboardEvent) => event.key === "Alt" && hold(false);
-    const away = () => hold(false);
-    window.addEventListener("keydown", down);
-    window.addEventListener("keyup", up);
-    window.addEventListener("blur", away);
-    return () => {
-      window.removeEventListener("keydown", down);
-      window.removeEventListener("keyup", up);
-      window.removeEventListener("blur", away);
-    };
-    // `worldOf` only reads refs and the camera.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  const { alt, cursor, setCursor, worldOf } = useAltMeasure({ altNow, box, camera, lastPointer });
   const { clearGuides, everythingBut, gapSpans, groupRect, guides, lineUp, setGuides } = useSnapGuides({ at, camera, copies, heightOf, placed, shapes, widthOf });
   // F: the frame tool. A drag draws a frame (a click makes a square one), and the tool is let go of when it has. Escape lets go of it first.
   const [framing, setFraming] = useState(false);
