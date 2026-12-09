@@ -5,7 +5,7 @@ import { useSharedComments } from "../shared-comments";
 import { useCloudCanvas } from "../use-cloud-canvas";
 import type { Offsets, CanvasPage, Piece, CanvasFrame } from "@/lib/canvas-saved";
 
-/** Undo and redo, which sticky notes are this person's, and saving the canvas to the cloud. */
+/** Saving the canvas to the cloud, a moment after each change, and which sticky notes are this person's. */
 export function useCanvasSaving({ historyRef, base, cloud, dev, deviceChoice, offsets, onDeviceChoice, page, pieces, setOffsets, setPage, setPieces, setShapes, shapes, viewOnly }: {
   base: string;
   cloud: { slug: string; version: string; } | undefined;
