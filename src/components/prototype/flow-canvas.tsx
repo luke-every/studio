@@ -84,6 +84,7 @@ import { useComponentProps } from "./canvas/use-component-props";
 import { usePullOut } from "./canvas/use-pull-out";
 import { useClipboard } from "./canvas/use-clipboard";
 import { useDrawingTools } from "./canvas/use-drawing-tools";
+import { useToolKeys } from "./canvas/use-tool-keys";
 
 /**
  * The flow of a prototype as a canvas: every screen, live, with an arrow for
@@ -1139,77 +1140,6 @@ export function FlowCanvas({
   const pageNow = useRef<(() => { id: string; name: string } | null) | null>(null);
   const deleteGroupNow = useRef<(together: { copies: string[]; frames: string[] }) => void>(() => {});
   const movingShape = useRef<{ id: string; x: number; y: number; from: { x: number; y: number }; scale: number; group?: GroupBase; dup?: Chosen; /** What a copy would be of, kept from the press: Alt pressed later, during the drag, makes it then. */ canDup?: Chosen; copied?: boolean; moved?: boolean; /** Pressed with Shift while already selected: let go of without moving, it leaves the selection. */ shifted?: boolean } | null>(null);
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement | null;
-      if (event.metaKey || event.ctrlKey || event.altKey || target?.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target?.tagName ?? "")) return;
-      // A canvas that is closed stays loaded out of sight: its keys are not for it then.
-      if (box.current?.closest("[inert]")) return;
-      const tool = event.shiftKey && event.key.toLowerCase() === "l" ? "arrow" : event.shiftKey ? undefined : ({ r: "rectangle", o: "ellipse", l: "line", s: "sticky" } as Record<string, CanvasShape>)[event.key.toLowerCase()];
-      if (tool && !event.repeat && (!viewOnly || (stickyNow.current.on && tool === "sticky"))) {
-        shapeActs.current.pick(tool);
-      } else if (event.key === "Enter" && shapingNow.current === "path") {
-        shapeActs.current.finish(false);
-      } else if (event.key.toLowerCase() === "v" && !event.repeat) {
-        setShaping(null);
-        setPenned([]);
-        setSketch(null);
-        setFraming(false);
-        setTexting(false);
-      } else if (event.key.toLowerCase() === "t" && !event.repeat && !viewOnly) {
-        setShaping(null);
-        setPenned([]);
-        setShape(null);
-        setSketch(null);
-        setFraming(false);
-        setTexting((on) => !on);
-      } else if ((event.key.toLowerCase() === "f" || (event.shiftKey && event.key.toLowerCase() === "s")) && !event.repeat && !viewOnly) {
-        const kind = event.key.toLowerCase() === "s" ? "section" : "frame";
-        if (kind !== framingKindNow.current) setFramingKind(kind);
-        setShaping(null);
-        setPenned([]);
-        setTexting(false);
-        setShape(null);
-        setSketch(null);
-        setFraming((on) => (on && kind === framingKindNow.current ? false : true));
-      } else if (event.key === "Backspace" || event.key === "Delete") {
-        // Anything put on the canvas can go: a frame, or a placed component. The prototype's own screens stay.
-        // An element picked inside something is not the thing: Delete takes that element out, and leaves what it was in.
-        if (viewOnly && !(stickyNow.current.on && shapeNow.current && stickyNow.current.mine.has(shapeNow.current))) return;
-        const taken = pickingNow.current;
-        if (taken?.target) {
-          event.preventDefault();
-          taken.onRemove?.(taken.target);
-          // It is gone: it is let go of, so another press of Delete is not for the same place (which by then is something else).
-          taken.onPick(null, null);
-          return;
-        }
-        const frame = shapeNow.current;
-        const piece = selectedNow.current && isPiece(selectedNow.current) ? selectedNow.current : null;
-        const together = bunchNow.current;
-        const page = !frame && !piece && !viewOnly ? pageNow.current?.() : null;
-        if (page) {
-          event.preventDefault();
-          deletePageNow.current?.(page);
-          return;
-        }
-        if (!frame && !piece && !together.copies.length && !together.frames.length) return;
-        event.preventDefault();
-        if (!frame && !piece) {
-          // A group: its frames (and what is in them) and placed components go; the prototype's own screens stay.
-          deleteGroupNow.current(together);
-        } else if (frame) {
-          removeFrameNow.current(frame);
-        } else if (piece) {
-          setPieces((was) => was.filter((one) => copyKey("stage", one.id) !== piece));
-          setOffsets((was) => Object.fromEntries(Object.entries(was).filter(([key]) => key !== piece)));
-          setSelected(null);
-        }
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [stickyNow]);
   deletePageNow.current = onDeletePage;
   pageNow.current = () => {
     const keys = bunchNow.current.copies.length ? bunchNow.current.copies : selectedNow.current ? [selectedNow.current] : [];
@@ -1649,6 +1579,7 @@ export function FlowCanvas({
   );
   const frameAt = (x: number, y: number) => [...shapes].reverse().find((one) => !one.shape && x >= one.x && x <= one.x + one.width && y >= one.y && y <= one.y + one.height)?.id;
   const { addFrame, addShape, dropSticky, finishPath, pickFraming, pickShape, placeDevice, pulledTo, shapeActs, standIn } = useDrawingTools({ at, box, camera, copyOf, devices, frameAt, framesIn, framingKind, heightOf, loadingFrame, markMine, penned, pieces, setEditingSticky, setFraming, setFramingKind, setPenAt, setPenned, setPieces, setSelected, setShape, setShapeKind, setShapes, setShaping, setSketch, setStickyColor, setTexting, shapes, size, stickies, stickyColor, user, viewOnly, widthOf, worldOf });
+  useToolKeys({ box, bunchNow, deleteGroupNow, deletePageNow, framingKindNow, pageNow, pickingNow, removeFrameNow, selectedNow, setFraming, setFramingKind, setOffsets, setPenned, setPieces, setSelected, setShape, setShaping, setSketch, setTexting, shapeActs, shapeNow, shapingNow, stickyNow, viewOnly });
   // Copying, cutting, pasting and duplicating what is on the canvas: placed components, text and images, and frames with what is in them.
   // The prototype's own screens stay as they are.
   const held = useRef<{ pieces: { piece: Piece; offset: { x: number; y: number } }[]; frames: CanvasFrame[] } | null>(null);
