@@ -56,18 +56,15 @@ import { StickyTool } from "./sticky-tool";
 import { ToolGroup } from "./tool-group";
 import { deviceIcons } from "./view-menu";
 import { publishZoom } from "@/lib/canvas-zoom";
-import { measure, snapGaps, snapMove, snapResize, type Guide, type Rect, type Span } from "@/lib/canvas-geometry";
+import { measure, snapResize, type Rect } from "@/lib/canvas-geometry";
 import { boxOfTexts } from "@/lib/section-box";
 import { childrenIn, type PageTree } from "@/lib/page-tree";
 import { useVariants, variantLabel } from "@/lib/use-variants";
 import { usePinWatch } from "./use-pin-watch";
-import { useCloudCanvas } from "./use-cloud-canvas";
-import { useSharedComments } from "./shared-comments";
 import { useStudioActions } from "@/lib/data/studio-store";
-import { useUser } from "@/lib/use-user";
-import { COMMENT_CURSOR, NOTE_CURSOR, SCREEN_SCALE, EDGE_GRIP, PROPERTIES_MIN, PROPERTIES_MAX, PROPERTIES_KEY, LAYERS_MIN, LAYERS_MAX, LAYERS_KEY, MENU_MARGIN, DUPLICATE_GAP, whole, SNAP_PX, RESIZE_SNAP_PX, STICKY_SIZE, STICKY_WIDE, STICKY_POP, GAP, LABEL_HEIGHT, MIN_SIZE, DEVICE_GAP, FLOW_NOTE_GAP, NOTE_ROOM, NOTE_TEXT, flowSectionHeight, ISOLATE_WIDTHS, MIN_ZOOM, MAX_ZOOM, INSET, DOUBLE_CLICK_ZOOM, SETTLE_MS, INTERACT_MS, DOUBLE_TAP_MS } from "./canvas/constants";
+import { COMMENT_CURSOR, NOTE_CURSOR, SCREEN_SCALE, EDGE_GRIP, PROPERTIES_MIN, PROPERTIES_MAX, PROPERTIES_KEY, LAYERS_MIN, LAYERS_MAX, LAYERS_KEY, MENU_MARGIN, DUPLICATE_GAP, whole, RESIZE_SNAP_PX, STICKY_SIZE, STICKY_WIDE, STICKY_POP, GAP, LABEL_HEIGHT, MIN_SIZE, DEVICE_GAP, FLOW_NOTE_GAP, NOTE_ROOM, NOTE_TEXT, flowSectionHeight, ISOLATE_WIDTHS, MIN_ZOOM, MAX_ZOOM, INSET, DOUBLE_CLICK_ZOOM, SETTLE_MS, INTERACT_MS, DOUBLE_TAP_MS } from "./canvas/constants";
 import { FRAME_OPTIONS, SHAPE_OPTIONS } from "./canvas/tool-options";
-import { isMaster, isPiece, pieceDevice, directOf, onVersion, pieceScreen, pictures, pictureOf, componentRoots, Box, GroupBase, Move, addressOf, View, byIdOf, groupByParent, stateThrough, clipThrough } from "./canvas/helpers";
+import { isMaster, isPiece, pieceDevice, directOf, onVersion, pieceScreen, pictures, pictureOf, componentRoots, Box, GroupBase, Move, addressOf, View, byIdOf, groupByParent, stateThrough, clipThrough, type Snap, type Area, type Chosen, type MenuItem } from "./canvas/helpers";
 import { FrameHandlers, FrameBox, TextHandlers, NO_PAGE, TextBox, ComponentBox } from "./canvas/layer-boxes";
 import { CameraLayer } from "./canvas/camera-layer";
 import { ScreenSurface } from "./canvas/screen-frame";
@@ -81,6 +78,10 @@ import { ZoomMarquee } from "./canvas/zoom-marquee";
 import { useCanvasLoading } from "./canvas/use-canvas-loading";
 import { useCanvasCamera } from "./canvas/use-canvas-camera";
 import { useCopyCulling } from "./canvas/use-copy-culling";
+import { useCanvasSaving } from "./canvas/use-canvas-saving";
+import { useSnapGuides } from "./canvas/use-snap-guides";
+import { useLayerActions } from "./canvas/use-layer-actions";
+import { useZoomBox } from "./canvas/use-zoom-box";
 
 /**
  * The flow of a prototype as a canvas: every screen, live, with an arrow for
@@ -866,73 +867,12 @@ export function FlowCanvas({
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
   }, []);
-
   // Undo and redo for everything on the canvas: where screens, components, text, images and frames are, what they are, and what is in what. Each change is
   // kept as the three things the canvas is made of; changes that follow one another quickly (a drag, a resize, a paste and its tidying) are one step, and
   // none is kept while the pointer is still down.
-  type Snap = { offsets: Offsets; pieces: Piece[]; shapes: CanvasFrame[] };
   const history = useRef<{ past: Snap[]; future: Snap[]; now: Snap }>({ past: [], future: [], now: { offsets, pieces, shapes } });
-  // The canvas in the cloud: taken when opened, saved a moment after each change. What it brings in starts the undo history afresh.
-  const user = useUser();
-  const sharedAs = useSharedComments();
-  // A share link's canvas (not Dev's) takes sticky notes of the viewer's own: the one thing a link can add. The notes made in this browser are kept here by id,
-  // which is what makes them theirs to move, write on and delete (the studio checks the same on its side).
-  const stickies = viewOnly && !!sharedAs?.token && !dev;
-  const [mine, setMine] = useState<ReadonlySet<string>>(() => new Set());
-  useEffect(() => {
-    if (!stickies) return;
-    try {
-      const kept = JSON.parse(localStorage.getItem(`proto:sticky-mine:${base}`) ?? "[]") as unknown;
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- what this browser made can only be read once the page is there
-      if (Array.isArray(kept)) setMine(new Set(kept.filter((id): id is string => typeof id === "string")));
-    } catch {
-      // Nothing kept: the notes already on the canvas are not theirs.
-    }
-  }, [stickies, base]);
-  const markMine = (id: string) => {
-    setMine((now) => new Set(now).add(id));
-    try {
-      const key = `proto:sticky-mine:${base}`;
-      const kept = JSON.parse(localStorage.getItem(key) ?? "[]") as unknown;
-      localStorage.setItem(key, JSON.stringify([...new Set([...(Array.isArray(kept) ? kept : []), id])]));
-    } catch {
-      // Blocked storage: theirs until the page closes.
-    }
-  };
-  const stickyNow = useRef({ on: stickies, mine });
-  useEffect(() => {
-    stickyNow.current = { on: stickies, mine };
-  });
-  const [, setPictureArrived] = useState(0);
-  const cloudStatus = useCloudCanvas({
-    cloud,
-    token: sharedAs?.token,
-    base,
-    viewOnly,
-    by: user.name,
-    stickies: stickies ? mine : undefined,
-    canvas: { offsets, pieces, frames: shapes, devices: deviceChoice, page },
-    adopt: (found) => {
-      history.current = { past: [], future: [], now: { offsets: found.offsets, pieces: found.pieces, shapes: found.frames } };
-      setOffsets(found.offsets);
-      setPieces(found.pieces);
-      setShapes(found.frames);
-      if (found.devices) onDeviceChoice?.(found.devices);
-      setPage(found.page);
-    },
-    havePicture: (name) => !!pictureOf(name),
-    pictureData: pictureOf,
-    putPicture: (name, data) => {
-      pictures.set(name, data);
-      try {
-        localStorage.setItem(`proto:canvas-image:${name}`, data);
-      } catch {
-        // Storage full: it is there for this session.
-      }
-      setPictureArrived((now) => now + 1);
-    },
-  });
   const latest = useRef<Snap>({ offsets, pieces, shapes });
+  const { cloudStatus, markMine, mine, stickies, stickyNow, user } = useCanvasSaving({ historyRef: history, base, cloud, dev, deviceChoice, offsets, onDeviceChoice, page, pieces, setOffsets, setPage, setPieces, setShapes, shapes, viewOnly });
   const pressed = useRef(false);
   useEffect(() => {
     latest.current = { offsets, pieces, shapes };
@@ -1145,49 +1085,7 @@ export function FlowCanvas({
     // `worldOf` only reads refs and the camera.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  // Alignment guides while something is moved (see lib/canvas-geometry.ts): where it lines up with another thing's edge or middle it snaps there, and a line shows where.
-  // Holding ⌘ or Ctrl moves it freely. What is moved, and what is in a frame that is moved, is not something to line up with.
-  const [guides, setGuides] = useState<Guide[]>([]);
-  const everythingBut = (skip: ReadonlySet<string>): Rect[] => [
-    ...copies.filter((copy) => !skip.has(copy.id)).map((copy) => ({ id: copy.id, ...at(copy.id), width: widthOf(copy.id), height: heightOf(copy.id) })),
-    ...shapes.filter((one) => !skip.has(`frame:${one.id}`)).map((one) => ({ id: `frame:${one.id}`, x: one.x, y: one.y, width: one.width, height: one.height })),
-  ];
-  // Equal spacing too: between two things, or the same gap as they have to each other; the gaps are drawn as spans.
-  const [gapSpans, setGapSpans] = useState<Span[]>([]);
-  const clearGuides = () => {
-    setGuides((now) => (now.length ? [] : now));
-    setGapSpans((now) => (now.length ? [] : now));
-  };
-  const lineUp = (moving: Rect, skip: ReadonlySet<string>, free: boolean) => {
-    if (free) {
-      clearGuides();
-      return { dx: 0, dy: 0 };
-    }
-    const [targets, near] = [everythingBut(skip), SNAP_PX / camera.target.scale];
-    const edge = snapMove(moving, targets, near);
-    // Where it has already lined up by an edge on a side, that is what holds there; the gaps are for the other.
-    const gap = snapGaps({ ...moving, x: moving.x + edge.dx, y: moving.y + edge.dy }, targets, near);
-    const spans = gap.spans.filter((span) => (span.y1 === span.y2 ? edge.dx === 0 : edge.dy === 0));
-    setGuides(edge.guides);
-    setGapSpans(spans);
-    return { dx: edge.dx !== 0 ? edge.dx : gap.dx, dy: edge.dy !== 0 ? edge.dy : gap.dy };
-  };
-  // A group of things moving together is one rectangle: the box round them all, `dx`, `dy` from where they were.
-  const groupRect = (base: GroupBase, dx: number, dy: number): { rect: Rect; skip: Set<string> } => {
-    const boxes: Rect[] = [
-      ...Object.entries(base.copies).map(([key, from]) => {
-        const rest = placed.get(key) ?? { x: 0, y: 0 };
-        return { id: key, x: rest.x + from.x + dx, y: rest.y + LABEL_HEIGHT + from.y + dy, width: widthOf(key), height: heightOf(key) };
-      }),
-      ...shapes.filter((one) => base.frames[one.id]).map((one) => ({ id: `frame:${one.id}`, x: base.frames[one.id].x + dx, y: base.frames[one.id].y + dy, width: one.width, height: one.height })),
-    ];
-    const left = Math.min(...boxes.map((box) => box.x));
-    const top = Math.min(...boxes.map((box) => box.y));
-    return {
-      rect: { id: "group", x: left, y: top, width: Math.max(...boxes.map((box) => box.x + box.width)) - left, height: Math.max(...boxes.map((box) => box.y + box.height)) - top },
-      skip: new Set(boxes.map((box) => box.id)),
-    };
-  };
+  const { clearGuides, everythingBut, gapSpans, groupRect, guides, lineUp, setGuides } = useSnapGuides({ at, camera, copies, heightOf, placed, shapes, widthOf });
   // F: the frame tool. A drag draws a frame (a click makes a square one), and the tool is let go of when it has. Escape lets go of it first.
   const [framing, setFraming] = useState(false);
   // What the frame tool draws: a frame, or a section (Shift S), chosen from the menu beside it.
@@ -1590,7 +1488,6 @@ export function FlowCanvas({
   };
   // Resizing from the eight handles on a selected frame or image, as in Figma: a corner keeps its opposite one still, an edge moves only itself, Shift keeps
   // the proportions (from a corner) and Alt grows it from the middle. A frame follows the pointer; an image shows its new box and takes it on letting go.
-  type Area = { x: number; y: number; width: number; height: number };
   const resizeFrom = useRef<{ id: string; image: boolean; handle: [number, number]; px: number; py: number; start: Area; base: number } | null>(null);
   const [resizeDraft, setResizeDraft] = useState<Area | null>(null);
   // The sticky note being pulled wide or square: its width goes over a moment, so the change is seen as a pop.
@@ -2079,42 +1976,7 @@ export function FlowCanvas({
   const [renaming, setRenaming] = useState<string | null>(null);
   // The flow screen whose note is being written, under it.
   const [noting, setNoting] = useState<string | null>(null);
-  const renameLayer = (id: string, name: string) => {
-    if (shapes.some((one) => one.id === id)) setShapes((now) => now.map((one) => (one.id === id ? { ...one, name } : one)));
-    else setPieces((now) => now.map((piece) => (copyKey("stage", piece.id) === id ? { ...piece, label: name } : piece)));
-  };
-  const toggleLayer = (row: LayerRow, what: "hidden" | "locked") => {
-    if (row.kind === "frame") setShapes((now) => now.map((one) => (one.id === row.id ? { ...one, [what]: !one[what] } : one)));
-    else setPieces((now) => now.map((piece) => (copyKey("stage", piece.id) === row.id ? { ...piece, [what]: !piece[what] } : piece)));
-  };
-  // Dragged in the layers: into a frame, or above or below another layer in the frame that one is in. What is drawn later is on top, and the list shows the top first.
-  const moveLayer = (drag: LayerRow, target: LayerRow, where: "before" | "after" | "into") => {
-    if (drag.kind !== "frame" && isFlowScreen(drag.id)) return;
-    const targetFrame = shapes.find((one) => one.id === target.id);
-    const targetPiece = pieceByKey(target.id);
-    if (where === "into" && !targetFrame) return;
-    const parent = where === "into" ? targetFrame!.id : targetFrame ? targetFrame.parent : targetPiece?.parent;
-    if (drag.kind === "frame") {
-      if (drag.id === target.id || parent === drag.id || (parent && framesIn(drag.id).includes(parent))) return;
-      const moving = new Set([drag.id, ...framesIn(drag.id)]);
-      setShapes((now) => {
-        const group = now.filter((one) => moving.has(one.id)).map((one) => (one.id === drag.id ? { ...one, parent } : one));
-        const rest = now.filter((one) => !moving.has(one.id));
-        const near = targetFrame && where !== "into" ? rest.findIndex((one) => one.id === target.id) : -1;
-        const at = near < 0 ? rest.length : where === "before" ? near + 1 : near;
-        return [...rest.slice(0, at), ...group, ...rest.slice(at)];
-      });
-      return;
-    }
-    setPieces((now) => {
-      const one = now.find((piece) => copyKey("stage", piece.id) === drag.id);
-      if (!one || drag.id === target.id) return now;
-      const rest = now.filter((piece) => piece !== one);
-      const near = targetPiece && where !== "into" ? rest.findIndex((piece) => piece === targetPiece) : -1;
-      const at = near < 0 ? rest.length : where === "before" ? near + 1 : near;
-      return [...rest.slice(0, at), { ...one, parent }, ...rest.slice(at)];
-    });
-  };
+  const { moveLayer, renameLayer, toggleLayer } = useLayerActions({ framesIn, isFlowScreen, pieceByKey, setPieces, setShapes, shapes });
   // The frame that would take what is being dragged, outlined so it can be seen.
   const [dropInto, setDropInto] = useState<string | null>(null);
   const aimAt = (target: string | undefined) => setDropInto((now) => (now === (target ?? null) ? now : (target ?? null)));
@@ -2161,7 +2023,6 @@ export function FlowCanvas({
   // The prototype's own screens stay as they are.
   const held = useRef<{ pieces: { piece: Piece; offset: { x: number; y: number } }[]; frames: CanvasFrame[] } | null>(null);
   const pastes = useRef(0);
-  type Chosen = { keys: string[]; frames: string[] };
   /** What is selected that can be copied: the group, the frame, or the piece. */
   const selectedPieces = (): Chosen => {
     const keys = new Set<string>();
@@ -2409,44 +2270,7 @@ export function FlowCanvas({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [viewOnly]);
-  // Z held: a drag draws a box, and letting go puts the view there at once.
-  const [zooming, setZooming] = useState(false);
-  const [marquee, setMarquee] = useState<{ x: number; y: number; x2: number; y2: number } | null>(null);
-  useEffect(() => {
-    const hold = (on: boolean) => {
-      setZooming(on);
-      if (!on) setMarquee(null);
-    };
-    const down = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement | null;
-      if (event.key.toLowerCase() !== "z" || event.metaKey || event.ctrlKey || event.altKey || target?.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target?.tagName ?? "")) return;
-      // A canvas that is closed stays loaded out of sight: its keys are not for it then.
-      if (box.current?.closest("[inert]")) return;
-      if (!event.repeat) hold(true);
-    };
-    const up = (event: KeyboardEvent) => event.key.toLowerCase() === "z" && hold(false);
-    const away = () => hold(false);
-    window.addEventListener("keydown", down);
-    window.addEventListener("keyup", up);
-    window.addEventListener("blur", away);
-    return () => {
-      window.removeEventListener("keydown", down);
-      window.removeEventListener("keyup", up);
-      window.removeEventListener("blur", away);
-    };
-  }, []);
-  const zoomTo = (area: { x: number; y: number; x2: number; y2: number }) => {
-    const width = Math.abs(area.x2 - area.x);
-    const height = Math.abs(area.y2 - area.y);
-    if (!size || width < 4 || height < 4) return false;
-    const now = camera.target;
-    const scale = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, now.scale * Math.min(size.width / width, size.height / height)));
-    // The middle of the box, in the canvas's own units, goes to the middle of the window.
-    const centre = { x: (Math.min(area.x, area.x2) + width / 2 - now.x) / now.scale, y: (Math.min(area.y, area.y2) + height / 2 - now.y) / now.scale };
-    touch(true);
-    camera.set({ scale, x: size.width / 2 - centre.x * scale, y: size.height / 2 - centre.y * scale });
-    return true;
-  };
+  const { marquee, setMarquee, zoomTo, zooming } = useZoomBox({ boxRef: box, camera, size, touch });
   // Isolate: the one fork alone, at each width, the camera taken to them; leaving puts the camera back where it was. The rest of the canvas is only hidden.
   const enterIsolation = (key: string) => {
     const piece = pieceByKey(key);
@@ -4628,7 +4452,6 @@ export function FlowCanvas({
 
   // The menu's sections, by what it is on: what is selected (the things Figma's menu has that the canvas has: copy, paste, order, wrap, layout, hide, lock, delete), the bare canvas, and a
   // link's (Dev, or a share page), which only reads: what can be copied from what was pressed, and what is shown. Built as it is drawn, from what is selected now.
-  type MenuItem = { label: string; keys?: string; run: () => void; off?: boolean; danger?: boolean };
   const menuView = () => {
     if (!menu) return null;
     const { keys, frames: held } = layersSelected();

@@ -1,5 +1,5 @@
 import { formatGradient } from "@/lib/css-look";
-import { fillsOf, type CanvasFrame, type Piece } from "@/lib/canvas-saved";
+import { fillsOf, type CanvasFrame, type Offsets, type Piece } from "@/lib/canvas-saved";
 import type { SourceEl } from "@/lib/handoff-clip";
 import type { FlowScreen } from "@/lib/flow";
 import type { Device } from "@/lib/phone";
@@ -139,3 +139,8 @@ export function clipThrough(byId: Map<string, CanvasFrame>, parentId: string | u
   const cut = [Math.max(0, top - box.y), Math.max(0, box.x + box.width - right), Math.max(0, box.y + box.height - bottom), Math.max(0, left - box.x)];
   return cut.some((n) => n > 0) ? `inset(${cut.map((n) => `${n}px`).join(" ")})` : undefined;
 }
+
+export type Snap = { offsets: Offsets; pieces: Piece[]; shapes: CanvasFrame[] };
+export type Area = { x: number; y: number; width: number; height: number };
+export type Chosen = { keys: string[]; frames: string[] };
+export type MenuItem = { label: string; keys?: string; run: () => void; off?: boolean; danger?: boolean };
