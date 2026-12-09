@@ -111,6 +111,8 @@ export function NewPrototypeDialog({ starts, onClose }: { starts: Starts; onClos
     setArea(which);
     const list = offered(which);
     if (!list.some((item) => item.name === template)) setTemplate(list[0]?.name ?? "blank");
+    // The account is Retention's.
+    if (which === "account" && teams.some((item) => item.slug === "retention")) setTeam("retention");
     kind(false);
   };
 
