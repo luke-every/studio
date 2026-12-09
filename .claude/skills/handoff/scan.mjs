@@ -30,7 +30,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 export const REPO = "Every-Foods/every-website";
 export const BRANCH = "main";
 /** Local clones tried, in order, only when `gh` can't read the repository. */
-export const LOCAL_CLONES = [join(homedir(), "Claude", "every-website"), join(homedir(), "Claude", "every-website-main")];
+export const LOCAL_CLONES = [join(process.env.STUDIO_HOME ?? join(homedir(), "Library", "Studio", "workspace"), "every-website"), join(process.env.STUDIO_HOME ?? join(homedir(), "Library", "Studio", "workspace"), "every-website-main")];
 /** The design system's folders in that repository, and its colour tokens. */
 const DS_DIRS = ["src/components/shared", "src/components/shared/modals"];
 const ICON_DIR = "src/components/icons";
@@ -634,7 +634,7 @@ export function coloursOf(ts, source, file) {
 // What the team's kits provide: not the designer's to decide.
 
 /** The team's starter, kits and templates, where /newprototype copies a prototype's first files from. */
-export const TEAM_CONVENTIONS = join(homedir(), "Claude", "team-conventions");
+export const TEAM_CONVENTIONS = join(process.env.STUDIO_HOME ?? join(homedir(), "Library", "Studio", "workspace"), "team-conventions");
 
 /**
  * Every file the starter, the kits (`optional-stubs/<kit>/src`) and the templates carry, by the path it has in a
@@ -1385,7 +1385,7 @@ async function pickStudio(args, flag) {
       // Nothing there, or not the studio: the next one.
     }
   }
-  throw new Error(`No studio running on this machine knows "${flag("name") ?? flag("slug")}". Start the studio (npm run dev in its folder) and keep the prototype in ~/Claude/prototypes, or pass --studio-url, or --remote for the deployed studio.`);
+  throw new Error(`No studio running on this machine knows "${flag("name") ?? flag("slug")}". Start the studio (npm run dev in its folder) and keep the prototype in the studio's prototypes folder, or pass --studio-url, or --remote for the deployed studio.`);
 }
 
 /** The prototype in the studio, by --slug or --name, and the version: --version, else its newest. */

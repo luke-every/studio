@@ -3,6 +3,8 @@ name: handoff
 description: Get a prototype ready for engineering. Checks its final variants against the every-website design system (components and colours) and saves the findings to Studio, where the designer decides each one and signs it off. Use when the user types /handoff, or asks to hand off a prototype, prepare it for dev or get it ready for engineering. Also use when they ask to apply a signed-off handoff.
 ---
 
+`$STUDIO_HOME` is the studio's workspace: the studio's terminal sets it, and anywhere else it is `~/Library/Studio/workspace`.
+
 # /handoff
 
 Engineers used to build from Figma. Now they build from Test Kitchen, so the handoff has to carry what Figma
@@ -28,7 +30,7 @@ the scanner's own: it replaces a colour class that is exactly a token (`border-[
 
 ## 1. Where it goes
 
-A handoff is made while you work on the prototype, with nothing pushed. It goes to the studio running on this machine (the scanner finds it on its usual ports) and describes the prototype's **Live** version, the one running from the folder. The prototype only has to be in `~/Claude/prototypes/`; the name is the folder's name in the studio. Don't /push first. If no studio is running, tell the designer to start it (`npm run dev` in the studio's folder).
+A handoff is made while you work on the prototype, with nothing pushed. It goes to the studio running on this machine (the scanner finds it on its usual ports) and describes the prototype's **Live** version, the one running from the folder. The prototype only has to be in `$STUDIO_HOME/prototypes/`; the name is the folder's name in the studio. Don't /push first. If no studio is running, tell the designer to start it (`npm run dev` in the studio's folder).
 
 ## 2. Which variants are final
 
@@ -74,7 +76,7 @@ node ~/.claude/skills/handoff/scan.mjs \
 the studio nothing (it still fixes exact colours). `--no-fix` scans without changing any code. The author is the git `user.name` unless you pass `--by "<name>"`.
 
 It reads the design system from GitHub with `gh` (Every-Foods/every-website, `main`, recording the commit), and from a
-local clone at `~/Claude/every-website` or `~/Claude/every-website-main` only if `gh` can't. It needs the prototype's
+local clone at `$STUDIO_HOME/every-website` or `$STUDIO_HOME/every-website-main` only if `gh` can't. It needs the prototype's
 dependencies installed (it uses its TypeScript). It prints the scope, each finding, and the link to review it.
 
 Running it again for the same version replaces the findings and keeps the decisions already made on findings that are
