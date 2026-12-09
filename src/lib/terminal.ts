@@ -21,7 +21,10 @@ const set = (next: string | null) => {
 };
 
 /** What a new prototype can start from, or null when the helper isn't reachable (the studio on Vercel, or the helper not running). */
-export type Starts = { templates: { name: string; about: string }[]; default: string };
+/** The part of the site a template is from. */
+export type Area = "acquisition" | "account";
+/** What a new prototype can start from. Blank's area is "any"; an older helper sends none. */
+export type Starts = { templates: { name: string; about: string; area?: Area | "any" }[]; default: string };
 
 export function useStarts() {
   const [starts, setStarts] = useState<Starts | null>(null);

@@ -4,20 +4,21 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import { ModalStep, MotionStepModal, StatusStep } from "@/components/motion";
-import { FlowIcon, LargePhoneIcon } from "@/components/shell/nav-icons";
+import { FlowIcon, LargePhoneIcon, UserIcon } from "@/components/shell/nav-icons";
 import { Button } from "@/components/ui/button";
 import { ChoiceCards } from "@/components/ui/choice-cards";
 import { fieldClass } from "@/components/ui/dialog-form";
 import { useStudioData } from "@/lib/data/studio-store";
 import { linkProblem } from "@/lib/links";
-import { openTerminalOnArrival, TERMINAL_HOST, type Starts } from "@/lib/terminal";
+import { openTerminalOnArrival, TERMINAL_HOST, type Area, type Starts } from "@/lib/terminal";
 
 /** What the helper goes through, in order. The last is this page: it opens the new prototype once the helper is done. */
 const STEPS = ["Getting started", "Setting up your prototype", "Getting everything ready", "Almost there", "Opening"];
 
 /**
- * Starts a project or a prototype in ~/Claude/prototypes. Step 0 asks which. A project is a name and a team and is made at
- * once: a folder with a canvas, opened on it. A prototype goes on to what to start from (choosing one moves on), its name
+ * Starts a project or a prototype in the workspace's prototypes. Step 0 asks which: a project, or a prototype of the public
+ * website (acquisition) or of the account. A project is a name and a team and is made at once: a folder with a canvas, opened
+ * on it. A prototype goes on to what to start from (that part of the site's templates, and blank; choosing one moves on), its name
  * and the team it belongs to, then the making of it. The local helper (`scripts/terminal-server.mjs`) runs the /newprototype
  * script and tells this which step it is on, which the third step shows as its title, under a badge. When it is done the
  * badge turns to a green tick, which stays on screen while the page for the new prototype loads, with Claude already
@@ -30,6 +31,7 @@ export function NewPrototypeDialog({ starts, onClose }: { starts: Starts; onClos
   // The step showing (0 project or prototype, 1 the templates, 2 the name and team, 3 the making of it), and what was chosen: going back keeps it.
   const [step, setStep] = useState(0);
   const [project, setProject] = useState(false);
+  const [area, setArea] = useState<Area>("acquisition");
   const [template, setTemplate] = useState(starts.default);
   const [name, setName] = useState("");
   const [team, setTeam] = useState(teams.some((item) => item.slug === onTeam) ? (onTeam ?? "") : (teams[0]?.slug ?? ""));
@@ -103,6 +105,14 @@ export function NewPrototypeDialog({ starts, onClose }: { starts: Starts; onClos
     setProject(isProject);
     setStep(isProject ? 2 : 1);
   };
+  // This part of the site's templates, then blank. An older helper names no area: everything counts as acquisition.
+  const offered = (which: Area) => starts.templates.filter((item) => item.area === which || item.area === "any" || (!item.area && which === "acquisition"));
+  const pick = (which: Area) => {
+    setArea(which);
+    const list = offered(which);
+    if (!list.some((item) => item.name === template)) setTemplate(list[0]?.name ?? "blank");
+    kind(false);
+  };
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -122,8 +132,9 @@ export function NewPrototypeDialog({ starts, onClose }: { starts: Starts; onClos
     <ModalStep title="What are you making?" footer={<Button onClick={onClose}>Cancel</Button>}>
       <ChoiceCards
         options={[
+          { label: "Acquisition", about: "Product and landing pages", icon: <LargePhoneIcon className="size-6" />, chosen: !project && area === "acquisition", onClick: () => pick("acquisition") },
+          { label: "Account", about: "A subscriber's account", icon: <UserIcon className="size-6" />, chosen: !project && area === "account", onClick: () => pick("account") },
           { label: "Project", about: "A canvas to explore on", icon: <FlowIcon className="size-6" />, chosen: project, onClick: () => kind(true) },
-          { label: "Prototype", about: "Start from a template", icon: <LargePhoneIcon className="size-6" />, chosen: !project, onClick: () => kind(false) },
         ]}
       />
     </ModalStep>
@@ -132,7 +143,7 @@ export function NewPrototypeDialog({ starts, onClose }: { starts: Starts; onClos
   const first = (
     <ModalStep title="Start from" footer={<Button onClick={() => setStep(0)}>Back</Button>}>
       <div className="flex flex-col gap-1.5">
-        {starts.templates.map((item) => (
+        {offered(area).map((item) => (
           <button
             key={item.name}
             type="button"

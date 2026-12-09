@@ -7,7 +7,7 @@ export function ChoiceCards({
   options: { label: string; about: string; icon: ReactNode; chosen?: boolean; disabled?: boolean; title?: string; onClick: () => void }[];
 }) {
   return (
-    <div className="grid grid-cols-2 gap-3">
+    <div className={`grid gap-3 ${options.length === 3 ? "grid-cols-1 sm:grid-cols-3" : "grid-cols-2"}`}>
       {options.map((item) => (
         <button
           key={item.label}

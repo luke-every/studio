@@ -184,8 +184,20 @@ function templates() {
       return "";
     }
   };
+  // Which part of the site it is from (template.json's "area"): the account, or else the public website (acquisition).
+  const area = (name) => {
+    try {
+      return JSON.parse(readFileSync(join(dir, name, "template.json"), "utf8")).area === "account" ? "account" : "acquisition";
+    } catch {
+      return "acquisition";
+    }
+  };
   return {
-    templates: [...names.map((name) => ({ name, about: about(name) })), { name: "blank", about: "The starter page: a heading, a few tags and a button." }],
+    // Blank suits both.
+    templates: [
+      ...names.map((name) => ({ name, about: about(name), area: area(name) })),
+      { name: "blank", about: "The starter page: a heading, a few tags and a button.", area: "any" },
+    ],
     default: names.includes(preferred) ? preferred : "blank",
   };
 }
