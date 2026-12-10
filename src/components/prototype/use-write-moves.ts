@@ -7,6 +7,7 @@ import { announceWrite } from "@/components/prototype/use-written";
 import { useStudioActions } from "@/lib/data/studio-store";
 import { saveLiveEdits } from "@/lib/registry/actions";
 import { useLanguage } from "@/lib/use-language";
+import { trace } from "@/lib/trace";
 
 /**
  * Writes an element's move into the project's code a moment after it is dropped, on the canvas, where the edit bar (which saves everything else by itself on a
@@ -43,8 +44,11 @@ export function useWriteMoves(session: EditSession, slug: string | undefined, en
       form.set("slug", slug);
       form.set("lang", language);
       form.set("edits", wanted);
+      const began = performance.now();
+      trace("write start", { edits: moves.length });
       const result = await saveLiveEdits(form);
       const done = result.ok ? result.value : null;
+      trace("write done", { ms: Math.round(performance.now() - began), saved: done?.saved.length ?? 0, left: done?.left.map((item) => item.why) ?? null, error: result.ok ? null : result.error });
       const moved = moves.filter((edit) => edit.kind === "move");
       if (done?.saved.length) announceWrite(slug);
       if (moved.length) session.finishMoves(!!done && moved.every((edit) => done.saved.includes(edit.selector)));

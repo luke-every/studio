@@ -10,10 +10,10 @@
  *   node scripts/terminal-server.mjs        (scripts/com.luke.prototype-studio-terminal.plist runs it on login)
  */
 import { execFileSync, spawn as run } from "node:child_process";
-import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, watch, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, watch, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
-import { homedir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join, normalize, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
@@ -846,6 +846,16 @@ const server = createServer(async (request, response) => {
     const type = { woff2: "font/woff2", woff: "font/woff", ttf: "font/ttf", otf: "font/otf" }[file.split(".").pop() ?? ""];
     if (!file.startsWith(root + sep) || !type || !existsSync(file)) return void response.writeHead(404, { "Access-Control-Allow-Origin": origin }).end();
     response.writeHead(200, { "Access-Control-Allow-Origin": origin, "Content-Type": type, "Cache-Control": "max-age=3600" }).end(readFileSync(file));
+    return;
+  }
+  // TEMPORARY: timings the studio sends while a slow pick or edit is being found (src/lib/trace.ts), appended to a log in the system's temp folder.
+  if (ours && request.method === "POST" && url.pathname === "/trace") {
+    let body = "";
+    request.on("data", (chunk) => body.length < 65536 && (body += chunk));
+    request.on("end", () => {
+      appendFileSync(join(tmpdir(), "studio-trace.log"), body.endsWith("\n") ? body : `${body}\n`);
+      response.writeHead(204, { "Access-Control-Allow-Origin": origin }).end();
+    });
     return;
   }
   // Changes the canvas asks of a component made on it, by name (see made-edits.mjs): words of an instance made a prop, a variant added. Plain text, so no preflight.

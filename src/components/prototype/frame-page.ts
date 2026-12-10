@@ -11,6 +11,7 @@ import { treeOf, type PageTree } from "@/lib/page-tree";
 import type { Captured } from "@/lib/record-page";
 import { targetOf, type EditHint } from "@/lib/edit-target";
 import { findClip, partBox, setMarks, sourceAt, type Clip, type Find, type SourceEl, type SourceHit } from "@/lib/handoff-clip";
+import { trace } from "@/lib/trace";
 
 /**
  * A prototype's page, for comments and for editing: what is at a point, where comments are on it, going to one, the
@@ -139,8 +140,16 @@ export function paintFrames(frames: HTMLIFrameElement[], edits: Edit[], brush: R
   const docs: Document[] = [];
   for (const copy of copies) {
     const page = copy.querySelector?.("[data-stage][data-studio-page]")?.getAttribute("data-studio-page");
-    if (page) brush.paint([copy], forPage(page));
-    else docs.push(copy);
+    if (page) {
+      const mine = forPage(page);
+      brush.paint([copy], mine);
+      // TEMPORARY trace: what the draw did to each element it was for.
+      for (const edit of mine) {
+        const element = copy.querySelector(edit.selector) as HTMLElement | null;
+        const style = element ? getComputedStyle(element) : null;
+        trace("paint made", { page, selector: edit.selector, found: !!element, inline: element?.getAttribute("style")?.slice(0, 160) ?? null, paddingLeft: style?.paddingLeft ?? null, width: element ? Math.round(element.getBoundingClientRect().width) : null });
+      }
+    } else docs.push(copy);
   }
   for (const frame of frames) {
     const scope = scopeOf(frame);

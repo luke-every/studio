@@ -180,7 +180,8 @@ export function EditPanel({ part: element, session, slug }: { part: Part | null;
         {element ? (
           <>
             <PanelTitle name={`<${element.tag}>`} note={element.inside ? `in ${element.inside}` : undefined} />
-            {session.has(element.selector) ? (
+            {/* A component's changes are written into its code as they are made: there is nothing to go back to (⌘Z undoes). */}
+            {session.has(element.selector) && !element.loc?.startsWith("src/components/forks/") ? (
               <div className="px-4 pt-3">
                 <PanelButton
                   label="Reset this part"

@@ -7,6 +7,7 @@ import type { FramePage } from "./frame-page";
 
 import type { Snapshot } from "@/lib/dom-snapshot";
 import type { Device } from "@/lib/phone";
+import { trace } from "@/lib/trace";
 
 /** One constructed sheet per distinct stylesheet text: every screen of a prototype shares the same one. */
 const sheets = new Map<string, CSSStyleSheet>();
@@ -67,6 +68,10 @@ export function ScreenCopy({
     [template, snapshot.css],
   );
 
+  // TEMPORARY trace: the width a component's box is drawn at, each time it changes.
+  useEffect(() => {
+    if (device.id === "stage") trace("copy host", { width: device.width, height: pageHeight });
+  }, [device.id, device.width, pageHeight]);
   // Told once per copy: how tall it is (if nobody knew) and that it is there, on the frame after it is drawn.
   const latest = useRef({ known, onReady, onMeasured, register });
   useEffect(() => {
