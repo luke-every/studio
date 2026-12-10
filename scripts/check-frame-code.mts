@@ -75,3 +75,14 @@ assert.match(hug, /\bw-fit\b/);
 assert.match(hug, /\bself-start\b/);
 assert.match(run("grow", { "flex-grow": "0" }, 1200), /\blg:grow-0\b/, "at a breakpoint the default undoes the smaller screens'");
 console.log("fill and hug: ok");
+
+// One side's padding over a shorthand: the shorthand is split, never left to fight the new class, and sides alike are joined again.
+const both = run("bg-light-grey-2 flex px-32 py-4", { "padding-left": "40px", "padding-right": "40px" });
+assert.equal(both, "bg-light-grey-2 flex py-4 px-10", both);
+const one = run("flex px-32 py-4", { "padding-left": "40px" });
+assert.equal(one, "flex pr-32 py-4 pl-10", one);
+assert.equal(run("p-4", { "padding-top": "32px" }), "pb-4 px-4 pt-8");
+assert.equal(run("p-4", { "padding-top": "16px" }), "p-4", "the same value changes nothing");
+assert.equal(run("-mx-2 lg:px-6", { "margin-left": "0px" }), "-mr-2 lg:px-6 ml-0", "a negative margin splits; another breakpoint's class is left alone");
+assert.equal(run("px-6 bg-white", { "padding-left": "24px", "padding-right": "24px" }), "px-6 bg-white");
+console.log("padding sides: ok");

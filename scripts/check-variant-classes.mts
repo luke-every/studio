@@ -58,6 +58,12 @@ try {
   done = await writeSourceEdits(folder, [style("div", { "background-color": "#ffffff" }, "fork:badge")], colours);
   now = read();
   assert.match(now, /default: "p-4 bg-white",\n {2}quiet: "bg-white p-2",/, now);
+
+  // One side pair on the default, over a shorthand that sets all four: the shorthand is split, never left under the new classes.
+  done = await writeSourceEdits(folder, [style("div", { "padding-left": "48px", "padding-right": "48px" }, "fork:badge")], colours);
+  now = read();
+  assert.match(now, /default: "py-4 bg-white px-12",/, now);
+  assert.doesNotMatch(now, /default: "[^"]*\bp-4\b/, now);
   console.log("variant classes: ok");
 } finally {
   rmSync(folder, { recursive: true, force: true });

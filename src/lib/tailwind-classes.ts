@@ -272,6 +272,43 @@ function without(piece: string, variant: string, drop: (name: string) => boolean
   return kept.length ? lead + kept.join(" ") + trail : last || !(lead || trail) ? "" : " ";
 }
 
+const AXES: Record<string, string[]> = { x: ["l", "r"], y: ["t", "b"], "": ["t", "r", "b", "l"] };
+/** A shorthand for sides (`px-32`, `p-4`, `-mx-2`) as one class per side, so one side can change without the shorthand still setting it. `kinds` are `p` and/or `m`. */
+function sidesOf(piece: string, variant: string, kinds: Set<string>) {
+  return piece.replace(/\S+/g, (text) => {
+    const { variant: given, name } = split(text);
+    const found = /^(-?)([pm])([xy]?)-(.+)$/.exec(name);
+    if (given !== variant || !found || !kinds.has(found[2])) return text;
+    const [, sign, kind, axis, value] = found;
+    return AXES[axis].map((side) => `${given}${sign}${kind}${side}-${value}`).join(" ");
+  });
+}
+/** Sides alike written as one class again, as by hand: `pl-6 pr-6` is `px-6`, and `px-6 py-6` is `p-6`. */
+function joinSides(piece: string, variant: string) {
+  const lead = /^\s*/.exec(piece)![0];
+  const trail = /\s*$/.exec(piece)![0];
+  let list = piece.trim().split(/\s+/).filter(Boolean);
+  if (!list.length) return piece;
+  for (const sign of ["", "-"]) {
+    for (const kind of ["p", "m"]) {
+      const pair = (a: string, b: string, both: string) => {
+        for (const text of [...list]) {
+          const { variant: given, name } = split(text);
+          if (given !== variant || !name.startsWith(`${sign}${kind}${a}-`)) continue;
+          const value = name.slice(`${sign}${kind}${a}-`.length);
+          const other = `${variant}${sign}${kind}${b}-${value}`;
+          if (!list.includes(other)) continue;
+          list = list.filter((one) => one !== other).map((one) => (one === text ? `${variant}${sign}${kind}${both}-${value}` : one));
+        }
+      };
+      pair("l", "r", "x");
+      pair("t", "b", "y");
+      pair("x", "y", "");
+    }
+  }
+  return lead + list.join(" ") + trail;
+}
+
 /**
  * The class list after the changes. It comes in pieces because a `className` written as a template literal has static text between its `${...}`: only the
  * static text is changed, and what is added goes at the start, in the first piece. A value that is empty is the property let go of: its classes go.
@@ -286,6 +323,9 @@ export function restyle(pieces: string[], css: Record<string, string>, ctx: Cont
     delete entries["row-gap"];
   }
   let list = [...pieces];
+  // One side changed where a shorthand sets it (`pl-10` over `px-32`): the shorthand is split into its sides first, so it doesn't stay and fight the new class.
+  const kinds = new Set(Object.keys(entries).flatMap((property) => (/^padding-/.test(property) ? ["p"] : /^margin-/.test(property) ? ["m"] : [])));
+  if (kinds.size) list = list.map((piece) => sidesOf(piece, variant, kinds));
   for (const [property, value] of Object.entries(entries)) {
     const released = !value.trim() || (/gap$/.test(property) && value.trim() === "normal");
     const rule = released ? made(property, property === "opacity" ? "1" : "0px", ctx) : made(property, value, ctx);
@@ -302,5 +342,6 @@ export function restyle(pieces: string[], css: Record<string, string>, ctx: Cont
     const first = list[0].trim();
     list[0] = list.length === 1 ? (first ? `${first} ${add}` : add) : `${first ? `${first} ` : ""}${add} `;
   }
+  if (kinds.size) list = list.map((piece) => joinSides(piece, variant));
   return { pieces: list.length === 1 ? [list[0].trim().replace(/\s+/g, " ")] : list };
 }

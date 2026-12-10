@@ -510,6 +510,10 @@ export async function readInstance(root: HTMLElement, options: { /** Link colour
       ...(parseFloat(css.opacity) < 1 ? { opacity: parseFloat(css.opacity) } : {}),
       ...(extras ? { extras } : {}),
     };
+    // An element that is only its words (a `<p>`, a `<span>`), drawing nothing of its own and with no room round them, is a text layer, as in Figma: not a frame with a
+    // text in it, which would be written back as a box with the words placed absolutely inside. The component's own top element is always a frame.
+    const padded = ["Top", "Right", "Bottom", "Left"].some((side) => (parseFloat(css[`padding${side}` as "paddingTop"]) || 0) > 0 || (parseFloat(css[`border${side}Width` as "borderTopWidth"]) || 0) > 0);
+    if (element !== root && children.length === 1 && children[0].kind === "text" && !Object.keys(look).length && !padded) return children[0];
     // Where the layers are in the frame, from its own top left.
     const inside: Box[] = children.map((child, at) => ({ id: String(at), x: child.x - box.x, y: child.y - box.y, width: child.width, height: child.height }));
     const arranged = layoutFrom(
