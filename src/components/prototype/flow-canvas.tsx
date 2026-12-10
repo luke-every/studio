@@ -3588,6 +3588,8 @@ export function FlowCanvas({
                 if (frame) return handlesFor(frame.id, false, frame, false, (handle) => fitFrame(frame.id, handle), sizeLabel(frame, frame.shape ? ["fixed", "fixed"] : [frameMode(frame, "width"), frameMode(frame, "height")]), undefined, frame.shape === "sticky");
                 const sized = selected && !picked && pieces.find((piece) => copyKey("stage", piece.id) === selected);
                 if (!sized || !copyOf.has(selected!)) return null;
+                // A component made on the canvas is sized by its frame's own handles (in its code), not by a size the canvas would put over it.
+                if (isMaster(sized) && madeHere(selected!)) return null;
                 const spot = at(selected!);
                 const area = resizeDraft ?? { x: spot.x, y: spot.y, width: widthOf(selected!), height: heightOf(selected!) };
                 const filling = (side: "width" | "height") => sized.sizing?.[side] === "fill";

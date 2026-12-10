@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Area, directOf } from "./helpers";
+import { Area, directOf, isMaster } from "./helpers";
 import { MIN_SIZE, SCREEN_SCALE, STICKY_POP, STICKY_WIDE, RESIZE_SNAP_PX, whole, LABEL_HEIGHT, flowSectionHeight } from "./constants";
 import { copyKey } from "@/lib/flow";
 import { snapResize } from "@/lib/canvas-geometry";
@@ -91,6 +91,12 @@ export function useFrameResize({ at, camera, clearGuides, cloud, copyOf, copyPag
       return;
     }
     if (!stage || !root || !piece) return;
+    // A component made on the canvas is its frame: its size is the frame's, in its code (fixed, hug or fill), never one the canvas puts over it. One given before is let go of.
+    if (isMaster(piece) && stage.hasAttribute("data-studio-page")) {
+      for (const side of ["width", "height", "maxWidth", "boxSizing"] as const) root.style[side] = "";
+      if (piece.fixedWidth || piece.fixedHeight) setPieces((all) => all.map((one) => (one.id === piece.id ? { ...one, fixedWidth: undefined, fixedHeight: undefined } : one)));
+      return;
+    }
     root.style.width = w ? `${w}px` : "";
     root.style.height = h ? `${h}px` : "";
     root.style.maxWidth = w ? "none" : "";
