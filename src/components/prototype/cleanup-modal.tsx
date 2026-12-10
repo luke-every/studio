@@ -266,7 +266,7 @@ export function CleanupModal({ slug, url, onClose }: { slug: string; /** The run
                   className="absolute left-0 top-0 border-0"
                   style={{ width: device.width, height: device.height, transform: `scale(${scale})`, transformOrigin: "top left" }}
                 />
-                <CleanupLayer frame={frame} />
+                <CleanupLayer frame={frame} scale={scale} />
               </div>
             ) : null}
           </div>

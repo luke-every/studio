@@ -1,10 +1,14 @@
 "use client";
 
-import { useEffect, useSyncExternalStore, type RefObject } from "react";
+import { useEffect, useState, useSyncExternalStore, type RefObject } from "react";
+
+import type { Box } from "@/lib/anchor";
+
+import { pageOf } from "./frame-page";
 
 /**
- * Cleanup shows a finding where it is: the panel names the place in the code (`file:line:col`, which the page's elements carry as `data-studio-loc`) and the frame outlines
- * it in the prototype and scrolls to it. They are two parts of the page that never meet, so what is chosen is held here, with whether the page had it on screen.
+ * Cleanup shows a finding where it is: the list names the place in the code (`file:line:col`, which the page's elements carry as `data-studio-loc`) and the frame takes
+ * the page to it and rings it. They are two parts of the screen that never meet, so what is chosen is held here, with whether the page had it on screen.
  */
 type Shown = { loc: string | null; found: boolean };
 let shown: Shown = { loc: null, found: true };
@@ -26,52 +30,69 @@ export const useCleanupShown = () =>
     () => shown,
   );
 
-const MARK = "data-studio-cleanup";
-const STYLE = "studio-cleanup-style";
+/** How long the ring stays before it fades, and how long it takes to go. */
+const HOLD_MS = 1800;
+const FADE_MS = 600;
+/** How long a page is given to draw the element (it may be arriving, or opening something) before it is said not to be there. */
+const WAIT_MS = 4000;
 
-/** The outline, drawn in the page itself so the browser moves it with the element as the page scrolls. Only an attribute on the element and one style in the head. */
-function paint(doc: Document, loc: string | null) {
-  const marked = [...doc.querySelectorAll(`[${MARK}]`)];
-  const now = loc ? [...doc.querySelectorAll(`[data-studio-loc="${CSS.escape(loc)}"]`)] : [];
-  for (const one of marked) if (!now.includes(one)) one.removeAttribute(MARK);
-  if (!now.length) return [];
-  if (!doc.getElementById(STYLE)) {
-    // The page has none of the studio's variables: the colour is carried over as it is here.
-    const edge = getComputedStyle(document.documentElement).getPropertyValue("--selection").trim() || "#7c5cff";
-    const style = doc.createElement("style");
-    style.id = STYLE;
-    style.textContent = `[${MARK}]{outline:2px solid ${edge} !important;outline-offset:2px !important;border-radius:2px;transition:outline-color .2s}`;
-    doc.head.appendChild(style);
-  }
-  for (const one of now) if (!one.hasAttribute(MARK)) one.setAttribute(MARK, "");
-  return now;
-}
-
-/** Outlines what the panel has chosen in the prototype, and brings it into view when it is not. A prototype on another address can't be reached from here: it is said not to be shown. */
-export function CleanupLayer({ frame }: { frame: RefObject<HTMLIFrameElement | null> }) {
+/**
+ * Takes the prototype to what is chosen and rings it, then lets the ring fade. The prototype is usually another address (a running one), which can't be reached into: it
+ * is asked where the element is, and the ring is drawn here, over the frame, where the answer says. Asked again as the page scrolls to it, and for a moment after.
+ */
+export function CleanupLayer({ frame, scale }: { frame: RefObject<HTMLIFrameElement | null>; scale: number }) {
   const { loc } = useCleanupShown();
+  const [ring, setRing] = useState<{ box: Box; loc: string; fading: boolean } | null>(null);
   useEffect(() => {
     if (!loc) return undefined;
-    let scrolled: string | null = null;
-    const look = () => {
-      const doc = frame.current?.contentDocument;
-      const found = doc?.body ? paint(doc, loc) : [];
-      set({ loc, found: found.length > 0 });
-      const view = doc?.defaultView;
-      if (found[0] && view && scrolled !== loc) {
-        scrolled = loc;
-        const box = found[0].getBoundingClientRect();
-        if (box.top < 0 || box.bottom > view.innerHeight) found[0].scrollIntoView({ block: "center", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    let stopped = false;
+    let scrolled = false;
+    let timer = 0;
+    const began = Date.now();
+    let foundAt = 0;
+    const selector = `[data-studio-loc="${loc}"]`;
+    const look = async () => {
+      const element = frame.current;
+      if (!element || stopped) return;
+      const box = await pageOf(element).boxOf?.(selector);
+      if (stopped) return;
+      if (box) {
+        foundAt ||= Date.now();
+        set({ loc, found: true });
+        setRing({ box, loc, fading: Date.now() - foundAt > HOLD_MS });
+        // Out of view: the page is scrolled so it is in the middle of what is shown.
+        const room = element.clientHeight;
+        if (!scrolled && (box.top < 0 || box.top + box.height > room)) {
+          scrolled = true;
+          pageOf(element).scrollAt(box.left + box.width / 2, Math.min(Math.max(box.top, 0), room - 1), 0, box.top - (room - box.height) / 2);
+        } else scrolled = true;
+      } else if (Date.now() - began > WAIT_MS) {
+        set({ loc, found: false });
+        setRing(null);
+        return;
       }
+      if (!foundAt || Date.now() - foundAt < HOLD_MS + FADE_MS) timer = window.setTimeout(look, 120);
     };
-    look();
-    // A page that draws again (a change saved, a state opened) is looked at again: the outline is put back, or found for the first time.
-    const timer = window.setInterval(look, 400);
+    void look();
     return () => {
-      window.clearInterval(timer);
-      const doc = frame.current?.contentDocument;
-      if (doc?.body) paint(doc, null);
+      stopped = true;
+      window.clearTimeout(timer);
+      setRing(null);
     };
   }, [loc, frame]);
-  return null;
+  if (!ring || ring.loc !== loc) return null;
+  return (
+    <div
+      aria-hidden
+      className="pointer-events-none absolute rounded-[var(--r-sm)] border-2 border-[var(--selection)] shadow-[0_0_0_4px_color-mix(in_srgb,var(--selection)_25%,transparent)]"
+      style={{
+        left: ring.box.left * scale - 4,
+        top: ring.box.top * scale - 4,
+        width: ring.box.width * scale + 8,
+        height: ring.box.height * scale + 8,
+        opacity: ring.fading ? 0 : 1,
+        transition: `opacity ${FADE_MS}ms var(--curve-standard)`,
+      }}
+    />
+  );
 }
