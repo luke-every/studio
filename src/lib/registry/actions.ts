@@ -13,6 +13,7 @@ import { EDIT_IMAGE_DIR, editsSchema, type Edit } from "@/lib/edits";
 import * as access from "./access";
 import * as activity from "./activity";
 import * as canvases from "./canvas";
+import * as cleanup from "./cleanup";
 import * as comments from "./comments";
 import * as content from "./content";
 import * as copyDocs from "./copy-docs";
@@ -473,6 +474,17 @@ export async function undoHandoffDecisions(input: Parameters<typeof handoff.undo
 /** What this prototype changes against production, for the handoff (see `change-set.ts`). Only on this machine, where the files are. */
 export async function buildHandoffPackage(slug: string, name: string) {
   return attempt(() => changeSet.buildChangeSet(slug, name), []);
+}
+
+/** Cleanup (see `cleanup.ts`): what in the prototype's own files has a name in its design system, what to keep as it is, and the fixes chosen. Only on this machine, where the files are. */
+export async function scanCleanup(slug: string) {
+  return attempt(() => cleanup.scanPrototype(slug), []);
+}
+export async function keepCleanup(slug: string, ids: string[]) {
+  return attempt(() => cleanup.keepFindings(slug, ids), []);
+}
+export async function applyCleanupFixes(slug: string, chosen: { id: string; option: number }[]) {
+  return attempt(() => cleanup.applyCleanup(slug, chosen), []);
 }
 
 /** Puts back the last thing the studio wrote into this live version's files, or writes it again (see `written-history.ts`). */

@@ -8,7 +8,8 @@ import { CanvasNameMenu } from "@/components/prototype/canvas-name-menu";
 import { CopyDocsMenu } from "@/components/prototype/copy-docs-menu";
 import { useRouter } from "next/navigation";
 import { DialogForm } from "@/components/ui/dialog-form";
-import { ChevronRightIcon } from "@/components/shell/nav-icons";
+import { ChevronRightIcon, SparkleIcon } from "@/components/shell/nav-icons";
+import { CleanupDialog } from "@/components/prototype/cleanup-dialog";
 import { ContentPanel } from "@/components/share/content-panel";
 import type { ContentUi } from "@/components/prototype/content-layer";
 import { studioContent, useContent } from "@/components/prototype/use-content";
@@ -68,6 +69,8 @@ export function PrototypeDetail({ prototype }: { prototype: Prototype }) {
   const router = useRouter();
   // The workflow beside Share, drawn in the frame's side panel; a QA prototype has none.
   const [workflowOpen, setWorkflowOpen] = useState(false);
+  // Cleanup beside it: the prototype's own files read for what has a name in its design system. Only for the version running on this machine, where the files are.
+  const [cleanupOpen, setCleanupOpen] = useState(false);
   const hasWorkflow = !prototype.slug.startsWith("qa-");
   const { repoUrl } = useStudioData();
   const { markOpened, notify } = useStudioActions();
@@ -572,7 +575,18 @@ export function PrototypeDetail({ prototype }: { prototype: Prototype }) {
           }}
           title={`${prototype.name} ${selected.version}`}
           share={{ slug: prototype.slug }}
-          review={hasWorkflow ? <WorkflowButton open={workflowOpen} onToggle={() => setWorkflowOpen((now) => !now)} /> : undefined}
+          review={
+            hasWorkflow || selected.live ? (
+              <>
+                {selected.live ? (
+                  <IconButton label="Cleanup" aria-haspopup="dialog" aria-expanded={cleanupOpen} onClick={() => setCleanupOpen(true)}>
+                    <SparkleIcon />
+                  </IconButton>
+                ) : null}
+                {hasWorkflow ? <WorkflowButton open={workflowOpen} onToggle={() => setWorkflowOpen((now) => !now)} /> : null}
+              </>
+            ) : undefined
+          }
           workflow={hasWorkflow ? { open: workflowOpen, panel: <WorkflowPanel />, onClose: () => setWorkflowOpen(false) } : undefined}
           side={
             contentOn && !focus ? (
@@ -582,6 +596,7 @@ export function PrototypeDetail({ prototype }: { prototype: Prototype }) {
           bottom={options ? <VariantsDropdown label={variantsLabel}>{options}</VariantsDropdown> : undefined}
         />
         </WithWorkflow>
+        {cleanupOpen && selected.live ? <CleanupDialog slug={prototype.slug} folder={folder} onClose={() => setCleanupOpen(false)} /> : null}
         {phone ? (
           <>
             <PhoneBars openedIn={openedIn} />

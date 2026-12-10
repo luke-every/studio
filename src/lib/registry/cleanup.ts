@@ -1,0 +1,103 @@
+import "server-only";
+
+import { readdir, readFile, rename, writeFile } from "node:fs/promises";
+import { join, relative, sep } from "node:path";
+
+import { applyFixes, scanSource, type Finding } from "@/lib/cleanup-scan";
+
+import { designTokens } from "./design-system";
+import { readStudioFile, updateStudioFile, workingFolder } from "./local-prototypes";
+import { recordWrite } from "./written-history";
+
+/**
+ * Cleanup for a prototype on this machine: its own files read for values typed in where its design system has a name (see `cleanup-scan.ts`), what the person has said to
+ * keep left out, and the fixes they chose written back as one step that can be undone (see `written-history.ts`).
+ *
+ * Not looked at: what the studio put in to run the prototype (its stage and screens pages, its layout), tests and stories. Production's own files are not in the folder.
+ */
+const SKIPPED_DIRS = new Set(["node_modules", "studio-stage", "screens"]);
+const SKIPPED_FILES = /(\.(test|stories)\.tsx?|\.d\.ts|^layout\.tsx|^screen-providers\.tsx)$/;
+const BIGGEST = 400_000;
+
+async function filesOf(folder: string, root = folder): Promise<string[]> {
+  const found: string[] = [];
+  for (const entry of await readdir(folder, { withFileTypes: true }).catch(() => [])) {
+    if (entry.isDirectory()) {
+      if (!SKIPPED_DIRS.has(entry.name) && !entry.name.startsWith(".")) found.push(...(await filesOf(join(folder, entry.name), root)));
+    } else if (/\.tsx?$/.test(entry.name) && !SKIPPED_FILES.test(entry.name)) found.push(relative(root, join(folder, entry.name)).split(sep).join("/"));
+  }
+  return found;
+}
+
+const keptOf = async (slug: string): Promise<Set<string>> => {
+  try {
+    const list = JSON.parse((await readStudioFile(slug, "cleanup-kept.json")) ?? "[]");
+    return new Set(Array.isArray(list) ? list.filter((one): one is string => typeof one === "string") : []);
+  } catch {
+    return new Set();
+  }
+};
+
+/** Every finding in the prototype's own files, but what was kept: and how many were. */
+export async function scanPrototype(slug: string): Promise<{ findings: Finding[]; kept: number }> {
+  const folder = workingFolder(slug);
+  const colours = await designTokens(slug);
+  const kept = await keptOf(slug);
+  const findings: Finding[] = [];
+  for (const file of await filesOf(join(folder, "src"), folder)) {
+    const source = await readFile(join(folder, file), "utf8").catch(() => "");
+    if (source.length > BIGGEST) continue;
+    findings.push(...scanSource(source, file, colours));
+  }
+  const open = findings.filter((one) => !kept.has(one.id));
+  return { findings: open, kept: findings.length - open.length };
+}
+
+/** Findings the person said are as they mean them: they are not found again. */
+export async function keepFindings(slug: string, ids: string[]) {
+  const wanted = ids.filter((one) => typeof one === "string" && one.length < 400);
+  await updateStudioFile(slug, "cleanup-kept.json", (text) => {
+    let now: string[] = [];
+    try {
+      const parsed = JSON.parse(text ?? "[]");
+      now = Array.isArray(parsed) ? parsed : [];
+    } catch {
+      now = [];
+    }
+    return { content: JSON.stringify([...new Set([...now, ...wanted])], null, 2) };
+  });
+  return { kept: wanted.length };
+}
+
+/**
+ * Writes the fixes chosen, each as `option` of the finding `id` (0 is the first it offers). The files are read again and scanned again, so what is written is what is there
+ * now and what the scan offers: nothing the browser sends is put into a file. A finding that is no longer there, or whose text has changed, is left and said.
+ */
+export async function applyCleanup(slug: string, chosen: { id: string; option: number }[]) {
+  const folder = workingFolder(slug);
+  const colours = await designTokens(slug);
+  const wanted = new Map(chosen.map((one) => [one.id, one.option]));
+  const byFile = new Map<string, { finding: Finding; replacement: string }[]>();
+  for (const file of await filesOf(join(folder, "src"), folder)) {
+    const source = await readFile(join(folder, file), "utf8").catch(() => "");
+    for (const finding of scanSource(source, file, colours)) {
+      const option = wanted.get(finding.id);
+      const to = option === undefined ? undefined : finding.options[option];
+      if (to) byFile.set(file, [...(byFile.get(file) ?? []), { finding, replacement: to.replacement }]);
+    }
+  }
+  const files: { path: string; before: string; after: string }[] = [];
+  const applied: string[] = [];
+  for (const [file, list] of byFile) {
+    const before = await readFile(join(folder, file), "utf8");
+    const done = applyFixes(before, list.map(({ finding, replacement }) => ({ start: finding.start, end: finding.end, expect: finding.token, replacement })));
+    if (!done.applied.length) continue;
+    // Written whole and then moved into place, so a file is never left half written.
+    await writeFile(`${join(folder, file)}.tmp`, done.text);
+    await rename(`${join(folder, file)}.tmp`, join(folder, file));
+    files.push({ path: file, before, after: done.text });
+    applied.push(...done.applied.map((at) => list[at].finding.id));
+  }
+  await recordWrite(folder, files);
+  return { applied, left: chosen.filter((one) => !applied.includes(one.id)).map((one) => one.id) };
+}
