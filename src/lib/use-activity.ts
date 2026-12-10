@@ -8,6 +8,7 @@ import { allowAccessRequest, listAccessRequests, listActivity } from "./registry
 import { sharedRead } from "./shared-read";
 import { useStudioData } from "./data/studio-store";
 import { VERDICTS } from "./reviews";
+import { useCollaborate } from "./use-collaborate";
 import { useFeedback } from "./use-feedback";
 import { useUser } from "./use-user";
 
@@ -24,6 +25,8 @@ export type Entry = {
   kind: "comment" | "reply" | "like" | "copy" | "review";
   text?: string;
   href: string;
+  /** Copy or a review still to be looked at: nothing handed in has been taken yet, or the review request is still open. Offers Review. */
+  pending?: boolean;
 };
 
 const entryOf = (item: Activity): Entry => ({
@@ -124,9 +127,21 @@ export function useActivity() {
           kind: "review" as const,
           text: reviewer.verdict ? VERDICTS[reviewer.verdict] : undefined,
           href: `/prototypes/${review.slug}?v=${review.version}&comments=1`,
+          pending: !review.closedAt,
         })),
     );
-  const entries = [...others.map(entryOf), ...reviewed].sort((a, b) => b.at.localeCompare(a.at));
+  // Copy handed in is still to be looked at while a request on that version has lines nobody has taken. Copy with no request to go by (handed in
+  // from Content mode by anyone) is offered until the requests say otherwise; nothing is offered before they have been read.
+  const { rows: requests } = useCollaborate();
+  const copyPending = (entry: Entry, version: string) => {
+    if (!requests) return false;
+    const mine = requests.filter((row) => row.kind === "copy" && row.slug === entry.slug && row.version === version);
+    return mine.length ? mine.some((row) => !row.closedAt && (row.waiting ?? 0) > 0) : true;
+  };
+  const entries = [...others.map((item) => {
+    const entry = entryOf(item);
+    return entry.kind === "copy" ? { ...entry, pending: copyPending(entry, item.version) } : entry;
+  }), ...reviewed].sort((a, b) => b.at.localeCompare(a.at));
   return {
     items: others,
     /** Everything to show, newest first. */

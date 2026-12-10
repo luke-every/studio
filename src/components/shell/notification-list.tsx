@@ -108,7 +108,8 @@ export function NotificationList({
         const lead = row.entries[0];
         const heading = at === 0 ? (feed.asks.length || row.day !== "Today" ? row.day : null) : rows[at - 1].day !== row.day ? row.day : null;
         const unread = row.entries.some(feed.isNew);
-        const needsReview = lead.kind === "copy" || lead.kind === "review";
+        // Only while there is still something to look at: once it has been reviewed, the row is enough.
+        const needsReview = (lead.kind === "copy" || lead.kind === "review") && !!lead.pending;
         // A like says which comment; a review its verdict, which is already in the line above.
         const words = lead.kind === "review" ? null : lead.text;
         return (
