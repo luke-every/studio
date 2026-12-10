@@ -276,10 +276,31 @@ export function scrollAt(doc: Document, x: number, y: number, dx: number, dy: nu
     const roomX = dx < 0 ? element.scrollLeft > 0 : element.scrollLeft + element.clientWidth < element.scrollWidth - 1;
     if ((canY && dy && roomY) || (canX && dx && roomX)) {
       element.scrollBy(dx, dy);
+      settleLater(win, element);
       return;
     }
   }
   win.scrollBy(dx, dy);
+  settleLater(win, doc.scrollingElement ?? doc.documentElement);
+}
+
+/**
+ * Once a run of those scrolls stops, its scroller is set to where it already is again, a pixel away and straight back. Safari, given a
+ * stream of them during a trackpad gesture on a scaled frame, can go on drawing the page at an older place than it lays it out and
+ * hit-tests it, by more with each gesture, so what is outlined and tapped sits below the words seen there; a scroll it is told of
+ * afterwards brings the two together again. Other browsers see no change.
+ */
+const settling = new WeakMap<Window, number>();
+function settleLater(win: Window, scroller: Element) {
+  win.clearTimeout(settling.get(win));
+  settling.set(
+    win,
+    win.setTimeout(() => {
+      const top = scroller.scrollTop;
+      scroller.scrollTop = top > 0 ? top - 1 : top + 1;
+      scroller.scrollTop = top;
+    }, 120),
+  );
 }
 
 /** How long a comment's element is waited for once its setup is on screen: the prototype may still be moving there, or fetching what it shows. It is pinned the moment it is there. */
