@@ -45,7 +45,8 @@ import { childrenIn } from "@/lib/page-tree";
 import { useVariants } from "@/lib/use-variants";
 import { usePinWatch } from "./use-pin-watch";
 import { useStudioActions } from "@/lib/data/studio-store";
-import { COMMENT_CURSOR, NOTE_CURSOR, SCREEN_SCALE, EDGE_GRIP, PROPERTIES_MIN, PROPERTIES_MAX, PROPERTIES_KEY, LAYERS_MIN, LAYERS_MAX, LAYERS_KEY, whole, STICKY_SIZE, GAP, LABEL_HEIGHT, DEVICE_GAP, FLOW_NOTE_GAP, NOTE_ROOM, NOTE_TEXT, flowSectionHeight, ISOLATE_WIDTHS, MIN_ZOOM, MAX_ZOOM, INSET, DOUBLE_CLICK_ZOOM, SETTLE_MS, INTERACT_MS, DOUBLE_TAP_MS, THUMB_ASPECT, THUMB_PIXELS } from "./canvas/constants";
+import { snapResize, type Guide, type Rect } from "@/lib/canvas-geometry";
+import { COMMENT_CURSOR, NOTE_CURSOR, RESIZE_SNAP_PX,SCREEN_SCALE, EDGE_GRIP, PROPERTIES_MIN, PROPERTIES_MAX, PROPERTIES_KEY, LAYERS_MIN, LAYERS_MAX, LAYERS_KEY, whole, STICKY_SIZE, GAP, LABEL_HEIGHT, DEVICE_GAP, FLOW_NOTE_GAP, NOTE_ROOM, NOTE_TEXT, flowSectionHeight, ISOLATE_WIDTHS, MIN_ZOOM, MAX_ZOOM, INSET, DOUBLE_CLICK_ZOOM, SETTLE_MS, INTERACT_MS, DOUBLE_TAP_MS, THUMB_ASPECT, THUMB_PIXELS } from "./canvas/constants";
 import { isMaster, isPiece, pieceDevice, directOf, onVersion, pieceScreen, pictures, componentRoots, Box, GroupBase, Move, View, byIdOf, groupByParent, stateThrough, clipThrough, type Snap, type Area, type Chosen, type MenuItem, type CanvasDrag } from "./canvas/helpers";
 import { FrameHandlers, FrameBox, GLIDE, TextHandlers, NO_PAGE, TextBox, ComponentBox } from "./canvas/layer-boxes";
 import { CameraLayer } from "./canvas/camera-layer";
@@ -2275,53 +2276,111 @@ export function FlowCanvas({
   // An element's box in its screen's own pixels, outlined on the canvas as it is now.
   // An element picked in a component made on the canvas is resized by its handles, as a frame is: its width and height set to what they are dragged to (fixed, so a
   // fill or hug it had is let go of, as the panel's Fixed does), drawn at once and written into the component's code.
-  const partResize = useRef<{ handle: [number, number]; x: number; y: number; width: number; height: number; part: Part; scale: number } | null>(null);
-  const [partDraft, setPartDraft] = useState<{ width: number; height: number } | null>(null);
+  const partResize = useRef<{ handle: [number, number]; x: number; y: number; start: Area; part: Part; scale: number; targets: Rect[] } | null>(null);
+  const [partDraft, setPartDraft] = useState<{ area: Area; guides: Guide[] } | null>(null);
+  // What a resized element lines up with: the element it is in and those beside it, in the component's own pixels, read off its copy.
+  const partTargets = (copyId: string, part: Part): Rect[] => {
+    const scope = copyPages.current.get(copyId)?.scope as unknown as Node | undefined;
+    if (!(scope instanceof ShadowRoot)) return [];
+    const element = scope.querySelector(part.selector);
+    const parent = element?.parentElement;
+    if (!element || !parent) return [];
+    const origin = scope.host.getBoundingClientRect();
+    const by = SCREEN_SCALE * view.scale;
+    return [parent, ...Array.from(parent.children)]
+      .filter((one) => one !== element)
+      .map((one, index) => {
+        const rect = one.getBoundingClientRect();
+        return { id: `near-${index}`, x: (rect.left - origin.left) / by, y: (rect.top - origin.top) / by, width: rect.width / by, height: rect.height / by };
+      });
+  };
   const resizePart = (event: React.PointerEvent) => {
     const drag = partResize.current;
     if (!drag || !picking?.onStyles) return;
     const [hx, hy] = drag.handle;
+    const { start } = drag;
     const [dx, dy] = [(event.clientX - drag.x) / drag.scale, (event.clientY - drag.y) / drag.scale];
-    const size = {
-      width: Math.max(1, Math.round(drag.width + (hx === 1 ? dx : hx === 0 ? -dx : 0))),
-      height: Math.max(1, Math.round(drag.height + (hy === 1 ? dy : hy === 0 ? -dy : 0))),
-    };
-    setPartDraft(size);
+    let width = start.width + (hx === 1 ? dx : hx === 0 ? -dx : 0);
+    let height = start.height + (hy === 1 ? dy : hy === 0 ? -dy : 0);
+    // Shift at a corner keeps its proportions.
+    const keep = event.shiftKey && hx !== 0.5 && hy !== 0.5;
+    if (keep) {
+      const by = Math.max(width / start.width, height / start.height);
+      [width, height] = [start.width * by, start.height * by];
+    }
+    let area: Area = { x: hx === 0 ? start.x + start.width - width : start.x, y: hy === 0 ? start.y + start.height - height : start.y, width, height };
+    // The pulled edges line up with the edges and middles of what is around it, as a frame's do; ⌘ or Ctrl turns that off.
+    let guides: Guide[] = [];
+    if (!(event.metaKey || event.ctrlKey)) {
+      const snapped = snapResize({ id: "part", ...area }, drag.handle, drag.targets, keep ? 0.01 : RESIZE_SNAP_PX / drag.scale);
+      if (!keep) area = snapped.area;
+      guides = snapped.guides;
+    }
+    area = { ...area, width: Math.max(1, Math.round(area.width)), height: Math.max(1, Math.round(area.height)) };
+    setPartDraft({ area, guides });
     const css: Record<string, string> = {};
     for (const axis of ["width", "height"] as const) {
       if ((axis === "width" ? hx : hy) === 0.5) continue;
-      for (const [property, value] of drag.part.sizes[axis].fixed) css[property] = property === axis ? `${size[axis]}px` : value;
+      for (const [property, value] of drag.part.sizes[axis].fixed) css[property] = property === axis ? `${area[axis]}px` : value;
     }
     picking.onStyles(drag.part, css);
   };
   const partHandles = (copyId: string, part: Part) => {
-    const corner = onCanvas(copyId, { x: part.box.left, y: part.box.top });
+    const area = partDraft?.area ?? { x: part.box.left, y: part.box.top, width: part.box.width, height: part.box.height };
+    const corner = onCanvas(copyId, { x: area.x, y: area.y });
     const scale = SCREEN_SCALE * view.scale;
-    const [w, h] = [(partDraft?.width ?? part.box.width) * scale, (partDraft?.height ?? part.box.height) * scale];
-    return HANDLES.map(([hx, hy]) => (
-      <span
-        key={`part-${hx}-${hy}`}
-        onPointerDown={(event) => {
-          event.stopPropagation();
-          event.currentTarget.setPointerCapture(event.pointerId);
-          partResize.current = { handle: [hx, hy], x: event.clientX, y: event.clientY, width: part.box.width, height: part.box.height, part, scale };
-        }}
-        onPointerMove={resizePart}
-        onPointerUp={(event) => {
-          event.stopPropagation();
-          partResize.current = null;
-          setPartDraft(null);
-        }}
-        style={
-          hx !== 0.5 && hy !== 0.5
-            ? { left: corner.x + w * hx, top: corner.y + h * hy, cursor: hx === hy ? "nwse-resize" : "nesw-resize" }
-            : hx === 0.5
-              ? { left: corner.x + EDGE_GRIP, top: corner.y + h * hy - EDGE_GRIP / 2, width: Math.max(0, w - EDGE_GRIP * 2), height: EDGE_GRIP, cursor: "ns-resize" }
-              : { left: corner.x + w * hx - EDGE_GRIP / 2, top: corner.y + EDGE_GRIP, width: EDGE_GRIP, height: Math.max(0, h - EDGE_GRIP * 2), cursor: "ew-resize" }
-        }
-        className={hx !== 0.5 && hy !== 0.5 ? "pointer-events-auto absolute size-2 -translate-x-1/2 -translate-y-1/2 rounded-full border border-[var(--selection)] bg-[var(--selection-foreground)]" : "pointer-events-auto absolute"}
-      />
-    ));
+    const [w, h] = [area.width * scale, area.height * scale];
+    // Its size under it, as a frame's: each side's number, and how it is sized where that isn't fixed (a side being pulled is fixed now).
+    const pulled = partResize.current?.handle ?? [0.5, 0.5];
+    const mode = (axis: "width" | "height") => ((axis === "width" ? pulled[0] : pulled[1]) !== 0.5 ? "fixed" : part.sizing[axis]);
+    const label = (["width", "height"] as const).map((axis) => `${Math.round(area[axis])}${mode(axis) === "hug" ? " Hug" : mode(axis) === "fill" ? " Fill" : ""}`).join(" × ");
+    return (
+      <Fragment key="part-handles">
+        {partDraft?.guides.map((guide, index) => {
+          const from = onCanvas(copyId, guide.axis === "x" ? { x: guide.at, y: guide.from } : { x: guide.from, y: guide.at });
+          const to = onCanvas(copyId, guide.axis === "x" ? { x: guide.at, y: guide.to } : { x: guide.to, y: guide.at });
+          return (
+            <span
+              key={`part-guide-${index}`}
+              aria-hidden
+              style={guide.axis === "x" ? { left: from.x - 0.5, top: from.y, width: 1, height: to.y - from.y } : { left: from.x, top: from.y - 0.5, width: to.x - from.x, height: 1 }}
+              className="pointer-events-none absolute bg-[var(--guide)]"
+            />
+          );
+        })}
+        <span
+          aria-hidden
+          style={{ left: corner.x + w / 2, top: corner.y + h + 10, background: "var(--selection)" }}
+          className="pointer-events-none absolute -translate-x-1/2 whitespace-nowrap rounded-[var(--r-sm)] px-1.5 py-0.5 text-11 font-medium tabular-nums text-[var(--selection-foreground)]"
+        >
+          {label}
+        </span>
+        {HANDLES.map(([hx, hy]) => (
+          <span
+            key={`part-${hx}-${hy}`}
+            onPointerDown={(event) => {
+              event.stopPropagation();
+              event.currentTarget.setPointerCapture(event.pointerId);
+              partResize.current = { handle: [hx, hy], x: event.clientX, y: event.clientY, start: { x: part.box.left, y: part.box.top, width: part.box.width, height: part.box.height }, part, scale, targets: partTargets(copyId, part) };
+            }}
+            onPointerMove={resizePart}
+            onPointerUp={(event) => {
+              event.stopPropagation();
+              partResize.current = null;
+              setPartDraft(null);
+            }}
+            style={
+              hx !== 0.5 && hy !== 0.5
+                ? { left: corner.x + w * hx, top: corner.y + h * hy, cursor: hx === hy ? "nwse-resize" : "nesw-resize" }
+                : hx === 0.5
+                  ? { left: corner.x + EDGE_GRIP, top: corner.y + h * hy - EDGE_GRIP / 2, width: Math.max(0, w - EDGE_GRIP * 2), height: EDGE_GRIP, cursor: "ns-resize" }
+                  : { left: corner.x + w * hx - EDGE_GRIP / 2, top: corner.y + EDGE_GRIP, width: EDGE_GRIP, height: Math.max(0, h - EDGE_GRIP * 2), cursor: "ew-resize" }
+            }
+            className={hx !== 0.5 && hy !== 0.5 ? "pointer-events-auto absolute size-2 -translate-x-1/2 -translate-y-1/2 rounded-full border border-[var(--selection)] bg-[var(--selection-foreground)]" : "pointer-events-auto absolute"}
+          />
+        ))}
+      </Fragment>
+    );
   };
   const outline = (key: string, copyId: string, box: Box, component?: boolean) => {
     const corner = onCanvas(copyId, { x: box.left, y: box.top });
