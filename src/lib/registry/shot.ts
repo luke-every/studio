@@ -165,3 +165,73 @@ async function photograph({ url, width, loc, steps }: Shot): Promise<Buffer> {
     await browser.done();
   }
 }
+
+/** In the framed page: whether anything is drawn yet (words or a picture), for a page that starts empty and fills in. */
+const DRAWN = `(() => document.readyState !== "loading" && !!document.body && (document.body.innerText.trim().length > 0 || document.images.length > 0))()`;
+/** In the framed page: until nothing has changed for a moment, then until its pictures have loaded, each with a limit. */
+const SETTLED = `new Promise((done) => {
+  let t; const o = new MutationObserver(() => { clearTimeout(t); t = setTimeout(quiet, 800); });
+  const quiet = () => { o.disconnect(); const left = [...document.images].filter((i) => !i.complete); if (!left.length) return done(true); let n = left.length; const one = () => --n <= 0 && done(true); left.forEach((i) => { i.addEventListener("load", one); i.addEventListener("error", one); }); setTimeout(() => done(true), 5000); };
+  o.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
+  t = setTimeout(quiet, 800); setTimeout(quiet, 8000);
+})`;
+
+/**
+ * A picture of a page as a tile shows it: in a frame (so the page knows it is embedded, and an in-page demo bar stays hidden), at a phone's size. It
+ * waits in real time for the page to draw something and settle, not for a fixed time: a dev server compiling a page on its first visit, or a page
+ * that goes on to another, takes seconds. Gives up waiting after `most` and takes what is there.
+ */
+export function takeFramedShot(shot: { url: string; width: number; height: number; most?: number }): Promise<Buffer> {
+  const run = queue.then(() => photographFramed(shot));
+  queue = run.catch(() => {});
+  return run;
+}
+
+async function photographFramed({ url, width, height, most = 20_000 }: { url: string; width: number; height: number; most?: number }): Promise<Buffer> {
+  const chrome = chromeHere();
+  if (!chrome) throw new Error("No Chrome on this machine to take the picture with.");
+  const browser = await launch(chrome);
+  try {
+    const socket = new WebSocket(browser.address);
+    await new Promise<void>((resolve, reject) => {
+      socket.addEventListener("open", () => resolve());
+      socket.addEventListener("error", () => reject(new Error("Couldn't reach Chrome.")));
+    });
+    const { send, listen } = protocol(socket);
+    const { targetId } = await send<{ targetId: string }>("Target.createTarget", { url: "about:blank" });
+    const { sessionId } = await send<{ sessionId: string }>("Target.attachToTarget", { targetId, flatten: true });
+    const to = <T = Record<string, unknown>>(method: string, params: Record<string, unknown> = {}) => send<T>(method, params, sessionId);
+    // The frame's page runs in a process of its own (another origin): it is reached through its own session, attached as it appears.
+    let frame: string | null = null;
+    listen((message) => {
+      const info = message.params?.targetInfo as { type?: string } | undefined;
+      if (message.method === "Target.attachedToTarget" && info?.type === "iframe") frame = (message.params?.sessionId as string) ?? null;
+    });
+    await to("Target.setAutoAttach", { autoAttach: true, waitForDebuggerOnStart: false, flatten: true });
+    await to("Page.enable");
+    await to("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 2, mobile: true });
+    const host = `<!doctype html><body style="margin:0;background:#fff"><iframe src="${url.replace(/"/g, "&quot;")}" style="display:block;border:0;width:${width}px;height:${height}px"></iframe></body>`;
+    await to("Page.navigate", { url: `data:text/html;charset=utf-8,${encodeURIComponent(host)}` });
+
+    const inFrame = async <T>(expression: string) => {
+      if (!frame) return null;
+      try {
+        return ((await send<{ result: { value: T } }>("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }, frame)).result?.value ?? null) as T | null;
+      } catch {
+        // The frame's page went on to another while it was asked: ask again.
+        return null;
+      }
+    };
+    const until = Date.now() + most;
+    while (Date.now() < until && !(await inFrame<boolean>(DRAWN))) await pause(400);
+    if (frame) await inFrame(SETTLED);
+    else await pause(4000);
+    await pause(300);
+
+    const { data } = await to<{ data: string }>("Page.captureScreenshot", { format: "png", clip: { x: 0, y: 0, width, height, scale: 1 } });
+    socket.close();
+    return Buffer.from(data, "base64");
+  } finally {
+    await browser.done();
+  }
+}
