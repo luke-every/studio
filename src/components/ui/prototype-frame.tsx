@@ -488,15 +488,30 @@ export function PrototypeFrame({
     void import("@/components/prototype/edit-panel");
     void import("@/components/prototype/edit-bar");
   }, [showingFlow]);
-  // A part picked on a copy is read again as it changes size (more padding, a hugging frame shrinking), so its outline and handles keep up at once.
+  // A part picked on a copy is read again as it changes size (more padding, a hugging frame shrinking), so its outline and handles keep up at once. And when the
+  // copy is drawn again (a component's code was just written), the same element in it stays picked: it is found again by its selector, not let go of.
   const [, reflow] = useState(0);
+  const pickedSelector = useRef<string | null>(null);
   useEffect(() => {
-    if (!target || !(target.getRootNode() instanceof ShadowRoot)) return;
+    const root = target?.getRootNode();
+    if (!target || !(root instanceof ShadowRoot)) return;
     const watch = new ResizeObserver(() => reflow((count) => count + 1));
     watch.observe(target);
-    return () => watch.disconnect();
+    const redrawn = new MutationObserver(() => {
+      if (target.isConnected || !pickedSelector.current) return;
+      const again = partIn(root as unknown as Document, pickedSelector.current);
+      if (again) setTarget(again);
+    });
+    redrawn.observe(root, { childList: true });
+    return () => {
+      watch.disconnect();
+      redrawn.disconnect();
+    };
   }, [target]);
   const part = looking && target?.isConnected ? describePart(target, undefined, target.getRootNode() instanceof ShadowRoot ? copyTokens : undefined) : looking ? (remote?.part ?? null) : null;
+  useEffect(() => {
+    if (part) pickedSelector.current = part.selector;
+  });
   const remoteFrame = remote?.frame;
   const remoteSelector = remote?.part.selector;
   useEffect(() => {

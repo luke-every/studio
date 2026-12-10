@@ -135,7 +135,13 @@ export function paintFrames(frames: HTMLIFrameElement[], edits: Edit[], brush: R
   // An edit is drawn wherever its element is found, except that a fork and the rest of the canvas never draw each other's.
   // A style made on a frame as wide as the desktop breakpoint is for that width and wider: it is not drawn on a narrower frame.
   const forPage = (scope: string | undefined, width = Infinity) => edits.filter((edit) => edit.page === scope && !(edit.kind === "style" && width < showsFrom(edit.at)));
-  const docs: Document[] = [...copies];
+  // A copy of a component made on the canvas is that component's page (its stage says which): its edits are drawn on it at once, not only once its code has them.
+  const docs: Document[] = [];
+  for (const copy of copies) {
+    const page = copy.querySelector?.("[data-stage][data-studio-page]")?.getAttribute("data-studio-page");
+    if (page) brush.paint([copy], forPage(page));
+    else docs.push(copy);
+  }
   for (const frame of frames) {
     const scope = scopeOf(frame);
     const mine = forPage(scope, frame.clientWidth || Infinity);
