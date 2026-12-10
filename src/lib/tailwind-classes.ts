@@ -216,6 +216,20 @@ function made(property: string, value: string, ctx: Context): Made {
       const blur = /^blur\(([\d.]+)px\)$/.exec(value.trim());
       return blur ? { drop, add: [`${back ? "backdrop-" : ""}blur-[${blur[1]}px]`] } : { why: `${value} isn't a blur the studio can write.` };
     }
+    // Fill and hug inside an auto layout: growing along it, stretching (or not) across it. What is the default is written as nothing, except at a breakpoint,
+    // where it has to undo what the smaller screens have.
+    case "flex-grow": {
+      const grow = parseFloat(value);
+      if (!Number.isFinite(grow)) return { why: `${value} isn't a grow the studio can write.` };
+      const drop = (name: string) => /^(flex-)?grow(-\d+|-\[[^\]]+\])?$/.test(name);
+      return { drop, add: grow === 0 ? (variantAt(ctx.at) ? ["grow-0"] : []) : [grow === 1 ? "grow" : `grow-[${grow}]`] };
+    }
+    case "align-self": {
+      const named: Record<string, string> = { auto: "self-auto", "flex-start": "self-start", start: "self-start", "flex-end": "self-end", end: "self-end", center: "self-center", stretch: "self-stretch", baseline: "self-baseline" };
+      const cls = named[value.trim()];
+      if (!cls) return { why: `${value} isn't an alignment the studio can write.` };
+      return { drop: (name) => /^self-/.test(name), add: cls === "self-auto" && !variantAt(ctx.at) ? [] : [cls] };
+    }
     case "text-align":
       return /^(left|center|right|justify)$/.test(value.trim()) ? { drop: (name) => /^text-(left|center|right|justify|start|end)$/.test(name), add: [`text-${value.trim()}`] } : { why: `${value} isn't an alignment the studio can write.` };
     case "flex-direction": {

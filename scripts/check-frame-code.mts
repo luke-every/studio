@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { frameMarkup } from "../src/lib/frame-code.ts";
 import type { CanvasFrame, Piece } from "../src/lib/canvas-saved.ts";
+import { restyle } from "../src/lib/tailwind-classes.ts";
 
 const scale = 2;
 const card: CanvasFrame = {
@@ -44,3 +45,22 @@ assert.match(placed[0], /\brelative\b/);
 assert.match(placed[1], /\babsolute left-\[20px\] top-\[40px\]/);
 assert.match(placed[1], /\brounded-full\b/);
 console.log("frame code: ok");
+
+// Fill, fixed and hug, chosen in the panel on an element in an auto layout, as classes.
+const run = (cls: string, css: Record<string, string>, at?: number) => {
+  const made = restyle([cls], css, { colours: [], at });
+  return "why" in made ? `WHY ${made.why}` : made.pieces.join("");
+};
+const fillMain = run("w-[200px] bg-[#f2c94c] flex", { width: "auto", "flex-grow": "1" });
+assert.match(fillMain, /\bw-auto\b/);
+assert.match(fillMain, /\bgrow\b/);
+assert.doesNotMatch(fillMain, /w-\[200px\]/);
+assert.match(run("w-[200px]", { width: "auto", "align-self": "stretch" }), /\bself-stretch\b/);
+const fixed = run("w-auto grow", { width: "120px", "flex-grow": "0" });
+assert.match(fixed, /\bw-30\b/);
+assert.doesNotMatch(fixed, /\bgrow\b/, "not growing is the default: nothing is written");
+const hug = run("w-[200px] self-stretch", { width: "fit-content", "align-self": "flex-start" });
+assert.match(hug, /\bw-fit\b/);
+assert.match(hug, /\bself-start\b/);
+assert.match(run("grow", { "flex-grow": "0" }, 1200), /\blg:grow-0\b/, "at a breakpoint the default undoes the smaller screens'");
+console.log("fill and hug: ok");
