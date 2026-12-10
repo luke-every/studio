@@ -71,7 +71,7 @@ export function useLayerRows({ basePiece, bunch, copyOf, devices, echo, frames: 
     const pieceRows = (piece: Piece, depth: number) => {
       const id = copyKey("stage", piece.id);
       const text = String(piece.props.text ?? "").replace(/\s+/g, " ").trim();
-      const row: LayerRow = { id, kind: piece.kind === "state" ? "screen" : (piece.kind ?? "component"), name: piece.kind === "text" ? text || "Text" : piece.label, depth, own: true, hovered: hoverLayer === id, hidden: piece.hidden, locked: piece.locked, selected: selected === id || bunch.copies.includes(id), ...(piece.fork ? { fork: true } : {}), ...(isMaster(piece) ? { master: true } : {}) };
+      const row: LayerRow = { id, kind: piece.kind === "state" ? "screen" : (piece.kind ?? "component"), name: piece.kind === "text" ? text || "Text" : piece.label, depth, own: true, hovered: hoverLayer === id, hidden: piece.hidden, locked: piece.locked, selected: selected === id || bunch.copies.includes(id), ...(piece.fork ? { fork: true, ...(piece.made ? { made: true } : {}) } : {}), ...(isMaster(piece) ? { master: true } : {}) };
       if (piece.kind && piece.kind !== "state") return void rows.push(row);
       const tree = trees[id];
       const pickedHere = picked?.copyId === id ? picked.part.selector : null;

@@ -18,7 +18,9 @@ import type { Piece, CanvasPage, Offsets, CanvasFrame } from "@/lib/canvas-saved
 import type { Variant } from "@/lib/use-variants";
 
 /** The card at the top right: the zoom, play and share, and under them the properties of whatever is selected. */
-export function PropertiesCard({ alignSelected, at, bunch, cardWidth, cloud, copyOf, detachInstance, docked, editComponent, exportBox, fillWith, forkPiece, frameSelected, grouped, hasProperties, modePiece, multi, optionsOf, page, pieces, pinLayer, propsShown, realBox, replaceImage, resizeCardRef, roomToFill, selected, selectedPiece, setCardWidth, setOffsets, setPage, setPieces, shape, shapes, showVariant, showsPage, sideFull, sidePanel, sizePiece, styleText, topRight, uiHidden, updateFrame, variants }: {
+export function PropertiesCard({ componentProps, alignSelected, at, bunch, cardWidth, cloud, copyOf, detachInstance, docked, editComponent, exportBox, fillWith, forkPiece, frameSelected, grouped, hasProperties, modePiece, multi, optionsOf, page, pieces, pinLayer, propsShown, realBox, replaceImage, resizeCardRef, roomToFill, selected, selectedPiece, setCardWidth, setOffsets, setPage, setPieces, shape, shapes, showVariant, showsPage, sideFull, sidePanel, sizePiece, styleText, topRight, uiHidden, updateFrame, variants }: {
+  /** A component's properties (see `ComponentProperties`), first in the card when it is selected. */
+  componentProps?: React.ReactNode;
   alignSelected: (mode: AlignMode) => void;
   at: (id: string) => { x: number; y: number; };
   bunch: { copies: string[]; frames: string[]; };
@@ -107,6 +109,7 @@ export function PropertiesCard({ alignSelected, at, bunch, cardWidth, cloud, cop
           ) : null}
           {topRight ? <div className="flex shrink-0 items-center justify-end gap-1 p-1.5">{topRight}</div> : null}
           <div data-scroll="" className={`flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain border-t border-divider [scrollbar-width:thin] ${sidePanel || hasProperties || showsPage ? "" : "hidden"}`}>
+            {componentProps}
             {sidePanel}
             {showsPage ? <PagePanel page={page} onChange={setPage} /> : null}
             <div className={`w-full ${hasProperties ? "" : "hidden"}`}>

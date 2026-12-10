@@ -522,7 +522,7 @@ export function PrototypeFrame({
   useLayoutEffect(() => {
     if (!part || tracedTarget.current === target) return;
     tracedTarget.current = target;
-    trace("part committed", { selector: part.selector, panelOpen, editing });
+    trace("part committed", { selector: part.selector, editing });
     requestAnimationFrame(() => setTimeout(() => trace("part painted")));
   });
   const remoteFrame = remote?.frame;

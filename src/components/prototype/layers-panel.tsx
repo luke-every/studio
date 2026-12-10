@@ -47,6 +47,8 @@ export type LayerRow = {
   hovered?: boolean;
   /** A component's row that is a fork: the project's own copy, drawn in orange, whose insides are its own layers. */
   fork?: boolean;
+  /** Made on the canvas rather than forked from production: violet, as a component is, not orange. */
+  made?: boolean;
   /** The fork's own row, the master: its insides are layers like any, not a component's. */
   master?: boolean;
   /** An element of a page that is the root of a component: drawn as one, under the component's name. */
@@ -101,9 +103,9 @@ const byTag: Record<string, typeof BoxIcon> = {
 const iconOf = (row: LayerRow) => {
   // A placed component, or a fork, is a mark (filled, in its colour) the way it is on the canvas; an instance of a fork is the same diamond, only outlined.
   if (row.kind === "component") {
-    if (row.fork && !row.master) return <InstanceIcon className="size-4 shrink-0 text-[var(--fork)]" />;
+    if (row.fork && !row.master) return <InstanceIcon className={`size-4 shrink-0 ${row.made ? "text-[var(--component)]" : "text-[var(--fork)]"}`} />;
     return (
-      <span className={`grid size-4 shrink-0 place-items-center rounded-[var(--r-xs)] text-[var(--mark-foreground)] ${row.fork ? "bg-[var(--fork)]" : "bg-[var(--component)]"}`}>
+      <span className={`grid size-4 shrink-0 place-items-center rounded-[var(--r-xs)] text-[var(--mark-foreground)] ${row.fork && !row.made ? "bg-[var(--fork)]" : "bg-[var(--component)]"}`}>
         <ComponentIcon className="size-3" />
       </span>
     );
@@ -252,7 +254,7 @@ export function LayersPanel({
                   setDragKey(null);
                   setOver(null);
                 }}
-                className={`group relative flex h-7 items-center gap-1 pr-2 text-11 transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] ${row.hidden ? "opacity-50" : ""} ${row.selected ? (row.fork ? "bg-[var(--fork-muted)]" : row.kind === "component" ? "bg-[var(--component-muted)]" : "bg-[var(--selection-muted)]") + " text-foreground" : row.within ? "bg-[color-mix(in_srgb,var(--selection-muted)_45%,transparent)] text-foreground hover:bg-[color-mix(in_srgb,var(--selection-muted)_75%,transparent)]" : row.hovered || (row.kind === "frame" && hovered === row.id) ? "bg-surface-inset text-foreground" : "text-foreground-muted hover:bg-surface-inset hover:text-foreground"} ${over?.key === keyOf(row) ? (over.where === "into" ? "outline outline-1 -outline-offset-1 outline-[var(--selection)]" : over.where === "before" ? "shadow-[inset_0_1px_0_var(--selection)]" : "shadow-[inset_0_-1px_0_var(--selection)]") : ""}`}
+                className={`group relative flex h-7 items-center gap-1 pr-2 text-11 transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] ${row.hidden ? "opacity-50" : ""} ${row.selected ? (row.fork && !row.made ? "bg-[var(--fork-muted)]" : row.kind === "component" ? "bg-[var(--component-muted)]" : "bg-[var(--selection-muted)]") + " text-foreground" : row.within ? "bg-[color-mix(in_srgb,var(--selection-muted)_45%,transparent)] text-foreground hover:bg-[color-mix(in_srgb,var(--selection-muted)_75%,transparent)]" : row.hovered || (row.kind === "frame" && hovered === row.id) ? "bg-surface-inset text-foreground" : "text-foreground-muted hover:bg-surface-inset hover:text-foreground"} ${over?.key === keyOf(row) ? (over.where === "into" ? "outline outline-1 -outline-offset-1 outline-[var(--selection)]" : over.where === "before" ? "shadow-[inset_0_1px_0_var(--selection)]" : "shadow-[inset_0_-1px_0_var(--selection)]") : ""}`}
               >
                 <button
                   type="button"

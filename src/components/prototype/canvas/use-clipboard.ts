@@ -85,7 +85,7 @@ export function useClipboard({ at, box: boxRef, bunch, camera, childrenOf, cloud
       const spot = { x: offset.x + dx, y: offset.y + dy };
       const inOwn = piece.parent ? frameIds.get(piece.parent) : undefined;
       const parent = inOwn ?? (rehome ? frameAt(spot.x + (piece.width * SCREEN_SCALE) / 2, spot.y + LABEL_HEIGHT + (piece.height * SCREEN_SCALE) / 2) : piece.parent);
-      return { piece: { ...piece, id: rand("piece"), props: { ...piece.props }, parent, ...(isMaster(piece) ? { instance: true } : {}) }, spot, own: !!inOwn };
+      return { piece: { ...piece, id: rand("piece"), props: { ...piece.props }, parent, ...(isMaster(piece) ? { instance: true, label: piece.component ?? piece.label } : {}) }, spot, own: !!inOwn };
     });
     setPieces((now) => [...now, ...made.map((one) => one.piece)]);
     setOffsets((now) => ({ ...now, ...Object.fromEntries(made.map((one) => [copyKey("stage", one.piece.id), one.spot])) }));

@@ -10,7 +10,7 @@
  *   node scripts/terminal-server.mjs        (scripts/com.luke.prototype-studio-terminal.plist runs it on login)
  */
 import { execFileSync, spawn as run } from "node:child_process";
-import { appendFileSync, chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, watch, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, watch, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import { homedir, tmpdir } from "node:os";
@@ -577,6 +577,36 @@ function writeRegistry(dir, records) {
 }
 
 /**
+ * Deletes a component made on the canvas (its set was deleted, as Figma's deletes the component): its folder goes to the Trash, where it can be got back, its record
+ * goes, and the registry is written without it. One that another component uses is not deleted: that one would break.
+ */
+function deleteMade(dir, id) {
+  const record = madeRecord(dir, id);
+  if (!record) return { error: "That isn't a component made on the canvas." };
+  const recordFile = join(dir, ".studio", "forks.json");
+  const records = JSON.parse(readFileSync(recordFile, "utf8"));
+  const forks = join(dir, "src", "components", "forks");
+  for (const [other, one] of Object.entries(records)) {
+    if (other === id || !one.folder) continue;
+    const file = join(forks, one.folder, `${one.file}.tsx`);
+    if (existsSync(file) && readFileSync(file, "utf8").includes(`/forks/${record.folder}/`)) return { error: `${one.label} uses it. Detach it there first, then delete this.` };
+  }
+  const folder = join(forks, record.folder);
+  if (Object.entries(records).some(([other, one]) => other !== id && one.folder === record.folder)) return { error: "Its folder holds another component too, so it wasn't deleted." };
+  if (existsSync(folder)) {
+    try {
+      renameSync(folder, join(homedir(), ".Trash", `${record.folder}-${Date.now()}`));
+    } catch {
+      execFileSync("osascript", ["-e", 'on run argv\ntell application "Finder" to delete POSIX file (item 1 of argv)\nend run', folder]);
+    }
+  }
+  delete records[id];
+  writeFileSync(recordFile, JSON.stringify(records, null, 2));
+  writeRegistry(dir, records);
+  return { deleted: record.label };
+}
+
+/**
  * Makes a copy of a component in a project, as Fork on an instance does: its file (and the files it imports from beside itself) into
  * `src/components/forks/<Name>/`, with a line at the top saying what it is a copy of; a record of it in `.studio/forks.json`, which is what
  * says "based on" to whoever reads the work; and the preview the studio draws it by. The original is never touched.
@@ -858,8 +888,8 @@ const server = createServer(async (request, response) => {
     });
     return;
   }
-  // Changes the canvas asks of a component made on it, by name (see made-edits.mjs): words of an instance made a prop, a variant added. Plain text, so no preflight.
-  if (ours && request.method === "POST" && (url.pathname === "/made/expose" || url.pathname === "/made/variant") && SLUG.test(slug) && existsSync(folderOf(slug))) {
+  // Changes the canvas asks of a component made on it, by name (see made-edits.mjs): words of an instance made a prop, a variant added, the component deleted. Plain text, so no preflight.
+  if (ours && request.method === "POST" && ["/made/expose", "/made/variant", "/made/delete"].includes(url.pathname) && SLUG.test(slug) && existsSync(folderOf(slug))) {
     let body = "";
     request.on("data", (chunk) => body.length < 8192 && (body += chunk));
     request.on("end", () => {
@@ -874,6 +904,7 @@ const server = createServer(async (request, response) => {
       try {
         if (!id) answer = { error: "Which component?" };
         else if (url.pathname === "/made/expose") answer = typeof asked.loc === "string" && typeof asked.words === "string" && asked.words.length < 2000 ? exposeText(folderOf(slug), id, asked.loc, asked.words) : { error: "Which words?" };
+        else if (url.pathname === "/made/delete") answer = deleteMade(folderOf(slug), id);
         else answer = typeof asked.name === "string" ? addVariant(folderOf(slug), id, asked.name) : { error: "Name the variant." };
       } catch (error) {
         answer = { error: error instanceof Error ? error.message : "It couldn't be changed." };

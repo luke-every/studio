@@ -49,7 +49,7 @@ export const FrameBox = memo(function FrameBox({ one, clip, hidden, locked, outl
         height: one.height,
         opacity: one.opacity,
         clipPath: clip,
-        background: drawnAsLines(one.shape) ? "transparent" : backgroundOf(one),
+        background: drawnAsLines(one.shape) || one.set ? "transparent" : backgroundOf(one),
         borderRadius: one.shape === "ellipse" ? "50%" : one.extras?.corners ? one.extras.corners.map((corner) => `${corner}px`).join(" ") : one.radius,
         display: hidden ? "none" : undefined,
         pointerEvents: locked ? "none" : undefined,
@@ -78,6 +78,8 @@ export const FrameBox = memo(function FrameBox({ one, clip, hidden, locked, outl
           )}
         </svg>
       ) : null}
+      {/* A component's set: its variants inside a dashed violet line, a hair on screen at any zoom, as Figma draws one. */}
+      {one.set ? <div aria-hidden className="pointer-events-none absolute inset-0 rounded-[var(--r-sm)] border-dashed border-[var(--component)]" style={{ borderWidth: "calc(1px / var(--k, 1))" }} /> : null}
       {one.extras?.border ? (
         <div aria-hidden className="pointer-events-none absolute inset-0" style={{ borderStyle: one.extras.border.style, borderColor: one.extras.border.color, borderWidth: one.extras.border.widths.map((width) => `${width}px`).join(" "), borderRadius: "inherit" }} />
       ) : null}

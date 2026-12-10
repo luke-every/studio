@@ -7,7 +7,9 @@ import type { DragMove } from "@/lib/drag-move";
 import type { Offsets, Piece } from "@/lib/canvas-saved";
 
 /** The canvas's keys for its tools (V, T, F and ⇧S, R, O, L and ⇧L, S) and for the selection (Delete or Backspace, Enter). */
-export function useToolKeys({ box: boxRef, bunchNow: bunchNowRef, deleteGroupNow: deleteGroupNowRef, deletePageNow: deletePageNowRef, framingKindNow: framingKindNowRef, pageNow: pageNowRef, pickingNow: pickingNowRef, removeFrameNow: removeFrameNowRef, selectedNow: selectedNowRef, setFraming, setFramingKind, setOffsets, setPenned, setPieces, setSelected, setShape, setShaping, setSketch, setTexting, shapeActs: shapeActsRef, shapeNow: shapeNowRef, shapingNow: shapingNowRef, stickyNow: stickyNowRef, viewOnly }: {
+export function useToolKeys({ componentNow: componentNowRef, box: boxRef, bunchNow: bunchNowRef,deleteGroupNow: deleteGroupNowRef, deletePageNow: deletePageNowRef, framingKindNow: framingKindNowRef, pageNow: pageNowRef, pickingNow: pickingNowRef, removeFrameNow: removeFrameNowRef, selectedNow: selectedNowRef, setFraming, setFramingKind, setOffsets, setPenned, setPieces, setSelected, setShape, setShaping, setSketch, setTexting, shapeActs: shapeActsRef, shapeNow: shapeNowRef, shapingNow: shapingNowRef, stickyNow: stickyNowRef, viewOnly }: {
+  /** Whether the piece is a component drawn from its own code (its top element picked is the component). */
+  componentNow: React.RefObject<(key: string) => boolean>;
   box: React.RefObject<HTMLDivElement | null>;
   bunchNow: React.RefObject<{ copies: string[]; frames: string[]; }>;
   deleteGroupNow: React.RefObject<(together: { copies: string[]; frames: string[]; }) => void>;
@@ -71,7 +73,10 @@ export function useToolKeys({ box: boxRef, bunchNow: bunchNowRef, deleteGroupNow
         // An element picked inside something is not the thing: Delete takes that element out, and leaves what it was in.
         if (viewOnly && !(stickyNowRef.current.on && shapeNowRef.current && stickyNowRef.current.mine.has(shapeNowRef.current))) return;
         const taken = pickingNowRef.current;
-        if (taken?.target) {
+        // A component's top element is the component (a tap on one picks it, for its padding and size): Delete takes the component off the canvas, not that element out of its code.
+        const top = taken?.target?.selector === "body > div > div" && !!selectedNowRef.current && isPiece(selectedNowRef.current) && !!componentNowRef.current?.(selectedNowRef.current);
+        if (top) taken?.onPick(null, null);
+        if (taken?.target && !top) {
           event.preventDefault();
           taken.onRemove?.(taken.target);
           // It is gone: it is let go of, so another press of Delete is not for the same place (which by then is something else).

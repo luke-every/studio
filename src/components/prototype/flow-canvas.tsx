@@ -47,8 +47,11 @@ import { useVariants } from "@/lib/use-variants";
 import { usePinWatch } from "./use-pin-watch";
 import { useStudioActions } from "@/lib/data/studio-store";
 import { snapResize, type Guide, type Rect } from "@/lib/canvas-geometry";
-import { addVariant, exposeWords } from "@/lib/made-components";
-import { COMMENT_CURSOR, NOTE_CURSOR, RESIZE_SNAP_PX, DUPLICATE_GAP, SCREEN_SCALE,EDGE_GRIP, PROPERTIES_MIN, PROPERTIES_MAX, PROPERTIES_KEY, LAYERS_MIN, LAYERS_MAX, LAYERS_KEY, whole, STICKY_SIZE, GAP, LABEL_HEIGHT, DEVICE_GAP, FLOW_NOTE_GAP, NOTE_ROOM, NOTE_TEXT, flowSectionHeight, ISOLATE_WIDTHS, MIN_ZOOM, MAX_ZOOM, INSET, DOUBLE_CLICK_ZOOM, SETTLE_MS, INTERACT_MS, DOUBLE_TAP_MS, THUMB_ASPECT, THUMB_PIXELS } from "./canvas/constants";
+import { addVariant, deleteMade, exposeWords } from "@/lib/made-components";
+import type { Layout } from "@/lib/canvas-layout";
+import { DialogForm } from "@/components/ui/dialog-form";
+import { ComponentProperties } from "./canvas/component-properties";
+import { COMMENT_CURSOR, NOTE_CURSOR, RESIZE_SNAP_PX, SCREEN_SCALE,EDGE_GRIP, PROPERTIES_MIN, PROPERTIES_MAX, PROPERTIES_KEY, LAYERS_MIN, LAYERS_MAX, LAYERS_KEY, whole, STICKY_SIZE, GAP, LABEL_HEIGHT, DEVICE_GAP, FLOW_NOTE_GAP, NOTE_ROOM, NOTE_TEXT, flowSectionHeight, ISOLATE_WIDTHS, MIN_ZOOM, MAX_ZOOM, INSET, DOUBLE_CLICK_ZOOM, SETTLE_MS, INTERACT_MS, DOUBLE_TAP_MS, THUMB_ASPECT, THUMB_PIXELS } from "./canvas/constants";
 import { isMaster, isPiece, pieceDevice, directOf, onVersion, pieceScreen, pictures, componentRoots, Box, GroupBase, Move, View, byIdOf, groupByParent, stateThrough, clipThrough, type Snap, type Area, type Chosen, type MenuItem, type CanvasDrag } from "./canvas/helpers";
 import { FrameHandlers, FrameBox, GLIDE, TextHandlers, NO_PAGE, TextBox, ComponentBox } from "./canvas/layer-boxes";
 import { CameraLayer } from "./canvas/camera-layer";
@@ -1103,6 +1106,7 @@ export function FlowCanvas({
     shapeNow.current = shape;
   });
   const removeFrameNow = useRef<(id: string) => void>(() => {});
+  const componentNow = useRef<(key: string) => boolean>(() => false);
   /** The page screen that is selected, if one is (a route the prototype has), for Delete to ask about. */
   const deletePageNow = useRef<((screen: { id: string; name: string }) => void) | undefined>(undefined);
   const pageNow = useRef<(() => { id: string; name: string } | null) | null>(null);
@@ -1421,7 +1425,7 @@ export function FlowCanvas({
   // A placed component (not a text or an image): a page of its own, which the layers can open.
   const isComponentPiece = (id: string) => !!pieceByKey(id) && !pieceByKey(id)!.kind && !isMaster(pieceByKey(id));
   // A fork is orange and a component purple; either is what the canvas draws round it, as a frame's blue is.
-  const pieceTone = (id: string) => (pieceByKey(id)?.fork ? "var(--fork)" : isComponentPiece(id) ? "var(--component)" : "var(--selection)");
+  const pieceTone = (id: string) => (pieceByKey(id)?.fork && !pieceByKey(id)?.made ? "var(--fork)" : pieceByKey(id)?.made || isComponentPiece(id) ? "var(--component)" : "var(--selection)");
   const stateOfKey = (key: string, what: "hidden" | "locked") => {
     const piece = pieceByKey(key);
     return !!piece && (!!piece[what] || frameState(piece.parent, what));
@@ -1464,6 +1468,9 @@ export function FlowCanvas({
     setShapes((now) => now.map((one) => (one.id === id ? { ...one, ...patch } : nested.has(one.id) ? { ...one, x: one.x + dx, y: one.y + dy } : one)));
   };
   const removeFrame = (id: string) => {
+    // A component's set is the component: deleting it is asked first, and deletes its code (see `deleteComponent`).
+    const set = shapes.find((one) => one.id === id && one.set);
+    if (set) return setDeletingSet(set);
     const inside = new Set(childrenOf(id));
     const gone = new Set([id, ...framesIn(id)]);
     setPieces((now) => now.filter((piece) => !piece.parent || !gone.has(piece.parent)));
@@ -1491,7 +1498,8 @@ export function FlowCanvas({
   );
   const frameAt = (x: number, y: number) => [...shapes].reverse().find((one) => !one.shape && x >= one.x && x <= one.x + one.width && y >= one.y && y <= one.y + one.height)?.id;
   const { addFrame, addShape, dropSticky, finishPath, pickFraming, pickShape, placeDevice, pulledTo, shapeActs, standIn } = useDrawingTools({ at, box, camera, copyOf, devices, frameAt, framesIn, framingKind, heightOf, loadingFrame, markMine, penned, pieces, setEditingSticky, setFraming, setFramingKind, setPenAt, setPenned, setPieces, setSelected, setShape, setShapeKind, setShapes, setShaping, setSketch, setStickyColor, setTexting, shapes, size, stickies, stickyColor, user, viewOnly, widthOf, worldOf });
-  useToolKeys({ box, bunchNow, deleteGroupNow, deletePageNow, framingKindNow, pageNow, pickingNow, removeFrameNow, selectedNow, setFraming, setFramingKind, setOffsets, setPenned, setPieces, setSelected, setShape, setShaping, setSketch, setTexting, shapeActs, shapeNow, shapingNow, stickyNow, viewOnly });
+  componentNow.current = (key: string) => !!pieceByKey(key)?.fork;
+  useToolKeys({ componentNow, box, bunchNow,deleteGroupNow, deletePageNow, framingKindNow, pageNow, pickingNow, removeFrameNow, selectedNow, setFraming, setFramingKind, setOffsets, setPenned, setPieces, setSelected, setShape, setShaping, setSketch, setTexting, shapeActs, shapeNow, shapingNow, stickyNow, viewOnly });
   // Copying, cutting, pasting and duplicating what is on the canvas: placed components, text and images, and frames with what is in them.
   // The prototype's own screens stay as they are.
   const held = useRef<{ pieces: { piece: Piece; offset: { x: number; y: number } }[]; frames: CanvasFrame[] } | null>(null);
@@ -1901,7 +1909,7 @@ export function FlowCanvas({
     setPulling(null);
     if (!made) return;
     const [width, height] = [Math.round(frame.width / SCREEN_SCALE), Math.round(frame.height / SCREEN_SCALE)];
-    const piece: Piece = { id: newId(), story: made.id, label: made.label, component: made.label, fork: made.label, props: {}, width, height, dropped: { width, height }, ...(frame.parent ? { parent: frame.parent } : {}) };
+    const piece: Piece = { id: newId(), story: made.id, label: made.label, component: made.label, fork: made.label, made: true, props: {}, width, height, dropped: { width, height }, ...(frame.parent ? { parent: frame.parent } : {}) };
     // What was in the frame is in the code now: the frame goes, and everything in it, however deep.
     const gone = new Set([frame.id]);
     for (let grew = true; grew; ) {
@@ -1919,24 +1927,96 @@ export function FlowCanvas({
   const madeHere = (key: string) => !!copyPages.current.get(key)?.scope?.querySelector("[data-stage][data-studio-page]");
   // Add variant: the component gains one in its code (a `variant` prop, as production's Button has), starting as its default looks, and that variant is drawn
   // beside its other drawings, where it is changed as the component is: what is changed on it is written into that variant's classes alone.
+  // A component's drawings (its original and each variant), its set when it has variants, and which variant a drawing is.
+  const drawingsOf = (story: string, all = pieces) => all.filter((one) => one.story === story && one.fork && !one.instance && !one.kind);
+  const setOf = (story: string) => shapes.find((one) => one.set === story);
+  const variantOf = (piece: Piece) => String(piece.props.variant ?? "default");
+  // Its drawings, in the order its variants are written, are the set's: each named for its variant, as Figma names them (`variant=default`).
+  const SET_LAYOUT: Layout = { direction: "row", gap: 16, align: "start", padding: 16 };
+  // Variants drawn as the code has them: the set is made when there are two or more, each variant has a drawing in it, and one the code no longer has goes.
+  // `values` are the variants the code says it has (its `variant` prop's options, in order); `from` is the drawing the set is made round when it is first made.
+  const drawSet = (story: string, values: string[], from: Piece) => {
+    if (values.length < 2) return;
+    // One set per component, by its id: made once however many times this runs before the canvas has it (the code changing and Add variant both ask).
+    const existing = setOf(story);
+    const setId = existing?.id ?? `set-${story}`;
+    if (!existing) {
+      const key = copyKey("stage", from.id);
+      const spot = at(key);
+      const pad = SET_LAYOUT.padding * SCREEN_SCALE;
+      const frame: CanvasFrame = { id: setId, parent: from.parent, name: from.component ?? from.label, x: spot.x - pad, y: spot.y - pad, width: widthOf(key) + 2 * pad, height: heightOf(key) + 2 * pad, fill: "transparent", layout: SET_LAYOUT, set: story };
+      setShapes((was) => (was.some((one) => one.set === story) ? was : [...was, frame]));
+    }
+    setPieces((was) => {
+      const mine = drawingsOf(story, was);
+      const drawn = new Set(mine.map(variantOf));
+      const base = mine.find((one) => variantOf(one) === "default") ?? from;
+      const added = values.filter((value) => !drawn.has(value)).map((value): Piece => ({ ...base, id: newId(), parent: setId, props: { ...base.props, ...(value === "default" ? {} : { variant: value }) }, label: `variant=${value}` }));
+      const kept = was.filter((one) => !(one.story === story && one.fork && !one.instance && !one.kind && !values.includes(variantOf(one))));
+      const placed = kept.map((one) => (one.story === story && one.fork && !one.instance && !one.kind ? { ...one, parent: setId, label: `variant=${variantOf(one)}` } : one));
+      // In the order the code has them, so the set's auto layout lays them out that way.
+      const order = (piece: Piece) => (piece.story === story && piece.fork && !piece.instance && !piece.kind ? values.indexOf(variantOf(piece)) : -1);
+      const rest = placed.filter((one) => order(one) < 0);
+      const ours = [...placed.filter((one) => order(one) >= 0), ...added].sort((a, b) => order(a) - order(b));
+      return [...rest, ...ours];
+    });
+  };
+  // The variants the code says a component has, read from a drawing of it (its stage carries its props' kinds and options, see render-fork.mjs).
+  const variantsInCode = (key: string): string[] | null => {
+    const raw = copyPages.current.get(key)?.scope?.querySelector("[data-stage][data-studio-spec]")?.getAttribute("data-studio-spec");
+    try {
+      const spec = raw ? (JSON.parse(raw) as { name: string; options?: string[] }[]) : [];
+      return spec.find((one) => one.name === "variant")?.options ?? null;
+    } catch {
+      return null;
+    }
+  };
+  // Add variant (the Variant property, then each value after it): written into the component's code (a `variant` prop, as production's Button has, the new one
+  // starting as the default looks), and drawn in its set beside the others, where what is changed on it is written into that variant's classes alone.
   const makeVariant = async (key: string) => {
     const master = pieceByKey(key);
     if (!master?.fork || master.instance || !master.story || !cloud?.slug) return;
-    const drawings = pieces.filter((one) => one.story === master.story && !one.instance && !one.kind);
-    const names = new Set(drawings.map((one) => String(one.props.variant ?? "default")));
-    let count = drawings.length + 1;
+    const story = master.story;
+    const names = new Set(drawingsOf(story).map(variantOf));
+    let count = 2;
     while (names.has(`variant${count}`)) count++;
     const name = `variant${count}`;
-    const made = await addVariant(cloud.slug, master.story, name);
+    const made = await addVariant(cloud.slug, story, name);
     if ("error" in made) return picking?.onRefuse?.(made.error);
-    const right = Math.max(...drawings.map((one) => at(copyKey("stage", one.id)).x + widthOf(copyKey("stage", one.id))));
-    const from = offsets[key] ?? { x: 0, y: 0 };
-    const piece: Piece = { ...master, id: newId(), props: { ...master.props, variant: name }, label: `${master.label} / ${name}` };
-    const drawn = copyKey("stage", piece.id);
-    setPieces((was) => [...was, piece]);
-    setOffsets((was) => ({ ...was, [drawn]: { x: from.x + right - at(key).x + DUPLICATE_GAP, y: from.y } }));
-    setSelected(drawn);
+    drawSet(story, made.variants, master);
   };
+  // Deleting a component's set deletes the component, as in Figma: asked first, then its folder goes to the Trash and its drawings and instances from the canvas.
+  const [deletingSet, setDeletingSet] = useState<CanvasFrame | null>(null);
+  const deleteComponent = async (frame: CanvasFrame) => {
+    if (!frame.set || !cloud?.slug) return "This canvas isn't a project's, so there's nothing to delete.";
+    const done = await deleteMade(cloud.slug, frame.set);
+    if ("error" in done) return done.error;
+    setPieces((was) => was.filter((one) => one.story !== frame.set));
+    setShapes((was) => was.filter((one) => one.id !== frame.id));
+    setShape(null);
+    setSelected(null);
+    return null;
+  };
+  // The component selected (its set, its original or one of its variants, or its top element picked in one): its properties, first in the panel.
+  const [addingVariant, setAddingVariant] = useState(false);
+  const componentProps = (() => {
+    if (viewOnly) return null;
+    const set = shape ? shapes.find((one) => one.id === shape && one.set) : undefined;
+    const piece = selected ? pieceByKey(selected) : undefined;
+    const drawing = set?.set ? drawingsOf(set.set)[0] : piece?.fork && piece.made && !piece.instance && !piece.kind ? piece : undefined;
+    if (!drawing) return null;
+    const values = setOf(drawing.story) ? drawingsOf(drawing.story).map(variantOf) : null;
+    return (
+      <ComponentProperties
+        values={values}
+        busy={addingVariant}
+        onAddVariant={() => {
+          setAddingVariant(true);
+          void makeVariant(copyKey("stage", drawing.id)).finally(() => setAddingVariant(false));
+        }}
+      />
+    );
+  })();
   // Using a screen where it stands records what is pressed in it (only by a person: the replay of a state presses too, and isn't recorded), so what it ends up
   // showing (a modal, a menu, an open accordion) can be kept as a screen of its own. A page on another address can't be reached from here, and isn't recorded.
   // The kept states whose steps didn't all play the last time they were drawn: the page has changed since, and the state can't be reached as it was.
@@ -3273,6 +3353,16 @@ export function FlowCanvas({
                     // edited too, not only once the code has it.
                     const stage = page.scope?.querySelector("[data-stage][data-studio-page]");
                     if (stage) {
+                      // Made on the canvas (one made before this was kept learns it here, with every drawing and instance of it).
+                      const drawing = pieceByKey(id);
+                      const story = drawing?.story;
+                      if (story && !drawing?.made) setPieces((all) => all.map((one) => (one.story === story && one.fork && !one.made ? { ...one, made: true } : one)));
+                      // Its variants as its code has them (Claude may have added one, or taken one out): its set is made, or given a drawing for each, or loses one.
+                      const values = variantsInCode(id);
+                      if (story && drawing && drawing.fork && !drawing.instance && values) {
+                        const drawn = drawingsOf(story).map(variantOf);
+                        if (values.length !== drawn.length || values.some((value) => !drawn.includes(value)) || (values.length > 1 && !setOf(story))) drawSet(story, values, drawing);
+                      }
                       const watch = new ResizeObserver(() => measurePiece(id));
                       watch.observe(stage);
                       // Its top element too: the copy keeps the stage at the size it was laid out at, so a frame that grows or shrinks (its padding) changes only itself.
@@ -3580,7 +3670,7 @@ export function FlowCanvas({
                 onPointerLeave={() => setHoverShape((now) => (now === one.id ? null : now))}
                 onDoubleClick={() => !viewOnly && !one.locked && setRenaming(one.id)}
                 style={{ left: spot.x, top: spot.y - (one.section ? 30 : 22), maxWidth: Math.max(60, one.width * view.scale) }}
-                className={`[transform:scale(calc(1/var(--k,1)))] [transform-origin:0_100%] absolute select-none truncate text-11 font-medium ${one.section ? "rounded-[var(--r-lg)] bg-surface-inset px-2.5 py-1 leading-4" : ""} ${placing || framing || one.locked ? "pointer-events-none" : "pointer-events-auto cursor-default"} ${shape === one.id || bunch.frames.includes(one.id) ? "text-foreground" : "text-foreground-muted"}`}
+                className={`[transform:scale(calc(1/var(--k,1)))] [transform-origin:0_100%] absolute select-none truncate text-11 font-medium ${one.section ? "rounded-[var(--r-lg)] bg-surface-inset px-2.5 py-1 leading-4" : ""} ${placing || framing || one.locked ? "pointer-events-none" : "pointer-events-auto cursor-default"} ${one.set ? "text-[var(--component)]" : shape === one.id || bunch.frames.includes(one.id) ? "text-foreground" : "text-foreground-muted"}`}
               >
                 {one.name}
               </span>
@@ -3637,9 +3727,9 @@ export function FlowCanvas({
                 {main ? (
                   <span
                     role="img"
-                    aria-label={piece.fork ? "Fork" : "Component"}
+                    aria-label={piece.fork && !piece.made ? "Fork" : "Component"}
                     style={{ left: spot.x, top: spot.y - 6 - size, width: size, height: size }}
-                    className={`pointer-events-none absolute grid place-items-center rounded-[var(--r-xs)] text-[var(--mark-foreground)] ${piece.fork ? "bg-[var(--fork)]" : "bg-[var(--component)]"}`}
+                    className={`pointer-events-none absolute grid place-items-center rounded-[var(--r-xs)] text-[var(--mark-foreground)] ${piece.fork && !piece.made ? "bg-[var(--fork)]" : "bg-[var(--component)]"}`}
                   >
                     <span style={{ width: Math.round(size / 2), height: Math.round(size / 2) }} className="grid [&>svg]:size-full">
                       <ComponentIcon />
@@ -3653,7 +3743,7 @@ export function FlowCanvas({
                   </span>
                 ) : null}
                 {/* A fork runs: this lets it be used, to open an accordion or press a tab, and then let go of to edit what that shows. Its own, so nothing else on the canvas stops being editable. */}
-                {piece.fork && !temporary ? (
+                {piece.fork && !piece.made && !temporary ? (
                   <button
                     type="button"
                     aria-label={usingId === id ? "Stop interacting" : "Interact"} title={usingId === id ? "Stop interacting (⌘I)" : "Interact (⌘I)"}
@@ -3672,7 +3762,7 @@ export function FlowCanvas({
                   </button>
                 ) : null}
                 {/* Isolate: this one on its own, at every width it is built for. */}
-                {piece.fork && !temporary ? (
+                {piece.fork && !piece.made && !temporary ? (
                   <button
                     type="button"
                     aria-label={isolated ? "Leave isolation" : "Isolate"}
@@ -3929,11 +4019,22 @@ export function FlowCanvas({
       <CommentsLayer camera={camera} comments={comments} copyOf={copyOf} draft={draft} draftAt={draftAt} inWindow={inWindow} onCanvas={onCanvas} openAt={openAt} openComment={openComment} retry={retry} setDraft={setDraft} setRetry={setRetry} setups={setups} visible={visible} />
 
       {/* One card at the top right: the zoom, play and share, and under them the properties of whatever is selected. */}
-      <PropertiesCard alignSelected={alignSelected} at={at} bunch={bunch} cardWidth={cardWidth} cloud={cloud} copyOf={copyOf} detachInstance={detachInstance} docked={docked} editComponent={editComponent} exportBox={exportBox} fillWith={fillWith} forkPiece={forkPiece} frameSelected={frameSelected} grouped={grouped} hasProperties={hasProperties} modePiece={modePiece} multi={multi} optionsOf={optionsOf} page={page} pieces={pieces} pinLayer={pinLayer} propsShown={propsShown} realBox={realBox} replaceImage={replaceImage} resizeCardRef={resizeCard} roomToFill={roomToFill} selected={selected} selectedPiece={selectedPiece} setCardWidth={setCardWidth} setOffsets={setOffsets} setPage={setPage} setPieces={setPieces} shape={shape} shapes={shapes} showVariant={showVariant} showsPage={showsPage} sideFull={sideFull} sidePanel={sidePanel} sizePiece={sizePiece} styleText={styleText} topRight={topRight} uiHidden={uiHidden} updateFrame={updateFrame} variants={variants} />
+      <PropertiesCard componentProps={componentProps} alignSelected={alignSelected} at={at} bunch={bunch} cardWidth={cardWidth} cloud={cloud} copyOf={copyOf} detachInstance={detachInstance} docked={docked} editComponent={editComponent} exportBox={exportBox} fillWith={fillWith} forkPiece={forkPiece} frameSelected={frameSelected} grouped={grouped} hasProperties={hasProperties} modePiece={modePiece} multi={multi} optionsOf={optionsOf} page={page} pieces={pieces} pinLayer={pinLayer} propsShown={propsShown} realBox={realBox} replaceImage={replaceImage} resizeCardRef={resizeCard} roomToFill={roomToFill} selected={selected} selectedPiece={selectedPiece} setCardWidth={setCardWidth} setOffsets={setOffsets} setPage={setPage} setPieces={setPieces} shape={shape} shapes={shapes} showVariant={showVariant} showsPage={showsPage} sideFull={sideFull} sidePanel={sidePanel} sizePiece={sizePiece} styleText={styleText} topRight={topRight} uiHidden={uiHidden} updateFrame={updateFrame} variants={variants} />
 
 
       {/* A screen opened to be used: it grows from where it stood into the middle of the canvas, over a blurred scrim, with Done above it. The selected screen's page is kept ready here, out of sight, so opening it shows no loading. */}
       <InteractOverlay base={base} closeInteract={closeInteract} controls={controls} copyOf={copyOf} copyToCanvas={copyToCanvas} fit={fit} inApp={inApp} interact={interact} loadedId={loadedId} picking={picking} previewControls={previewControls} previewFrame={previewFrame} previewOptions={previewOptions} scrolledDown={scrolledDown} setLoadedId={setLoadedId} setPreviewOptions={setPreviewOptions} setScrolledDown={setScrolledDown} shownId={shownId} size={size} standing={standing} stopWatching={stopWatching} viewOnly={viewOnly} zoom={zoom} />
+      {deletingSet ? (
+        <DialogForm
+          title={`Delete “${deletingSet.name}”?`}
+          description="The component is deleted: its variants and its instances go from the canvas, and its folder moves to the Trash."
+          submitLabel="Delete"
+          busyLabel="Deleting…"
+          destructive
+          onClose={() => setDeletingSet(null)}
+          onSubmit={() => deleteComponent(deletingSet)}
+        />
+      ) : null}
       <DrawingPreviews addFrame={addFrame} addShape={addShape} addText={addText} finishPath={finishPath} framing={framing} lasso={lasso} penAt={penAt} penned={penned} pulledTo={pulledTo} setFraming={setFraming} setPenAt={setPenAt} setPenned={setPenned} setSketch={setSketch} shaping={shaping} sketch={sketch} texting={texting} />
       {/* One card at the top left: the version, closing the canvas and the layers button, and under them the layers when open. */}
       <LayersCard renameAsk={renameAsk} docked={docked} hover={hover} hoverRow={hoverRow} layerRows={layerRows} layersOpen={layersOpen} layersWidth={layersWidth} moveLayer={moveLayer} renameLayer={renameLayer} resizeLayersRef={resizeLayers} selectLayer={async (row, shift) => {
