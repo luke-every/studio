@@ -137,7 +137,10 @@ export function LayersPanel({
   onMove,
   onHover,
   hover,
+  renameAsk = 0,
 }: {
+  /** Counted up to rename the selected layer (⌘R). */
+  renameAsk?: number;
   rows: LayerRow[];
   /** Which frame the pointer is over on the canvas: its row is tinted. */
   hover: HoverStore;
@@ -196,6 +199,13 @@ export function LayersPanel({
     if (top < element.scrollTop) element.scrollTop = top - LIST_PADDING;
     else if (bottom > element.scrollTop + element.clientHeight) element.scrollTop = bottom - element.clientHeight + LIST_PADDING;
   }, [shown]);
+  // ⌘R on the canvas: the selected layer's name becomes a field, as a double-click on its row makes it (what can be renamed there can be here).
+  useEffect(() => {
+    if (!renameAsk) return;
+    const row = latest.current.find((one) => one.selected && one.own && one.kind !== "text");
+    if (row) setRenaming(keyOf(row));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [renameAsk]);
   return (
     <div ref={root} className="flex h-full flex-col">
       <div ref={scroller} onScroll={(event) => setView({ top: event.currentTarget.scrollTop, height: event.currentTarget.clientHeight })} className="min-h-0 flex-1 overflow-auto py-1 [scrollbar-width:thin]">

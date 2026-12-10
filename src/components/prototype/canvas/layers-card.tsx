@@ -8,7 +8,9 @@ import type { LayerRow } from "@/components/prototype/layers-panel";
 import type { PageTree } from "@/lib/page-tree";
 
 /** The card at the top left: the version, closing the canvas, and the layers when open. */
-export function LayersCard({ docked, hover, hoverRow, layerRows, layersOpen, layersWidth, moveLayer, renameLayer, resizeLayersRef, selectLayer, setFolded, setLayersWidth, setUnfolded, toggleLayer, topLeft, trees, uiHidden, viewOnly }: {
+export function LayersCard({ renameAsk, docked, hover, hoverRow, layerRows, layersOpen, layersWidth, moveLayer, renameLayer, resizeLayersRef, selectLayer, setFolded, setLayersWidth, setUnfolded, toggleLayer, topLeft, trees, uiHidden, viewOnly }: {
+  /** Counted up to rename the selected layer (⌘R). */
+  renameAsk: number;
   docked: boolean;
   hover: HoverStore;
   hoverRow: (row: LayerRow | null) => void;
@@ -76,6 +78,7 @@ export function LayersCard({ docked, hover, hoverRow, layerRows, layersOpen, lay
           {layersOpen ? (
             <div className="min-h-0 flex-1 overflow-hidden border-t border-divider">
           <LayersPanel
+            renameAsk={renameAsk}
             rows={layerRows()}
             onSelect={selectLayer}
             onRename={(row, name) => !viewOnly && renameLayer(row.id, name)}

@@ -1424,6 +1424,24 @@ export function FlowCanvas({
     return !!piece && (!!piece[what] || frameState(piece.parent, what));
   };
   const [renaming, setRenaming] = useState<string | null>(null);
+  // ⌘R renames what is selected, as in Figma, and never reloads the canvas: in the layers panel when it is open, else a frame by its name on the canvas.
+  const [renameAsk, setRenameAsk] = useState(0);
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.code !== "KeyR" || !(event.metaKey || event.ctrlKey) || event.shiftKey || event.altKey) return;
+      // A canvas that is closed stays loaded out of sight: the key isn't for it then.
+      if (box.current?.closest("[inert]")) return;
+      event.preventDefault();
+      const target = event.target as HTMLElement | null;
+      if (viewOnly || target?.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target?.tagName ?? "")) return;
+      if (layersOpen) setRenameAsk((count) => count + 1);
+      else if (shapeNow.current) setRenaming(shapeNow.current);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+    // `box` and `shapeNow` are refs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [layersOpen, viewOnly]);
   // The flow screen whose note is being written, under it.
   const [noting, setNoting] = useState<string | null>(null);
   const { moveLayer, renameLayer, toggleLayer } = useLayerActions({ framesIn, isFlowScreen, pieceByKey, setPieces, setShapes, shapes });
@@ -3893,7 +3911,7 @@ export function FlowCanvas({
       <InteractOverlay base={base} closeInteract={closeInteract} controls={controls} copyOf={copyOf} copyToCanvas={copyToCanvas} fit={fit} inApp={inApp} interact={interact} loadedId={loadedId} picking={picking} previewControls={previewControls} previewFrame={previewFrame} previewOptions={previewOptions} scrolledDown={scrolledDown} setLoadedId={setLoadedId} setPreviewOptions={setPreviewOptions} setScrolledDown={setScrolledDown} shownId={shownId} size={size} standing={standing} stopWatching={stopWatching} viewOnly={viewOnly} zoom={zoom} />
       <DrawingPreviews addFrame={addFrame} addShape={addShape} addText={addText} finishPath={finishPath} framing={framing} lasso={lasso} penAt={penAt} penned={penned} pulledTo={pulledTo} setFraming={setFraming} setPenAt={setPenAt} setPenned={setPenned} setSketch={setSketch} shaping={shaping} sketch={sketch} texting={texting} />
       {/* One card at the top left: the version, closing the canvas and the layers button, and under them the layers when open. */}
-      <LayersCard docked={docked} hover={hover} hoverRow={hoverRow} layerRows={layerRows} layersOpen={layersOpen} layersWidth={layersWidth} moveLayer={moveLayer} renameLayer={renameLayer} resizeLayersRef={resizeLayers} selectLayer={selectLayer} setFolded={setFolded} setLayersWidth={setLayersWidth} setUnfolded={setUnfolded} toggleLayer={toggleLayer} topLeft={topLeft} trees={trees} uiHidden={uiHidden} viewOnly={viewOnly} />
+      <LayersCard renameAsk={renameAsk} docked={docked} hover={hover} hoverRow={hoverRow} layerRows={layerRows} layersOpen={layersOpen} layersWidth={layersWidth} moveLayer={moveLayer} renameLayer={renameLayer} resizeLayersRef={resizeLayers} selectLayer={selectLayer} setFolded={setFolded} setLayersWidth={setLayersWidth} setUnfolded={setUnfolded} toggleLayer={toggleLayer} topLeft={topLeft} trees={trees} uiHidden={uiHidden} viewOnly={viewOnly} />
       {menu ? (
         <div
           ref={menuBox}
