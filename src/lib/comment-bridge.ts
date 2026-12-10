@@ -99,6 +99,17 @@ const ANYWAY_MS = 1000;
   window.addEventListener("resize", later);
   window.setInterval(() => document.hidden || later(), ANYWAY_MS);
 
+  // The page changed (its code was changed and reloaded in place, or it was edited): said once it has been still a moment, for a copy of it drawn in the studio to be
+  // read again. Marks the studio puts on it (`data-…`) aren't a change, and neither is what reading it adds for a moment (the snapshot's own blank frame).
+  let settling = 0;
+  let readingPage = 0;
+  new MutationObserver((records) => {
+    if (readingPage) return;
+    if (records.every((one) => one.type === "attributes" && one.attributeName?.startsWith("data-"))) return;
+    window.clearTimeout(settling);
+    settling = window.setTimeout(() => tell({ type: "studio:page:changed" }), 300);
+  }).observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
+
   // Whether the page has been scrolled down (and not back up since), said when it changes: for an app's bar that shrinks.
   const lastTop = new WeakMap<EventTarget, number>();
   let scrolledDown = false;
@@ -238,9 +249,12 @@ const ANYWAY_MS = 1000;
           // A state of a screen (a modal): its presses are played in this page first, which a studio on another address can't do for it, and it says whether they were all played.
           const steps = Array.isArray(data.steps) ? (data.steps as Step[]) : [];
           const played = steps.length ? playSteps(() => document, steps) : Promise.resolve(undefined);
+          readingPage++;
           return void played
             .then((reached) => settlePage(document, window).then(() => snapshotOfDocument(document, window, document, { components, width: window.innerWidth })).then((snapshot) => answer({ snapshot, origin: window.location.origin, reached })))
-            .catch(() => answer(null));
+            .catch(() => answer(null))
+            // What the read did to the page is reported on the next turn: it is let go of after that.
+            .finally(() => window.setTimeout(() => readingPage--, 0));
         }
         // The presses of a state played in this page, for a studio that can't play them from outside (see `playAcross`).
         if (data.what === "play") return void playSteps(() => document, Array.isArray(data.steps) ? (data.steps as Step[]) : []).then((reached) => answer({ reached }), () => answer(null));

@@ -3087,6 +3087,8 @@ export function FlowCanvas({
                 rank={() => nearView.current(id)}
                 components={pieceComponent(id)}
                 asCopies={asCopies}
+                // A component made on the canvas, on the prototype's dev server: drawn from a copy (sharp at any zoom) that is read again whenever its code changes.
+                follow={forkBase && pieceByKey(id)?.fork ? base.replace(/\/$/, "") : undefined}
                 // A flow's screen is copied at the height it has: pulled taller, it is read again at that height.
                 copyHeight={pieceByKey(id)?.kind === "state" ? pageHeight(id) : 0}
                 live={usingId === id || (!!inspect && inspectLive === id)}

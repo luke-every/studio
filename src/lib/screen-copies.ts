@@ -95,6 +95,42 @@ export function donate(src: string, width: number, frame: HTMLIFrameElement, com
   void drain();
 }
 
+/**
+ * Keeps the copy of a live page on another address in step with it: read through its bridge now, and again each time the page says it changed (its code was
+ * changed, or it was edited). The old copy stays until the new one is ready. `to` is where the studio reaches the page's files. Returns a stop.
+ */
+export function followCopy(src: string, width: number, frame: HTMLIFrameElement, to: string) {
+  let stopped = false;
+  let reading = false;
+  let again = false;
+  const read = async () => {
+    if (reading) return void (again = true);
+    reading = true;
+    try {
+      if (!(await bridgeOf(frame.contentWindow, 4000))) throw new Error("The page can't be read from the studio.");
+      const names = designSystemNames() ?? [];
+      const answer = await askOf<{ snapshot: Snapshot; origin: string } | null>(frame.contentWindow, { what: "snapshot", components: names.length ? names : undefined }, 40000, null);
+      if (!stopped && answer?.snapshot) seedCopy(src, width, answer.snapshot, { from: answer.origin, to });
+    } catch {
+      // Not read this time: the copy there is kept, or the page itself stays in view.
+    }
+    reading = false;
+    if (again && !stopped) {
+      again = false;
+      void read();
+    }
+  };
+  const onMessage = (event: MessageEvent) => {
+    if (event.source === frame.contentWindow && event.data?.type === "studio:page:changed") void read();
+  };
+  window.addEventListener("message", onMessage);
+  void read();
+  return () => {
+    stopped = true;
+    window.removeEventListener("message", onMessage);
+  };
+}
+
 /** A screen's copy is on its way from a page that makes them (the one-app page): shown as being read until it arrives. */
 export function expectCopy(src: string, width: number, height = 0) {
   const key = keyOf(src, width, height);
