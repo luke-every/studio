@@ -22,6 +22,18 @@ const { join } = require("node:path");
 
 const { makeSetup } = require("./setup.cjs");
 
+/**
+ * The Mac notifications' watcher (notifications.cjs): the studio's own copy when it has one, which Update keeps up to date, else the one
+ * the app was built with.
+ */
+function notifications() {
+  try {
+    return require(join(STUDIO, "desktop", "notifications.cjs"));
+  } catch {
+    return require("./notifications.cjs");
+  }
+}
+
 const HOME = homedir();
 const ROOT = join(HOME, "Library", "Studio");
 const STUDIO = join(ROOT, "studio");
@@ -463,10 +475,33 @@ app.whenReady().then(async () => {
     await showPage(win);
     studioUrl = await startStudio(say);
     if (!win.isDestroyed()) await win.loadURL(studioUrl);
+    startNotifications();
   } catch (error) {
     say("Studio couldn't open", error instanceof Error ? error.message : String(error), true);
   }
 });
+
+/** Mac notifications for what others do in the studio, while the app runs, windows open or not. Clicking one opens the studio on it. */
+function startNotifications() {
+  const settings = setup.readSettings();
+  const repo = settings.STUDIO_CONTENT_REPO || env.STUDIO_CONTENT_REPO;
+  if (!repo) return;
+  notifications().watchActivity({
+    token: () => setup.readToken(),
+    repo,
+    branch: settings.STUDIO_CONTENT_BRANCH || "main",
+    log: (line) => fs.appendFileSync(join(LOGS, "notifications.log"), `${new Date().toISOString()} ${line}\n`),
+    open: (href) => {
+      const url = new URL(href, studioUrl).href;
+      const page = [...pages.values()].find((one) => !one.isDestroyed());
+      if (!page) return void makeWindow().loadURL(url);
+      if (page.window.isMinimized()) page.window.restore();
+      page.window.show();
+      page.window.focus();
+      void page.loadURL(url);
+    },
+  });
+}
 
 // Closing the window leaves the studio running, as a Mac app does; the Dock icon opens it again.
 app.on("window-all-closed", () => {});
