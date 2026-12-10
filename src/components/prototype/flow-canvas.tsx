@@ -1942,6 +1942,16 @@ export function FlowCanvas({
     setSelected(null);
   };
   // A picture pasted (⌘V with one on the clipboard) goes in the middle of the view.
+  // Right click › Paste here: a picture on the clipboard goes down where the menu was opened; else what ⌘C took on the canvas. Reading the clipboard
+  // is asked of the browser (Safari shows its own Paste button for it); refused, it is what the canvas holds.
+  const pasteHere = async (client: { x: number; y: number }) => {
+    const items = await navigator.clipboard?.read?.().catch(() => null);
+    for (const item of items ?? []) {
+      const type = item.types.find((one) => one.startsWith("image/"));
+      if (type) return void addImage(new File([await item.getType(type)], `pasted.${type.slice(6)}`, { type }), client);
+    }
+    pasteAt(client);
+  };
   const addImageNow = useRef(addImage);
   useEffect(() => {
     addImageNow.current = addImage;
@@ -1974,6 +1984,11 @@ export function FlowCanvas({
         return;
       }
       const text = event.clipboardData?.getData("text/plain").trim() ?? "";
+      // The layers ⌘C took on the canvas (it leaves this mark on the clipboard; nothing at all if the browser wouldn't let it write). Anything else copied since wins.
+      if ((text === "studio layers" || !text) && clipNow.current.paste()) {
+        event.preventDefault();
+        return;
+      }
       if (!/^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(text)) return;
       if (frames.length) {
         event.preventDefault();
@@ -2514,7 +2529,7 @@ export function FlowCanvas({
     } else if (viewOnly) {
       sections.push(link, code, view);
     } else if (menu.bare) {
-      sections.push([{ label: "Paste here", run: () => pasteAt(menu.client), off: !menu.paste }, { label: "Select all", keys: "⌘A", run: () => void clipNow.current.selectAll() }], view);
+      sections.push([{ label: "Paste here", run: () => void pasteHere(menu.client) }, { label: "Select all", keys: "⌘A", run: () => void clipNow.current.selectAll() }], view);
     } else {
       const canCopy = anySelected || !!picked;
       sections.push(
@@ -2522,7 +2537,7 @@ export function FlowCanvas({
         [
           { label: "Copy", keys: "⌘C", run: () => void clipNow.current.copy(), off: !canCopy },
           { label: "Cut", keys: "⌘X", run: () => void clipNow.current.cut(), off: !anySelected },
-          { label: "Paste here", run: () => pasteAt(menu.client), off: !menu.paste },
+          { label: "Paste here", run: () => void pasteHere(menu.client) },
           { label: "Duplicate", keys: "⌘D", run: () => void clipNow.current.duplicate(), off: !anySelected },
         ],
         code,

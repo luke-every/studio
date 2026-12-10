@@ -280,7 +280,7 @@ export function useClipboard({ at, box: boxRef, bunch, camera, childrenOf, cloud
       if (target?.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target?.tagName ?? "") || boxRef.current?.closest("[inert]")) return;
       if (event.code === "KeyC" && clipNow.current.copy()) event.preventDefault();
       else if (event.code === "KeyX" && clipNow.current.cut()) event.preventDefault();
-      else if (event.code === "KeyV" && clipNow.current.paste()) event.preventDefault();
+      // ⌘V is left to the browser's paste (see the canvas's paste listener): it says what is on the clipboard, a picture from anywhere or the layers ⌘C took here.
       else if (event.code === "KeyA" && clipNow.current.selectAll()) event.preventDefault();
       // Always the canvas's: the browser would bookmark the page.
       else if (event.code === "KeyD") {
