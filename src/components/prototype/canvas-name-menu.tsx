@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 
 import { MotionPopover } from "@/components/motion";
-import { ArchiveIcon, CheckIcon, ChevronDownIcon, FolderIcon, PencilIcon, SendIcon, TrashIcon, UndoIcon } from "@/components/shell/nav-icons";
+import { ArchiveIcon, CheckIcon, ChevronDownIcon, FolderIcon, ImageIcon, PencilIcon, SendIcon, TrashIcon, UndoIcon } from "@/components/shell/nav-icons";
 import { IconButton } from "@/components/ui/button";
 import { menuItem } from "@/components/ui/menu-item";
 import { useStudioStatus, useStudioActions } from "@/lib/data/studio-store";
@@ -22,7 +22,7 @@ const item = `${menuItem} text-foreground`;
  * (a row that opens the list in place of the menu, with a way back), rename, move, delete the version, archive, delete the
  * prototype. The dialogs are the detail page's menu's own.
  */
-export function CanvasNameMenu({ prototype, selected, onSelect, variant = "ghost", onCanvas = false }: { prototype: Prototype; selected: PrototypeVersion; onSelect: (version: PrototypeVersion) => void; /** The canvas bar's quiet button, or (`secondary`) the outlined one of the prototype page's bar. */ variant?: "ghost" | "secondary"; /** In the canvas's bar: it offers what only the canvas shows. */ onCanvas?: boolean }) {
+export function CanvasNameMenu({ prototype, selected, onSelect, variant = "ghost", onCanvas = false, onExport }: { /** Export images (on the canvas, on this Mac). */ onExport?: () => void; prototype: Prototype; selected: PrototypeVersion; onSelect: (version: PrototypeVersion) => void; /** The canvas bar's quiet button, or (`secondary`) the outlined one of the prototype page's bar. */ variant?: "ghost" | "secondary"; /** In the canvas's bar: it offers what only the canvas shows. */ onCanvas?: boolean }) {
   const { isSaving } = useStudioStatus();
   const { updatePrototype } = useStudioActions();
   const [open, setOpen] = useState(false);
@@ -135,6 +135,21 @@ export function CanvasNameMenu({ prototype, selected, onSelect, variant = "ghost
                   Move to…
                 </button>
                 <ReadyForDevItem prototype={prototype} version={selected} className={item} onDone={() => setOpen(false)} />
+                {onExport ? (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    aria-haspopup="dialog"
+                    onClick={() => {
+                      close();
+                      onExport();
+                    }}
+                    className={item}
+                  >
+                    <ImageIcon />
+                    Export images
+                  </button>
+                ) : null}
                 {hasFolder ? (
                   <>
                     <button type="button" role="menuitem" onClick={() => void openInFinder()} disabled={finder.busy} className={item}>

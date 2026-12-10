@@ -164,7 +164,6 @@ export function PrototypeFrame({
   docs,
   content,
   canvasName,
-  canvasDocs,
   minimal = false,
   introQuiet = false,
   devLink = false,
@@ -283,10 +282,8 @@ export function PrototypeFrame({
   docs?: ReactNode;
   /** Content mode: wording suggested for the page's text, drawn over it and chosen by clicking (see `ContentLayer`). */
   content?: ContentUi | null;
-  /** The canvas's name and its menu, after the way out. */
-  canvasName?: ReactNode;
-  /** The Docs menu for the canvas bar. It is given what only the frame can open: the export of the prototype's images, a row at the foot of the menu. */
-  canvasDocs?: (docs: { onExport?: () => void }) => ReactNode;
+  /** The prototype's name and its menu in the canvas bar; given Export images when there is one to offer (on this Mac). */
+  canvasName?: (more: { onExport?: () => void }) => ReactNode;
   /** A share page: the version, the viewport, the comment buttons and full screen on the bar, and no look toggle, canvas, restart or share. */
   minimal?: boolean;
   /** Holds the canvas card back: somebody has something else to take in first (a first review's welcome), and is told about the canvas another time. */
@@ -1435,8 +1432,8 @@ export function PrototypeFrame({
                   <CloseIcon />
                 </IconButton>
               );
-              const name = canvasName && !minimal ? <span className={docked ? "min-w-0 flex-1" : "max-sm:hidden"}>{canvasName}</span> : null;
-              const docsMenu = canvasDocs && !minimal ? <span className="max-sm:hidden">{canvasDocs({ onExport: exportable ? openExport : undefined })}</span> : null;
+              // The docs aren't offered on the canvas; Export images, which was in their menu, is in the name's.
+              const name = canvasName && !minimal ? <span className={docked ? "min-w-0 flex-1" : "max-sm:hidden"}>{canvasName({ onExport: exportable ? openExport : undefined })}</span> : null;
               const layersToggle = (
                 <IconButton variant="ghost" label={layersOpen ? "Hide layers" : "Show layers"} tooltipSide="below" aria-expanded={layersOpen} onClick={() => setLayersOpen((now) => !now)} className={layersOpen ? controlOn : ""}>
                   <SidebarIcon />
@@ -1453,14 +1450,12 @@ export function PrototypeFrame({
                         {name}
                         {layersToggle}
                       </div>
-                      {docsMenu ? <div className="flex items-center gap-1">{docsMenu}</div> : null}
                     </div>
                   ) : (
                     <>
                       {done}
                       {close}
                       {name}
-                      {docsMenu}
                       {layersToggle}
                     </>
                   )}
