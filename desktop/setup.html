@@ -16,7 +16,7 @@
   }
   body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: Canvas; color: CanvasText; }
   main { width: 360px; padding: 48px 0; display: grid; justify-items: center; text-align: center; user-select: none; }
-  .star { width: 80px; height: 80px; animation: float 4s cubic-bezier(0.37, 0, 0.63, 1) infinite; }
+  .star { width: 48px; height: 48px; animation: float 4s cubic-bezier(0.37, 0, 0.63, 1) infinite; }
   /* Closed, the star sits alone in the middle (the app's loading screen). Open, the star moves up by half the welcome's height
    * (`--lift`, measured), and the welcome's lines arrive beneath it one after another as the studio's door does (`welcome-in`):
    * from a touch large, out of focus and a little below. Nothing is clipped. Closing goes the other way, quicker. */
@@ -24,7 +24,7 @@
   .open .stage { translate: 0 calc(var(--lift, 0px) * -1); }
   .welcome { position: absolute; top: 100%; left: 50%; width: 360px; margin-left: -180px; display: grid; justify-items: center; pointer-events: none; }
   .open .welcome { pointer-events: auto; }
-  h1 { margin-top: 32px; }
+  h1 { margin-top: 24px; }
   .welcome h1, #now { opacity: 0; transform: translateY(28px) scale(1.08); filter: blur(14px); transition: opacity 460ms cubic-bezier(0.4, 0, 1, 1), transform 460ms cubic-bezier(0.4, 0, 1, 1), filter 460ms cubic-bezier(0.4, 0, 1, 1); }
   .open .welcome h1, .open #now { opacity: 1; transform: none; filter: none; transition-duration: 620ms; transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1); }
   .open .welcome h1 { transition-delay: 150ms; }
