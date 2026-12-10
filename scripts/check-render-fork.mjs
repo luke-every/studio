@@ -54,7 +54,7 @@ export function Card({ className = "", title = "Hello" }: { className?: string; 
   const card = await renderMade(dir, "card", (file) => `/font/${file}`);
   const html = card.html;
   assert.ok(html.startsWith('<div data-stage data-studio-page="fork:card" '), html);
-  assert.ok(html.includes('style="display:block"><div data-studio-loc="src/components/forks/Card/Card.tsx:6:6" class="flex flex-col gap-4">'), html);
+  assert.ok(html.includes('style="display:block;width:max-content"><div data-studio-loc="src/components/forks/Card/Card.tsx:6:6" class="flex flex-col gap-4">'), html);
   assert.ok(html.includes('<p data-studio-loc="src/components/forks/Card/Card.tsx:7:8" class="text-foreground">Hello</p>'), html);
   // The badge: drawn from its own file where it is used, its root marked as an instance (where it is used, its name, its plain props), its classes merged.
   assert.ok(html.includes('<span data-studio-loc="src/components/forks/Card/Card.tsx:10:8" data-studio-component="Badge" data-studio-instance data-studio-props="{&quot;variant&quot;:&quot;quiet&quot;}" class="rounded-full px-2 bg-surface text-foreground self-start">New</span>'), html);

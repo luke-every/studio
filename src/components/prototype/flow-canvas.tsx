@@ -440,6 +440,8 @@ export function FlowCanvas({
   const frames = useRef(new Map<string, HTMLIFrameElement>());
   // A screen drawn as a copy has no frame to ask: its page is answered from what was recorded when it was read (see copy-page.ts).
   const copyPages = useRef(new Map<string, FramePage>());
+  // The stage of each component made on the canvas, watched for its size (see `registerCopy`).
+  const stageWatch = useRef(new Map<string, ResizeObserver>());
   // The words of each text drawn by the canvas itself (see `TextBox`), by key: where a text is fitted to its width.
   const textEls = useRef(new Map<string, HTMLElement>());
   const [spotted, setFound] = useState<{ key: string; id: string; copyId: string; spot: Spot }[]>([]);
@@ -3257,9 +3259,19 @@ export function FlowCanvas({
                 interactive={usingId === id}
                 onLeave={() => setUsing(null)}
                 registerCopy={(page) => {
+                  stageWatch.current.get(id)?.disconnect();
+                  stageWatch.current.delete(id);
                   if (page) {
                     copyPages.current.set(id, page);
                     if (isPiece(id)) requestAnimationFrame(() => applyFixed(id));
+                    // A component made on the canvas is as big as its frame: its box follows it as it changes (more padding, longer words), while it is being
+                    // edited too, not only once the code has it.
+                    const stage = page.scope?.querySelector("[data-stage][data-studio-page]");
+                    if (stage) {
+                      const watch = new ResizeObserver(() => measurePiece(id));
+                      watch.observe(stage);
+                      stageWatch.current.set(id, watch);
+                    }
                   }
                   else copyPages.current.delete(id);
                   // The layers panel reads these pages, so it is told when one comes or goes.

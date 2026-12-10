@@ -350,7 +350,8 @@ export async function renderMade(dir, id, fontAt, props = {}) {
   const variant = spec.find((one) => one.name === "variant");
   const page = `fork:${id}${variant && typeof props.variant === "string" && props.variant !== variant.value ? `#variant=${props.variant}` : ""}`;
   const values = Object.fromEntries(spec.map((one) => [one.name, props[one.name] ?? one.value]));
-  const stage = `<div data-stage data-studio-page="${quote(page)}" data-studio-spec="${quote(JSON.stringify(spec))}" data-studio-values="${quote(JSON.stringify(values))}" style="display:block">`;
+  // The stage takes no width of its own: the component is as wide as its top element says (a hugging frame as what it holds, a fixed one its width), as in Figma.
+  const stage = `<div data-stage data-studio-page="${quote(page)}" data-studio-spec="${quote(JSON.stringify(spec))}" data-studio-values="${quote(JSON.stringify(values))}" style="display:block;width:max-content">`;
   return { html: `${stage}${markup}</div>`, css, fonts: localFonts(dir, fontAt), files: [...seen].map((one) => relative(dir, one.file).split(sep).join("/")) };
 }
 
