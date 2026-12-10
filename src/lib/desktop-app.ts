@@ -13,6 +13,8 @@ export type StudioApp = {
   conventions: () => Promise<string | null>;
   /** Pulls the newest conventions and skills; never over edits that aren't pushed. */
   updateConventions: () => Promise<UpdateResult>;
+  /** The GitHub account the app is signed in as. Missing in an app built before it could say. */
+  github?: () => Promise<{ login: string; avatar: string | null } | null>;
 };
 
 declare global {

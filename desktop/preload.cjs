@@ -7,6 +7,7 @@ contextBridge.exposeInMainWorld("studioApp", {
   update: () => ipcRenderer.invoke("studio-app:update"),
   conventions: () => ipcRenderer.invoke("studio-app:conventions"),
   updateConventions: () => ipcRenderer.invoke("studio-app:update-conventions"),
+  github: () => ipcRenderer.invoke("studio-app:github"),
 });
 
 // The setup page (setup.html): a button pressed, or the password given. The app listens only while it is showing that page.

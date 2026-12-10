@@ -38,7 +38,7 @@ export function useShellDialogs(): { actions: ShellActions; dialogs: ReactNode }
   const dialogs = (
     <>
       <SetupDialog open={setupOpen} onClose={() => setSetupOpen(false)} />
-      <SettingsDialog open={settingsOpen} onClose={() => setSettingsOpen(false)} onSetup={() => setSetupOpen(true)} />
+      <SettingsDialog open={settingsOpen} onClose={() => setSettingsOpen(false)} />
       <EditProfileModal open={profileOpen} onClose={() => setProfileOpen(false)} />
       {newOpen && starts ? <NewPrototypeDialog starts={starts} onClose={() => setNewOpen(false)} /> : null}
       <SearchDialog open={searchOpen} onOpen={() => setSearchOpen(true)} onClose={() => setSearchOpen(false)} />

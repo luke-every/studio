@@ -426,6 +426,23 @@ ipcMain.handle("studio-app:update", async (event) => {
   const page = pages.get(event.sender.id);
   return page ? update(page) : { status: "failed", message: "No window." };
 });
+// Who the app is signed in to GitHub as, for Settings: the account's name and picture, never the token.
+ipcMain.handle("studio-app:github", async (event) => {
+  if (!fromStudio(event)) return null;
+  const token = setup.readToken();
+  if (!token) return null;
+  try {
+    const response = await fetch("https://api.github.com/user", {
+      headers: { authorization: `Bearer ${token}`, accept: "application/vnd.github+json", "user-agent": "Studio" },
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!response.ok) return null;
+    const { login, avatar_url: avatar } = await response.json();
+    return typeof login === "string" ? { login, avatar: typeof avatar === "string" ? avatar : null } : null;
+  } catch {
+    return null;
+  }
+});
 ipcMain.handle("studio-app:conventions", async (event) => (fromStudio(event) ? setup.conventions(env) : null));
 ipcMain.handle("studio-app:update-conventions", async (event) =>
   fromStudio(event) ? setup.updateConventions(env) : { status: "failed", message: "Not from the studio." },

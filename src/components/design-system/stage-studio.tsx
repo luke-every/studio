@@ -146,7 +146,7 @@ export const STUDIO_STAGE: StageEntry[] = [
   { id: "push-dialog", props: {}, render: () => <Studio><Dialog label="Push">{(close) => <PushDialog slug="sample" onClose={close} />}</Dialog></Studio> },
   { id: "request-review-dialog", props: {}, render: () => <Studio><Dialog label="Request review">{(close) => <RequestReviewDialog prototype={PROTOTYPE} version="v1.1" onClose={close} />}</Dialog></Studio> },
   { id: "new-prototype-dialog", props: {}, render: () => <Studio><Dialog label="New prototype">{(close) => <NewPrototypeDialog starts={{ templates: [{ name: "Blank", about: "Start from nothing" }, { name: "Dashboard", about: "A page of numbers" }], default: "Blank" }} onClose={close} />}</Dialog></Studio> },
-  { id: "settings-dialog", props: {}, render: () => <Studio><Launcher label="Settings">{(open, close) => <SettingsDialog open={open} onClose={close} onSetup={() => undefined} />}</Launcher></Studio> },
+  { id: "settings-dialog", props: {}, render: () => <Studio><Launcher label="Settings">{(open, close) => <SettingsDialog open={open} onClose={close} />}</Launcher></Studio> },
   { id: "setup-dialog", props: {}, render: () => <Studio><Launcher label="Get set up">{(open, close) => <SetupDialog open={open} onClose={close} />}</Launcher></Studio> },
   { id: "remix-dialog", props: {}, render: () => <Studio><Launcher label="Remix">{(open, close) => <RemixDialog slug="sample" version="v1.1" name="Sample prototype" open={open} onClose={close} />}</Launcher></Studio> },
   { id: "edit-profile-modal", props: {}, render: () => <Studio><Launcher label="Your profile">{(open, close) => <EditProfileModal open={open} onClose={close} />}</Launcher></Studio> },

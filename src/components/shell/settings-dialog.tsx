@@ -1,20 +1,81 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 
 import { ModalStep, MotionStepModal } from "@/components/motion";
 import { Button, IconButton } from "@/components/ui/button";
-import { fieldClass } from "@/components/ui/dialog-form";
 import { Toggle } from "@/components/ui/toggle";
 import { useDesktopApp, type UpdateResult } from "@/lib/desktop-app";
-import { saveSlackId, slackState, testSlack } from "@/lib/registry/actions";
 import { blockedMessage, usePush } from "@/lib/use-push";
 import { useUser } from "@/lib/use-user";
 
 import { ChevronRightIcon } from "./nav-icons";
+import { EditProfileModal } from "./profile-modal";
+import { UserAvatar } from "./user-avatar";
 import { ThemeRow } from "./theme-row";
 
-const row = "flex items-center justify-between gap-3 px-2.5 py-1.5";
+/** A row's line: its name on the left, its control on the right. */
+const row = "flex min-h-8 items-center justify-between gap-3";
+/** One row of a group, with whatever it says beneath its line. */
+const block = "flex flex-col gap-2 px-4 py-3";
+
+/** A group of rows: a small name above, the rows in one card with a hairline between each. */
+function Group({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section aria-label={title} className="flex flex-col gap-2">
+      <h2 className="px-4 text-12 text-foreground-muted">{title}</h2>
+      <div className="flex flex-col divide-y divide-divider overflow-hidden rounded-[var(--r-group)] border border-divider bg-surface-elevated">{children}</div>
+    </section>
+  );
+}
+
+/** Who you are in the studio: your face and name, with Edit and Log out. */
+function ProfileRow({ onEdit }: { onEdit: () => void }) {
+  const { name, leave } = useUser();
+  return (
+    <div className={block}>
+      <div className={row}>
+        <span className="flex min-w-0 items-center gap-3">
+          <UserAvatar name={name} className="size-8" />
+          <span className="truncate text-14 text-foreground">{name || "Guest"}</span>
+        </span>
+        <span className="flex shrink-0 items-center gap-2">
+          {name ? <Button onClick={onEdit}>Edit</Button> : null}
+          <Button onClick={leave}>Log out</Button>
+        </span>
+      </div>
+    </div>
+  );
+}
+
+/** The GitHub account the Mac app is signed in as. Only in the app, and only one that can say. */
+function GitHubRow() {
+  const studioApp = useDesktopApp();
+  const [account, setAccount] = useState<{ login: string; avatar: string | null } | null>(null);
+  useEffect(() => {
+    if (!studioApp?.github) return;
+    let live = true;
+    void studioApp.github().then((found) => live && setAccount(found));
+    return () => {
+      live = false;
+    };
+  }, [studioApp]);
+  if (!account) return null;
+  return (
+    <div className={block}>
+      <div className={row}>
+        <span className="text-14 text-foreground">GitHub</span>
+        <span className="flex min-w-0 items-center gap-2">
+          {account.avatar ? (
+            // eslint-disable-next-line @next/next/no-img-element -- GitHub's own small picture
+            <img src={account.avatar} alt="" className="size-5 shrink-0 rounded-full" />
+          ) : null}
+          <span className="truncate text-14 text-foreground-muted">{account.login}</span>
+        </span>
+      </div>
+    </div>
+  );
+}
 
 /** Whether this device hears about new comments. */
 function NotificationsRow() {
@@ -28,9 +89,9 @@ function NotificationsRow() {
         : problem;
 
   return (
-    <div className="flex flex-col gap-1">
+    <div className={block}>
       <div className={row}>
-        <span className="text-12 text-foreground">Notifications</span>
+        <span className="text-14 text-foreground">Notifications</span>
         {state === "unsupported" || state === "checking" ? null : (
           <Toggle
             label="Notifications"
@@ -48,14 +109,14 @@ function NotificationsRow() {
           />
         )}
       </div>
-      {message ? <p className="px-2.5 text-11 text-foreground-muted">{message}</p> : null}
+      {message ? <p className="text-12 text-foreground-muted">{message}</p> : null}
       {state === "on" ? (
-        <div className="px-2.5 pt-1">
+        <div>
           <Button onClick={async () => setProblem((await test()) ?? "Sent. It should arrive in a moment.")}>Send a test notification</Button>
         </div>
       ) : null}
       {state === "blocked" ? (
-        <div className="px-2.5 pt-1">
+        <div>
           <Button onClick={() => window.location.reload()}>Reload and try again</Button>
         </div>
       ) : null}
@@ -63,64 +124,6 @@ function NotificationsRow() {
   );
 }
 
-/** Which Slack member this person is, so the studio can message them. Not there until Slack is connected and somebody has said who they are. */
-function SlackRow() {
-  const { name } = useUser();
-  const [state, setState] = useState<{ connected: boolean; mine: string } | null>(null);
-  const [id, setId] = useState("");
-  const [busy, setBusy] = useState<"save" | "test" | null>(null);
-  const [note, setNote] = useState<{ text: string; bad: boolean } | null>(null);
-
-  useEffect(() => {
-    if (!name) return;
-    let current = true;
-    void slackState(name).then((result) => {
-      if (!current || !result.ok) return;
-      setState(result.value);
-      setId(result.value.mine);
-    });
-    return () => {
-      current = false;
-    };
-  }, [name]);
-
-  if (!name || !state?.connected) return null;
-
-  const run = async (kind: "save" | "test") => {
-    setBusy(kind);
-    setNote(null);
-    const result = kind === "save" ? await saveSlackId(name, id) : await testSlack(name);
-    setBusy(null);
-    if (!result.ok) return setNote({ text: result.error, bad: true });
-    if (kind === "save") setState({ connected: true, mine: id.trim() });
-    setNote({ text: kind === "save" ? "Saved." : "Sent. It should arrive in a moment.", bad: false });
-  };
-
-  return (
-    <div className="flex flex-col gap-1">
-      <div className={row}>
-        <span className="text-12 text-foreground">Slack</span>
-        <span className="flex items-center gap-2">
-          <input value={id} onChange={(event) => setId(event.target.value)} aria-label="Slack member ID" placeholder="Member ID" maxLength={20} className={`${fieldClass} w-36 !py-1 text-12`} />
-          <Button onClick={() => void run("save")} loading={busy === "save"} disabled={busy !== null || id.trim() === state.mine}>
-            Save
-          </Button>
-        </span>
-      </div>
-      <p className="px-2.5 text-11 text-foreground-muted">In Slack, open your profile, then the ⋮ menu, then Copy member ID.</p>
-      {note ? <p className={`px-2.5 text-11 ${note.bad ? "text-destructive" : "text-foreground-muted"}`}>{note.text}</p> : null}
-      {state.mine ? (
-        <div className="px-2.5 pt-1">
-          <Button onClick={() => void run("test")} loading={busy === "test"} disabled={busy !== null}>
-            Send a test message
-          </Button>
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
-/** In the desktop app: the commit its studio is on, and Update, which brings it to the newest main if it isn't already. */
 /** The app's Update rows: the studio itself, and the team's conventions and skills. Only in the Mac app. */
 function AppUpdateRows() {
   const studioApp = useDesktopApp();
@@ -156,17 +159,17 @@ function UpdateRow({ label, version, update: run }: { label: string; version: ()
   }
 
   return (
-    <div className="flex flex-col gap-1">
+    <div className={block}>
       <div className={row}>
         <span className="flex min-w-0 items-center gap-2">
-          <span className="text-12 text-foreground">{label}</span>
-          <span className="truncate text-11 text-foreground-muted">{state === "current" ? "Up to date" : state === "working" ? "Checking" : commit}</span>
+          <span className="text-14 text-foreground">{label}</span>
+          <span className="truncate text-12 text-foreground-muted">{state === "current" ? "Up to date" : state === "working" ? "Checking" : commit}</span>
         </span>
         <Button onClick={() => void update()} loading={state === "working"} disabled={state === "working"}>
           Update
         </Button>
       </div>
-      {problem ? <p className="px-2.5 text-11 text-destructive">{problem}</p> : null}
+      {problem ? <p className="text-12 text-destructive">{problem}</p> : null}
     </div>
   );
 }
@@ -180,15 +183,15 @@ function VersionRow() {
   const date = built ? new Date(built).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "";
 
   return (
-    <div className="flex flex-col gap-1">
+    <div className={block}>
       <div className={row}>
-        <span className="text-12 text-foreground">Version</span>
+        <span className="text-14 text-foreground">Version</span>
         <span className="text-12 text-foreground-muted">{commit ? `${commit.slice(0, 7)} · ${date}` : "Running locally"}</span>
       </div>
-      {change ? <p className="px-2.5 text-11 text-foreground-muted">{change}</p> : null}
+      {change ? <p className="text-12 text-foreground-muted">{change}</p> : null}
       {repo ? (
-        <div className="px-2.5 pt-1">
-          <a href={`https://github.com/${repo}/commits/main`} target="_blank" rel="noreferrer" className="text-12 text-foreground underline">
+        <div>
+          <a href={`https://github.com/${repo}/commits/main`} target="_blank" rel="noreferrer" className="text-12 text-foreground-muted transition-colors duration-[var(--dur-instant)] hover:text-foreground">
             See changes
           </a>
         </div>
@@ -250,14 +253,14 @@ function ServicesList({ open }: { open: boolean }) {
   if (!services) return null;
 
   return (
-    <ul className="flex flex-col">
+    <ul className="flex flex-col divide-y divide-divider">
         {services.map((service) => (
-          <li key={service.id} className="flex flex-col">
+          <li key={service.id} className={block}>
             <div className={row}>
               <span className="flex min-w-0 items-center gap-2">
                 <span aria-hidden className={`size-2 shrink-0 rounded-full ${service.running ? "bg-success" : "bg-border-strong/40"}`} />
-                <span className="truncate text-12 text-foreground">{service.name}</span>
-                <span className="shrink-0 text-11 text-foreground-muted">{service.running ? (service.port ? `:${service.port}` : "") : "Stopped"}</span>
+                <span className="truncate text-14 text-foreground">{service.name}</span>
+                <span className="shrink-0 text-12 text-foreground-muted">{service.running ? (service.port ? `:${service.port}` : "") : "Stopped"}</span>
               </span>
               <span className="flex shrink-0 items-center gap-1">
                 {service.actions.map((action) => (
@@ -267,38 +270,44 @@ function ServicesList({ open }: { open: boolean }) {
                 ))}
               </span>
             </div>
-            {problem?.id === service.id ? <p className="px-2.5 pb-1 text-11 text-destructive">{problem.message}</p> : null}
+            {problem?.id === service.id ? <p className="text-12 text-destructive">{problem.message}</p> : null}
           </li>
         ))}
     </ul>
   );
 }
 
-/** The same settings as a page's body, with Services below instead of a step in. */
-export function SettingsBody({ onSetup }: { onSetup: () => void }) {
+/** The same settings as a page's body, in groups, with Services as a group of its own. */
+export function SettingsBody() {
+  const [editing, setEditing] = useState(false);
   return (
-    <div className="flex flex-col gap-5">
-      <ThemeRow />
-      <NotificationsRow />
-      <SlackRow />
-      <div className={row}>
-        <span className="text-12 text-foreground">Setup</span>
-        <Button onClick={onSetup}>Open</Button>
-      </div>
-      <AppUpdateRows />
-      <VersionRow />
+    <div className="flex flex-col gap-8">
+      <Group title="Profile">
+        <ProfileRow onEdit={() => setEditing(true)} />
+        <GitHubRow />
+      </Group>
+      <EditProfileModal open={editing} onClose={() => setEditing(false)} />
+      <Group title="Appearance">
+        <ThemeRow />
+      </Group>
+      <Group title="Notifications">
+        <NotificationsRow />
+      </Group>
+      <Group title="Studio">
+        <AppUpdateRows />
+        <VersionRow />
+      </Group>
       {process.env.NODE_ENV !== "production" ? (
-        <div className="flex flex-col gap-1">
-          <p className={`${row} text-12 text-foreground`}>Services</p>
+        <Group title="Services">
           <ServicesList open />
-        </div>
+        </Group>
       ) : null}
     </div>
   );
 }
 
 /** What can be changed about how the studio looks and behaves, and, a step in, what runs on this machine. Opened from the user menu. */
-export function SettingsDialog({ open, onClose, onSetup }: { open: boolean; onClose: () => void; onSetup: () => void }) {
+export function SettingsDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [step, setStep] = useState(0);
   const [wasOpen, setWasOpen] = useState(open);
   // Each time it opens it starts on the first page.
@@ -313,33 +322,31 @@ export function SettingsDialog({ open, onClose, onSetup }: { open: boolean; onCl
     <MotionStepModal open={open} onClose={onClose} label="Settings" step={step} tallSteps={[0, 1]}>
       {[
         <ModalStep key="settings" title="Settings" footer={<Button onClick={onClose}>Done</Button>}>
-          <div className="flex flex-col gap-5">
-            <ThemeRow />
-            <NotificationsRow />
-            <SlackRow />
-            <div className={row}>
-              <span className="text-12 text-foreground">Setup</span>
-              <Button
-                onClick={() => {
-                  onClose();
-                  onSetup();
-                }}
-              >
-                Open
-              </Button>
-            </div>
-            {hasServices ? (
-              <button type="button" onClick={() => setStep(1)} className={`${row} w-full rounded-[var(--r-control)] text-left transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] hover:bg-surface-hover`}>
-                <span className="text-12 text-foreground">Services</span>
-                <ChevronRightIcon className="size-4 text-foreground-muted" />
-              </button>
-            ) : null}
-            <AppUpdateRows />
-            <VersionRow />
+          <div className="flex flex-col gap-6">
+            <Group title="Appearance">
+              <ThemeRow />
+            </Group>
+            <Group title="Notifications">
+              <NotificationsRow />
+            </Group>
+            <Group title="Studio">
+              {hasServices ? (
+                <button type="button" onClick={() => setStep(1)} className={`${block} w-full text-left transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] hover:bg-surface-hover`}>
+                  <span className={row}>
+                    <span className="text-14 text-foreground">Services</span>
+                    <ChevronRightIcon className="size-4 text-foreground-muted" />
+                  </span>
+                </button>
+              ) : null}
+              <AppUpdateRows />
+              <VersionRow />
+            </Group>
           </div>
         </ModalStep>,
         <ModalStep key="services" title="Services" footer={<Button onClick={() => setStep(0)}>Back</Button>}>
-          <ServicesList open={open && step === 1} />
+          <Group title="On this Mac">
+            <ServicesList open={open && step === 1} />
+          </Group>
         </ModalStep>,
       ]}
     </MotionStepModal>

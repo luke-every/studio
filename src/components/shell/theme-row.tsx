@@ -16,8 +16,8 @@ export function ThemeRow() {
   const { preference, setPreference } = useTheme();
 
   return (
-    <div className="flex items-center justify-between gap-3 px-2.5 py-1.5">
-      <span className="text-12 text-foreground">Theme</span>
+    <div className="flex min-h-8 items-center justify-between gap-3 px-4 py-3">
+      <span className="text-14 text-foreground">Theme</span>
       <Toggle
         label="Theme"
         value={preference}

@@ -50,7 +50,7 @@ export default function MePage() {
       </div>
 
       <SetupDialog open={setupOpen} onClose={() => setSetupOpen(false)} />
-      <SettingsDialog open={settingsOpen} onClose={() => setSettingsOpen(false)} onSetup={() => setSetupOpen(true)} />
+      <SettingsDialog open={settingsOpen} onClose={() => setSettingsOpen(false)} />
       <EditProfileModal open={profileOpen} onClose={() => setProfileOpen(false)} />
       </div>
     </PageFrame>
