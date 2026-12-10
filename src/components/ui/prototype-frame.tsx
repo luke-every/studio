@@ -1318,8 +1318,10 @@ export function PrototypeFrame({
           </>
         ) : null}
         <div
-          className={`relative isolate size-full overflow-clip bg-surface [transform:translateZ(0)] ${
-            fill ? "" : device.kind === "phone" ? "rounded-[var(--r-device)]" : "rounded-[var(--r-lg)]"
+          // Rounded by a clip-path, not a layer of its own (translateZ): under one, Safari draws a scaled frame's page out of step with its
+          // layout as it is scrolled with a trackpad, higher the further down it is, so what is outlined sits below the words.
+          className={`relative isolate size-full overflow-clip bg-surface ${
+            fill ? "" : device.kind === "phone" ? "rounded-[var(--r-device)] [clip-path:inset(0_round_var(--r-device))]" : "rounded-[var(--r-lg)] [clip-path:inset(0_round_var(--r-lg))]"
           }`}
         >
           {url ? (
@@ -1368,7 +1370,7 @@ export function PrototypeFrame({
             aria-hidden={!paired || undefined}
             inert={!paired}
             style={{ marginLeft: paired ? SIDE_GAP : 0, width: paired && scale ? device.width * scale : 0, height: scale ? device.height * scale : undefined, opacity: paired ? 1 : 0 }}
-            className={`relative shrink-0 overflow-clip bg-surface [transform:translateZ(0)] transition-[width,margin-left,opacity] duration-[var(--dur-standard)] ease-[var(--curve-spatial)] motion-reduce:transition-none ${device.kind === "phone" ? "rounded-[var(--r-device)]" : "rounded-[var(--r-lg)]"}`}
+            className={`relative shrink-0 overflow-clip bg-surface transition-[width,margin-left,opacity] duration-[var(--dur-standard)] ease-[var(--curve-spatial)] motion-reduce:transition-none ${device.kind === "phone" ? "rounded-[var(--r-device)] [clip-path:inset(0_round_var(--r-device))]" : "rounded-[var(--r-lg)] [clip-path:inset(0_round_var(--r-lg))]"}`}
           >
             <FrameBody
               // Keyed by path, not query: another language reloads it in place, under the picture that is there.
