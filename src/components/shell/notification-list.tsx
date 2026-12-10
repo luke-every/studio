@@ -113,7 +113,8 @@ export function NotificationList({
         // A like says which comment; a review its verdict, which is already in the line above.
         const words = lead.kind === "review" ? null : lead.text;
         return (
-          <li key={lead.id} className="relative">
+          // A row that starts a day is marked, so a list drawn with lines between its rows can leave out the one that would close the day before.
+          <li key={lead.id} data-day={heading ? "" : undefined} className="relative">
             {heading ? <p className="px-2.5 pb-1 pt-3 text-11 text-foreground-subtle">{heading}</p> : null}
             <div className="relative my-1 flex items-start gap-2 rounded-[var(--r-control)] py-2.5 pl-1 pr-2.5 hover:bg-surface-hover">
               {/* The whole row opens it; the Review button sits above that. */}
