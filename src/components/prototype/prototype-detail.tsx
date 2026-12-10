@@ -9,7 +9,7 @@ import { CopyDocsMenu } from "@/components/prototype/copy-docs-menu";
 import { useRouter } from "next/navigation";
 import { DialogForm } from "@/components/ui/dialog-form";
 import { ChevronRightIcon, SparkleIcon } from "@/components/shell/nav-icons";
-import { CleanupPanel } from "@/components/prototype/cleanup-panel";
+import { CleanupModal } from "@/components/prototype/cleanup-modal";
 import { ContentPanel } from "@/components/share/content-panel";
 import type { ContentUi } from "@/components/prototype/content-layer";
 import { studioContent, useContent } from "@/components/prototype/use-content";
@@ -579,7 +579,7 @@ export function PrototypeDetail({ prototype }: { prototype: Prototype }) {
             hasWorkflow || selected.live ? (
               <>
                 {selected.live ? (
-                  <IconButton label="Cleanup" aria-haspopup="dialog" aria-expanded={cleanupOpen} onClick={() => setCleanupOpen((now) => !now)}>
+                  <IconButton label="Cleanup" aria-haspopup="dialog" aria-expanded={cleanupOpen} onClick={() => setCleanupOpen(true)}>
                     <SparkleIcon />
                   </IconButton>
                 ) : null}
@@ -589,15 +589,14 @@ export function PrototypeDetail({ prototype }: { prototype: Prototype }) {
           }
           workflow={hasWorkflow ? { open: workflowOpen, panel: <WorkflowPanel />, onClose: () => setWorkflowOpen(false) } : undefined}
           side={
-            cleanupOpen && selected.live && !focus && !showingFlow ? (
-              <CleanupPanel slug={prototype.slug} onClose={() => setCleanupOpen(false)} />
-            ) : contentOn && !focus ? (
+            contentOn && !focus ? (
               <ContentPanel title={prototype.name} versionLabel={selected.version} lines={content.lines} selected={where} by={by} picking={picking} onPicking={setPicking} show={show} onShow={setShow} marks={marks} onMarks={setMarks} onChange={content.change} onSelect={(next) => setWhere(next)} error={content.error} />
             ) : side && !focus && options ? <div className="flex flex-col gap-6 rounded-[var(--r-control)] border border-border p-4">{options}</div> : undefined
           }
           bottom={options ? <VariantsDropdown label={variantsLabel}>{options}</VariantsDropdown> : undefined}
         />
         </WithWorkflow>
+        {cleanupOpen && selected.live && selected.url ? <CleanupModal slug={prototype.slug} url={selected.url} onClose={() => setCleanupOpen(false)} /> : null}
         {phone ? (
           <>
             <PhoneBars openedIn={openedIn} />

@@ -41,9 +41,7 @@ import { describePart, partIn, type Part, type Tokens } from "@/lib/edit-part";
 import { copyDocument } from "@/components/prototype/copy-page";
 import { NotesPanel } from "@/components/prototype/notes-panel";
 import { ContentLayer, type ContentUi } from "@/components/prototype/content-layer";
-import { SelectLayer, type Selected } from "@/components/prototype/select-layer";
-import { CleanupLayer } from "@/components/prototype/cleanup-highlight";
-import type { Editing } from "@/lib/edit-target";
+import { SelectLayer, type Selected } from "@/components/prototype/select-layer";import type { Editing } from "@/lib/edit-target";
 import { sendSelection, useTerminal } from "@/lib/terminal";
 import type { ControlValues, Controls } from "@/lib/controls";
 import { CanvasViewMenu } from "@/components/prototype/canvas-view-menu";
@@ -2004,9 +2002,7 @@ function FrameBody({
         ))
         : null}
       {scale && select ? <SelectLayer frame={frame} scale={scale} {...select} /> : null}
-      {scale && content ? <ContentLayer frame={frame} scale={scale} {...content} /> : null}
-      {scale ? <CleanupLayer frame={frame} /> : null}
-      {scale && across && elsewhere ? <EditLayer frame={frame} scale={scale} part={across.part} onPick={across.onPick} onText={across.onText} onMove={across.onMove} onRefuse={across.onRefuse} /> : null}
+      {scale && content ? <ContentLayer frame={frame} scale={scale} {...content} /> : null}      {scale && across && elsewhere ? <EditLayer frame={frame} scale={scale} part={across.part} onPick={across.onPick} onText={across.onText} onMove={across.onMove} onRefuse={across.onRefuse} /> : null}
       {scale && comments ? <CommentLayer key={comments.placing ? "placing" : "looking"} frame={frame} scale={scale} comments={comments} /> : null}
       {/* Eases away when the prototype has loaded, not cut: a page that is still painting is never seen as a blank frame. */}
       <div aria-hidden data-ready={loaded ? undefined : ""} className={`fade-in pointer-events-none absolute inset-0 bg-surface ${posterReady || loaded ? "" : "pulse-soft"}`} />
