@@ -51,6 +51,7 @@ import { addVariant, deleteMade, exposeWords } from "@/lib/made-components";
 import type { Layout } from "@/lib/canvas-layout";
 import { DialogForm } from "@/components/ui/dialog-form";
 import { ComponentProperties } from "./canvas/component-properties";
+import { AgentLink } from "@/components/prototype/dev-properties";
 import { COMMENT_CURSOR, NOTE_CURSOR, RESIZE_SNAP_PX, SCREEN_SCALE,EDGE_GRIP, PROPERTIES_MIN, PROPERTIES_MAX, PROPERTIES_KEY, LAYERS_MIN, LAYERS_MAX, LAYERS_KEY, whole, STICKY_SIZE, GAP, LABEL_HEIGHT, DEVICE_GAP, FLOW_NOTE_GAP, NOTE_ROOM, NOTE_TEXT, flowSectionHeight, ISOLATE_WIDTHS, MIN_ZOOM, MAX_ZOOM, INSET, DOUBLE_CLICK_ZOOM, SETTLE_MS, INTERACT_MS, DOUBLE_TAP_MS, THUMB_ASPECT, THUMB_PIXELS } from "./canvas/constants";
 import { isMaster, isPiece, pieceDevice, directOf, onVersion, pieceScreen, pictures, componentRoots, Box, GroupBase, Move, View, byIdOf, groupByParent, stateThrough, clipThrough, type Snap, type Area, type Chosen, type MenuItem, type CanvasDrag } from "./canvas/helpers";
 import { FrameHandlers, FrameBox, GLIDE, TextHandlers, NO_PAGE, TextBox, ComponentBox } from "./canvas/layer-boxes";
@@ -1982,15 +1983,15 @@ export function FlowCanvas({
     });
   };
   // The variants the code says a component has, read from a drawing of it (its stage carries its props' kinds and options, see render-fork.mjs).
-  const variantsInCode = (key: string): string[] | null => {
+  const specOf = (key: string): { name: string; value?: unknown; options?: string[] }[] => {
     const raw = copyPages.current.get(key)?.scope?.querySelector("[data-stage][data-studio-spec]")?.getAttribute("data-studio-spec");
     try {
-      const spec = raw ? (JSON.parse(raw) as { name: string; options?: string[] }[]) : [];
-      return spec.find((one) => one.name === "variant")?.options ?? null;
+      return raw ? JSON.parse(raw) : [];
     } catch {
-      return null;
+      return [];
     }
   };
+  const variantsInCode = (key: string): string[] | null => specOf(key).find((one) => one.name === "variant")?.options ?? null;
   // Add variant (the Variant property, then each value after it): written into the component's code (a `variant` prop, as production's Button has, the new one
   // starting as the default looks), and drawn in its set beside the others, where what is changed on it is written into that variant's classes alone.
   const makeVariant = async (key: string) => {
@@ -2029,19 +2030,45 @@ export function FlowCanvas({
   // The component selected (its set, its original or one of its variants, or its top element picked in one): its properties, first in the panel.
   const [addingVariant, setAddingVariant] = useState(false);
   const componentProps = (() => {
-    if (viewOnly) return null;
     const set = shape ? shapes.find((one) => one.id === shape && one.set) : undefined;
+    if (viewOnly) {
+      // For an engineer: the set is the component, one thing in code (its variants are a prop), so it has the link for an agent, which hands over the whole file. The link
+      // points at the component's top element, found in any one of its drawings.
+      const first = set?.set ? drawingsOf(set.set)[0] : undefined;
+      const loc = first ? copyPages.current.get(copyKey("stage", first.id))?.partNow?.("[data-stage] > :first-child")?.loc : undefined;
+      return loc && agentLink ? (
+        <div className="border-b border-divider px-4 py-3">
+          <AgentLink loc={loc} make={(at) => agentLink(at)} />
+        </div>
+      ) : null;
+    }
     const piece = selected ? pieceByKey(selected) : undefined;
     const drawing = set?.set ? drawingsOf(set.set)[0] : piece?.fork && piece.made && !piece.instance && !piece.kind ? piece : undefined;
     if (!drawing) return null;
     const values = setOf(drawing.story) ? drawingsOf(drawing.story).map(variantOf) : null;
+    // Its text props, as its code has them (plain words with a default, which aren't the variant); and the words of a text layer picked in it that aren't one yet.
+    const texts = specOf(copyKey("stage", drawing.id)).flatMap((one) => (typeof one.value === "string" && !one.options ? [{ name: one.name, words: one.value }] : []));
+    const inside = picked ? pieceByKey(picked.copyId) : undefined;
+    const part = inside && inside.story === drawing.story && !inside.instance ? picked?.part : undefined;
+    const words = part?.text?.replace(/\s+/g, " ").trim() ?? "";
+    const wordsPicked = part?.loc && words && !texts.some((one) => one.words.replace(/\s+/g, " ").trim() === words) ? words : null;
     return (
       <ComponentProperties
         values={values}
+        texts={texts}
+        wordsPicked={wordsPicked}
         busy={addingVariant}
         onAddVariant={() => {
           setAddingVariant(true);
           void makeVariant(copyKey("stage", drawing.id)).finally(() => setAddingVariant(false));
+        }}
+        onAddText={() => {
+          if (!part?.loc || !cloud?.slug) return;
+          setAddingVariant(true);
+          // Written into its code as a prop with those words as its default; the drawing is read again from the file, and the layer shows the prop's words.
+          void exposeWords(cloud.slug, drawing.story, part.loc, part.text ?? "")
+            .then((made) => ("error" in made ? picking?.onRefuse?.(made.error) : undefined))
+            .finally(() => setAddingVariant(false));
         }}
       />
     );
@@ -2796,7 +2823,9 @@ export function FlowCanvas({
     return [...ofFrames, ...ofPieces];
   })();
   const frameSelected = !framing && !stickies && shapes.some((one) => one.id === shape) && !isFlow(shapes.find((one) => one.id === shape));
-  const hasProperties = !!selectedPiece || grouped || frameSelected;
+  // A set seen by an engineer is the component: its frame's own layout and padding are how the canvas draws it, not its code, so only its link is shown.
+  const devSet = viewOnly && !!shapes.find((one) => one.id === shape)?.set;
+  const hasProperties = !!selectedPiece || grouped || (frameSelected && !devSet) || (devSet && !!componentProps);
   // With nothing selected the card is the canvas's own: its page.
   const showsPage = !viewOnly && !dev && !sidePanel && !hasProperties && !selected && !shape && !bunch.copies.length && !bunch.frames.length && !framing && !picking?.target && !interact;
   // The card at the top right is as wide as the person has dragged it (its left edge), between its least and most (`cardWidth`, above).
@@ -4053,7 +4082,7 @@ export function FlowCanvas({
       <CommentsLayer camera={camera} comments={comments} copyOf={copyOf} draft={draft} draftAt={draftAt} inWindow={inWindow} onCanvas={onCanvas} openAt={openAt} openComment={openComment} retry={retry} setDraft={setDraft} setRetry={setRetry} setups={setups} visible={visible} />
 
       {/* One card at the top right: the zoom, play and share, and under them the properties of whatever is selected. */}
-      <PropertiesCard componentProps={componentProps} alignSelected={alignSelected} at={at} bunch={bunch} cardWidth={cardWidth} cloud={cloud} copyOf={copyOf} detachInstance={detachInstance} docked={docked} editComponent={editComponent} exportBox={exportBox} fillWith={fillWith} forkPiece={forkPiece} frameSelected={frameSelected} grouped={grouped} hasProperties={hasProperties} modePiece={modePiece} multi={multi} optionsOf={optionsOf} page={page} pieces={pieces} pinLayer={pinLayer} propsShown={propsShown} realBox={realBox} replaceImage={replaceImage} resizeCardRef={resizeCard} roomToFill={roomToFill} selected={selected} selectedPiece={selectedPiece} setCardWidth={setCardWidth} setOffsets={setOffsets} setPage={setPage} setPieces={setPieces} shape={shape} shapes={shapes} showVariant={showVariant} showsPage={showsPage} sideFull={sideFull} sidePanel={sidePanel} sizePiece={sizePiece} styleText={styleText} topRight={topRight} uiHidden={uiHidden} updateFrame={updateFrame} variants={variants} />
+      <PropertiesCard componentProps={componentProps} alignSelected={alignSelected} at={at} bunch={bunch} cardWidth={cardWidth} cloud={cloud} copyOf={copyOf} detachInstance={detachInstance} docked={docked} editComponent={editComponent} exportBox={exportBox} fillWith={fillWith} forkPiece={forkPiece} frameSelected={frameSelected && !devSet} grouped={grouped} hasProperties={hasProperties} modePiece={modePiece} multi={multi} optionsOf={optionsOf} page={page} pieces={pieces} pinLayer={pinLayer} propsShown={propsShown} realBox={realBox} replaceImage={replaceImage} resizeCardRef={resizeCard} roomToFill={roomToFill} selected={selected} selectedPiece={selectedPiece} setCardWidth={setCardWidth} setOffsets={setOffsets} setPage={setPage} setPieces={setPieces} shape={shape} shapes={shapes} showVariant={showVariant} showsPage={showsPage} sideFull={sideFull} sidePanel={sidePanel} sizePiece={sizePiece} styleText={styleText} topRight={topRight} uiHidden={uiHidden} updateFrame={updateFrame} variants={variants} />
 
 
       {/* A screen opened to be used: it grows from where it stood into the middle of the canvas, over a blurred scrim, with Done above it. The selected screen's page is kept ready here, out of sight, so opening it shows no loading. */}

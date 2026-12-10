@@ -101,7 +101,7 @@ function groupsOf(classes: string | undefined) {
  * Copies a link to this element's code, for an engineer's agent to open: the element, its imports, and where the rest is. The panel's first action, so it is a full-width
  * button under the element's name, in the Dev green (a shade darker than the tint, so the words read on it).
  */
-function AgentLink({ loc, make }: { loc: string; make: (loc: string) => Promise<string> }) {
+export function AgentLink({ loc, make }: { loc: string; make: (loc: string) => Promise<string> }) {
   const [state, setState] = useState<"idle" | "busy" | "copied" | "failed">("idle");
   const label = state === "busy" ? "Making the link…" : state === "copied" ? "Copied" : state === "failed" ? "Couldn't copy, try again" : "Copy link for agent";
   return (
