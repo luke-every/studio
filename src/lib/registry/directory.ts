@@ -5,12 +5,14 @@ import { readStoreFileShared, updateStoreFile } from "./store";
 /**
  * The studio's people: a name, and their Slack photo when they have one, in one small file beside the registry. Somebody
  * joins it when they are asked to review (from the Slack workspace) or ask for a review, and from then on they are there on
- * every device, with their photo. It is not a login: nobody signs in, and a name is still all that credits what they do.
+ * every device, with their photo. Signing in to the studio
+ * (with GitHub) finds the person here by `github`, else by name; outside it, a name is still all that credits what they do.
  * Anybody without a photo looks as their name works out to, as everywhere else (see `lib/avatars.ts`).
  */
 const PATH = "people/directory.json";
 
-export type Listed = { name: string; slackId?: string; image?: string };
+/** `github`: the GitHub account that signs in as them, when it isn't found by their name. */
+export type Listed = { name: string; slackId?: string; image?: string; github?: string };
 
 const parse = (text: string | null) => (text ? (JSON.parse(text) as Listed[]) : []);
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();

@@ -1,37 +1,14 @@
 import { NextResponse, type NextRequest } from "next/server";
 
+import { doorOn, openSession, SESSION_COOKIE } from "@/lib/session";
+
 /**
- * The door, checked here and only here.
+ * The door, checked here and only here: signed in with GitHub (lib/session), wherever the studio is deployed.
  *
- * This used to be verified in the root layout as well, which meant every
- * page read a cookie — and a page that reads a cookie cannot be
- * prerendered. With a password set in production that quietly turned the
- * whole studio dynamic: every navigation became a server round trip, which
- * is exactly the delay it felt like.
- *
- * Middleware runs before the page and has no such cost, so the check lives
- * here and the pages stay static. Web Crypto rather than node:crypto,
- * because middleware runs on the edge runtime.
+ * It used to be verified in the root layout as well, which meant every page read a cookie, and a page that reads a cookie cannot be
+ * prerendered: every navigation became a server round trip. Middleware runs before the page and has no such cost, so the check lives
+ * here and the pages stay static.
  */
-
-const encoder = new TextEncoder();
-
-function base64url(bytes: ArrayBuffer) {
-  return Buffer.from(bytes).toString("base64url");
-}
-
-/** Must match the signature written by lib/gate. */
-async function signature(password: string) {
-  const key = await crypto.subtle.importKey(
-    "raw",
-    encoder.encode(password),
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"],
-  );
-  return base64url(await crypto.subtle.sign("HMAC", key, encoder.encode("prototype-studio")));
-}
-
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
@@ -39,8 +16,7 @@ export async function middleware(request: NextRequest) {
     pathname === "/unlock" ||
     // The same welcome, to look at without leaving the studio.
     pathname === "/splash" ||
-    // Prototypes are deliberately outside the door, and the API carries
-    // the password itself rather than a cookie.
+    // Prototypes are deliberately outside the door, and the API checks for itself (a session, or the studio's key).
     pathname.startsWith("/p/") ||
     pathname.startsWith("/api/") ||
     pathname.startsWith("/_next") ||
@@ -65,23 +41,20 @@ export async function middleware(request: NextRequest) {
     pathname.startsWith("/avatars/") ||
     pathname.startsWith("/skill/") ||
     pathname.startsWith("/remix/") ||
-    // A share link carries its own signature: one version, for somebody without the password.
+    // A share link carries its own signature: one version, for somebody outside the studio.
     pathname.startsWith("/s/") ||
-    // A review link carries a key of its own, for one person on one request: they need no password either.
+    // A review link carries a key of its own, for one person on one request: they need no sign-in either.
     pathname.startsWith("/r/") ||
     // So does a copy request's: one person, one request.
     pathname.startsWith("/c/") ||
-    // A copy document to read, by a share link's signed token: one version, no password.
+    // A copy document to read, by a share link's signed token: one version, no sign-in.
     pathname.startsWith("/d/") ||
     pathname === "/favicon.ico";
 
   if (exempt) return NextResponse.next();
 
-  const password = process.env.STUDIO_PASSWORD?.trim();
-  if (!password) return NextResponse.next();
-
-  const cookie = request.cookies.get("proto.open")?.value;
-  if (cookie && cookie === (await signature(password))) return NextResponse.next();
+  if (!doorOn()) return NextResponse.next();
+  if (await openSession(request.cookies.get(SESSION_COOKIE)?.value)) return NextResponse.next();
 
   // Remember where they were headed, so the door leads there and not just home.
   const door = new URL("/unlock", request.url);

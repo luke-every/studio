@@ -5,6 +5,7 @@ import { createECDH, createHmac } from "node:crypto";
 import webpush, { type PushSubscription } from "web-push";
 
 import { avatarSrc, AVATAR_COUNT, defaultProfile } from "@/lib/avatars";
+import { linkSecret } from "@/lib/link-secret";
 import type { Activity } from "@/lib/activity";
 import type { Comment } from "@/lib/comments";
 
@@ -30,7 +31,8 @@ const PATH = "push/subscriptions.json";
 type Device = { subscription: PushSubscription; name: string };
 
 function keys() {
-  const secret = process.env.STUDIO_PASSWORD?.trim() || "studio-open";
+  // Made from the studio's key, so they are the same on every instance and every deploy, and a subscription outlives both.
+  const secret = linkSecret();
   const ecdh = createECDH("prime256v1");
   ecdh.setPrivateKey(createHmac("sha256", secret).update("push:vapid").digest());
   return { publicKey: ecdh.getPublicKey().toString("base64url"), privateKey: ecdh.getPrivateKey().toString("base64url") };

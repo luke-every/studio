@@ -1,5 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 
+import { allowed } from "@/lib/gate";
+
 import { isContentRepoConfigured } from "@/lib/registry/github";
 import { getPrototypes, getTeams } from "@/lib/registry";
 
@@ -8,9 +10,8 @@ import { getPrototypes, getTeams } from "@/lib/registry";
  * without printing a secret into somebody's terminal.
  */
 export async function GET(request: NextRequest) {
-  const password = process.env.STUDIO_PASSWORD?.trim();
-  if (password && request.headers.get("x-studio-password")?.trim() !== password) {
-    return NextResponse.json({ error: "Wrong or missing studio password." }, { status: 401 });
+  if (!(await allowed(request))) {
+    return NextResponse.json({ error: "Sign in to the studio, or send its key." }, { status: 401 });
   }
 
   let reads: string;

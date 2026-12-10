@@ -195,10 +195,16 @@ Full detail in `docs/registry.md`. The rules that must not be violated:
 7. **Keep infrastructure out of the UX.** Storage keys, tokens and cache
    tags appear nowhere in the interface.
 8. **Per-person state stays client-side.** Recently opened, view mode.
-9. **Nobody signs in.** One shared password opens the studio and authorises
-   the API. Authorship is a name; the studio's people are a small shared list (`people/directory.json`: a name, and a Slack photo when they have one), joined by asking or being asked for a review, and a review link carries a key of its own. Still no login. Do not add authentication.
-10. **Setup is three environment variables** — a content repository token and
-    name, and a password. Do not add a fourth without asking.
+9. **The studio is signed into with GitHub; nobody else signs in.** The deployed studio's door is Sign in with GitHub
+   (`src/lib/session.ts`, `src/app/api/auth`), for the designers who work in it. Someone not yet in asks to join and is
+   let in from the notifications (`people/access.json`); being in is being able to open the content repository, or having
+   been let in. The Mac app has no door: its studio runs with the app's own GitHub sign-in, which says who you are. Who
+   you are is your GitHub account, found in `people/directory.json` by its `github` field, else by name. Everyone else
+   (share, review and copy links) never signs in: authorship there is a name, chosen on the first comment, and a review
+   link carries a key of its own. There is no password: its old value is the studio's key (`STUDIO_LINK_KEY`), which
+   signs sessions and links and is what the Mac app and the skills send as `x-studio-password`.
+10. **Setup is five environment variables** — a content repository token and
+    name, the studio's key, and Studio's GitHub app's client ID and secret. Do not add another without asking.
 11. **Prefer boring infrastructure.** Complexity is earned by a requirement.
 12. **Every page must stay prerendered.** Nothing in `(studio)/layout.tsx`
     or a page may read a cookie, a header or `useSearchParams` — any of

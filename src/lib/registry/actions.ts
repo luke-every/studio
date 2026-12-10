@@ -4,6 +4,7 @@ import { isLanguage } from "@/lib/languages";
 import { revalidatePath } from "next/cache";
 
 import { isUnlocked } from "@/lib/gate";
+import { studioKey } from "@/lib/session";
 import { mintReviewToken } from "@/lib/review";
 import { LATEST, mintShareToken, resolveShareToken } from "@/lib/share";
 
@@ -517,13 +518,12 @@ export async function resolveComment(input: Parameters<typeof comments.setResolv
 }
 
 /**
- * The studio's password, for the setup guide to show to someone already inside.
- * It is asked for rather than written into the page, so it stays out of the code
- * that is sent to everyone and follows the password if it changes.
+ * The studio's key, for the setup guide to show to someone signed in: the installer asks for it once.
+ * It is asked for rather than written into the page, so it stays out of the code that is sent to everyone.
  */
 export async function studioPassword() {
   if (!(await isUnlocked())) return "";
-  return process.env.STUDIO_PASSWORD?.trim() ?? "";
+  return studioKey() ?? "";
 }
 
 /** What a browser needs to subscribe this device to notifications. */

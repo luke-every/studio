@@ -1,5 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 
+import { allowed } from "@/lib/gate";
+
 import * as registry from "@/lib/registry/write";
 import { userMessage } from "@/lib/registry/errors";
 
@@ -17,13 +19,11 @@ import { userMessage } from "@/lib/registry/errors";
  * bounded by GitHub (100MB a file) rather than by a Vercel Function's 4.5MB
  * request limit.
  *
- * Authorised with the studio password, the same word that opens the
- * interface. There are no accounts, so there is nothing else it could be.
+ * Authorised with a session or the studio's key (lib/gate).
  */
 export async function POST(request: NextRequest) {
-  const password = process.env.STUDIO_PASSWORD?.trim();
-  if (password && request.headers.get("x-studio-password")?.trim() !== password) {
-    return NextResponse.json({ error: "Wrong or missing studio password." }, { status: 401 });
+  if (!(await allowed(request))) {
+    return NextResponse.json({ error: "Sign in to the studio, or send its key." }, { status: 401 });
   }
 
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;

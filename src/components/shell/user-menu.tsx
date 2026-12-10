@@ -6,6 +6,7 @@ import { useState, type ReactNode } from "react";
 import { MotionPopover } from "@/components/motion";
 import { IconButton } from "@/components/ui/button";
 import { menuItem } from "@/components/ui/menu-item";
+import { signOut, useAccount } from "@/lib/use-account";
 import { useUser } from "@/lib/use-user";
 
 import { BoxIcon, GearIcon, LogOutIcon } from "./nav-icons";
@@ -27,7 +28,9 @@ export function UserMenu({
   trigger?: (control: { open: boolean; toggle: () => void }) => ReactNode;
   beside?: boolean;
 }) {
-  const { ready, name, leave } = useUser();
+  const { ready, name } = useUser();
+  // Signing out is for a browser signed in to the deployed studio; on a Mac the studio is the app's GitHub sign-in.
+  const signedIn = useAccount()?.signedIn;
   const [open, setOpen] = useState(false);
 
   if (!ready) return null;
@@ -79,18 +82,20 @@ export function UserMenu({
           <GearIcon />
           Settings
         </button>
-        <button
-          type="button"
-          role="menuitem"
-          onClick={() => {
-            setOpen(false);
-            leave();
-          }}
-          className={`${menuItem} text-destructive`}
-        >
-          <LogOutIcon />
-          Log out
-        </button>
+        {signedIn ? (
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setOpen(false);
+              void signOut();
+            }}
+            className={`${menuItem} text-destructive`}
+          >
+            <LogOutIcon />
+            Log out
+          </button>
+        ) : null}
       </div>
     </MotionPopover>
   );

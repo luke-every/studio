@@ -31,13 +31,17 @@ here.
    - `STUDIO_CONTENT_REPO` — `<owner>/<repo>`, e.g.
      `luke-every/prototype-studio-content`.
    - `STUDIO_CONTENT_BRANCH` — optional, defaults to `main`.
+   - `STUDIO_LINK_KEY` — the studio's key: a long random word. It signs sessions and share links, and the Mac app and
+     the skills send it as their key. Changing it signs everyone out and breaks every link already sent.
+   - `STUDIO_GITHUB_CLIENT_ID` and `STUDIO_GITHUB_CLIENT_SECRET` — Studio's GitHub OAuth app (the one the Mac app signs
+     in with), for Sign in with GitHub. Its callback URL is `https://<your-studio>/api/auth/callback`.
 5. Optional, for Slack messages: create a Slack app in your workspace, give it
    the `chat:write` and `users:read` bot scopes (the second lets the review picker list the workspace's people), install it, and add `SLACK_BOT_TOKEN` (the bot
    token, starting `xoxb-`). Without it nothing is sent to Slack and nothing
    else changes. Each person then adds their own member ID in Settings.
 6. Redeploy so all of it takes effect.
 
-`/api/health` (with the studio password) reports whether each is working —
+`/api/health` (signed in, or with the studio's key) reports whether each is working —
 `contentRepo` for GitHub.
 
 ## Preview pictures
@@ -66,7 +70,7 @@ Terminal:
 curl -fsSL https://<your-studio>/install.sh | sh
 ```
 
-It puts the skill in `~/.claude/skills/push/`, asks for the studio password once
+It puts the skill in `~/.claude/skills/push/`, asks for the studio's key once (shown in Get set up)
 and saves it with the studio's address in `~/.claude/prototype-studio.json`.
 They need Claude Code and Node.js — no GitHub account or key, because `/push`
 talks to the studio and the studio talks to GitHub. Run it again to update.
@@ -77,7 +81,7 @@ no cookie; they're the same code as this repository.
 **From a clone of this repository**, for working on the skill:
 
 ```
-npm run skill:install -- --url https://<your-studio> --password <word>
+npm run skill:install -- --url https://<your-studio> --password <the studio's key>
 ```
 
 Typing `/push` while working on a prototype makes Claude work out what
@@ -97,8 +101,8 @@ first version only; later versions are `/push`'s job.
 
 ## The API
 
-`/push` goes through three endpoints, authorised with the studio password in
-an `x-studio-password` header: `/api/prototypes` to see what exists,
+`/push` goes through three endpoints, authorised with the studio's key in
+an `x-studio-password` header (the name is from when it was a password): `/api/prototypes` to see what exists,
 `/api/push/start` to reserve a version and get the content repository, and
 `/api/push` to record the commit it made. "Add prototype in the app" calls neither —
 it's a write from inside the app itself, so it already knows its team.

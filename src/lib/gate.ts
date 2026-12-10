@@ -1,54 +1,25 @@
 import "server-only";
 
 import { cookies } from "next/headers";
-import { createHmac, timingSafeEqual } from "node:crypto";
+import type { NextRequest } from "next/server";
+
+import { doorOn, openSession, sameText, SESSION_COOKIE, studioKey } from "./session";
 
 /**
- * The door.
- *
- * One shared password for the whole studio — not a login. There are no
- * accounts, nothing to remember per person, and no sign-out: you type the
- * word once on a device and the studio opens from then on.
- *
- * The cookie holds a signature of the password rather than the password, so
- * a stolen cookie reveals nothing, and changing the password in Vercel
- * closes every door at once.
+ * The door, for what isn't a page: someone signed in (the session cookie), or a script or the Mac app sending the studio's key as
+ * `x-studio-password` (the header keeps its old name, so the skills already installed go on working). With no door (a studio on a Mac),
+ * everything is open, as it always was there.
  */
-const COOKIE = "proto.open";
-const MAX_AGE = 60 * 60 * 24 * 365;
-
-function signature(password: string) {
-  return createHmac("sha256", password).update("prototype-studio").digest("base64url");
+export async function allowed(request: NextRequest): Promise<boolean> {
+  if (!doorOn()) return true;
+  const key = studioKey();
+  const given = request.headers.get("x-studio-password")?.trim();
+  if (key && given && sameText(given, key)) return true;
+  return Boolean(await openSession(request.cookies.get(SESSION_COOKIE)?.value));
 }
 
-function matches(a: string, b: string) {
-  const left = Buffer.from(a);
-  const right = Buffer.from(b);
-  return left.length === right.length && timingSafeEqual(left, right);
-}
-
-/** Whether the studio is open to whoever is asking. */
+/** Whether whoever is asking is in: for a page or server action that has no request to hand. */
 export async function isUnlocked(): Promise<boolean> {
-  const password = process.env.STUDIO_PASSWORD?.trim();
-  // No password set means no door — the right behaviour locally.
-  if (!password) return true;
-
-  const cookie = (await cookies()).get(COOKIE)?.value;
-  return Boolean(cookie && matches(cookie, signature(password)));
-}
-
-export async function unlock(attempt: string): Promise<boolean> {
-  const password = process.env.STUDIO_PASSWORD?.trim();
-  if (!password) return true;
-  if (!matches(attempt.trim(), password)) return false;
-
-  (await cookies()).set(COOKIE, signature(password), {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
-    path: "/",
-    maxAge: MAX_AGE,
-  });
-
-  return true;
+  if (!doorOn()) return true;
+  return Boolean(await openSession((await cookies()).get(SESSION_COOKIE)?.value));
 }

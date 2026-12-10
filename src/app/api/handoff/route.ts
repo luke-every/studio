@@ -1,5 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 
+import { allowed } from "@/lib/gate";
+
 import { carryHandoff, findVersion, readHandoff, saveFindings } from "@/lib/registry/handoff";
 import { userMessage } from "@/lib/registry/errors";
 
@@ -10,17 +12,14 @@ import { userMessage } from "@/lib/registry/errors";
  * come through here rather than to GitHub directly as /push's files do. GET: the handoff as it stands, decisions and
  * sign-off included, for Claude Code to apply once the designer asks it to.
  *
- * Authorised with the studio password, the same word that opens the interface, as /api/push is.
+ * Authorised as /api/push is: a session, or the studio's key.
  */
-function locked(request: NextRequest) {
-  const password = process.env.STUDIO_PASSWORD?.trim();
-  return !!password && request.headers.get("x-studio-password")?.trim() !== password;
-}
-const refused = () => NextResponse.json({ error: "Wrong or missing studio password." }, { status: 401 });
+const locked = async (request: NextRequest) => !(await allowed(request));
+const refused = () => NextResponse.json({ error: "Sign in to the studio, or send its key." }, { status: 401 });
 const failed = (error: unknown) => NextResponse.json({ error: userMessage(error, "Something failed.") }, { status: 400 });
 
 export async function POST(request: NextRequest) {
-  if (locked(request)) return refused();
+  if (await locked(request)) return refused();
   const body = (await request.json().catch(() => null)) as { slug?: unknown; version?: unknown; handoff?: unknown; carried?: unknown; changedSince?: unknown } | null;
   if (typeof body?.slug !== "string" || typeof body.version !== "string" || !body.handoff) {
     return NextResponse.json({ error: "A handoff needs a `slug`, a `version` and the `handoff` the scanner wrote." }, { status: 400 });
@@ -43,7 +42,7 @@ export async function POST(request: NextRequest) {
 }
 
 export async function GET(request: NextRequest) {
-  if (locked(request)) return refused();
+  if (await locked(request)) return refused();
   const slug = request.nextUrl.searchParams.get("slug") ?? "";
   const version = request.nextUrl.searchParams.get("version") ?? "";
   try {

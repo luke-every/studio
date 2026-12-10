@@ -1,8 +1,10 @@
 import "server-only";
 
+import { studioKey } from "./session";
+
 /**
- * What links for people without the password are signed with (share links, a phone's review token): the studio password. The studio
- * on somebody's Mac runs without one (no door), so it is given the deployed studio's as `STUDIO_LINK_KEY` instead: a link made there is
- * signed as the deployed studio signs it, and opens there.
+ * What links for people outside the studio are signed with (share links, a phone's review token): the studio's key (see `studioKey`). The
+ * studio on somebody's Mac is given the deployed studio's as `STUDIO_LINK_KEY`, so a link made there is signed as the deployed studio
+ * signs it, and opens there. With no key at all (a studio only ever run locally) links are signed with a word anyone could know.
  */
-export const linkSecret = () => process.env.STUDIO_LINK_KEY?.trim() || process.env.STUDIO_PASSWORD?.trim() || "studio-open";
+export const linkSecret = () => studioKey() || "studio-open";

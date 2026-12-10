@@ -69,7 +69,7 @@ pictures are files of their own, written once.
 
 A handoff is kept the same way, one file per version (`src/lib/registry/handoff.ts`). /handoff
 scans the prototype on the designer's machine and posts the findings to `/api/handoff` with the
-studio password (they are small, so unlike /push's files they come through the studio); the
+studio's key (they are small, so unlike /push's files they come through the studio); the
 designer's decisions are written into the same file from the studio, one at a time; "Ready for
 dev" adds the sign-off, after which the file is never replaced. That file *is* the package an
 engineer's agent reads (`GET /api/handoff`, or `scan.mjs --fetch`): its shape is `Handoff` in
@@ -87,8 +87,8 @@ limit left is GitHub's, 100MB a file. If someone else saved the same
 prototype in between, the number has moved on and `/api/push` refuses
 rather than record files under the wrong version.
 
-The token handed out is the content repository's own, behind the studio
-password. That password already authorises writing a prototype, and the
+The token handed out is the content repository's own, behind the studio's
+key. That key already authorises writing a prototype, and the
 token is scoped to that one repository, so it grants nothing new.
 
 A Next app is built by the skill, not the studio: once the version is reserved it

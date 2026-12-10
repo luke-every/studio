@@ -58,11 +58,11 @@ export function SetupGuide() {
               <span className="text-foreground-subtle">1.</span> Connect Claude Code to the studio
             </p>
             <p className="text-12 text-foreground-subtle">
-              It installs both and asks for the password once. You need Claude Code and Node.js.
+              It installs both and asks for the studio key once. You need Claude Code and Node.js.
             </p>
           </div>
           <CodeField code={command} />
-          <CodeField label="Password" code={password} empty="No password set" />
+          <CodeField label="Studio key" code={password} empty="The studio has no key" />
         </li>
 
         <li className="flex flex-col gap-2">

@@ -6,6 +6,8 @@ import { useEffect, type ReactNode } from "react";
 
 import { RouteTransition } from "@/components/motion";
 import { useStudioData, useStudioStatus, useStudioActions } from "@/lib/data/studio-store";
+import { defaultProfile } from "@/lib/avatars";
+import { useAccount } from "@/lib/use-account";
 import { useActivity } from "@/lib/use-activity";
 import { usePendingPath } from "@/lib/use-pending-path";
 import { useUser } from "@/lib/use-user";
@@ -26,7 +28,15 @@ export function AppShell({ children }: { children: ReactNode }) {
   const { teams } = useStudioData();
   const { error } = useStudioStatus();
   const { dismissError } = useStudioActions();
-  const { ready, current } = useUser();
+  const { ready, current, people, choose, update } = useUser();
+  const account = useAccount();
+  // Whoever is signed in is who is using the studio: their name credits what they do, with their picture.
+  useEffect(() => {
+    if (!account || !ready) return;
+    const known = people.find((one) => one.name === account.name);
+    if (!known || (account.image && known.image !== account.image)) update(account.name, { ...(known ?? defaultProfile(account.name)), image: account.image ?? known?.image });
+    if (current !== account.name) choose(account.name);
+  }, [account, ready, people, current, choose, update]);
   const feed = useActivity();
   const pathname = usePathname();
   // Where a click is going, from the click on: the frame is already that page's, with its skeleton, until the page is there.
@@ -78,7 +88,8 @@ export function AppShell({ children }: { children: ReactNode }) {
       </div>
 
       {dialogs}
-      <UserPicker open={ready && current === null} onClose={() => undefined} />
+      {/* Only where nobody is signed in and nothing says who they are: a studio run without a GitHub sign-in. */}
+      <UserPicker open={ready && account === null && current === null} onClose={() => undefined} />
     </div>
   );
 }

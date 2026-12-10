@@ -7,6 +7,7 @@ import { Button, IconButton } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { useDesktopApp, type UpdateResult } from "@/lib/desktop-app";
 import { blockedMessage, usePush } from "@/lib/use-push";
+import { signOut, useAccount } from "@/lib/use-account";
 import { useUser } from "@/lib/use-user";
 
 import { ChevronRightIcon } from "./nav-icons";
@@ -31,7 +32,8 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
 
 /** Who you are in the studio: your face and name, with Edit and Log out. */
 function ProfileRow({ onEdit }: { onEdit: () => void }) {
-  const { name, leave } = useUser();
+  const { name } = useUser();
+  const signedIn = useAccount()?.signedIn;
   return (
     <div className={block}>
       <div className={row}>
@@ -41,7 +43,7 @@ function ProfileRow({ onEdit }: { onEdit: () => void }) {
         </span>
         <span className="flex shrink-0 items-center gap-2">
           {name ? <Button onClick={onEdit}>Edit</Button> : null}
-          <Button onClick={leave}>Log out</Button>
+          {signedIn ? <Button onClick={() => void signOut()}>Log out</Button> : null}
         </span>
       </div>
     </div>

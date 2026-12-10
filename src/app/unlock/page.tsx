@@ -4,24 +4,16 @@ import { Welcome } from "@/components/welcome/welcome";
 import { isUnlocked } from "@/lib/gate";
 import { getPrototypes } from "@/lib/registry";
 import { latestPictures } from "@/lib/registry/select";
+import { destination } from "@/lib/session";
 
 /**
- * The door, and the welcome that follows it.
- *
- * One shared word for the whole team. Not a login: there is no account, no
- * email, no sign-out — you say the word once on a device and the studio
- * opens from then on. Saying it, choosing who you are and arriving in the
- * studio is one continuous screen (see `Welcome`).
+ * The door: Sign in with GitHub (see `Welcome` and /api/auth). Someone already in goes straight on. `ask` is someone GitHub signed in
+ * who isn't in the studio yet; `problem` is what went wrong on the way back from GitHub.
  */
-/** Where to go once in: the page they asked for, if it is a page of this studio. */
-function destination(next: unknown) {
-  return typeof next === "string" && next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/\\") ? next : "/";
-}
-
 export default async function UnlockPage({ searchParams }: PageProps<"/unlock">) {
-  const { next } = await searchParams;
-  const to = destination(next);
+  const { next, ask, problem } = await searchParams;
+  const to = destination(typeof next === "string" ? next : null);
   if (await isUnlocked()) redirect(to);
 
-  return <Welcome next={to} pictures={latestPictures(15, await getPrototypes())} />;
+  return <Welcome next={to} ask={ask === "1"} problem={typeof problem === "string" ? problem : undefined} pictures={latestPictures(15, await getPrototypes())} />;
 }

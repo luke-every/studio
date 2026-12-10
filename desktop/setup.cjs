@@ -6,8 +6,9 @@
  *
  *   Git            Apple's developer tools, which Studio and every prototype use
  *   Claude Code    the Claude panel runs it; it asks for its own sign-in the first time the panel opens
- *   Studio password  the shared one: it fetches the settings a studio on a Mac shares with the deployed one (src/app/skill/app)
  *   GitHub         a sign-in as yourself (GitHub's device flow): the content, the conventions and the website, and pushes in your name.
+ *                  It is also who you are in the studio, and what fetches the settings a studio on a Mac shares with the deployed one
+ *                  (src/app/skill/app).
  *                  Someone not yet let into the studio's repositories asks from here; whoever owns them allows it from the studio's
  *                  notifications, and the invitations are accepted by themselves.
  *   Workspace      team-conventions and the website, cloned with that sign-in, and the website's packages
@@ -21,7 +22,7 @@ const { join } = require("node:path");
 
 /** Studio's GitHub app (an OAuth app with Device Flow on). Public: a device-flow app has no secret. */
 const GITHUB_CLIENT_ID = "Ov23li6kjTK3dqgtnBRj";
-/** The deployed studio: links made on a Mac point at it, and its password unlocks the shared settings. */
+/** The deployed studio: links made on a Mac point at it, and it hands the shared settings to someone in the studio. */
 const LIVE = "every-studio.vercel.app";
 /** Where prototypes are kept. The rest of the repositories a person needs are cloned below. */
 const CONTENT_REPO = "luke-every/prototype-studio-content";
@@ -32,7 +33,6 @@ const WEBSITE_REPO = "Every-Foods/every-website";
 const STEPS = [
   { id: "git", label: "Git" },
   { id: "claude", label: "Claude Code" },
-  { id: "password", label: "Studio password" },
   { id: "github", label: "GitHub" },
   { id: "workspace", label: "Conventions and the website" },
   { id: "skills", label: "Skills" },
@@ -308,6 +308,7 @@ function makeSetup({ ROOT, STUDIO, WORKSPACE, SETTINGS, NODE, LOGS }) {
         }
         const missing = await cannotOpen(token);
         if (!missing.length) {
+          await shared(ui, token);
           done(token);
           return `Signed in as ${login}`;
         }
@@ -327,7 +328,7 @@ function makeSetup({ ROOT, STUDIO, WORKSPACE, SETTINGS, NODE, LOGS }) {
           ui.set("github", { state: "doing", detail: "Asking to join the studio" });
           const asked = await fetch(`https://${LIVE}/skill/app/access`, {
             method: "POST",
-            headers: { "x-studio-password": readSettings().STUDIO_LINK_KEY ?? "", "content-type": "application/json" },
+            headers: { "content-type": "application/json" },
             body: JSON.stringify({ token }),
             signal: AbortSignal.timeout(15_000),
           }).then((response) => response.ok, () => false);
@@ -345,29 +346,6 @@ function makeSetup({ ROOT, STUDIO, WORKSPACE, SETTINGS, NODE, LOGS }) {
         if (action === "github-other") {
           fs.rmSync(TOKEN, { force: true });
           token = null;
-        }
-      }
-    },
-
-    async password(ui) {
-      if (readSettings().STUDIO_LINK_KEY) return;
-      await ui.show();
-      let detail = "The one the team uses to open the studio.";
-      for (;;) {
-        ui.set("password", { state: "you", detail, input: true, action: { id: "password", label: "Continue" } });
-        const { value } = await ui.wait("password");
-        ui.set("password", { state: "doing", detail: "Checking" });
-        try {
-          const response = await fetch(`https://${LIVE}/skill/app`, { headers: { "x-studio-password": value.trim() }, signal: AbortSignal.timeout(15_000) });
-          if (response.status === 401) {
-            detail = "That isn't the studio password. Check it with the team and try again.";
-            continue;
-          }
-          if (!response.ok) throw new Error(`The studio answered ${response.status}.`);
-          writeSettings(await response.json());
-          return;
-        } catch (error) {
-          detail = `Couldn't check it (${firstLine(error)}). Check you're online, then try again.`;
         }
       }
     },
@@ -424,6 +402,23 @@ function makeSetup({ ROOT, STUDIO, WORKSPACE, SETTINGS, NODE, LOGS }) {
    * The repositories this sign-in can't open yet. Invitations to them waiting for this person are accepted first: an ask that has been
    * allowed arrives as one.
    */
+  /** The settings the deployed studio shares with a studio on a Mac (the key links are signed with, Slack's and Storyblok's tokens), asked for once with the GitHub sign-in. */
+  async function shared(ui, token) {
+    while (!readSettings().STUDIO_LINK_KEY) {
+      try {
+        const response = await fetch(`https://${LIVE}/skill/app`, { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(15_000) });
+        if (!response.ok) throw new Error(`the studio answered ${response.status}`);
+        writeSettings(await response.json());
+        return;
+      } catch (error) {
+        await ui.show();
+        ui.set("github", { state: "failed", detail: `Couldn't fetch the studio's settings (${firstLine(error)}). Check you're online, then try again.`, action: { id: "github-settings", label: "Try again" } });
+        await ui.wait("github-settings");
+        ui.set("github", { state: "doing", detail: "Fetching the studio's settings" });
+      }
+    }
+  }
+
   async function cannotOpen(token) {
     const wanted = [CONTENT_REPO, CONVENTIONS_REPO, WEBSITE_REPO];
     const invitations = await github("/user/repository_invitations", token)
