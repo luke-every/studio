@@ -332,22 +332,17 @@ async function createPrototype(ws, { name, template, team, base, project, existi
     stdio: ["ignore", "pipe", "pipe"],
   });
   let output = "";
-  child.stdout.on("data", (data) => (output += data));
+  // The script says which stage it is at in lines of its own (`STEP: install`), which the dialog ticks off in its list.
+  let step = "";
+  child.stdout.on("data", (data) => {
+    output += data;
+    // From everything so far, since a line can arrive in two pieces.
+    const next = [...output.matchAll(/^STEP: ([a-z]+)$/gm)].pop()?.[1];
+    if (next && next !== step) say({ step: (step = next) });
+  });
   child.stderr.on("data", (data) => (output += data));
 
-  let step = "";
-  const tell = (next) => {
-    if (next !== step) say({ step: (step = next) });
-  };
-  tell("Getting started");
-  const watch = setInterval(() => {
-    if (existsSync(log)) tell("Almost there");
-    else if (existsSync(join(dir, "package.json"))) tell("Getting everything ready");
-    else if (existsSync(dir)) tell("Setting up your prototype");
-  }, 400);
-
   child.on("close", (code) => {
-    clearInterval(watch);
     if (existing) {
       mkdirSync(join(dir, ".studio"), { recursive: true });
       cpSync(aside, join(dir, ".studio"), { recursive: true });

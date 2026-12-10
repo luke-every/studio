@@ -202,6 +202,7 @@ export function StatusStep({
   subtitle,
   problem,
   footer,
+  children,
 }: {
   icon: ReactNode;
   state: "working" | "done" | "failed";
@@ -209,6 +210,8 @@ export function StatusStep({
   subtitle?: string;
   problem?: string | null;
   footer?: ReactNode;
+  /** Below the heading: what the work is going through, say. */
+  children?: ReactNode;
 }) {
   return (
     <form onSubmit={(event) => event.preventDefault()} className="flex h-full flex-col gap-5">
@@ -235,6 +238,7 @@ export function StatusStep({
           </h2>
           {subtitle ? <p className="mt-1 text-12 text-foreground-muted">{subtitle}</p> : null}
         </div>
+        {children}
       </div>
       {problem ? (
         <p role="alert" data-step-fixed className="shrink-0 text-center text-12 text-destructive">

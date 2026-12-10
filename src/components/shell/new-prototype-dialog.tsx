@@ -6,14 +6,25 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ModalStep, MotionStepModal, StatusStep } from "@/components/motion";
 import { FlowIcon, LargePhoneIcon, UserIcon } from "@/components/shell/nav-icons";
 import { Button } from "@/components/ui/button";
+import { CheckMark } from "@/components/ui/check-mark";
 import { ChoiceCards } from "@/components/ui/choice-cards";
 import { fieldClass } from "@/components/ui/dialog-form";
 import { useStudioData } from "@/lib/data/studio-store";
 import { linkProblem } from "@/lib/links";
 import { TERMINAL_HOST, type Area, type Starts } from "@/lib/terminal";
 
-/** What the helper goes through, in order. The last is this page: it opens the new prototype once the helper is done. */
-const STEPS = ["Getting started", "Setting up your prototype", "Getting everything ready", "Almost there", "Opening"];
+/**
+ * What making a prototype goes through, in order: each is a stage of the /newprototype script, which says which it is at (`STEP: install`,
+ * relayed by the helper). The last is this page's own: the studio reads its list again and opens the new prototype.
+ */
+const STEPS = [
+  { id: "templates", label: "Getting the latest templates" },
+  { id: "website", label: "Updating the website's code" },
+  { id: "copy", label: "Copying the template" },
+  { id: "install", label: "Installing packages" },
+  { id: "start", label: "Starting the prototype" },
+  { id: "open", label: "Opening it in the studio" },
+];
 
 /**
  * Starts a project or a prototype in the workspace's prototypes. Step 0 asks which: a project, or a prototype of the public
@@ -211,11 +222,33 @@ export function NewPrototypeDialog({ starts, onClose }: { starts: Starts; onClos
     <StatusStep
       icon={<LargePhoneIcon />}
       state={done ? "done" : problem ? "failed" : "working"}
-      title={done ? "Ready" : problem ? "Not made" : progress || STEPS[0]}
-      subtitle={`${name.trim()} · ${template}`}
+      title={done ? "Ready" : problem ? "Not made" : name.trim()}
+      subtitle={template}
       problem={problem}
       footer={problem ? <Button onClick={() => setStep(2)}>Back</Button> : null}
-    />
+    >
+      <ol className="flex w-full max-w-64 flex-col gap-3 text-left text-14">
+        {STEPS.map((item, index) => {
+          const at = done ? STEPS.length - 1 : Math.max(0, STEPS.findIndex((each) => each.id === progress));
+          const state = index < at ? "done" : index > at ? "later" : problem ? "failed" : "now";
+          return (
+            <li key={item.id} aria-current={state === "now" ? "step" : undefined} className={`flex items-center gap-3 ${state === "later" ? "text-foreground-subtle" : state === "failed" ? "text-destructive" : ""}`}>
+              {state === "now" ? (
+                // The one under way: its ring turns.
+                <span aria-hidden className="spin size-4 shrink-0 text-foreground-muted">
+                  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" className="block size-full">
+                    <path d="M8 1a7 7 0 1 0 7 7" />
+                  </svg>
+                </span>
+              ) : (
+                <CheckMark on={state === "done"} solid />
+              )}
+              {item.label}
+            </li>
+          );
+        })}
+      </ol>
+    </StatusStep>
   );
 
   return (
