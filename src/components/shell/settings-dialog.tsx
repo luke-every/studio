@@ -81,7 +81,40 @@ function GitHubRow() {
 }
 
 /** Whether this device hears about new comments. */
+/**
+ * In the Mac app, notifications are the app's own (it watches the studio's activity itself, `desktop/notifications.cjs`), not a browser's
+ * push, which the app can't receive. macOS asks whether Studio may show them the first time one is shown: the test is that first one.
+ */
+function AppNotificationsRow() {
+  const [problem, setProblem] = useState<string | null>(null);
+  return (
+    <div className={block}>
+      <div className={row}>
+        <span className="text-14 text-foreground">Notifications</span>
+        <Button
+          onClick={() => {
+            if (!("Notification" in window) || Notification.permission === "denied") {
+              setProblem("Notifications are off for Studio. Turn them on in System Settings › Notifications › Studio.");
+              return;
+            }
+            setProblem(null);
+            new Notification("Studio", { body: "Notifications are on. Comments on your prototypes, replies and likes arrive here." });
+          }}
+        >
+          Send a test
+        </Button>
+      </div>
+      {problem ? <p className="text-12 text-foreground-muted">{problem}</p> : null}
+    </div>
+  );
+}
+
 function NotificationsRow() {
+  if (useDesktopApp()) return <AppNotificationsRow />;
+  return <BrowserNotificationsRow />;
+}
+
+function BrowserNotificationsRow() {
   const { state, enable, disable, test } = usePush();
   const [problem, setProblem] = useState<string | null>(null);
   const message =

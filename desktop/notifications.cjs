@@ -114,6 +114,7 @@ function watchActivity({ token, repo, branch = "main", open, log = () => {} }) {
     if (!Array.isArray(all)) return slow;
     if (seen === null) {
       seen = new Set(all.map((item) => item.id));
+      log(`watching: ${all.length} entries there already`);
       return slow;
     }
     const fresh = all.filter((item) => item && typeof item.id === "string" && !seen.has(item.id));
