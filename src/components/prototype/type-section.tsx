@@ -156,10 +156,11 @@ export function TypographySection({ text, onText, typeStyles, sizeTokens }: { te
         <>
           <SelectField
             label="Font"
-            value={text.family === "diatype" ? "diatype" : "system"}
+            // Diatype is the default: a text with no face of its own is set in it, as the website's pages are.
+            value={text.family === "marist" ? "marist" : "diatype"}
             options={[
               { value: "diatype", label: "ABC Diatype" },
-              { value: "system", label: "System" },
+              { value: "marist", label: "ABC Marist" },
             ]}
             onChange={(family) => onText({ family })}
           />

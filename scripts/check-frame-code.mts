@@ -94,3 +94,9 @@ assert.match(named, /\bbg-light-grey-2\b/, named);
 assert.doesNotMatch(named, /light-grey-3/, "two tokens with one colour: the one named is the one written");
 assert.ok("why" in restyle(["flex"], { "background-color": "var(--color-gone)" }, { colours: greys }), "a token the design system no longer has isn't written");
 console.log("token references: ok");
+
+// A text set in Marist is written with the website's class for it; one with no face of its own writes none (the page's own is Diatype).
+const faced = (family?: string) => frameMarkup(card, { frames: [card], pieces: [{ ...title, props: { ...title.props, ...(family ? { family } : {}) } }], boxOf: (piece) => boxes[piece.id], scale, ctx: { colours: [] } });
+assert.match(faced("marist"), /font-book\b/, faced("marist"));
+assert.doesNotMatch(faced(), /font-(sans|book)\b/, faced());
+console.log("faces: ok");

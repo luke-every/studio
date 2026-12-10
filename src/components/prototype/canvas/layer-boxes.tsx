@@ -197,7 +197,7 @@ export const TextBox = memo(function TextBox({ glide = false, id, piece, label, 
           style={{
             display: "inline-block",
             // The face a snapshot was taken in, by its own stack (a copy brings the page's `@font-face` rules, so the studio has it), else the studio's own.
-            fontFamily: typeof props.fontFace === "string" && props.fontFace ? props.fontFace : props.family === "diatype" ? '"ABC Diatype", -apple-system, BlinkMacSystemFont, system-ui, sans-serif' : TEXT_FACE,
+            fontFamily: typeof props.fontFace === "string" && props.fontFace ? props.fontFace : props.family === "marist" ? '"ABC Marist", Georgia, serif' : '"ABC Diatype", -apple-system, BlinkMacSystemFont, system-ui, sans-serif',
             fontStyle: props.italic ? "italic" : undefined,
             textDecoration: typeof props.decoration === "string" ? props.decoration : undefined,
             textShadow: typeof props.textShadow === "string" ? props.textShadow : undefined,

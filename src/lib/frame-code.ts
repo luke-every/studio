@@ -84,7 +84,9 @@ export function frameMarkup(root: CanvasFrame, given: FrameCode): string {
         if (Number(props.weight)) css["font-weight"] = String(Number(props.weight));
         if (Number(props.lineHeight)) css["line-height"] = String(Number(props.lineHeight) / 100);
         if (Number(props.letterSpacing)) css["letter-spacing"] = px((Number(props.letterSpacing) / 100) * (Number(props.size) || 24));
+        // Diatype is the page's own face, so a text with none of its own writes nothing; Marist is written by name.
         if (props.family === "diatype") css["font-family"] = "ABC Diatype";
+        else if (props.family === "marist") css["font-family"] = "ABC Marist";
         if (typeof props.color === "string") css.color = props.color;
         if (typeof props.align === "string") css["text-align"] = props.align;
         if (Number(props.w)) css.width = px(Number(props.w));

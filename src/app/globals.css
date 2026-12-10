@@ -25,6 +25,21 @@
   font-weight: 700;
   font-display: swap;
 }
+/* The website's second face, for the text a canvas layer is set in it (see `TEXT_FACES`). Book is its one weight. */
+@font-face {
+  font-family: "ABC Marist";
+  src: url("/fonts/ABCMarist-Book.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "ABC Marist";
+  src: url("/fonts/Marist-Book-Italic.woff2") format("woff2");
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+}
 
 /* ---------------------------------------------------------------------------
  * Tailwind bridge
