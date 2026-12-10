@@ -14,27 +14,25 @@ import { UserAvatar } from "./user-avatar";
 type Kind = Entry["kind"] | "ask";
 
 /**
- * What a notification is, on the corner of the face, so the kind reads before the words do. Colour only where it already means something in the
- * studio: copy is Content mode's amber, a like the heart's red, a finished review the green of done; a comment, a reply and someone asking to join stay quiet.
+ * What a notification is, as a small icon before the words that say it ("2 comments", "Submitted copy"), so the kind reads first. Quiet, in the
+ * line's own colour: the words say the rest.
  */
-const BADGES: Record<Kind, { icon: React.ReactNode; tone: string; label: string }> = {
-  comment: { icon: <CommentIcon className="size-2.5" />, tone: "bg-surface-elevated text-foreground", label: "Comment" },
-  reply: { icon: <ReplyIcon className="size-2.5" />, tone: "bg-surface-elevated text-foreground", label: "Reply" },
-  like: { icon: <HeartIcon filled className="size-2.5" />, tone: "bg-destructive text-[var(--destructive-foreground)]", label: "Like" },
-  copy: { icon: <PencilIcon className="size-2.5" />, tone: "bg-[var(--content)] text-[var(--content-foreground)]", label: "Copy" },
-  review: { icon: <CheckIcon className="size-2.5" />, tone: "bg-success text-[var(--success-foreground)]", label: "Review" },
-  ask: { icon: <PlusIcon className="size-2.5" />, tone: "bg-surface-elevated text-foreground", label: "Wants to join" },
+const ICONS: Record<Kind, React.ReactNode> = {
+  comment: <CommentIcon className="size-3.5" />,
+  reply: <ReplyIcon className="size-3.5" />,
+  like: <HeartIcon className="size-3.5" />,
+  copy: <PencilIcon className="size-3.5" />,
+  review: <CheckIcon className="size-3.5" />,
+  ask: <PlusIcon className="size-3.5" />,
 };
 
-function Face({ name, kind }: { name: string; kind: Kind }) {
-  const badge = BADGES[kind];
+/** The kind's icon, then what happened · where. */
+function What({ kind, children }: { kind: Kind; children: React.ReactNode }) {
   return (
-    <span className="relative shrink-0">
-      <UserAvatar name={name} className="size-8" />
-      <span aria-label={badge.label} className={`absolute -bottom-1 -right-1 grid size-4 place-items-center rounded-[var(--r-full)] ring-2 ring-background ${badge.tone}`}>
-        {badge.icon}
-      </span>
-    </span>
+    <p className="flex min-w-0 items-center gap-1.5 text-12 text-foreground">
+      <span aria-hidden className="shrink-0 text-foreground-muted">{ICONS[kind]}</span>
+      <span className="truncate">{children}</span>
+    </p>
   );
 }
 
@@ -129,15 +127,15 @@ export function NotificationList({
                 className="absolute inset-0 rounded-[var(--r-control)]"
               />
               <Unread on={unread} />
-              <Face name={lead.author} kind={lead.kind} />
+              <UserAvatar name={lead.author} className="size-8" />
               <div className="min-w-0 flex-1 pl-1">
                 <p className="flex items-baseline justify-between gap-3">
                   <span className="truncate text-14 font-medium text-foreground">{lead.author}</span>
                   <span className="shrink-0 text-12 text-foreground-subtle"><Stamp iso={lead.at} relative /></span>
                 </p>
-                <p className="truncate text-12 text-foreground">
+                <What kind={lead.kind}>
                   {whatOf(lead.kind, row.entries.length, lead.text)} · {lead.prototype}
-                </p>
+                </What>
                 {words ? <p className="mt-1 line-clamp-3 break-words text-12 text-foreground-muted">{words}</p> : null}
                 {needsReview ? (
                   <div className="relative mt-2">
@@ -171,13 +169,13 @@ function Ask({ ask, allow }: { ask: AccessRequest; allow: (login: string) => Pro
   return (
     <div className="flex items-start gap-2 rounded-[var(--r-control)] py-2.5 pl-1 pr-2.5">
       <Unread on />
-      <Face name={ask.name} kind="ask" />
+      <UserAvatar name={ask.name} className="size-8" />
       <div className="min-w-0 flex-1 pl-1">
         <p className="flex items-baseline justify-between gap-3">
           <span className="truncate text-14 font-medium text-foreground">{ask.name}</span>
           <span className="shrink-0 text-12 text-foreground-subtle"><Stamp iso={ask.at} relative /></span>
         </p>
-        <p className="truncate text-12 text-foreground">Wants to join the studio · {ask.login}</p>
+        <What kind="ask">Wants to join the studio · {ask.login}</What>
         {problem ? <p className="mt-1 text-11 text-destructive">{problem}</p> : null}
       </div>
       <IconButton variant="primary" size="sm" loading={busy} onClick={() => void letIn()} tooltip={false}>
