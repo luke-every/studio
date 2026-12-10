@@ -58,10 +58,11 @@ export function ScreenCopy({
   const shadow = useRef<ShadowRoot | null>(null);
   const attach = useCallback(
     (host: HTMLDivElement | null) => {
-      if (!host || host.shadowRoot) return;
-      shadow.current = host.attachShadow({ mode: "open" });
-      if (snapshot.css) shadow.current.adoptedStyleSheets = [sheetFor(snapshot.css)];
-      shadow.current.appendChild(template.content.cloneNode(true));
+      if (!host) return;
+      // A copy read again (its page changed) is drawn over what was there, in the same shadow root: a host has only one.
+      shadow.current = host.shadowRoot ?? host.attachShadow({ mode: "open" });
+      shadow.current.adoptedStyleSheets = snapshot.css ? [sheetFor(snapshot.css)] : [];
+      shadow.current.replaceChildren(template.content.cloneNode(true));
     },
     [template, snapshot.css],
   );

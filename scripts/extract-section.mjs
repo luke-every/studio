@@ -395,7 +395,7 @@ export function snapshotSection({ dir, loc, name, markup, records = {}, commits 
   return {
     id: idOf(folder),
     snapshot: true,
-    record: { label, folder, file: fn, exportName: fn, baseline: "{}", imports: [], elementTypes: [], from: { source: place ? `project:${place}` : loc ? "snapshot" : "canvas", commit: commits.project ?? "" }, at: new Date().toISOString() },
+    record: { label: fn, folder, file: fn, exportName: fn, baseline: "{}", imports: [], elementTypes: [], from: { source: place ? `project:${place}` : loc ? "snapshot" : "canvas", commit: commits.project ?? "" }, at: new Date().toISOString() },
   };
 }
 
