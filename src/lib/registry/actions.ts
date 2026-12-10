@@ -29,6 +29,8 @@ import * as directory from "./directory";
 import * as reviews from "./reviews";
 import * as slack from "./slack";
 import * as storyblok from "./storyblok";
+import * as typeStyleInstall from "./type-styles-install";
+import { workingFolder } from "./local-prototypes";
 import * as registry from "./write";
 import { getRegistrySnapshot } from "./index";
 import { IMAGE_MAX_BYTES } from "@/lib/image";
@@ -482,6 +484,10 @@ export async function scanCleanup(slug: string) {
 }
 export async function keepCleanup(slug: string, ids: string[]) {
   return attempt(() => cleanup.keepFindings(slug, ids), []);
+}
+/** Puts the type styles' classes in the prototype's stylesheet (see `type-styles-install.ts`), for a text on the canvas that names one. */
+export async function installTypeStyles(slug: string) {
+  return attempt(async () => typeStyleInstall.installTypeStyles(workingFolder(slug)), []);
 }
 export async function applyCleanupFixes(slug: string, chosen: { id: string; option: number }[]) {
   return attempt(() => cleanup.applyCleanup(slug, chosen), []);

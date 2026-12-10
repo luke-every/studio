@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
-import { Check, Choice, Field, Glyph, NumberField, PresetMenu, Row, SelectField, Section } from "@/components/prototype/edit-fields";
+import { Choice, Field, Glyph, NumberField, PresetMenu, Row, SelectField, Section } from "@/components/prototype/edit-fields";
 import { number, px } from "@/components/prototype/frame-effects";
 import type { TextStyle } from "@/components/prototype/frame-panel";
 import { CloseIcon } from "@/components/shell/nav-icons";
@@ -69,7 +69,7 @@ function DetailsButton({ text, onText }: { text: TextStyle; onText: (patch: Part
     };
   }, [open]);
 
-  const changed = !!text.decoration || !!text.italic;
+  const changed = !!text.decoration;
   return (
     <>
       <button
@@ -122,10 +122,6 @@ function DetailsButton({ text, onText }: { text: TextStyle; onText: (patch: Part
                     />
                   </div>
                 </div>
-                <div className="flex items-center justify-between gap-4">
-                  <span className="text-11 text-foreground-muted">Italic</span>
-                  <Check label="Italic" checked={!!text.italic} onChange={(italic) => onText({ italic })} />
-                </div>
               </div>
             </div>,
             document.body,
@@ -142,7 +138,7 @@ function DetailsButton({ text, onText }: { text: TextStyle; onText: (patch: Part
 export function TypographySection({ text, onText, typeStyles, sizeTokens }: { text: TextStyle; onText: (patch: Partial<TextStyle>) => void; typeStyles?: TypeStyle[]; sizeTokens?: { name: string; value: string; px: number }[] }) {
   const style = typeStyles?.find((one) => one.id === text.typeStyle);
   // A style sets all of it at once, and the text is linked to it from then on; "no style" keeps what it comes to and lets go.
-  const pick = (chosen: TypeStyle | null) => onText(chosen ? { typeStyle: chosen.id, size: chosen.size, weight: chosen.weight, lineHeight: chosen.lineHeight, letterSpacing: chosen.letterSpacing } : { typeStyle: "" });
+  const pick = (chosen: TypeStyle | null) => onText(chosen ? { typeStyle: chosen.id, size: chosen.size, weight: chosen.weight, lineHeight: chosen.lineHeight, letterSpacing: chosen.letterSpacing, ...(chosen.family ? { family: chosen.family } : {}) } : { typeStyle: "" });
   return (
     <Section title="Typography" action={typeStyles ? <StylesMenu styles={typeStyles} current={style?.id} onPick={pick} /> : undefined}>
       {style && typeStyles ? (
@@ -237,6 +233,16 @@ export function TypographySection({ text, onText, typeStyles, sizeTokens }: { te
               onChange={(align) => onText({ align: align as TextStyle["align"] })}
             />
           </div>
+          <button
+            type="button"
+            aria-label="Italic"
+            title="Italic"
+            aria-pressed={!!text.italic}
+            onClick={() => onText({ italic: !text.italic })}
+            className={`grid size-7 shrink-0 place-items-center rounded-[var(--r-md)] text-12 italic transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] ${text.italic ? "bg-[var(--selection)] text-[var(--selection-foreground)]" : "text-foreground-muted hover:bg-surface-inset hover:text-foreground"}`}
+          >
+            I
+          </button>
           <DetailsButton text={text} onText={onText} />
         </div>
       </Field>

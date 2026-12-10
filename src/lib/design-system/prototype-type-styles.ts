@@ -70,3 +70,12 @@ export function typeUtilitiesCss(): string {
   );
   return `${TYPE_BLOCK_START}\n${utilities.join("\n")}\n${TYPE_BLOCK_END}\n`;
 }
+
+/** A stylesheet with the block in it: put at the end the first time, and replaced in place after, so what the prototype wrote for itself is never touched. */
+export function withTypeStyles(sheet: string): string {
+  const block = typeUtilitiesCss();
+  const start = sheet.indexOf(TYPE_BLOCK_START);
+  const end = sheet.indexOf(TYPE_BLOCK_END);
+  if (start !== -1 && end > start) return sheet.slice(0, start) + block + sheet.slice(end + TYPE_BLOCK_END.length).replace(/^\n/, "");
+  return `${sheet.replace(/\s*$/, "\n")}\n${block}`;
+}

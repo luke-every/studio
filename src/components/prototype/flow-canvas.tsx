@@ -8,6 +8,12 @@ import { copiedFill } from "@/lib/canvas-clipboard";
 import { fillsOf, readCanvas, STICKY_COLORS, writeCanvas, type CanvasFrame, type CanvasPage, type CanvasShape, type ExportSetting, type Offsets, type Piece } from "@/lib/canvas-saved";
 import { frameMarkup } from "@/lib/frame-code";
 import { designColours, tokenVariables } from "@/components/prototype/colour-picker";
+import { typeVariables } from "@/lib/design-system/prototype-type-styles";
+import { installTypeStyles } from "@/lib/registry/actions";
+import { STUDIO_CANVAS } from "@/lib/design-system/components";
+
+/** The prototypes' type styles as custom properties on the canvas, for a layer linked to one. */
+const TYPE_VARS = typeVariables();
 import { COMPONENT_DRAG_TYPE } from "./components-panel";
 import { expectCopy, giveUpCopy, hasStyledCopy, readThroughBridge, seedCopy } from "@/lib/screen-copies";
 import type { Snapshot } from "@/lib/dom-snapshot";
@@ -1259,7 +1265,9 @@ export function FlowCanvas({
   /** Words inside one component instance, and no other. */
   const setPieceText = (id: string, selector: string, text: string) => setPieces((all) => all.map((piece) => (copyKey("stage", piece.id) === id ? { ...piece, texts: { ...piece.texts, [selector]: text } } : piece)));
   // A size, line height or spacing set by hand is no longer the token it was linked to; one chosen from the tokens (`sizeVar` comes with it) is.
-  const styleText = (id: string, patch: Partial<TextStyle>) =>
+  const styleText = (id: string, patch: Partial<TextStyle>) => {
+    // A style is a class the prototype's stylesheet must define before the code that names it is drawn.
+    if (patch.typeStyle && cloud && cloud.slug !== STUDIO_CANVAS) void installTypeStyles(cloud.slug);
     setPieces((all) =>
       all.map((piece) => {
         if (copyKey("stage", piece.id) !== id) return piece;
@@ -1268,7 +1276,7 @@ export function FlowCanvas({
         if ("lineHeight" in patch) delete props.leadingVar;
         if ("letterSpacing" in patch) delete props.trackingVar;
         // Changing any one thing about the type is no longer the style; choosing a style (`typeStyle` comes with it) is.
-        if (!("typeStyle" in patch) && ("size" in patch || "weight" in patch || "lineHeight" in patch || "letterSpacing" in patch)) delete props.typeStyle;
+        if (!("typeStyle" in patch) && ("size" in patch || "weight" in patch || "lineHeight" in patch || "letterSpacing" in patch || "family" in patch)) delete props.typeStyle;
         if ("typeStyle" in patch && !patch.typeStyle) delete props.typeStyle;
         // Off is not kept: the text is as it was before.
         for (const key of ["decoration", "textShadow"] as const) if (key in patch && !patch[key]) delete props[key];
@@ -1276,6 +1284,7 @@ export function FlowCanvas({
         return { ...piece, props };
       }),
     );
+  };
   const HANDLES: [number, number][] = [[0, 0], [0.5, 0], [1, 0], [1, 0.5], [1, 1], [0.5, 1], [0, 1], [0, 0.5]];
   const handlesFor = (id: string, image: boolean, area: Area, sides = false, fit?: (handle: [number, number]) => void, label?: string, tone = "var(--selection)", sticky = false) => {
     const corner = toScreen(area.x, area.y);
@@ -3245,7 +3254,7 @@ export function FlowCanvas({
         openMenu(event, {});
       }}
       // Placing a comment or a note: the pointer says so, over everything, as it does while panning.
-      style={{ ...colourVars, ...(placing && !panning ? { cursor: comments?.noting ? NOTE_CURSOR : COMMENT_CURSOR } : {}), background: page && !page.hidden ? `color-mix(in srgb, ${page.color} ${Math.round((page.opacity ?? 1) * 100)}%, transparent)` : undefined }}
+      style={{ ...TYPE_VARS, ...colourVars, ...(placing && !panning ? { cursor: comments?.noting ? NOTE_CURSOR : COMMENT_CURSOR } : {}), background: page && !page.hidden ? `color-mix(in srgb, ${page.color} ${Math.round((page.opacity ?? 1) * 100)}%, transparent)` : undefined }}
       className={`absolute inset-0 touch-none overflow-hidden data-[pressed]:select-none ${panning ? "cursor-grab active:cursor-grabbing [&_*]:!cursor-[inherit]" : placing ? "[&_*:not([data-ui],[data-ui]_*)]:!cursor-[inherit]" : ""}`}
     >
       {perfOn() ? (

@@ -1,5 +1,8 @@
 import ts from "typescript";
 
+import { PROTOTYPE_TYPE_STYLES } from "./design-system/prototype-type-styles.ts";
+import type { TypeStyle } from "./design-system/type-styles.ts";
+
 /**
  * Cleanup: what a prototype's code does that its design system already has a word for. It reads the classes written in a file and finds the values that were typed in
  * where a step of the scale, a corner name or a colour token exists (`p-[13px]`, `text-[14px]`, `rounded-[8px]`, `bg-[#dad6d2]`), and says what each would be. Pure: no files, so
@@ -10,7 +13,7 @@ import ts from "typescript";
  */
 
 export type Kind = "colour" | "spacing" | "type" | "radius";
-export type Option = { label: string; replacement: string; note?: string };
+export type Option = { label: string; replacement: string; note?: string; /** Other classes in the same string that the replacement says for itself (a type style sets the line height and spacing), taken out with it. */ drop?: { start: number; end: number; token: string }[] };
 export type Finding = {
   /** The same one found again later: its kind, file, class, and which of that class's in the file it is (not the line, which moves as the file is edited). */
   id: string;
@@ -35,8 +38,9 @@ const SPACING = /^(p|px|py|pt|pr|pb|pl|ps|pe|m|mx|my|mt|mr|mb|ml|ms|me|gap|gap-x
 const COLOUR = /^(bg|text|border|border-[xytrblse]|ring|fill|stroke|outline|divide|from|via|to|decoration|accent|caret|shadow)$/;
 const RADIUS = /^rounded(-(t|r|b|l|s|e|tl|tr|br|bl|ss|se|ee|es))?$/;
 const RADIUS_NAMES: Record<number, string> = { 2: "xs", 4: "sm", 6: "md", 8: "lg", 12: "xl", 16: "2xl", 24: "3xl", 32: "4xl" };
-const SIZE_NAMES: Record<number, string> = { 12: "xs", 14: "sm", 16: "base", 18: "lg", 20: "xl", 24: "2xl", 30: "3xl", 36: "4xl", 48: "5xl", 60: "6xl", 72: "7xl", 96: "8xl", 128: "9xl" };
 /** A class with a value typed in: `[variants:]` `[-]` `utility` `-[value]` `[/opacity]`, at the start of a word. */
+/** The classes beside a size that a type style says for itself: `[variants:]` then the class, found from its start. */
+const SIBLING = /(?<=^|[\s"'`{}(,])((?:[a-z0-9-]+:)*)((?:leading|tracking|font)-[a-z0-9.\[\]-]+)/g;
 const CLASS = /(?<=[\s"'`{}(,])((?:[a-z0-9-]+:)*)(-?)([a-z]+(?:-[a-z]+)*)-\[([^\]\s'"`]+)\](\/\d+)?/g;
 
 /** A length in pixels, from `13px` or `0.5rem`; null for anything else (a variable, a calc). */
@@ -93,7 +97,6 @@ export function scanSource(source: string, file: string, colours: ColourToken[])
   const check = (node: ts.Node) => {
     const start = node.getStart(sf);
     const text = source.slice(start, node.end);
-    const hasLeading = /(^|[\s"'`{}(,])(?:[a-z0-9-]+:)*leading-/.test(text);
     for (const match of text.matchAll(CLASS)) {
       const [token, variants, negative, utility, value, opacity = ""] = match;
       const at = start + match.index;
@@ -132,18 +135,28 @@ export function scanSource(source: string, file: string, colours: ColourToken[])
       } else if (utility === "text" && pixels(value) !== null && /px|rem/.test(value)) {
         const px = pixels(value)!;
         kind = "type";
-        const note = hasLeading ? undefined : "Also sets the line height.";
-        const name = SIZE_NAMES[px];
-        if (name) {
-          // The size's own class also sets a line height: only where this one has its own is it the same look.
-          tier = hasLeading ? "auto" : "choice";
-          options.push({ label: `text-${name}`, replacement: swap(`text-${name}`), note });
-          why = `${px}px is a size of the type scale.`;
-        } else {
-          why = `${px}px isn't a size of the type scale.`;
-          const nearest = Object.keys(SIZE_NAMES).map(Number).sort((a, b) => Math.abs(a - px) - Math.abs(b - px)).slice(0, 2);
-          for (const to of nearest) options.push({ label: `text-${SIZE_NAMES[to]} · ${to}px`, replacement: swap(`text-${SIZE_NAMES[to]}`), note });
+        // What else this text says about its type, in the same string and at the same width: the style sets all of it, so those classes go with the size.
+        const siblings = [...text.matchAll(SIBLING)].filter((one) => one[1] === variants);
+        const has = (name: string) => siblings.some((one) => one[2] === name);
+        const weight = has("font-bold") ? 700 : has("font-semibold") ? 600 : has("font-medium") ? 500 : 400;
+        const marist = has("font-serif") || has("font-book");
+        const drop = siblings
+          .filter((one) => /^(leading-|tracking-|font-(thin|extralight|light|normal|medium|semibold|bold|extrabold|black|sans|serif|book)$)/.test(one[2]))
+          .map((one) => ({ start: start + one.index, end: start + one.index + one[0].length, token: one[0] }));
+        const rank = (style: TypeStyle) => (style.weight === weight ? 0 : 2) + ((style.family === "marist") === marist ? 0 : 1);
+        const exact = PROTOTYPE_TYPE_STYLES.filter((one) => one.size === px).sort((a, b) => rank(a) - rank(b));
+        const sizes = [...new Set(PROTOTYPE_TYPE_STYLES.map((one) => one.size))].sort((a, b) => Math.abs(a - px) - Math.abs(b - px)).slice(0, 2);
+        const near = exact.length ? exact : sizes.map((size) => PROTOTYPE_TYPE_STYLES.filter((one) => one.size === size).sort((a, b) => rank(a) - rank(b))[0]);
+        why = exact.length ? `${px}px is typed in: the type system has ${exact.length === 1 ? "a style" : "styles"} for it.` : `${px}px isn't a size in the type system.`;
+        for (const style of near.slice(0, 3)) {
+          options.push({
+            label: style.label,
+            replacement: swap(style.id),
+            note: `${style.size}/${Math.round((style.lineHeight / 100) * style.size)} · ${style.weight === 400 ? "Regular" : style.weight === 500 ? "Medium" : "Bold"}`,
+            drop,
+          });
         }
+        tier = "choice";
       } else if (COLOUR.test(utility) && hexOf(value)) {
         const rgba = hexOf(value)!;
         kind = "colour";
@@ -180,21 +193,36 @@ export function scanSource(source: string, file: string, colours: ColourToken[])
   return found.sort((a, b) => a.start - b.start);
 }
 
-/** The fixes put into a file's text: each is replaced only where the text is still what it was scanned as (a file that has changed since is left, to be scanned again). */
-export function applyFixes(source: string, fixes: { start: number; end: number; expect: string; replacement: string }[]) {
-  let text = source;
+export type Edit = { start: number; end: number; expect: string; replacement: string };
+export type Fix = { edits: Edit[] };
+
+/** What choosing `option` of a finding changes in the file: its class, and the classes the choice says for itself, each taken out with a space beside it. */
+export function fixOf(source: string, finding: Finding, option: number): Fix | null {
+  const to = finding.options[option];
+  if (!to) return null;
+  const edits: Edit[] = [{ start: finding.start, end: finding.end, expect: finding.token, replacement: to.replacement }];
+  for (const gone of to.drop ?? []) {
+    const before = source[gone.start - 1] === " ";
+    edits.push({ start: before ? gone.start - 1 : gone.start, end: before || source[gone.end] !== " " ? gone.end : gone.end + 1, expect: before ? ` ${gone.token}` : source[gone.end] === " " ? `${gone.token} ` : gone.token, replacement: "" });
+  }
+  return { edits };
+}
+
+/**
+ * The fixes put into a file's text. A fix is all of its edits or none: each is made only where the text is still what it was scanned as (a file that has changed since is
+ * left, to be scanned again), and one that overlaps another already taken is left too. Says which of the fixes were made.
+ */
+export function applyFixes(source: string, fixes: Fix[]) {
   const applied: number[] = [];
   const skipped: number[] = [];
-  const order = fixes.map((fix, at) => ({ fix, at })).sort((a, b) => b.fix.start - a.fix.start);
-  let floor = Infinity;
-  for (const { fix, at } of order) {
-    if (fix.end > floor || source.slice(fix.start, fix.end) !== fix.expect) {
-      skipped.push(at);
-      continue;
-    }
-    text = text.slice(0, fix.start) + fix.replacement + text.slice(fix.end);
-    floor = fix.start;
+  const taken: Edit[] = [];
+  fixes.forEach((fix, at) => {
+    const fits = fix.edits.every((edit) => source.slice(edit.start, edit.end) === edit.expect && !taken.some((one) => edit.start < one.end && one.start < edit.end));
+    if (!fits) return void skipped.push(at);
+    taken.push(...fix.edits);
     applied.push(at);
-  }
+  });
+  let text = source;
+  for (const edit of [...taken].sort((a, b) => b.start - a.start)) text = text.slice(0, edit.start) + edit.replacement + text.slice(edit.end);
   return { text, applied, skipped };
 }

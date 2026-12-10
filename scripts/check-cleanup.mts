@@ -1,6 +1,7 @@
 // Checks what cleanup finds in a prototype's code, and what it says to do: `npx tsx scripts/check-cleanup.mts`.
 import assert from "node:assert/strict";
-import { applyFixes, scanSource } from "../src/lib/cleanup-scan.ts";
+import { applyFixes, fixOf, scanSource } from "../src/lib/cleanup-scan.ts";
+import { PROTOTYPE_TYPE_STYLES, withTypeStyles } from "../src/lib/design-system/prototype-type-styles.ts";
 
 const colours = [
   { name: "light-grey-2", value: "#DAD6D2" },
@@ -35,12 +36,22 @@ assert.equal(by("gap-[13px]").tier, "choice");
 assert.deepEqual(by("gap-[13px]").options.map((one) => one.replacement), ["gap-3", "gap-4"]);
 assert.equal(by("px-[10px]").options.map((one) => one.replacement).join(), "px-2,px-3");
 
-// A size's own class also sets a line height: the same look only where the class has one of its own.
-assert.equal(by("text-[14px]", 0).tier, "choice", "no line height of its own");
-assert.match(by("text-[14px]", 0).options[0].note ?? "", /line height/);
-assert.equal(by("text-[14px]", 1).tier, "auto", "has leading-5");
-assert.equal(by("text-[40px]").tier, "choice");
-assert.deepEqual(by("text-[40px]").options.map((one) => one.replacement), ["text-4xl", "text-5xl"]);
+// A size typed in is offered the type system's styles for it, the one that fits the weight and face first, and takes the line height with it.
+const plain = by("text-[14px]", 0);
+assert.equal(plain.tier, "choice");
+assert.deepEqual(plain.options.map((one) => one.replacement), ["body-sm-regular", "body-sm-medium", "body-sm-bold"], "regular first: nothing says medium");
+assert.equal(plain.options[0].note, "14/18 · Regular");
+assert.equal(plain.options[0].drop?.length, 0);
+const own = by("text-[14px]", 1);
+assert.equal(own.options[0].drop?.map((one) => one.token).join(), "leading-5", "its own line height goes with it");
+// Not a size of the system: the sizes either side, one style each.
+assert.deepEqual(by("text-[40px]").options.map((one) => one.replacement), ["heading-h1", "display-large"]);
+assert.match(by("text-[40px]").why, /isn't a size/);
+assert.equal(by("text-[40px]").options[0].drop?.map((one) => one.token).join(), "leading-[1.5]");
+const bold = scanSource(`export const A = () => <b className="text-sm font-bold lg:text-[14px] lg:font-medium font-serif text-[16px]">x</b>;`, "src/A.tsx", []);
+assert.equal(bold.find((one) => one.token === "lg:text-[14px]")!.options[0].replacement, "lg:body-sm-medium", "the weight at the same width");
+assert.equal(bold.find((one) => one.token === "lg:text-[14px]")!.options[0].drop?.map((one) => one.token).join(), "lg:font-medium", "only what is at that width");
+assert.equal(bold.find((one) => one.token === "text-[16px]")!.options[0].replacement, "heading-h5", "a serif face is Marist");
 
 // A colour nearly a token's is offered, one that is nobody's is not.
 assert.equal(by("hover:bg-[#372d28]").tier, "choice");
@@ -64,11 +75,29 @@ assert.equal(by("text-[14px]", 1).id, "type:src/components/Card.tsx:text-[14px]:
 assert.equal(scanSource(`\n\n${source}`, "src/components/Card.tsx", colours).find((one) => one.token === "p-[16px]")!.id, by("p-[16px]").id, "not by its line");
 
 // Fixes go in from the end; one whose text has changed is left.
-const fixes = ["p-[16px]", "rounded-[8px]"].map((token) => ({ start: by(token).start, end: by(token).end, expect: token, replacement: by(token).options[0].replacement }));
+const fixes = ["p-[16px]", "rounded-[8px]"].map((token) => fixOf(source, by(token), 0)!);
 const done = applyFixes(source, fixes);
 assert.match(done.text, /flex p-4 gap-\[13px\] rounded-lg text-\[14px\]/);
 assert.equal(done.skipped.length, 0);
 const stale = applyFixes(source.replace("p-[16px]", "p-[20px]"), fixes);
 assert.deepEqual(stale.skipped, [0], "the first changed under it");
 assert.match(stale.text, /rounded-lg/);
+// A style takes its siblings with it, with one space, and is all or nothing.
+const typed = fixOf(source, by("text-[40px]"), 0)!;
+const styled = applyFixes(source, [typed]);
+assert.match(styled.text, /<p className="heading-h1 text-\[#372d27\] rounded-\[999px\] -mt-\[8px\]">/);
+const clash = applyFixes(source, [typed, fixOf(source, by("text-[40px]"), 1)!]);
+assert.deepEqual([clash.applied, clash.skipped], [[0], [1]], "two answers for one class: the first");
+const moved = applyFixes(source.replace("leading-[1.5]", "leading-[2]"), [typed]);
+assert.deepEqual(moved.skipped, [0], "a sibling that has changed leaves the whole fix");
+assert.equal(moved.text, source.replace("leading-[1.5]", "leading-[2]"));
+// The classes live in the prototype's stylesheet between markers: added once, replaced in place, nothing else touched.
+const sheet = '@import "x.css";\n.mine { color: red; }\n';
+const once = withTypeStyles(sheet);
+assert.ok(once.startsWith(sheet.trim()), "what the prototype wrote is first, untouched");
+assert.match(once, /@utility heading-h2 \{\n  font-family: var\(--font-serif\);\n  font-size: 28px;\n  line-height: 32px;\n  font-weight: 400;\n  letter-spacing: -0\.02em;\n\}/);
+assert.match(once, /@utility body-sm-bold \{\n  font-family: var\(--font-sans\);\n  font-size: 14px;\n  line-height: 18px;\n  font-weight: 700;/);
+assert.equal(withTypeStyles(once), once, "again is the same");
+assert.equal(withTypeStyles(once.replace("28px", "99px")), once, "a changed block is put back");
+assert.equal(once.match(/@utility /g)?.length, PROTOTYPE_TYPE_STYLES.length);
 console.log("cleanup: ok");

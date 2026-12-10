@@ -6,6 +6,7 @@
  * Left out for now: pictures (kept in the browser, not the project) and components that are not made on the canvas, which are written as a comment where they stand.
  */
 import { fillsOf, type CanvasFrame, type Piece } from "@/lib/canvas-saved";
+import { PROTOTYPE_TYPE_STYLES } from "@/lib/design-system/prototype-type-styles";
 import { restyle, type Context } from "@/lib/tailwind-classes";
 
 type Box = { x: number; y: number; width: number; height: number };
@@ -80,18 +81,25 @@ export function frameMarkup(root: CanvasFrame, given: FrameCode): string {
       const { piece } = node;
       if (piece.kind === "text") {
         const props = piece.props;
-        if (Number(props.size)) css["font-size"] = px(Number(props.size));
-        if (Number(props.weight)) css["font-weight"] = String(Number(props.weight));
-        if (Number(props.lineHeight)) css["line-height"] = String(Number(props.lineHeight) / 100);
-        if (Number(props.letterSpacing)) css["letter-spacing"] = px((Number(props.letterSpacing) / 100) * (Number(props.size) || 24));
-        // Diatype is the page's own face, so a text with none of its own writes nothing; Marist is written by name.
-        if (props.family === "diatype") css["font-family"] = "ABC Diatype";
-        else if (props.family === "marist") css["font-family"] = "ABC Marist";
+        // A text linked to one of the type styles is written as its name: the style is the size, weight, line height, spacing and face.
+        const own: string[] = [];
+        const style = PROTOTYPE_TYPE_STYLES.find((one) => one.id === props.typeStyle);
+        if (style) own.push(style.id);
+        else {
+          if (Number(props.size)) css["font-size"] = px(Number(props.size));
+          if (Number(props.weight)) css["font-weight"] = String(Number(props.weight));
+          if (Number(props.lineHeight)) css["line-height"] = String(Number(props.lineHeight) / 100);
+          if (Number(props.letterSpacing)) css["letter-spacing"] = px((Number(props.letterSpacing) / 100) * (Number(props.size) || 24));
+          // Diatype is the page's own face, so a text with none of its own writes nothing; Marist is written by name.
+          if (props.family === "diatype") css["font-family"] = "ABC Diatype";
+          else if (props.family === "marist") css["font-family"] = "ABC Marist";
+        }
+        if (props.italic) own.push("italic");
         if (typeof props.color === "string") css.color = props.color;
         if (typeof props.align === "string") css["text-align"] = props.align;
         if (Number(props.w)) css.width = px(Number(props.w));
         if (piece.opacity !== undefined && piece.opacity < 1) css.opacity = String(piece.opacity);
-        const classes = [...extra, classesOf(css, ctx)].filter(Boolean).join(" ");
+        const classes = [...extra, ...own, classesOf(css, ctx)].filter(Boolean).join(" ");
         return [`${pad}<p${classes ? ` className="${classes}"` : ""}>${words(String(props.text ?? ""))}</p>`];
       }
       // Another component made on the canvas: used where it stands, placed and sized by the classes it is given (it adds them to its own). The helper writes its

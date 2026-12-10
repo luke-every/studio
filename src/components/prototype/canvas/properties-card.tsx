@@ -8,6 +8,7 @@ import { isMaster, directOf, pictureOf } from "./helpers";
 import { variantLabel } from "@/lib/use-variants";
 import { STUDIO_CANVAS } from "@/lib/design-system/components";
 import { typeStylesNow } from "@/lib/design-system/type-styles";
+import { PROTOTYPE_TYPE_STYLES } from "@/lib/design-system/prototype-type-styles";
 import { TYPE_SIZES } from "@/lib/design-system/type-scale";
 import { ExportSetting } from "@/lib/canvas-saved";
 import { detectLayout } from "@/lib/canvas-layout";
@@ -155,7 +156,7 @@ export function PropertiesCard({ componentProps, alignSelected, at, bunch, cardW
               image={piece.kind === "image" ? { fit: piece.props.fit === "fit" || piece.props.fit === "stretch" ? piece.props.fit : "fill", onFit: (fit) => setPieces((all) => all.map((one) => (copyKey("stage", one.id) === selected ? { ...one, props: { ...one.props, fit } } : one))), onReplace: (file) => replaceImage(selected, file) } : undefined}
               text={piece.kind === "text" ? { size: Number(piece.props.size) || 24, typeStyle: typeof piece.props.typeStyle === "string" ? piece.props.typeStyle : undefined, sizeVar: typeof piece.props.sizeVar === "string" ? piece.props.sizeVar : undefined, weight: Number(piece.props.weight) || 400, color: String(piece.props.color ?? "#111111"), align: (piece.props.align as TextStyle["align"]) ?? "left", italic: !!piece.props.italic, decoration: typeof piece.props.decoration === "string" && piece.props.decoration ? piece.props.decoration : undefined, textShadow: typeof piece.props.textShadow === "string" && piece.props.textShadow ? piece.props.textShadow : undefined, family: piece.props.family ? String(piece.props.family) : undefined, lineHeight: Number(piece.props.lineHeight) || undefined, letterSpacing: Number(piece.props.letterSpacing) || undefined } : undefined}
               onText={(patch) => styleText(selected, patch)}
-              typeStyles={cloud?.slug === STUDIO_CANVAS ? typeStylesNow() : undefined}
+              typeStyles={cloud?.slug === STUDIO_CANVAS ? typeStylesNow() : PROTOTYPE_TYPE_STYLES}
               sizeTokens={cloud?.slug === STUDIO_CANVAS ? TYPE_SIZES.map((px) => ({ name: `text-${px}`, value: `--fs-${px}`, px })) : undefined}
               x={spot.x - origin.x}
               y={spot.y - origin.y}

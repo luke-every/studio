@@ -100,3 +100,11 @@ const faced = (family?: string) => frameMarkup(card, { frames: [card], pieces: [
 assert.match(faced("marist"), /font-book\b/, faced("marist"));
 assert.doesNotMatch(faced(), /font-(sans|book)\b/, faced());
 console.log("faces: ok");
+
+// A text linked to a type style is written as its name, with none of the loose values the style stands for; italic is a class of its own.
+const styled = (props: Record<string, unknown>) => frameMarkup(card, { frames: [card], pieces: [{ ...title, props: { ...title.props, ...props } }], boxOf: (piece) => boxes[piece.id], scale, ctx: { colours: [] } });
+const linkedText = styled({ typeStyle: "heading-h2", size: 28, weight: 400, lineHeight: 114, letterSpacing: -2, family: "marist", italic: true });
+assert.match(linkedText, /className="[^"]*\bheading-h2\b[^"]*\bitalic\b/, linkedText);
+assert.doesNotMatch(linkedText, /text-\[|font-book|font-normal|leading-|tracking-/, linkedText);
+assert.match(styled({ typeStyle: "not-a-style", size: 28 }), /text-\[28px\]/, "a name the system doesn't have keeps its values");
+console.log("type styles: ok");

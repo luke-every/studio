@@ -3,11 +3,14 @@ import "server-only";
 import { readdir, readFile, rename, stat, writeFile } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 
-import { applyFixes, scanSource, type Finding } from "@/lib/cleanup-scan";
+import { applyFixes, fixOf, scanSource, type Finding, type Fix } from "@/lib/cleanup-scan";
 
 import { PRODUCTION } from "@/lib/paths.mjs";
 
+import { PROTOTYPE_TYPE_STYLES } from "@/lib/design-system/prototype-type-styles";
+
 import { designTokens } from "./design-system";
+import { installTypeStyles } from "./type-styles-install";
 import { readStudioFile, updateStudioFile, workingFolder } from "./local-prototypes";
 import { recordWrite } from "./written-history";
 
@@ -103,22 +106,22 @@ export async function applyCleanup(slug: string, chosen: { id: string; option: n
   const folder = workingFolder(slug);
   const colours = await designTokens(slug);
   const wanted = new Map(chosen.map((one) => [one.id, one.option]));
-  const byFile = new Map<string, { finding: Finding; replacement: string }[]>();
+  const byFile = new Map<string, { finding: Finding; fix: Fix }[]>();
   const names = await filesOf(join(folder, "src"), folder);
   const copied = await copiedAt(folder, names);
   for (const file of names) {
     const source = await readFile(join(folder, file), "utf8").catch(() => "");
     for (const finding of await ownFindings(folder, copied, file, source, scanSource(source, file, colours))) {
       const option = wanted.get(finding.id);
-      const to = option === undefined ? undefined : finding.options[option];
-      if (to) byFile.set(file, [...(byFile.get(file) ?? []), { finding, replacement: to.replacement }]);
+      const fix = option === undefined ? null : fixOf(source, finding, option);
+      if (fix) byFile.set(file, [...(byFile.get(file) ?? []), { finding, fix }]);
     }
   }
   const files: { path: string; before: string; after: string }[] = [];
   const applied: string[] = [];
   for (const [file, list] of byFile) {
     const before = await readFile(join(folder, file), "utf8");
-    const done = applyFixes(before, list.map(({ finding, replacement }) => ({ start: finding.start, end: finding.end, expect: finding.token, replacement })));
+    const done = applyFixes(before, list.map((one) => one.fix));
     if (!done.applied.length) continue;
     // Written whole and then moved into place, so a file is never left half written.
     await writeFile(`${join(folder, file)}.tmp`, done.text);
@@ -126,6 +129,8 @@ export async function applyCleanup(slug: string, chosen: { id: string; option: n
     files.push({ path: file, before, after: done.text });
     applied.push(...done.applied.map((at) => list[at].finding.id));
   }
+  // A type style is a class the prototype's stylesheet has to define: it is put there before what uses it is drawn.
+  if (files.some((one) => PROTOTYPE_TYPE_STYLES.some((style) => one.after.includes(style.id)))) await installTypeStyles(folder);
   await recordWrite(folder, files);
   return { applied, left: chosen.filter((one) => !applied.includes(one.id)).map((one) => one.id) };
 }
