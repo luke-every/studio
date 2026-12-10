@@ -1,9 +1,9 @@
 "use client";
 
-import qrcode from "qrcode-generator";
 import { useMemo, useSyncExternalStore } from "react";
 
 import { QrSkeleton } from "@/components/prototype/qr-skeleton";
+import { qrPath } from "@/lib/qr";
 
 /**
  * A QR code for this very page, so a phone that scans it opens the shared prototype; it sits in the Open menu. Themed with the `--qr-*` tokens.
@@ -26,18 +26,7 @@ export function ShareQr({ setup }: { setup?: string }) {
     },
     () => "",
   );
-  const { size, path } = useMemo(() => {
-    if (!href) return { size: 0, path: "" };
-    const code = qrcode(0, "M");
-    code.addData(href);
-    code.make();
-    const size = code.getModuleCount();
-    let path = "";
-    for (let row = 0; row < size; row++) {
-      for (let col = 0; col < size; col++) if (code.isDark(row, col)) path += `M${col} ${row}h1v1h-1z`;
-    }
-    return { size, path };
-  }, [href]);
+  const { size, path } = useMemo(() => (href ? qrPath(href) : { size: 0, path: "" }), [href]);
 
   return (
     <div className="flex flex-col items-center gap-1.5 px-2 pb-2">

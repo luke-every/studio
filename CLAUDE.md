@@ -156,6 +156,7 @@ not a partition of it, so the team page always lists everything.
   its history. `?v=v0.2` opens a particular version.
 - `/p/<slug>/<version>` — the prototype's own files, outside the door.
 - `/r/<slug>/<request>?k=<key>` — a review request, for the person asked: the share view in review mode, no nav. The key is theirs alone and says who they are; no password, no sign-in.
+- `/phone` — where a phone lands from the Add to phone code in the Mac app's Settings: add the Mac's studio to the home screen, which then opens on Live ("Live on your Mac"). On a phone a Live tile opens the prototype full screen (`/prototypes/<slug>?phone=1`) with a handle at the edge for the rest.
 
 The top bar is the Every Studio logo (a square with an E), then Home (a menu of teams) or breadcrumbs, and on the right search, notifications and the user menu. There is no settings page.
 
@@ -198,7 +199,7 @@ Full detail in `docs/registry.md`. The rules that must not be violated:
 9. **The studio is signed into with GitHub; nobody else signs in.** The deployed studio's door is Sign in with GitHub
    (`src/lib/session.ts`, `src/app/api/auth`), for the designers who work in it. Someone not yet in asks to join and is
    let in from the notifications (`people/access.json`); being in is being able to open the content repository, or having
-   been let in. The Mac app has no door: its studio runs with the app's own GitHub sign-in, which says who you are. Who
+   been let in. The Mac app has no door: its studio runs with the app's own GitHub sign-in, which says who you are. Reached from another device on the Wi-Fi, it lets in only a phone given a pass by the Add to phone code (`src/lib/phone-pass.ts`). Who
    you are is your GitHub account, found in `people/directory.json` by its `github` field, else by name. Everyone else
    (share, review and copy links) never signs in: authorship there is a name, chosen on the first comment, and a review
    link carries a key of its own. There is no password: its old value is the studio's key (`STUDIO_LINK_KEY`), which

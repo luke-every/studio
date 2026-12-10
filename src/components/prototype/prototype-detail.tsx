@@ -17,6 +17,7 @@ import { IconButton } from "@/components/ui/button";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 
 import { LanguageMenu } from "@/components/prototype/language-menu";
+import { PhoneHandle } from "@/components/prototype/phone-handle";
 import { setLanguage } from "@/lib/use-language";
 import { useLiveParam } from "@/components/prototype/use-live-param";
 import { ViewMenu } from "@/components/prototype/view-menu";
@@ -272,9 +273,11 @@ export function PrototypeDetail({ prototype }: { prototype: Prototype }) {
   const [focusChoice, setFocus] = useState(false);
   // Command-period, as in Figma: everything but the prototype goes, and comes back the same way.
   const [bare, setBare] = useState(false);
-  const focus = focusChoice || showingFlow || bare;
+  // `?phone=1` (a tile on Live, on a phone): the prototype alone, filling the screen, with a handle at the edge for everything else.
+  const phone = useUrlParam("phone") !== null;
+  const focus = focusChoice || showingFlow || bare || phone;
   // Full screen is the prototype alone: no bar, no controls, no pins. Command-period is the same without leaving the window.
-  const hideAll = bare || focusChoice;
+  const hideAll = bare || focusChoice || phone;
   // The nav is the shell's, so it is told through the document: it slides up out of the way while the page below grows into its place.
   useEffect(() => {
     document.documentElement.toggleAttribute("data-fullscreen", focus);
@@ -539,6 +542,18 @@ export function PrototypeDetail({ prototype }: { prototype: Prototype }) {
           bottom={options ? <VariantsDropdown label={variantsLabel}>{options}</VariantsDropdown> : undefined}
         />
         </WithWorkflow>
+        {phone ? (
+          <PhoneHandle
+            title={`${prototype.name} · ${selected.live ? "Live" : selected.version}`}
+            onBack={goBack}
+            onReload={() => setReload((count) => count + 1)}
+            safariUrl={address}
+          >
+            {prototype.versions.length > 1 ? versionMenu : null}
+            {selected.live ? <LanguageMenu /> : null}
+            {options}
+          </PhoneHandle>
+        ) : null}
         {deletingPage ? (
           <DialogForm
             title={`Delete “${deletingPage.name}”?`}

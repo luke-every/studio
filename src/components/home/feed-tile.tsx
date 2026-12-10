@@ -16,15 +16,21 @@ import { TilePicture } from "./tile-picture";
  * prototype itself, running but untouchable, until that picture exists.
  * Everything opens the prototype.
  */
-export function FeedTile({ prototype, priority = false }: { prototype: Prototype; priority?: boolean }) {
-  const href = `/prototypes/${prototype.slug}`;
+export function FeedTile({ prototype, priority = false, href = `/prototypes/${prototype.slug}`, instant = false }: {
+  prototype: Prototype;
+  priority?: boolean;
+  /** Where it opens, when not its page as usual (Live, on a phone: the prototype full screen). */
+  href?: string;
+  /** Opened with no skeleton in front of it (see use-pending-path). */
+  instant?: boolean;
+}) {
   // A project with no prototype in it yet has no picture to show: a box with the canvas icon stands in.
   const blank = !!prototype.current.blank;
   // A working copy running on this machine says so where the version would be.
   const live = !!prototype.current.live;
 
   return (
-    <article className="flex min-w-0 flex-col gap-4">
+    <article data-instant={instant || undefined} className="flex min-w-0 flex-col gap-4">
       <Link
         href={href}
         aria-label={prototype.name}

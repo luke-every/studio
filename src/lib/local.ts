@@ -2,17 +2,9 @@ import "server-only";
 
 import type { NextRequest } from "next/server";
 
-/**
- * Whether this is the studio running on somebody's machine (working copies, dev servers, the terminal) and not a deployment.
- *
- * Said outright when it can be: `STUDIO_LOCAL=1` (what the desktop app sets) or `STUDIO_LOCAL=0`. Left unsaid, it is the old
- * rule, "not a production build", so `npm run dev` still works with nothing set. On Vercel it is never on, whatever else is set.
- */
-export const workingCopiesOn = () => {
-  if (process.env.VERCEL) return false;
-  if (process.env.STUDIO_LOCAL) return process.env.STUDIO_LOCAL === "1";
-  return process.env.NODE_ENV !== "production";
-};
+import { workingCopiesOn } from "./local-mode";
+
+export { workingCopiesOn };
 
 /**
  * Whether a request may use a route that only exists on this machine: this must be the local studio, and a browser that says where

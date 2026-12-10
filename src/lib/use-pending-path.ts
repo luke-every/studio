@@ -22,6 +22,8 @@ export function usePendingPath() {
       if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
       if (!(link instanceof HTMLAnchorElement) || (link.target && link.target !== "_self") || link.hasAttribute("download")) return;
+      // A switch that must feel instant (the phone's tabs): no skeleton in front of it, the page it is on stays until the next is there.
+      if (link.closest("[data-instant]")) return;
       const to = new URL(link.href);
       if (to.origin !== window.location.origin || to.pathname === window.location.pathname || !STUDIO_PAGE.test(to.pathname)) return;
       setPending({ from: window.location.pathname, to: to.pathname });

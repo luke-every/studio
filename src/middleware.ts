@@ -1,5 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 
+import { workingCopiesOn } from "@/lib/local-mode";
+import { hasPhonePass, ON_THIS_MAC, PHONE_COOKIE } from "@/lib/phone-pass";
 import { doorOn, openSession, SESSION_COOKIE } from "@/lib/session";
 
 /**
@@ -52,6 +54,17 @@ export async function middleware(request: NextRequest) {
     // A copy document to read, by a share link's signed token: one version, no sign-in.
     pathname.startsWith("/d/") ||
     pathname === "/favicon.ico";
+
+  // The studio on a Mac, reached from another device on the Wi-Fi (a phone): only one given a pass by the Mac's Add to phone code. Its
+  // pages and its API both; what a prototype's page loads from here, and the code's own landing, stay open as for everyone.
+  if (workingCopiesOn() && !ON_THIS_MAC.has(request.nextUrl.hostname)) {
+    const open = pathname === "/phone" || pathname === "/api/phone/pair" || (exempt && !pathname.startsWith("/api/"));
+    if (!open && !(await hasPhonePass(request.cookies.get(PHONE_COOKIE)?.value))) {
+      if (pathname.startsWith("/api/")) return new NextResponse("Not found.", { status: 404 });
+      return NextResponse.redirect(new URL("/phone?locked=1", request.url));
+    }
+    return NextResponse.next();
+  }
 
   if (exempt) return NextResponse.next();
 

@@ -6,6 +6,7 @@ import { ModalStep, MotionStepModal } from "@/components/motion";
 import { Button, IconButton } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { useDesktopApp, type UpdateResult } from "@/lib/desktop-app";
+import { qrPath } from "@/lib/qr";
 import { blockedMessage, usePush } from "@/lib/use-push";
 import { signOut, useAccount, useCanSignOut } from "@/lib/use-account";
 import { useUser } from "@/lib/use-user";
@@ -132,6 +133,45 @@ function AppUpdateRows() {
       <UpdateRow label="App" version={studioApp.version} update={studioApp.update} />
       <UpdateRow label="Conventions" version={studioApp.conventions} update={studioApp.updateConventions} />
     </>
+  );
+}
+
+/**
+ * Add to phone, in the Mac app: a code a phone's camera opens this studio with, over the Wi-Fi, letting that phone in (see
+ * lib/phone-pass). A fresh one each time it is shown, since a code runs out after a few minutes.
+ */
+function PhoneRow() {
+  const studioApp = useDesktopApp();
+  const [code, setCode] = useState<{ url: string; name: string } | { error: string } | "loading" | null>(null);
+
+  const show = async () => {
+    setCode("loading");
+    const response = await fetch("/api/phone/code", { cache: "no-store" }).catch(() => null);
+    const answer = (await response?.json().catch(() => null)) as { url: string; name: string } | { error: string } | null;
+    setCode(answer ?? { error: "The studio didn't answer. Try again." });
+  };
+
+  if (!studioApp) return null;
+  const qr = code && typeof code === "object" && "url" in code ? qrPath(code.url) : null;
+  return (
+    <div className={block}>
+      <div className={row}>
+        <span className="text-14 text-foreground">Add to phone</span>
+        {code === null ? <Button onClick={() => void show()}>Show code</Button> : null}
+      </div>
+      {code === "loading" ? <p className="text-12 text-foreground-muted">Making a code</p> : null}
+      {code && typeof code === "object" && "error" in code ? <p className="text-12 text-destructive">{code.error}</p> : null}
+      {qr ? (
+        <div className="flex items-center gap-4">
+          <div className="shrink-0 rounded-[var(--r-control)] bg-[var(--qr-bg)] p-2 text-[var(--qr-fg)]">
+            <svg viewBox={`0 0 ${qr.size} ${qr.size}`} role="img" aria-label="Code to open Studio on your phone" shapeRendering="crispEdges" className="size-32">
+              <path d={qr.path} fill="currentColor" />
+            </svg>
+          </div>
+          <p className="text-12 text-foreground-muted">Scan with your phone&rsquo;s camera, on the same Wi-Fi as this Mac. It works for 10 minutes.</p>
+        </div>
+      ) : null}
+    </div>
   );
 }
 
@@ -294,6 +334,7 @@ export function SettingsBody() {
       </Group>
       <Group title="Studio">
         <AppUpdateRows />
+              <PhoneRow />
         <VersionRow />
       </Group>
       {process.env.NODE_ENV !== "production" ? (
@@ -338,6 +379,7 @@ export function SettingsDialog({ open, onClose }: { open: boolean; onClose: () =
                 </button>
               ) : null}
               <AppUpdateRows />
+              <PhoneRow />
               <VersionRow />
             </Group>
           </div>

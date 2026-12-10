@@ -23,16 +23,21 @@ import { UserMenu } from "./user-menu";
  * top of the window while the page scrolls under it. Search is a button that
  * opens a floating search over the page.
  */
+/** The pages the phone's tab bar goes to. */
+export const isTabPage = (pathname: string) => ["/", "/live", "/search", "/notifications", "/me"].includes(pathname);
+
 export function TopNav({ feed, actions, hiddenOnDesktop = false }: { feed: ActivityFeed; actions: ShellActions; hiddenOnDesktop?: boolean }) {
   const pathname = usePathname();
   const atHome = pathname === "/" || pathname === "/pulse" || pathname === "/storybook" || pathname === "/design-qa" || pathname === "/components";
   const onPrototype = pathname.startsWith("/prototypes/");
+  // On a phone the tab bar is the way around a tab's page, so its row with the logo isn't drawn there; pages under a tab keep it.
+  const tabPage = isTabPage(pathname);
   // Starting a prototype is something the helper on this machine does, so the button is only there when it is reachable.
   const starts = useStarts();
 
   return (
     <header className={`${hiddenOnDesktop ? "lg:hidden " : ""}sticky top-0 z-[var(--z-sticky)] bg-background max-lg:in-data-fullscreen:hidden lg:transition-[translate,margin] lg:duration-[var(--dur-standard)] lg:ease-[var(--curve-standard)] lg:in-data-fullscreen:-mt-[var(--nav-height)] lg:in-data-fullscreen:-translate-y-full`}>
-      <div className="flex h-[var(--nav-height)] items-center justify-between gap-3 px-4 sm:px-6">
+      <div className={`flex h-[var(--nav-height)] items-center justify-between gap-3 px-4 sm:px-6 ${tabPage ? "max-sm:hidden" : ""}`}>
         <div className="flex min-w-0 items-center gap-4 justify-self-start">
           <Link href="/" aria-label="Studio home" className="shrink-0">
             <Logo />
