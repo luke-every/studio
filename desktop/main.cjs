@@ -255,7 +255,7 @@ async function update(win) {
 
     const changed = (await git("diff", "--name-only", was, next)).split("\n").filter(Boolean);
     const back = win.webContents.getURL();
-    await win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(loadingPage())}`);
+    await win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(LOADING)}`);
     const say = sayIn(win);
     say("Updating", `${changed.length} ${changed.length === 1 ? "file" : "files"} changed`);
     await stopAll();
@@ -286,16 +286,7 @@ async function update(win) {
 }
 
 /** The page shown while the studio starts or updates: a bar, and words only when something went wrong (what, and what to do). */
-/** The studio's star (src/lib/star/star.mjs), to put inline in the loading page: once the studio is on disk, which it isn't on the very first start. */
-function starScript() {
-  try {
-    return fs.readFileSync(join(STUDIO, "src", "lib", "star", "star.mjs"), "utf8").replace(/^export function/m, "function");
-  } catch {
-    return "";
-  }
-}
-
-const loadingPage = () => `<!doctype html><meta charset="utf-8"><title>Studio</title>
+const LOADING = `<!doctype html><meta charset="utf-8"><title>Studio</title>
 <style>
   :root { color-scheme: light dark; font: 13px/20px -apple-system, system-ui, sans-serif; }
   body { margin: 0; height: 100vh; display: grid; place-items: center; background: Canvas; color: CanvasText; user-select: none; }
@@ -307,21 +298,11 @@ const loadingPage = () => `<!doctype html><meta charset="utf-8"><title>Studio</t
   .failed p { display: block; }
   .bar i { display: block; width: 40%; height: 100%; background: CanvasText; opacity: 0.56; animation: go 1.2s ease-in-out infinite; }
   .failed .bar { display: none; }
-  #star { width: 96px; height: 96px; }
-  .starred .bar, .failed #star { display: none; }
   @keyframes go { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
   @media (prefers-reduced-motion: reduce) { .bar i { animation: none; width: 100%; opacity: 0.24; } }
 </style>
-<main><canvas id="star" hidden></canvas><div class="bar"><i></i></div><p id="line">Opening Studio</p><p id="more"></p></main>
+<main><div class="bar"><i></i></div><p id="line">Opening Studio</p><p id="more"></p></main>
 <script>
-  // The star turns in place of the bar, when the studio is there to lend it; a failure shows the words alone.
-  ${starScript()}
-  if (typeof mountStar === "function") {
-    const star = document.getElementById("star");
-    star.hidden = false;
-    if (mountStar(star)) document.body.classList.add("starred");
-    else star.hidden = true;
-  }
   window.say = (text, more, failed) => {
     document.getElementById("line").textContent = text;
     document.getElementById("more").textContent = more || "";
@@ -466,7 +447,7 @@ app.on("second-instance", () => {
 app.whenReady().then(async () => {
   fs.mkdirSync(LOGS, { recursive: true });
   const win = makeWindow();
-  await win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(loadingPage())}`);
+  await win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(LOADING)}`);
   const say = sayIn(win);
   try {
     env = {
@@ -487,7 +468,7 @@ app.whenReady().then(async () => {
     await setUpStudio(say);
     Object.assign(env, await setup.setUp(win, env));
     if (fs.existsSync(SETTINGS)) fs.copyFileSync(SETTINGS, join(STUDIO, ".env.local"));
-    if (!win.webContents.getURL().startsWith("data:")) await win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(loadingPage())}`);
+    if (!win.webContents.getURL().startsWith("data:")) await win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(LOADING)}`);
     studioUrl = await startStudio(say);
     if (!win.isDestroyed()) await win.loadURL(studioUrl);
   } catch (error) {
