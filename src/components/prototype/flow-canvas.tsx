@@ -1666,7 +1666,9 @@ export function FlowCanvas({
       else void pickHolding(id, pick(event.clientX, event.clientY, event.metaKey || event.ctrlKey, true));
     } else {
       lastTap.current = { id, at: now };
-      void pickHolding(id, pick(event.clientX, event.clientY, event.metaKey || event.ctrlKey));
+      // A component's original is its frame, as in Figma: the first tap picks that (its padding, layout and size are there), and a second goes into what it holds.
+      if (isMaster(pieceByKey(id)) && enteredNow.current !== id && !(event.metaKey || event.ctrlKey)) void enterFork(id);
+      else void pickHolding(id, pick(event.clientX, event.clientY, event.metaKey || event.ctrlKey));
       void inspectAt(event.clientX, event.clientY);
     }
   };
