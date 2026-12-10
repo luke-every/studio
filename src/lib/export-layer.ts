@@ -149,6 +149,19 @@ function pictureBackgroundsAsImages(root: HTMLElement) {
 export async function exportLayer(world: HTMLElement, rect: Rect, unit: number, name: string, setting: ExportSetting, swaps = new Map<string, string>()) {
   const size = parseSize(setting.size);
   if (!size) throw new Error("Not a size.");
+  const blob = await drawLayer(world, rect, unit, setting, swaps);
+  // A browser that can't write the format (Safari has no WebP) hands back a PNG: the file says what it is.
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = fileName(name, size, EXTENSIONS[blob.type] ?? "png");
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
+}
+
+/** What `exportLayer` saves, as a picture to send somewhere else (a prototype's thumbnail). */
+export async function drawLayer(world: HTMLElement, rect: Rect, unit: number, setting: ExportSetting, swaps = new Map<string, string>()): Promise<Blob> {
+  const size = parseSize(setting.size);
+  if (!size) throw new Error("Not a size.");
   const scale = size.kind === "x" ? size.value : size.kind === "w" ? size.value / (rect.width * unit) : size.value / (rect.height * unit);
   const perUnit = scale * unit;
   // Where the world is on screen, to say which of its layers are in the box.
@@ -202,10 +215,5 @@ export async function exportLayer(world: HTMLElement, rect: Rect, unit: number, 
   }
   const blob = await new Promise<Blob | null>((done) => target.toBlob(done, MIME[setting.format], setting.quality / 100));
   if (!blob) throw new Error("No picture.");
-  // A browser that can't write the format (Safari has no WebP) hands back a PNG: the file says what it is.
-  const link = document.createElement("a");
-  link.href = URL.createObjectURL(blob);
-  link.download = fileName(name, size, EXTENSIONS[blob.type] ?? "png");
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
+  return blob;
 }

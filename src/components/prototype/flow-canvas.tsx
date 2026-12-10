@@ -32,7 +32,7 @@ import type { ContentUi } from "./content-layer";
 import type { Where } from "@/lib/content";
 import type { EditComponent } from "./use-fork";
 import { keepOriginal, originalSwaps } from "@/lib/canvas-originals";
-import { exportLayer } from "@/lib/export-layer";
+import { drawLayer, exportLayer } from "@/lib/export-layer";
 import { type AlignMode, type MultiPatch, type MultiTarget, type TextStyle } from "./frame-panel";
 import { stageOf } from "@/lib/design-system/components";
 import { createHoverStore } from "@/lib/hover-store";
@@ -43,7 +43,7 @@ import { childrenIn } from "@/lib/page-tree";
 import { useVariants } from "@/lib/use-variants";
 import { usePinWatch } from "./use-pin-watch";
 import { useStudioActions } from "@/lib/data/studio-store";
-import { COMMENT_CURSOR, NOTE_CURSOR, SCREEN_SCALE, EDGE_GRIP, PROPERTIES_MIN, PROPERTIES_MAX, PROPERTIES_KEY, LAYERS_MIN, LAYERS_MAX, LAYERS_KEY, whole, STICKY_SIZE, GAP, LABEL_HEIGHT, DEVICE_GAP, FLOW_NOTE_GAP, NOTE_ROOM, NOTE_TEXT, flowSectionHeight, ISOLATE_WIDTHS, MIN_ZOOM, MAX_ZOOM, INSET, DOUBLE_CLICK_ZOOM, SETTLE_MS, INTERACT_MS, DOUBLE_TAP_MS } from "./canvas/constants";
+import { COMMENT_CURSOR, NOTE_CURSOR, SCREEN_SCALE, EDGE_GRIP, PROPERTIES_MIN, PROPERTIES_MAX, PROPERTIES_KEY, LAYERS_MIN, LAYERS_MAX, LAYERS_KEY, whole, STICKY_SIZE, GAP, LABEL_HEIGHT, DEVICE_GAP, FLOW_NOTE_GAP, NOTE_ROOM, NOTE_TEXT, flowSectionHeight, ISOLATE_WIDTHS, MIN_ZOOM, MAX_ZOOM, INSET, DOUBLE_CLICK_ZOOM, SETTLE_MS, INTERACT_MS, DOUBLE_TAP_MS, THUMB_ASPECT, THUMB_PIXELS } from "./canvas/constants";
 import { isMaster, isPiece, pieceDevice, directOf, onVersion, pieceScreen, pictures, componentRoots, Box, GroupBase, Move, View, byIdOf, groupByParent, stateThrough, clipThrough, type Snap, type Area, type Chosen, type MenuItem, type CanvasDrag } from "./canvas/helpers";
 import { FrameHandlers, FrameBox, TextHandlers, NO_PAGE, TextBox, ComponentBox } from "./canvas/layer-boxes";
 import { CameraLayer } from "./canvas/camera-layer";
@@ -1150,6 +1150,27 @@ export function FlowCanvas({
     // The pictures as they were dropped, where they were kept, in place of the shrunk ones the canvas draws.
     const swaps = await originalSwaps(pictures);
     for (const setting of settings) await exportLayer(world, rect, 1 / SCREEN_SCALE, name, setting, swaps);
+  };
+  /**
+   * Set as thumbnail: the top of a screen (or a frame), a phone's shape as a tile is, drawn as `exportLayer` draws and kept as the prototype's picture on
+   * this Mac in place of the one the studio takes (see `local-preview.ts`). Only for a working copy: a pushed version's picture is made when it is pushed.
+   */
+  const setThumbnail = async (rect: { x: number; y: number; width: number; height: number }) => {
+    const world = worldEl.current;
+    if (!world || !cloud) return;
+    notify("Setting the thumbnail");
+    try {
+      const height = Math.min(rect.height, Math.round(rect.width * THUMB_ASPECT));
+      const picture = await drawLayer(world, { ...rect, height }, 1 / SCREEN_SCALE, { id: "thumbnail", size: `${THUMB_PIXELS}w`, format: "jpeg", quality: 80 }, await originalSwaps(pictures));
+      const form = new FormData();
+      form.set("slug", cloud.slug);
+      form.set("file", picture, "thumbnail.jpg");
+      const sent = (await fetch("/api/thumbnail", { method: "POST", body: form }).then((response) => response.json()).catch(() => null)) as { ok: boolean; error?: string } | null;
+      if (sent?.ok) notify("Thumbnail set");
+      else notify(sent?.error ?? "The studio didn't answer. Try again.", true);
+    } catch {
+      notify("That screen couldn't be drawn. Try again once it has loaded.", true);
+    }
   };
   // Twice on a flow screen's bottom edge: the whole page is shown; twice again, a phone's height.
   const expandScreen = (key: string) => {
@@ -2468,7 +2489,17 @@ export function FlowCanvas({
 
     const linkId = one && isFlow(one) ? one.id : keys.length === 1 && !held.length && pieceByKey(keys[0])?.kind === "state" ? pieceByKey(keys[0])!.id : undefined;
     const noteKey = !viewOnly && keys.length === 1 && !held.length && pieceByKey(keys[0])?.kind === "state" ? keys[0] : undefined;
-    const link: MenuItem[] = [...(linkId ? [{ label: "Copy link", run: () => copyDeepLink(linkId) }] : []), ...(noteKey ? [{ label: pieceByKey(noteKey)?.story ? "Edit note" : "Add note", run: () => setNoting(noteKey) }] : [])];
+    // One screen or one frame, on a working copy: it can be the prototype's thumbnail.
+    const thumbKey = keys.length === 1 && !held.length && (copyOf.has(keys[0]) || pieceByKey(keys[0])?.kind === "state") ? keys[0] : undefined;
+    const thumbRect = !recordable || viewOnly || !cloud ? undefined : thumbKey ? (() => {
+      const piece = pieceByKey(thumbKey);
+      return { ...at(thumbKey), width: piece ? piece.width * SCREEN_SCALE : widthOf(thumbKey), height: piece ? piece.height * SCREEN_SCALE : heightOf(thumbKey) };
+    })() : one && !one.shape && !one.section ? { x: one.x, y: one.y, width: one.width, height: one.height } : undefined;
+    const link: MenuItem[] = [
+      ...(linkId ? [{ label: "Copy link", run: () => copyDeepLink(linkId) }] : []),
+      ...(noteKey ? [{ label: pieceByKey(noteKey)?.story ? "Edit note" : "Add note", run: () => setNoting(noteKey) }] : []),
+      ...(thumbRect ? [{ label: "Set as thumbnail", run: () => void setThumbnail(thumbRect) }] : []),
+    ];
 
     const flowScreen = keys.length === 1 && !held.length && isFlowScreen(keys[0]) ? keys[0] : undefined;
     if (flowScreen) {

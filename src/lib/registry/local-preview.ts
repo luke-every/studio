@@ -55,10 +55,23 @@ function retake(slug: string) {
     .finally(() => waiting.delete(slug));
 }
 
-/** The working copy's picture, if there is one yet; one older than REFRESH_MS, or none, is taken again meanwhile. */
+/** Beside the picture when it was chosen by hand (Set as thumbnail on the canvas): it is kept, never taken again over it. */
+const chosenOf = (slug: string) => join(workingFolder(slug), ".studio", "preview-chosen");
+
+/** Keeps a picture chosen on the canvas as the working copy's thumbnail, in place of the one the studio takes. */
+export async function setLocalPicture(slug: string, jpeg: Buffer) {
+  const out = pictureOf(slug);
+  await mkdir(join(out, ".."), { recursive: true });
+  await writeFile(chosenOf(slug), "");
+  await writeFile(`${out}.part`, jpeg);
+  await rename(`${out}.part`, out);
+}
+
+/** The working copy's picture, if there is one yet; one older than REFRESH_MS, or none, is taken again meanwhile, unless it was chosen by hand. */
 export async function localPicture(slug: string) {
   const path = pictureOf(slug);
   const made = await stat(path).catch(() => null);
-  if (!made || Date.now() - made.mtimeMs > REFRESH_MS) retake(slug);
+  const chosen = made ? await stat(chosenOf(slug)).catch(() => null) : null;
+  if (!chosen && (!made || Date.now() - made.mtimeMs > REFRESH_MS)) retake(slug);
   return made ? readFile(path).catch(() => null) : null;
 }

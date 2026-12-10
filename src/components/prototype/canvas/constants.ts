@@ -130,3 +130,7 @@ export const GIVE_UP_MS = 6000;
 
 /** The tallest a page is drawn, so one that grows with its window can't grow without end. */
 export const MAX_PAGE = 12000;
+
+/** A prototype's thumbnail, as the studio takes it (see `local-preview.ts`): a phone's shape (390 by 844), 480 pixels wide. */
+export const THUMB_ASPECT = 844 / 390;
+export const THUMB_PIXELS = 480;
