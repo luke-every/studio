@@ -1781,8 +1781,9 @@ export function FlowCanvas({
     const rect = stage?.getBoundingClientRect();
     if (!stage || !rect) return;
     const by = stage.offsetWidth ? rect.width / stage.offsetWidth : 1;
-    // What is inside counts too: a fixed or absolute element (a site header) takes no room in the stage, but is as big as it is where it sits.
-    let [right, bottom] = [rect.right, rect.bottom];
+    // What is inside counts too: a fixed or absolute element (a site header) takes no room in the stage, but is as big as it is where it sits. A component made on
+    // the canvas is only as big as what is in it: its stage is a block as wide as it was, and would keep it from ever getting narrower.
+    let [right, bottom] = stage.hasAttribute("data-studio-page") ? [rect.left, rect.top] : [rect.right, rect.bottom];
     for (const inner of stage.querySelectorAll("*")) {
       const box = inner.getBoundingClientRect();
       if (box.width && box.height) [right, bottom] = [Math.max(right, box.right), Math.max(bottom, box.bottom)];

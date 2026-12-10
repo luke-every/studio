@@ -78,7 +78,10 @@ export function useLayerRows({ basePiece, bunch, copyOf, devices, echo, frames: 
       const pickedIx = tree && pickedHere ? tree.selector.indexOf(pickedHere) : -1;
       const open = unfolded.has(`screen:${id}`);
       // A fork is code, and all of it is its own: its layers begin at its top element (the `<section>` of a section), not inside the wrappers that hold one thing.
-      const start = piece.kind === "state" ? -1 : tree ? (piece.fork && tree.stage !== undefined ? tree.stage : contentStart(tree)) : -1;
+      // A fork's row is its top element itself, as a component in Figma is its frame: what is listed beneath it is what that element holds, and picking it is
+      // picking the component (its padding, its layout, its size).
+      const top = tree && piece.fork && tree.stage !== undefined ? childrenIn(tree, tree.stage) : [];
+      const start = piece.kind === "state" ? -1 : tree ? (piece.fork && tree.stage !== undefined ? (top.length === 1 ? top[0] : tree.stage) : contentStart(tree)) : -1;
       // What is picked below the component's root is what is selected, not the component; the root itself (or a wrapper above it) is the component.
       let below = false;
       if (tree && pickedIx >= 0) {
