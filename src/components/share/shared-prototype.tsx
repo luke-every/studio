@@ -810,6 +810,15 @@ function Shared({
     about
   );
 
+  // Someone viewing on a phone goes on to the prototype's own page, the real page rather than one in a frame (Safari's bars slide away
+  // over it, and what is fixed or sticky in it stays where it would): its comment script lays the studio's layer over it for a press and
+  // hold (see `ShareLayer`). A review, or a link for the copy, stays here.
+  const ownPage = phone && role === "viewer" && !request && !stakeholder;
+  useEffect(() => {
+    if (ownPage) window.location.replace(`${address}&share=${encodeURIComponent(token)}`);
+  }, [ownPage, address, token]);
+  if (ownPage) return null;
+
   // On a phone the prototype is the page: its own screen, not a picture of one inside a page.
   if (phone) {
     return (
@@ -1297,6 +1306,34 @@ function ScreenFrame({
   title: string;
   frameRef: RefObject<HTMLIFrameElement | null>;
 }) {
+  // Safari draws the page under its bars, and with the prototype scrolling inside the frame they don't slide away: what shows under them is
+  // this page's own background, near black in the dark theme. So this page takes the prototype's background, read from it (it is the same
+  // origin), or white, a browser's default, if it sets none; and again whenever a page loads in the frame.
+  useEffect(() => {
+    const el = frameRef.current;
+    if (!el) return undefined;
+    const root = document.documentElement.style;
+    const body = document.body.style;
+    const was = { root: root.backgroundColor, body: body.backgroundColor };
+    const tint = () => {
+      const win = el.contentWindow;
+      const doc = el.contentDocument;
+      if (!win || !doc?.body) return;
+      const drawn = (value: string) => !!value && value !== "transparent" && !/,\s*0\)$/.test(value);
+      const color = [win.getComputedStyle(doc.body).backgroundColor, win.getComputedStyle(doc.documentElement).backgroundColor].find(drawn) ?? "white";
+      el.style.backgroundColor = color;
+      root.backgroundColor = color;
+      body.backgroundColor = color;
+    };
+    el.addEventListener("load", tint);
+    tint();
+    return () => {
+      el.removeEventListener("load", tint);
+      root.backgroundColor = was.root;
+      body.backgroundColor = was.body;
+    };
+  }, [src, frameRef]);
+
   return (
     <iframe
       ref={frameRef}

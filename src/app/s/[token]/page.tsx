@@ -1,26 +1,12 @@
 import { notFound } from "next/navigation";
 
 import { SharedPrototype } from "@/components/share/shared-prototype";
-import { getPrototype } from "@/lib/registry";
 import { versionSegment } from "@/lib/registry/version";
 import { mintReviewToken } from "@/lib/review";
 import { collaborators } from "@/lib/registry/select";
-import { resolveShareToken } from "@/lib/share";
+import { shared } from "./shared";
 import { contentRepoUrl } from "@/lib/registry/github";
 import { readSharedDocLinks } from "@/lib/registry/copy-docs";
-
-/**
- * A prototype (its latest version, or the one version the link was pinned to), shared with somebody who doesn't have the
- * password. Outside the studio and its door: no nav, nothing to change, and
- * nothing else in the studio reachable from here.
- */
-async function shared(token: string) {
-  const named = await resolveShareToken(token);
-  if (!named) return null;
-  const prototype = await getPrototype(named.slug);
-  const version = prototype?.versions.find((item) => item.key === named.key);
-  return prototype && version?.url ? { prototype, version, dev: named.dev } : null;
-}
 
 export async function generateMetadata({ params }: { params: Promise<{ token: string }> }) {
   const found = await shared((await params).token);
@@ -40,6 +26,11 @@ async function docLinks(prototype: NonNullable<Awaited<ReturnType<typeof shared>
   };
 }
 
+/**
+ * A prototype (its latest version, or the one version the link was pinned to), shared with somebody who doesn't have the
+ * password. Outside the studio and its door: no nav, nothing to change, and nothing else in the studio reachable from here.
+ * On a phone it moves on to the prototype's own page (see `ShareLayer`).
+ */
 export default async function SharePage({ params }: { params: Promise<{ token: string }> }) {
   const found = await shared((await params).token);
   if (!found) notFound();

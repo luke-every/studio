@@ -24,13 +24,40 @@
   var HOLD_MS = 450;
   var MOVE_TOLERANCE = 10;
   var NAME_KEY = "studio.review.name";
+  // A share link opened on a phone moves on to this page itself (so it is the real page, not one in a frame) and says which link it was.
+  var share = script.dataset.share;
 
   // In a shared or review page on a phone this script only notices the hold: the page around it draws the menu and the comment box, in the screen
   // (this page is as tall as the prototype and can't see where the screen is), and says what to do with the pin that marks where it was.
   var held = {};
+
+  // Opened from a share link on a phone, the studio's layer: its page (/s/<link>/layer) in a see-through frame over this one, loaded at
+  // once and kept hidden, so a press and hold opens it straight away. It draws the menu, the comment box and the Controls sheet, and says
+  // when to be shown (the first time, to say how) and hidden again. Nothing of it takes a tap while it is hidden.
+  var layerFrame = null;
+  var layerReady = false;
+  if (share && window.parent === window) {
+    layerFrame = document.createElement("iframe");
+    layerFrame.src = "/s/" + encodeURIComponent(share) + "/layer";
+    layerFrame.title = "Studio";
+    layerFrame.setAttribute("allowtransparency", "true");
+    layerFrame.style.cssText =
+      "all:initial;position:fixed;top:0;left:0;width:100%;height:100%;border:0;margin:0;padding:0;z-index:2147483647;background:transparent;color-scheme:normal;visibility:hidden;pointer-events:none;";
+    document.documentElement.appendChild(layerFrame);
+  }
+  function showLayer(on) {
+    layerFrame.style.visibility = on ? "visible" : "hidden";
+    layerFrame.style.pointerEvents = on ? "auto" : "none";
+  }
+
   window.addEventListener("message", function (event) {
     var data = event.data;
-    if (event.source !== window.parent || event.origin !== location.origin || !data || data.type !== "studio:review:pin" || !held[data.id]) return;
+    if (event.origin !== location.origin || !data) return;
+    var fromLayer = !!layerFrame && event.source === layerFrame.contentWindow;
+    if (fromLayer && data.type === "studio:layer:ready") layerReady = true;
+    if (fromLayer && data.type === "studio:layer:show") showLayer(true);
+    if (fromLayer && data.type === "studio:layer:hide") showLayer(false);
+    if ((event.source !== window.parent && !fromLayer) || data.type !== "studio:review:pin" || !held[data.id]) return;
     var hold = held[data.id];
     if (data.state === "show") {
       if (hold.pin) hold.pin.remove();
@@ -62,7 +89,7 @@
     if (names) {
       names.forEach(function (name) { if (now.has(name)) kept.set(name, now.get(name)); });
     } else {
-      now.forEach(function (value, key) { if (key !== "review" && key !== "preview") kept.set(key, value); });
+      now.forEach(function (value, key) { if (key !== "review" && key !== "preview" && key !== "share") kept.set(key, value); });
     }
     var text = kept.toString();
     var made = now.get("studio-variant");
@@ -74,7 +101,7 @@
   var place = window.__studioAnchor;
   // The taps that open a sheet or a menu over the page, so a comment left on one can be gone back to.
   place.watchTaps(document);
-  var STUDIO_KEYS = ["review", "preview", "studio", "studio-variant"];
+  var STUDIO_KEYS = ["review", "preview", "share", "studio", "studio-variant"];
   // Which keys of the address are the studio's rather than the prototype's own; all of them while the controls are unknown.
   function studioOwns(names) {
     return function (key) { return STUDIO_KEYS.indexOf(key) !== -1 || !names || names.indexOf(key) !== -1; };
@@ -274,16 +301,19 @@
   // What a hold does. Framed by a shared or review page it is told to that page, which offers Comment or Controls and draws the box; on its
   // own there is nothing around this page to do that, so it is only the comment.
   function options(x, y) {
-    if (window.parent === window) return compose(x, y);
+    var toLayer = layerFrame && layerReady;
+    if (window.parent === window && !toLayer) return compose(x, y);
     var id = Math.random().toString(36).slice(2);
     held[id] = { at: { x: x + window.scrollX, y: y + window.scrollY } };
     var anchor = place.anchorAt(document, x, y, studioOwns(null));
+    if (toLayer) showLayer(true);
     controlParams.then(function (names) {
-      window.parent.postMessage({
-        type: "studio:review:hold", id: id, x: x, y: y,
+      var message = {
+        type: toLayer ? "studio:layer:hold" : "studio:review:hold", id: id, x: x, y: y,
         anchor: Object.assign({}, anchor, { state: place.stateOf(location, studioOwns(names)) }),
         variant: setupOf(names),
-      }, location.origin);
+      };
+      (toLayer ? layerFrame.contentWindow : window.parent).postMessage(message, location.origin);
     });
   }
 

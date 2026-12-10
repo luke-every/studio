@@ -161,7 +161,10 @@ export async function GET(
     if (token && checkReviewToken(token, slug, version)) {
       headers.set("cache-control", "private, no-store");
       headers.delete("cdn-cache-control");
-      return new NextResponse(withReview(html, { slug, version, token }), { status: 200, headers });
+      // Opened from a share link on a phone: which one, for the studio's layer over the page (only its shape is checked here; the layer's
+      // own page looks the link up, and shows nothing for one that isn't).
+      const share = new URL(request.url).searchParams.get("share");
+      return new NextResponse(withReview(html, { slug, version, token, share: share && /^[\w.-]{1,300}$/.test(share) ? share : null }), { status: 200, headers });
     }
     return new NextResponse(html, { status: 200, headers });
   }
@@ -192,8 +195,9 @@ function withBase(html: string, href: string) {
  * The comment script, last thing in the page, told which version it is on and what it may do there. The studio's own
  * description of where a comment is (`src/lib/anchor.ts`, built into studio-anchor.js) comes first, for it to use.
  */
-function withReview(html: string, review: { slug: string; version: string; token: string }) {
-  const tag = `<script src="/studio-anchor.js"></script><script src="/studio-review.js" data-slug="${review.slug}" data-version="${review.version}" data-token="${review.token}"></script>`;
+function withReview(html: string, review: { slug: string; version: string; token: string; share: string | null }) {
+  const share = review.share ? ` data-share="${review.share}"` : "";
+  const tag = `<script src="/studio-anchor.js"></script><script src="/studio-review.js" data-slug="${review.slug}" data-version="${review.version}" data-token="${review.token}"${share}></script>`;
   const close = html.lastIndexOf("</body>");
   return close === -1 ? `${html}${tag}` : `${html.slice(0, close)}${tag}${html.slice(close)}`;
 }
