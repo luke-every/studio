@@ -148,6 +148,27 @@ function parseElement(source: string, file: string, line: number, column: number
 /** The longest constant shown with the section. */
 const CONSTANT_MAX = 400;
 
+/**
+ * A component made on the canvas (a file in `forks/`), when the element is its top: the one it returns. Then the element is the component, not a section of a file, and what the
+ * agent needs is the component: its name, what it takes (the props written in its signature) and the values of its `variant`, which no fragment of its markup would say.
+ */
+function componentOf(sf: ts.SourceFile, element: ts.Node, file: string) {
+  if (!/(^|\/)forks\/[^/]+\//.test(file)) return null;
+  let node = element.parent;
+  while (ts.isParenthesizedExpression(node)) node = node.parent;
+  if (!ts.isReturnStatement(node) || !ts.isBlock(node.parent)) return null;
+  const fn = node.parent.parent;
+  if (!ts.isFunctionDeclaration(fn) || !fn.name || fn.parent !== sf || !fn.modifiers?.some((one) => one.kind === ts.SyntaxKind.ExportKeyword)) return null;
+  // `type ButtonVariant = "default" | "quiet"`: the values the `variant` prop takes, in the order the file has them.
+  const variants: string[] = [];
+  for (const statement of sf.statements) {
+    if (!ts.isTypeAliasDeclaration(statement) || !/Variant$/.test(statement.name.text) || !ts.isUnionTypeNode(statement.type)) continue;
+    for (const one of statement.type.types) if (ts.isLiteralTypeNode(one) && ts.isStringLiteral(one.literal)) variants.push(one.literal.text);
+  }
+  const props = fn.parameters[0]?.type?.getText(sf).replace(/\s+/g, " ") ?? "";
+  return { name: fn.name.text, props, variants };
+}
+
 /** The members of a component's props type (`type …Props = {…}` or `interface …Props`), each as written, or null when it has none of that shape. */
 export function propsOf(source: string): { name: string; text: string }[] | null {
   const sf = ts.createSourceFile("component.tsx", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
@@ -209,8 +230,10 @@ export function elementBrief(source: string, context: ElementContext): string | 
   const found = parseElement(source, context.file, context.line, context.column);
   if (!found) return null;
   const { sf, element, imports, nested, constants } = found;
-  const start = sf.getLineAndCharacterOfPosition(element.getStart(sf)).line;
-  const end = sf.getLineAndCharacterOfPosition(element.getEnd()).line;
+  const component = componentOf(sf, element, context.file);
+  // A component is handed over whole, from its first line to its last: its signature, its variants and its markup are all of it.
+  const start = component ? 0 : sf.getLineAndCharacterOfPosition(element.getStart(sf)).line;
+  const end = component ? source.trimEnd().split("\n").length - 1 : sf.getLineAndCharacterOfPosition(element.getEnd()).line;
   const lines = source.split("\n").slice(start, end + 1);
   const cut = lines.length > MAX_LINES;
 
@@ -245,6 +268,11 @@ export function elementBrief(source: string, context: ElementContext): string | 
   if (context.provenance) about.push(`- ${provenanceLine(context.provenance, context.production)}`);
   const fileOrigin = context.origin?.(context.file.replace(/\.tsx?$/, ""));
   if (fileOrigin) about.push(`- This file is ${fileOrigin}`);
+  if (component) {
+    about.unshift(`- \`${component.name}\` is a component made on the studio's canvas: the file below is all of it, and the element picked is the one it returns.`);
+    if (component.props) about.push(`- Takes: \`${component.props}\``);
+    if (component.variants.length) about.push(`- Variants of \`variant\`: ${component.variants.map((one) => `\`${one}\``).join(", ")}. The canvas draws them side by side as one set; they are one component, and the classes each adds are in its variants map.`);
+  }
 
   // Colours written out in this section and in the components it uses.
   const colours: string[] = [];
@@ -270,8 +298,9 @@ export function elementBrief(source: string, context: ElementContext): string | 
 
   // Ways to see it: the sizes it is drawn at, and each control with the value that puts it that way.
   const ways: string[] = [];
-  if (context.ways?.devices.length) ways.push(`- Drawn on the canvas at: ${context.ways.devices.map((one) => `${one.name} (${one.width}px)`).join(", ")}.`);
-  for (const control of context.ways?.controls ?? []) ways.push(`- ${control.label}, \`?${control.param}=\`: ${control.options.map((one) => `${one.label} (\`${one.value}\`${one.value === control.fallback ? ", the default" : ""})`).join(", ")}.`);
+  // Not for a component: the sizes and controls are the page's, and a component has no device of its own.
+  if (!component && context.ways?.devices.length) ways.push(`- Drawn on the canvas at: ${context.ways.devices.map((one) => `${one.name} (${one.width}px)`).join(", ")}.`);
+  for (const control of component ? [] : (context.ways?.controls ?? [])) ways.push(`- ${control.label}, \`?${control.param}=\`: ${control.options.map((one) => `${one.label} (\`${one.value}\`${one.value === control.fallback ? ", the default" : ""})`).join(", ")}.`);
   // One link, and the other widths said as the one thing that changes in it: the same link repeated would be most of the brief.
   const seeing = (links: { width: number; url: string }[]) => (links.length ? `${links[0].url}${links.length > 1 ? ` (${links[0].width}px; the same link at ${links.slice(1).map((one) => `\`width=${one.width}\``).join(" or ")})` : ""}` : "");
   const pictures = (context.pictures ?? []).map((one) => `- ${one.label}: ${seeing(one.links)}`);
@@ -279,8 +308,8 @@ export function elementBrief(source: string, context: ElementContext): string | 
 
   const section = (title: string, body: string[]) => (body.length ? ["", `## ${title}`, ...body] : []);
   return [
-    `# ${context.file}:${start + 1}-${end + 1}`,
-    ...section("About this section", about),
+    component ? `# ${component.name} (${context.file})` : `# ${context.file}:${start + 1}-${end + 1}`,
+    ...section(component ? "About this component" : "About this section", about),
     ...section("Pictures", pictures),
     ...section("Notes for the developers", notes),
     ...section("Made of", made),
@@ -292,9 +321,10 @@ export function elementBrief(source: string, context: ElementContext): string | 
     "",
     "## Code",
     "```tsx",
-    ...imports,
-    ...(imports.length ? [""] : []),
-    ...(constants.length ? ["// Defined above this section, in the same file:", ...constants, ""] : []),
+    // A whole component has its own imports and constants in it.
+    ...(component ? [] : imports),
+    ...(!component && imports.length ? [""] : []),
+    ...(!component && constants.length ? ["// Defined above this section, in the same file:", ...constants, ""] : []),
     ...lines.slice(0, MAX_LINES),
     ...(cut ? ["// … cut short: the file has the rest"] : []),
     "```",
