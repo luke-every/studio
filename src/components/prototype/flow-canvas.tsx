@@ -260,6 +260,8 @@ export function FlowCanvas({
     /** The picked element was dragged to a new place among its siblings, and why one can't be. */
     onMove?: (move: DragMove) => void;
     onRefuse?: (why: string) => void;
+    /** Changes how the picked element looks (its size, dragged by its handles): drawn at once, and on a component made on the canvas written into its code. */
+    onStyles?: (part: Part, css: Record<string, string>) => void;
     busy: boolean;
     onPage: () => void;
   };
@@ -2269,6 +2271,56 @@ export function FlowCanvas({
   const { frameDown, frameMove, frameUp } = useFramePointer({ aimAt, bunch, camera, childrenOf, clearGuides, frameTarget, framesIn, gone, groupBase, groupRect, hold, holdLayout, isFlow, leaveCopy, letGoInspect, lineUp, moveGroup, movingShape, noteDuplicate, pickingNow, readHeld, selectedPieces, setBunch, setDropInto, setSelected, setSettle, setShape, setShapes, shape, shapes, space, spawn, toggleSelected, updateFrame, viewOnly });
   const { autoLayout, changedInstance, deleteSelected, flipSelected, forkPiece, instances, layersSelected, removeLayout, reorderSelected, resetInstances, ungroupable, unwrap, wrap } = useArrange({ at, box, bunchNow, childrenOf, chooseMade, copyOf, deleteGroupNow, detachInstance, editComponent, framesIn, heightOf, isComponentPiece, isFlow, isFlowScreen, pieceByKey, pieces, selectedNow, setBunch, setMenu, setPieces, setSelected, setSettle, setShape, setShapes, shapeNow, shapes, viewOnly, widthOf });
   // An element's box in its screen's own pixels, outlined on the canvas as it is now.
+  // An element picked in a component made on the canvas is resized by its handles, as a frame is: its width and height set to what they are dragged to (fixed, so a
+  // fill or hug it had is let go of, as the panel's Fixed does), drawn at once and written into the component's code.
+  const partResize = useRef<{ handle: [number, number]; x: number; y: number; width: number; height: number; part: Part; scale: number } | null>(null);
+  const [partDraft, setPartDraft] = useState<{ width: number; height: number } | null>(null);
+  const resizePart = (event: React.PointerEvent) => {
+    const drag = partResize.current;
+    if (!drag || !picking?.onStyles) return;
+    const [hx, hy] = drag.handle;
+    const [dx, dy] = [(event.clientX - drag.x) / drag.scale, (event.clientY - drag.y) / drag.scale];
+    const size = {
+      width: Math.max(1, Math.round(drag.width + (hx === 1 ? dx : hx === 0 ? -dx : 0))),
+      height: Math.max(1, Math.round(drag.height + (hy === 1 ? dy : hy === 0 ? -dy : 0))),
+    };
+    setPartDraft(size);
+    const css: Record<string, string> = {};
+    for (const axis of ["width", "height"] as const) {
+      if ((axis === "width" ? hx : hy) === 0.5) continue;
+      for (const [property, value] of drag.part.sizes[axis].fixed) css[property] = property === axis ? `${size[axis]}px` : value;
+    }
+    picking.onStyles(drag.part, css);
+  };
+  const partHandles = (copyId: string, part: Part) => {
+    const corner = onCanvas(copyId, { x: part.box.left, y: part.box.top });
+    const scale = SCREEN_SCALE * view.scale;
+    const [w, h] = [(partDraft?.width ?? part.box.width) * scale, (partDraft?.height ?? part.box.height) * scale];
+    return HANDLES.map(([hx, hy]) => (
+      <span
+        key={`part-${hx}-${hy}`}
+        onPointerDown={(event) => {
+          event.stopPropagation();
+          event.currentTarget.setPointerCapture(event.pointerId);
+          partResize.current = { handle: [hx, hy], x: event.clientX, y: event.clientY, width: part.box.width, height: part.box.height, part, scale };
+        }}
+        onPointerMove={resizePart}
+        onPointerUp={(event) => {
+          event.stopPropagation();
+          partResize.current = null;
+          setPartDraft(null);
+        }}
+        style={
+          hx !== 0.5 && hy !== 0.5
+            ? { left: corner.x + w * hx, top: corner.y + h * hy, cursor: hx === hy ? "nwse-resize" : "nesw-resize" }
+            : hx === 0.5
+              ? { left: corner.x + EDGE_GRIP, top: corner.y + h * hy - EDGE_GRIP / 2, width: Math.max(0, w - EDGE_GRIP * 2), height: EDGE_GRIP, cursor: "ns-resize" }
+              : { left: corner.x + w * hx - EDGE_GRIP / 2, top: corner.y + EDGE_GRIP, width: EDGE_GRIP, height: Math.max(0, h - EDGE_GRIP * 2), cursor: "ew-resize" }
+        }
+        className={hx !== 0.5 && hy !== 0.5 ? "pointer-events-auto absolute size-2 -translate-x-1/2 -translate-y-1/2 rounded-full border border-[var(--selection)] bg-[var(--selection-foreground)]" : "pointer-events-auto absolute"}
+      />
+    ));
+  };
   const outline = (key: string, copyId: string, box: Box, component?: boolean) => {
     const corner = onCanvas(copyId, { x: box.left, y: box.top });
     const scale = SCREEN_SCALE * view.scale;
@@ -3693,6 +3745,8 @@ export function FlowCanvas({
               })()
             : null}
           {picked && !writing ? outline("picked", picked.copyId, picked.part.box, !!(picked.part.component || picked.part.inside || isComponentPiece(picked.copyId))) : null}
+          {/* A component made on the canvas is code that is drawn: what is picked in it is resized by its handles. */}
+          {picked && !writing && !viewOnly && picking?.onStyles && pieceByKey(picked.copyId)?.fork && isMaster(pieceByKey(picked.copyId)) ? partHandles(picked.copyId, picked.part) : null}
           {alsoPicked.filter((item) => copyOf.has(item.copyId)).map((item) => outline(`also-${item.key}`, item.copyId, item.box, item.component))}
           {picked ? echoes.filter((item) => item.key === picked.part.selector && copyOf.has(item.copyId)).map((item) => outline(`echo-${item.copyId}`, item.copyId, item.box, !!(picked.part.component || picked.part.inside || isComponentPiece(picked.copyId)))) : null}
           {rowBox && !writing ? outline("row", rowBox.copyId, rowBox.box, rowBox.box.component) : null}

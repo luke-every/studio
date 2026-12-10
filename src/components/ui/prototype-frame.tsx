@@ -1546,7 +1546,7 @@ export function PrototypeFrame({
             // The pins are on the canvas whenever it is open, not only while commenting: the eye switch is for the prototype itself.
             comments={showingFlow && commentsUi ? { ...commentsUi, visible: true, list: commentsShown || commenting ? (canvas.setups ? everything : withAsked) : [], notes: notesShown || commenting ? commentsUi.notes : [] } : undefined}
             // Wherever the version can be edited, and nothing else is going on: not on a share page or a phone, nor on a live version (no `edit`).
-            picking={showingFlow && (edit || devView) && (!minimal || devLink) && !narrow && !bare && (mode === "view" || editing || devView) ? { target: part, onPick: pickPart, onText: session.setText, onRemove: session.remove, onMove: session.move, onRefuse: (why: string) => notify(why, true), busy: (editing && (session.edits.length > 0 || session.canUndo || session.canRedo)) || written.canUndo || written.canRedo, onPage: session.redraw } : undefined}
+            picking={showingFlow && (edit || devView) && (!minimal || devLink) && !narrow && !bare && (mode === "view" || editing || devView) ? { target: part, onPick: pickPart, onText: session.setText, onRemove: session.remove, onMove: session.move, onStyles: devView ? undefined : session.setStyles, onRefuse: (why: string) => notify(why, true), busy: (editing && (session.edits.length > 0 || session.canUndo || session.canRedo)) || written.canUndo || written.canRedo, onPage: session.redraw } : undefined}
           />
           </CanvasProfiler>
         </div>
