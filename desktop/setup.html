@@ -15,8 +15,20 @@
     :root { --signal: #ff6961; }
   }
   body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: Canvas; color: CanvasText; }
-  main { width: 360px; padding: 48px 0; display: grid; justify-items: center; text-align: center; }
-  .star { width: 80px; height: 80px; margin-bottom: 32px; animation: float 4s cubic-bezier(0.37, 0, 0.63, 1) infinite; }
+  main { width: 360px; padding: 48px 0; display: grid; justify-items: center; text-align: center; user-select: none; }
+  .star { width: 80px; height: 80px; animation: float 4s cubic-bezier(0.37, 0, 0.63, 1) infinite; }
+  /* Closed, the welcome takes no room and the star sits in the middle (the app's loading screen). Open, the room grows, which carries
+   * the star up, and the welcome's lines rise in one after another. Closing is the same in reverse. */
+  .welcome { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 600ms cubic-bezier(0.2, 0, 0, 1); }
+  .welcome > div { overflow: hidden; min-height: 0; display: grid; justify-items: center; }
+  .open .welcome { grid-template-rows: 1fr; }
+  .welcome h1, #now { opacity: 0; translate: 0 8px; filter: blur(4px); transition: opacity 400ms, translate 500ms cubic-bezier(0.2, 0, 0, 1), filter 400ms; }
+  h1 { padding-top: 32px; }
+  .open .welcome h1, .open #now { opacity: 1; translate: 0 0; filter: none; }
+  .open .welcome h1 { transition-delay: 200ms; }
+  .open #now { transition-delay: 300ms; }
+  button .mark { width: 16px; height: 16px; }
+  button { display: inline-flex; align-items: center; gap: 8px; }
   h1 { margin: 0; font-size: 24px; line-height: 32px; font-weight: 500; }
   #now { margin-top: 8px; min-height: 20px; display: grid; justify-items: center; gap: 16px; }
   .line { display: flex; align-items: center; gap: 8px; color: var(--quiet); }
@@ -31,16 +43,19 @@
   button:focus-visible { outline: 2px solid color-mix(in srgb, CanvasText 32%, transparent); outline-offset: 2px; }
   @keyframes turn { to { transform: rotate(1turn); } }
   /* The studio's star, floating as it does at the studio's door. */
-  @keyframes float { from, to { translate: 0 8px; } 50% { translate: 0 -8px; } }
+  @keyframes float { from, to { translate: 0 4px; } 50% { translate: 0 -4px; } }
   @media (prefers-reduced-motion: reduce) {
     .star { animation: none; }
+    .welcome, .welcome h1, #now { transition: opacity 200ms; translate: none; filter: none; }
     .spinner { animation: none; border-top-color: var(--hairline); background: var(--hairline); }
   }
 </style>
-<main>
+<main id="main">
   <img class="star" src="studio-mark.png" alt="" />
-  <h1>Welcome to Studio</h1>
-  <div id="now" aria-live="polite"></div>
+  <div class="welcome"><div>
+    <h1>Welcome to Studio</h1>
+    <div id="now" aria-live="polite"></div>
+  </div></div>
 </main>
 <script>
   const el = (tag, className, text) => {
@@ -50,6 +65,13 @@
     return node;
   };
   const act = (id) => window.studioSetup?.act(id);
+  const GITHUB = '<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" class="mark"><path d="M8 .25a7.75 7.75 0 0 0-2.45 15.1c.39.07.53-.17.53-.37v-1.3c-2.16.47-2.62-1.04-2.62-1.04-.35-.9-.86-1.14-.86-1.14-.7-.48.05-.47.05-.47.78.05 1.19.8 1.19.8.69 1.18 1.81.84 2.25.64.07-.5.27-.84.49-1.04-1.72-.2-3.53-.86-3.53-3.83 0-.85.3-1.54.8-2.08-.08-.2-.35-.99.08-2.06 0 0 .65-.21 2.13.8a7.4 7.4 0 0 1 3.88 0c1.48-1 2.13-.8 2.13-.8.43 1.07.16 1.86.08 2.06.5.54.8 1.23.8 2.08 0 2.98-1.81 3.63-3.54 3.82.28.24.53.71.53 1.43v2.12c0 .2.14.45.54.37A7.75 7.75 0 0 0 8 .25Z"/></svg>';
+
+  /** The studio starting or updating: nothing to say unless it went wrong, then what, and what to do, under the star. */
+  window.say = (text, more, failed) => {
+    if (!failed) return;
+    render([{ id: "say", state: "failed", detail: more ? `${text}. ${more}` : text }]);
+  };
 
   /**
    * One screen: the step that needs the person, if one does (its line, code and buttons), else the one under way (a spinner and its
@@ -58,8 +80,10 @@
   window.render = (steps) => {
     const step = steps.find((one) => one.state === "you" || one.state === "failed") ?? steps.find((one) => one.state === "doing");
     const now = document.getElementById("now");
-    now.className = step?.state ?? "";
-    if (!step) return now.replaceChildren();
+    document.getElementById("main").classList.toggle("open", Boolean(step));
+    // Closing keeps what it said until it has gone.
+    if (!step) return;
+    now.className = step.state;
     const parts = [];
     const text = step.detail ?? (step.state === "doing" ? "Getting Studio ready" : null);
     if (text) {
@@ -74,6 +98,7 @@
       for (const [button, kind] of [[step.action, "primary"], [step.second, "secondary"]]) {
         if (!button) continue;
         const node = el("button", kind, button.label);
+        if (button.id === "github-start") node.insertAdjacentHTML("afterbegin", GITHUB);
         node.type = "button";
         node.addEventListener("click", () => act(button.id));
         actions.append(node);

@@ -203,7 +203,8 @@ function makeSetup({ ROOT, STUDIO, WORKSPACE, SETTINGS, NODE, LOGS }) {
       async show() {
         if (shown) return;
         shown = true;
-        await win.webContents.loadFile(SETUP_PAGE);
+        // Usually already there: the app opens on it, the star waiting in the middle.
+        if (!win.webContents.getURL().endsWith("/setup.html")) await win.webContents.loadFile(SETUP_PAGE);
         render();
       },
       set(id, next) {
@@ -235,6 +236,8 @@ function makeSetup({ ROOT, STUDIO, WORKSPACE, SETTINGS, NODE, LOGS }) {
       },
       close() {
         ipcMain.removeListener("studio-setup:act", listener);
+        // Done: the welcome goes, and the star settles back in the middle while the studio starts.
+        if (shown && !win.isDestroyed()) void win.webContents.executeJavaScript("render([])").catch(() => {});
       },
     };
   }

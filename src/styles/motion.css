@@ -104,8 +104,8 @@
    * long after the star the door beneath it starts to arrive (`--welcome-wait`). */
   --splash-start: 500ms;
   --splash-door-delay: 300ms;
-  /* float: the star above the door, 8px up and 8px down, an ease-in-out sine. */
-  --float-distance: 8px;
+  /* float: the star above the door, 4px up and 4px down, an ease-in-out sine. */
+  --float-distance: 4px;
   --float-duration: 4s;
   --float-curve: cubic-bezier(0.37, 0, 0.63, 1);
 }

@@ -79,9 +79,11 @@ export function Welcome({ next, ask = false, problem }: { next: string; ask?: bo
         <h1 style={{ "--i": 1 } as React.CSSProperties} className="welcome-in text-24 font-medium tracking-[var(--tracking-tight)] text-foreground">
           {ask ? "You're not in the studio yet" : "Welcome to Studio"}
         </h1>
-        <p style={{ "--i": 2 } as React.CSSProperties} className="welcome-in mt-2 text-12 text-foreground-muted">
-          {!ask ? "Where our work in progress lives." : asked === "yes" ? "Asked. Studio opens by itself once you're let in." : "Ask to join, and it opens once you're let in."}
-        </p>
+        {ask ? (
+          <p style={{ "--i": 2 } as React.CSSProperties} className="welcome-in mt-2 text-12 text-foreground-muted">
+            {asked === "yes" ? "Asked. Studio opens by itself once you're let in." : "Ask to join, and it opens once you're let in."}
+          </p>
+        ) : null}
 
         <div style={{ "--i": 3 } as React.CSSProperties} className="welcome-in mt-8">
           {ask ? (
