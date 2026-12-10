@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 
-import type { Activity } from "./activity";
+import { isFor, type Activity } from "./activity";
 import type { AccessRequest } from "./registry/access";
 import { allowAccessRequest, listAccessRequests, listActivity } from "./registry/actions";
 import { sharedRead } from "./shared-read";
@@ -110,7 +110,7 @@ export function useActivity() {
   }, [seen, all, markSeen]);
 
   const me = name.toLowerCase();
-  const others = all.filter((item) => item.author.toLowerCase() !== me && (!item.to || item.to.toLowerCase() === me));
+  const others = all.filter((item) => isFor(item, { name: me }));
   const isNew = (item: { at: string }) => seen !== null && item.at > seen;
   // Reviews finished on the requests this person made: somebody else's answer, waiting to be read.
   const { reviews } = useFeedback();

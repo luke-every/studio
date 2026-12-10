@@ -18,7 +18,19 @@ const WHO_MS = 30 * 60_000;
 /** More than this many at once is one notification saying how many. */
 const AT_ONCE = 3;
 
-const same = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
+const same = (a, b) => !!b && String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
+
+/**
+ * Whether an entry is for this person, as the bell decides it (src/lib/activity.ts, `isFor`): never their own doing; a like only for the
+ * person liked; anything else for the prototype's owner and, on a reply, whoever has written in the thread (`for`). Older entries with
+ * no `for` go by `to` alone.
+ */
+function isFor(item, me) {
+  if (same(item.author, me.name)) return false;
+  if (item.to) return same(item.to, me.name);
+  if (Array.isArray(item.for)) return item.for.some((one) => same(one, me.name) || same(one, me.login));
+  return true;
+}
 
 /** Where it opens in the studio, as the bell's entry does (src/lib/use-activity.ts). */
 const hrefOf = (item) =>
@@ -53,7 +65,7 @@ function watchActivity({ token, repo, branch = "main", open, log = () => {} }) {
     });
   };
 
-  /** This person's name in the studio: the directory's entry with their GitHub account, else the one with their GitHub name, else that name. */
+  /** This person in the studio, their name and GitHub login: the name is the directory's entry with their GitHub account, else the one with their GitHub name, else that name. */
   async function who() {
     if (me && Date.now() - meAt < WHO_MS) return me;
     const user = await github("/user");
@@ -64,7 +76,7 @@ function watchActivity({ token, repo, branch = "main", open, log = () => {} }) {
     const listed = await github(`/repos/${repo}/contents/people/directory.json?ref=${encodeURIComponent(branch)}`, { accept: "application/vnd.github.raw" });
     if (listed?.ok) people = await listed.json().catch(() => []);
     const found = people.find((one) => one.github && same(one.github, account.login)) ?? people.find((one) => same(one.name, account.name));
-    me = found?.name ?? account.name;
+    me = { name: found?.name ?? account.name, login: account.login };
     meAt = Date.now();
     return me;
   }
@@ -107,8 +119,8 @@ function watchActivity({ token, repo, branch = "main", open, log = () => {} }) {
     const fresh = all.filter((item) => item && typeof item.id === "string" && !seen.has(item.id));
     fresh.forEach((item) => seen.add(item.id));
     if (!fresh.length) return slow;
-    const name = await who();
-    const mine = fresh.filter((item) => !name || (!same(item.author, name) && (!item.to || same(item.to, name))));
+    const person = await who();
+    const mine = person ? fresh.filter((item) => isFor(item, person)) : [];
     if (mine.length) show(mine.reverse());
     return slow;
   }

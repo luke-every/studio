@@ -6,7 +6,7 @@ import webpush, { type PushSubscription } from "web-push";
 
 import { avatarSrc, AVATAR_COUNT, defaultProfile } from "@/lib/avatars";
 import { linkSecret } from "@/lib/link-secret";
-import type { Activity } from "@/lib/activity";
+import { isFor, type Activity } from "@/lib/activity";
 import type { Comment } from "@/lib/comments";
 
 import { recordActivity } from "./activity";
@@ -101,8 +101,23 @@ function faceOf(name: string, chosen?: number) {
 }
 
 /**
- * Puts something on the bell's list and pushes it to the devices that should hear: everyone's but `from`'s, or only
- * `to`'s when it is for one person. Never throws: what happened is saved whether or not anyone is told.
+ * Who hears about something on a prototype: its owner (by name and GitHub login), and on a reply everyone who has written in the thread,
+ * never whoever did it.
+ */
+function hearing(author: string, owner: { login: string; name: string } | undefined, thread: string[] = []) {
+  const names = [...(owner ? [owner.name, owner.login] : []), ...thread];
+  const seen = new Set<string>();
+  return names.filter((name) => {
+    const key = name.trim().toLowerCase();
+    if (!key || key === author.trim().toLowerCase() || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+/**
+ * Puts something on the bell's list and pushes it to the devices that should hear: the people it is for (see `isFor`), never whoever
+ * did it. Never throws: what happened is saved whether or not anyone is told.
  */
 async function announce(input: { activity: Activity; title: string; icon: string; to?: string }) {
   try {
@@ -110,10 +125,7 @@ async function announce(input: { activity: Activity; title: string; icon: string
     await recordActivity(activity);
 
     const devices = await load();
-    const targets = devices.filter((device) => {
-      const name = device.name.toLowerCase();
-      return input.to ? name === input.to.toLowerCase() : name !== activity.author.toLowerCase();
-    });
+    const targets = devices.filter((device) => isFor({ ...activity, to: input.to ?? activity.to }, { name: device.name }));
     if (!targets.length) return;
 
     configure();
@@ -140,9 +152,10 @@ async function announce(input: { activity: Activity; title: string; icon: string
 }
 
 /** A comment or reply was left: everyone but its author hears. */
-export async function announceComment(input: { slug: string; version: string; comment: Comment; avatar?: number }) {
+export async function announceComment(input: { slug: string; version: string; comment: Comment; avatar?: number; thread?: string[] }) {
   const { comment } = input;
-  const prototype = (await getPrototype(input.slug).catch(() => undefined))?.name ?? input.slug;
+  const found = await getPrototype(input.slug).catch(() => undefined);
+  const prototype = found?.name ?? input.slug;
   await announce({
     activity: {
       id: comment.id,
@@ -154,6 +167,7 @@ export async function announceComment(input: { slug: string; version: string; co
       text: comment.text,
       reply: !!comment.parentId,
       comment: comment.parentId ?? comment.id,
+      for: hearing(comment.author.name, found?.owner, input.thread),
     },
     title: `${comment.author.name} ${comment.parentId ? "replied" : "commented"} on ${prototype}`,
     icon: faceOf(comment.author.name, input.avatar),
@@ -162,7 +176,8 @@ export async function announceComment(input: { slug: string; version: string; co
 
 /** Somebody submitted their changes of copy for review (Content mode): everyone but them hears. */
 export async function announceContent(input: { slug: string; version: string; by: string; count: number; at: string }) {
-  const prototype = (await getPrototype(input.slug).catch(() => undefined))?.name ?? input.slug;
+  const found = await getPrototype(input.slug).catch(() => undefined);
+  const prototype = found?.name ?? input.slug;
   await announce({
     activity: {
       id: `content:${input.slug}:${input.version}:${input.by}:${input.at}`,
@@ -174,6 +189,7 @@ export async function announceContent(input: { slug: string; version: string; by
       text: `${input.count} ${input.count === 1 ? "change" : "changes"} to review`,
       reply: false,
       content: input.count,
+      for: hearing(input.by, found?.owner),
     },
     title: `${input.by} submitted copy for ${prototype}`,
     icon: faceOf(input.by),

@@ -118,7 +118,7 @@ async function post(input: CommentInput) {
   const at = new Date().toISOString();
   const review = input.parentId ? undefined : await reviewFor({ slug: input.slug, version: input.version, by: named(input.by).name, review: input.review });
 
-  const { comment, parent } = await update(input.slug, input.version, (comments) => {
+  const { comment, parent, thread } = await update(input.slug, input.version, (comments) => {
     const parent = input.parentId ? comments.find((item) => item.id === input.parentId) : undefined;
     if (input.parentId && (!parent || parent.parentId)) throw new Error("That comment isn't there to reply to.");
     const anchor = parent?.anchor ?? (input.anchor ? anchorSchema.parse(input.anchor) : null);
@@ -144,7 +144,8 @@ async function post(input: CommentInput) {
     return {
       comments: [...comments, comment],
       message: `${parent ? "Reply to" : comment.note ? "Note" : "Comment"} #${comment.n} on ${input.slug} ${input.version}`,
-      result: { comment, parent },
+      // Who has written in the thread a reply joins: they hear about it.
+      result: { comment, parent, thread: parent ? [parent.author.name, ...comments.filter((item) => item.parentId === parent.id).map((item) => item.author.name)] : [] },
     };
   });
   if (comment.note) return comment;
@@ -152,7 +153,7 @@ async function post(input: CommentInput) {
     // A comment for Claude starts it in the background; whatever happens to that, the comment itself is saved.
     await claude.ask(input.slug, comment).catch(() => {});
   } else {
-    await announceComment({ slug: input.slug, version: input.version, comment, avatar: input.avatar });
+    await announceComment({ slug: input.slug, version: input.version, comment, avatar: input.avatar, thread });
     if (parent) await tellReviewReply({ slug: input.slug, version: input.version, parent, reply: comment });
   }
   return comment;
