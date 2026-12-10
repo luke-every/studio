@@ -1756,16 +1756,18 @@ export function FlowCanvas({
   }, []);
   // A placed component takes the size it turns out to be once its page has loaded: the stage draws it at its own size (`[data-stage]`).
   const measurePiece = (id: string) => {
-    const stage = frames.current.get(id)?.contentDocument?.querySelector("[data-stage]");
+    // Its page, or (a component made on the canvas, drawn from its file) its copy, which is drawn at the canvas's zoom: sizes are taken back to its own pixels.
+    const stage = (frames.current.get(id)?.contentDocument ?? copyPages.current.get(id)?.scope)?.querySelector<HTMLElement>("[data-stage]");
     const rect = stage?.getBoundingClientRect();
     if (!stage || !rect) return;
+    const by = stage.offsetWidth ? rect.width / stage.offsetWidth : 1;
     // What is inside counts too: a fixed or absolute element (a site header) takes no room in the stage, but is as big as it is where it sits.
     let [right, bottom] = [rect.right, rect.bottom];
     for (const inner of stage.querySelectorAll("*")) {
       const box = inner.getBoundingClientRect();
       if (box.width && box.height) [right, bottom] = [Math.max(right, box.right), Math.max(bottom, box.bottom)];
     }
-    const [wide, tall] = [Math.min(right - rect.left, 4000), Math.min(bottom - rect.top, 4000)];
+    const [wide, tall] = [Math.min((right - rect.left) / (by || 1), 4000), Math.min((bottom - rect.top) / (by || 1), 4000)];
     if (!wide || !tall) return;
     settlePiece(id, Math.ceil(wide), Math.ceil(tall));
   };
@@ -3143,6 +3145,8 @@ export function FlowCanvas({
                 asCopies={asCopies}
                 // A component made on the canvas, on the prototype's dev server: drawn from a copy (sharp at any zoom) that is read again whenever its code changes.
                 follow={forkBase && pieceByKey(id)?.fork ? base.replace(/\/$/, "") : undefined}
+                // One made on the canvas is plain markup: drawn from its file by the studio, with no page of it running (see `followMade`).
+                made={cloud?.slug && pieceByKey(id)?.fork && pieceByKey(id)?.story ? { slug: cloud.slug, id: pieceByKey(id)!.story! } : undefined}
                 // A flow's screen is copied at the height it has: pulled taller, it is read again at that height.
                 copyHeight={pieceByKey(id)?.kind === "state" ? pageHeight(id) : 0}
                 live={usingId === id || (!!inspect && inspectLive === id)}

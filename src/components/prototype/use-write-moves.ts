@@ -14,7 +14,7 @@ import { useLanguage } from "@/lib/use-language";
  * spacing); other changes on the canvas stay previews. What is written is let go of; what can't be written goes back, with the reason.
  */
 const WRITE_MS = 500;
-/** A look written into a component's code is drawn by its copy once the copy is read again (see `followCopy`): the preview is kept until then, or it would flick back. */
+/** A look written into a component's code is drawn by its copy once the copy is read again from the file (see `followMade`): the preview is kept until then, or it would flick back. */
 const HANDOVER_MS = 1500;
 
 const written = (edit: EditSession["edits"][number]) => edit.kind === "move" || (edit.kind === "style" && !!edit.loc && !!edit.page?.startsWith("fork:"));

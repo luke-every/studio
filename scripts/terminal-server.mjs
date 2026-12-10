@@ -10,7 +10,7 @@
  *   node scripts/terminal-server.mjs        (scripts/com.luke.prototype-studio-terminal.plist runs it on login)
  */
 import { execFileSync, spawn as run } from "node:child_process";
-import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, watch, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import { homedir } from "node:os";
@@ -25,6 +25,7 @@ import { CONVENTIONS, DESIGN_QA, PRODUCTION, PROTOTYPES } from "../src/lib/paths
 import { STUDIO_PORT as DEFAULT_STUDIO_PORT, TERMINAL_PORT as DEFAULT_TERMINAL_PORT } from "../src/lib/ports.mjs";
 import { extractSection, snapshotSection } from "./extract-section.mjs";
 import { forkNested } from "./fork-nested.mjs";
+import { madeRecord, renderMade } from "./render-fork.mjs";
 import { ensureTagging, ensureNoBrowserZoom } from "./tag-source.mjs";
 
 const PORT = Number(process.env.TERMINAL_PORT ?? DEFAULT_TERMINAL_PORT);
@@ -815,6 +816,70 @@ const server = createServer(async (request, response) => {
     return;
   }
   const slug = url.searchParams.get("slug") ?? "";
+  // A component made on the canvas, read from its file to be drawn without its dev server (see render-fork.mjs). 404 for one that isn't made on the canvas.
+  if (ours && url.pathname === "/made" && SLUG.test(slug) && existsSync(folderOf(slug))) {
+    const id = url.searchParams.get("id") ?? "";
+    if (!/^[a-z0-9-]+$/.test(id)) return void response.writeHead(400, { "Access-Control-Allow-Origin": origin }).end();
+    const fontAt = (file) => `http://127.0.0.1:${PORT}/made/font?slug=${encodeURIComponent(slug)}&path=${encodeURIComponent(file)}`;
+    try {
+      const made = await renderMade(folderOf(slug), id, fontAt);
+      if (!made) return void response.writeHead(404, { "Access-Control-Allow-Origin": origin }).end();
+      response.writeHead(200, { "Access-Control-Allow-Origin": origin, "Content-Type": "application/json", "Cache-Control": "no-store" }).end(JSON.stringify(made));
+    } catch (error) {
+      response.writeHead(422, { "Access-Control-Allow-Origin": origin, "Content-Type": "application/json" }).end(JSON.stringify({ error: error instanceof Error ? error.message : "It couldn't be read." }));
+    }
+    return;
+  }
+  // The prototype's own font files, for what is drawn from /made: only fonts, and only from inside its folder.
+  if (ours && url.pathname === "/made/font" && SLUG.test(slug) && existsSync(folderOf(slug))) {
+    const root = folderOf(slug);
+    const file = normalize(join(root, url.searchParams.get("path") ?? ""));
+    const type = { woff2: "font/woff2", woff: "font/woff", ttf: "font/ttf", otf: "font/otf" }[file.split(".").pop() ?? ""];
+    if (!file.startsWith(root + sep) || !type || !existsSync(file)) return void response.writeHead(404, { "Access-Control-Allow-Origin": origin }).end();
+    response.writeHead(200, { "Access-Control-Allow-Origin": origin, "Content-Type": type, "Cache-Control": "max-age=3600" }).end(readFileSync(file));
+    return;
+  }
+  // Which components made on the canvas have changed (their file, or the prototype's stylesheet: then every one), as they change, by whoever changed them.
+  if (ours && url.pathname === "/made/watch" && SLUG.test(slug) && existsSync(folderOf(slug))) {
+    const root = folderOf(slug);
+    response.writeHead(200, { "Access-Control-Allow-Origin": origin, "Content-Type": "text/event-stream", "Cache-Control": "no-store", Connection: "keep-alive" });
+    response.write(": open\n\n");
+    const changed = new Set();
+    let timer = null;
+    const tell = (id) => {
+      changed.add(id);
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        response.write(`data: ${JSON.stringify([...changed])}\n\n`);
+        changed.clear();
+      }, 30);
+    };
+    const watchers = [];
+    const forks = join(root, "src", "components", "forks");
+    if (existsSync(forks)) {
+      watchers.push(
+        watch(forks, { recursive: true }, (_event, name) => {
+          const folder = String(name ?? "").split(sep)[0];
+          let records = {};
+          try {
+            records = JSON.parse(readFileSync(join(root, ".studio", "forks.json"), "utf8"));
+          } catch {
+            return;
+          }
+          for (const [id, record] of Object.entries(records)) if (record?.folder === folder && madeRecord(root, id)) tell(id);
+        }),
+      );
+    }
+    const sheet = join(root, "src", "app", "globals.css");
+    if (existsSync(sheet)) watchers.push(watch(sheet, () => tell("*")));
+    const ping = setInterval(() => response.write(": ping\n\n"), 25000);
+    request.on("close", () => {
+      clearInterval(ping);
+      clearTimeout(timer);
+      for (const one of watchers) one.close();
+    });
+    return;
+  }
   // The notes for a push, drafted by Claude: a few seconds to a minute, and abandoned if the dialog goes away.
   if (ours && url.pathname === "/draft" && SLUG.test(slug) && existsSync(folderOf(slug))) {
     const abort = new AbortController();

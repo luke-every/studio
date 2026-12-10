@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { askOf, bridgeOf, designSystemNames } from "@/components/prototype/frame-page";
-import { snapshotOf, type Snapshot } from "@/lib/dom-snapshot";
+import { snapshotOf, snapshotOfDocument, type Snapshot } from "@/lib/dom-snapshot";
+import { TERMINAL_HOST } from "@/lib/terminal";
 import type { Step } from "@/lib/state-replay";
 import { loadQueue } from "@/lib/load-queue";
 
@@ -128,6 +129,104 @@ export function followCopy(src: string, width: number, frame: HTMLIFrameElement,
   return () => {
     stopped = true;
     window.removeEventListener("message", onMessage);
+  };
+}
+
+/** One stream of changes per prototype from the helper (see `/made/watch`), shared by every component made on its canvas. */
+const madeStreams = new Map<string, { source: EventSource; listeners: Set<(ids: string[]) => void> }>();
+function onMadeChange(slug: string, listener: (ids: string[]) => void) {
+  let stream = madeStreams.get(slug);
+  if (!stream) {
+    const source = new EventSource(`http://${TERMINAL_HOST}/made/watch?slug=${encodeURIComponent(slug)}`);
+    stream = { source, listeners: new Set() };
+    const own = stream;
+    source.onmessage = (event) => {
+      let ids: string[] = [];
+      try {
+        ids = JSON.parse(String(event.data)) as string[];
+      } catch {
+        return;
+      }
+      for (const one of own.listeners) one(ids);
+    };
+    madeStreams.set(slug, stream);
+  }
+  stream.listeners.add(listener);
+  return () => {
+    stream.listeners.delete(listener);
+    if (stream.listeners.size) return;
+    stream.source.close();
+    madeStreams.delete(slug);
+  };
+}
+
+/**
+ * Lays out what the helper made of a component's file in a page of the studio's own (blank, and sandboxed: nothing in it runs) and reads it as any
+ * screen is read. Its fonts are the prototype's, from the helper.
+ */
+async function layOutMade(made: { html: string; css: string; fonts: string }, width: number) {
+  const frame = document.createElement("iframe");
+  frame.setAttribute("aria-hidden", "true");
+  frame.tabIndex = -1;
+  frame.setAttribute("sandbox", "allow-same-origin");
+  frame.style.cssText = `position:fixed;left:0;top:0;width:${width}px;height:100px;border:0;opacity:0;z-index:-1;pointer-events:none`;
+  document.body.appendChild(frame);
+  try {
+    await new Promise<void>((resolve) => {
+      frame.onload = () => resolve();
+      frame.srcdoc = `<!doctype html><html><head><style>${made.fonts}</style><style>${made.css}</style><style>html,body{background:transparent!important;margin:0}</style></head><body>${made.html}</body></html>`;
+    });
+    const doc = frame.contentDocument;
+    const view = frame.contentWindow as (Window & typeof globalThis) | null;
+    if (!doc?.body || !view) throw new Error("It couldn't be laid out.");
+    void doc.body.offsetHeight;
+    await doc.fonts.ready;
+    return await snapshotOfDocument(doc, view, document, { width });
+  } finally {
+    frame.remove();
+  }
+}
+
+/**
+ * A component made on the canvas, drawn from its file (no dev server, no page of it running): read now, and again whenever its file (or the prototype's
+ * stylesheet) changes, whoever changed it. The copy there stays until the new one is ready. `notMade` is told when it isn't one made on the canvas (a fork
+ * of a production component, which needs its dev server). Returns a stop.
+ */
+export function followMade(src: string, width: number, slug: string, id: string, notMade: () => void) {
+  let stopped = false;
+  let reading = false;
+  let again = false;
+  const read = async () => {
+    if (reading) return void (again = true);
+    reading = true;
+    try {
+      const response = await fetch(`http://${TERMINAL_HOST}/made?slug=${encodeURIComponent(slug)}&id=${encodeURIComponent(id)}`, { cache: "no-store" });
+      if (response.status === 404) {
+        if (!stopped) notMade();
+        return;
+      }
+      const made = (await response.json()) as { html: string; css: string; fonts: string; error?: string };
+      if (!response.ok) throw new Error(made.error ?? "It couldn't be read.");
+      const snapshot = await layOutMade(made, width);
+      if (!stopped) seedCopy(src, width, snapshot, { from: "", to: "" });
+    } catch (error) {
+      // A file that is half written (Claude is in the middle of it) keeps the copy there; with none yet, it is drawn from its page instead.
+      if (!stopped && !styled.has(src)) giveUpCopy(src, width, error instanceof Error ? error.message : "It couldn't be read.");
+    } finally {
+      reading = false;
+      if (again && !stopped) {
+        again = false;
+        void read();
+      }
+    }
+  };
+  void read();
+  const stop = onMadeChange(slug, (ids) => {
+    if (ids.includes(id) || ids.includes("*")) void read();
+  });
+  return () => {
+    stopped = true;
+    stop();
   };
 }
 

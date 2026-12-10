@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { donate, followCopy, useLoadTurn, useScreenCopy } from "@/lib/screen-copies";
+import { donate, followCopy, followMade, useLoadTurn, useScreenCopy } from "@/lib/screen-copies";
 import { ScreenCopy } from "../screen-copy";
 import type { Device } from "@/lib/phone";
 import { playAcross, type FramePage } from "../frame-page";
@@ -11,12 +11,18 @@ import { SCREEN_SCALE, MEASURE_AT_MS, READY_AFTER_LOAD_MS, GIVE_UP_MS, MAX_PAGE 
  * What a screen is drawn with: the page running in a frame, or (when copies are on and the page can be read) a static
  * copy of it. While a copy is being read the screen is a placeholder, and a page that can't be read stays live.
  */
-export function ScreenSurface({ asCopies, copyHeight = 0, live, interactive, onLeave, known, rank, registerCopy, components, held = false, follow, ...frame }: { /** A page that changes as it is worked on (a component made on the canvas, on its dev server): it stays live, out of sight, and its copy is read again each time it changes. Where the studio reaches its files. */ follow?: string; /** Made by the one-app page: nothing to load here, only to wait for the copy. */ held?: boolean; /** Names to take as components in this screen's copy (a component put on the canvas). */ components?: string[]; asCopies: boolean; /** See `keyOf` in screen-copies.ts. */ copyHeight?: number; live: boolean; interactive: boolean; onLeave: () => void; known: boolean; /** How far this screen is from the middle of the view: read nearest first. */ rank?: () => number; registerCopy: (page: FramePage | null) => void } & Omit<React.ComponentProps<typeof ScreenFrame>, "interactive" | "onLeave" | "donate">) {
+export function ScreenSurface({ asCopies, copyHeight = 0, live, interactive, onLeave, known, rank, registerCopy, components, held = false, follow, made, ...frame }: { /** A component made on the canvas: drawn from its own file, laid out by the studio (see `followMade`), with no page of it running. One that turns out not to be (a fork of a production component) is followed instead. */ made?: { slug: string; id: string }; /** A page that changes as it is worked on (a component made on the canvas, on its dev server): it stays live, out of sight, and its copy is read again each time it changes. Where the studio reaches its files. */ follow?: string; /** Made by the one-app page: nothing to load here, only to wait for the copy. */ held?: boolean; /** Names to take as components in this screen's copy (a component put on the canvas). */ components?: string[]; asCopies: boolean; /** See `keyOf` in screen-copies.ts. */ copyHeight?: number; live: boolean; interactive: boolean; onLeave: () => void; known: boolean; /** How far this screen is from the middle of the view: read nearest first. */ rank?: () => number; registerCopy: (page: FramePage | null) => void } & Omit<React.ComponentProps<typeof ScreenFrame>, "interactive" | "onLeave" | "donate">) {
   // The selected screen is the one being worked on, so it is the page itself.
   const wantsCopy = asCopies && !live;
   const copy = useScreenCopy(frame.src, frame.device.width, wantsCopy, copyHeight);
   const { src, device } = frame;
-  const followTo = wantsCopy && follow ? follow : undefined;
+  const [notMade, setNotMade] = useState(false);
+  const fromFile = wantsCopy && made && !notMade && copy?.state !== "unavailable" ? made : undefined;
+  // Read at the width it is first drawn at: the copy lays itself out at any other (see `styled`), so a resize reads nothing.
+  const firstWidth = useRef(device.width);
+  const [madeSlug, madeId] = [fromFile?.slug, fromFile?.id];
+  useEffect(() => (madeSlug && madeId ? followMade(src, firstWidth.current, madeSlug, madeId, () => setNotMade(true)) : undefined), [src, madeSlug, madeId]);
+  const followTo = wantsCopy && follow && !fromFile ? follow : undefined;
   const [followed, setFollowed] = useState<HTMLIFrameElement | null>(null);
   useEffect(() => (followed && followTo ? followCopy(src, device.width, followed, followTo) : undefined), [followed, followTo, src, device.width]);
   // While copies are wanted the page that is already there offers itself to be read, once it has loaded and settled.
@@ -31,7 +37,7 @@ export function ScreenSurface({ asCopies, copyHeight = 0, live, interactive, onL
   }, [reached, told]);
   // Its page is loaded to be copied only when it is its turn (see `useLoadTurn`): one screen of each address, a few at a time, nearest first.
   const hasCopy = copy?.state === "ready" && !!copy.snapshot;
-  const waits = !followTo && wantsCopy && !held && !hasCopy && copy?.state !== "unavailable";
+  const waits = !fromFile && !followTo && wantsCopy && !held && !hasCopy && copy?.state !== "unavailable";
   const turn = useLoadTurn(src, waits, () => rank?.() ?? 0);
   // Waiting doesn't hold the canvas up: after as long as a page that never loads is given, it is there as its placeholder, and its copy fades in when it comes.
   const readyNow = useRef(frame.onReady);
@@ -44,6 +50,13 @@ export function ScreenSurface({ asCopies, copyHeight = 0, live, interactive, onL
     const timer = window.setTimeout(() => readyNow.current(), GIVE_UP_MS);
     return () => window.clearTimeout(timer);
   }, [queued]);
+  if (fromFile) {
+    return hasCopy && copy?.snapshot ? (
+      <ScreenCopy snapshot={copy.snapshot} device={device} pageHeight={frame.pageHeight} scale={SCREEN_SCALE} known={known} onReady={frame.onReady} onMeasured={frame.onMeasured} register={registerCopy} />
+    ) : (
+      <span aria-hidden className="pointer-events-none absolute inset-0 rounded-[inherit] border border-border bg-surface-hover pulse-soft" />
+    );
+  }
   if (followTo) {
     // The copy is what is seen (sharp at any zoom); the page under it is what keeps it up to date.
     return (
