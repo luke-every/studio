@@ -144,15 +144,19 @@ function compile(gl, type, source) {
  */
 export function mountStar(canvas) {
   const gl = canvas.getContext("webgl", { premultipliedAlpha: true, alpha: true, antialias: false });
-  if (!gl) return null;
+  if (!gl || gl.isContextLost()) {
+    console.warn("Studio star: no WebGL here, showing the picture");
+    return null;
+  }
   let program;
   try {
     program = gl.createProgram();
     gl.attachShader(program, compile(gl, gl.VERTEX_SHADER, VERTEX));
     gl.attachShader(program, compile(gl, gl.FRAGMENT_SHADER, FRAGMENT));
     gl.linkProgram(program);
-    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return null;
-  } catch {
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program) || "link");
+  } catch (error) {
+    console.warn("Studio star: the shader didn't build, showing the picture.", error);
     return null;
   }
   gl.useProgram(program);
@@ -208,7 +212,8 @@ export function mountStar(canvas) {
       on = false;
       cancelAnimationFrame(frame);
       resized.disconnect();
-      gl.getExtension("WEBGL_lose_context")?.loseContext();
+      // The context is left for the browser to free with the canvas: losing it here would leave a canvas that is mounted
+      // again (React does, in development) with a dead one.
     },
     running(next) {
       if (next === on) return;
