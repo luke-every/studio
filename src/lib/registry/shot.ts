@@ -179,7 +179,8 @@ const SETTLED = `new Promise((done) => {
 /**
  * A picture of a page as a tile shows it: in a frame (so the page knows it is embedded, and an in-page demo bar stays hidden), at a phone's size. It
  * waits in real time for the page to draw something and settle, not for a fixed time: a dev server compiling a page on its first visit, or a page
- * that goes on to another, takes seconds. Gives up waiting after `most` and takes what is there.
+ * that goes on to another, takes seconds. Gives up after `most` if nothing is drawn by then: a picture of an empty page (or of one still being
+ * compiled) is worse than none, which is asked for again. Once something is drawn, it waits for the page to settle and takes what is there.
  */
 export function takeFramedShot(shot: { url: string; width: number; height: number; most?: number }): Promise<Buffer> {
   const run = queue.then(() => photographFramed(shot));
@@ -223,9 +224,10 @@ async function photographFramed({ url, width, height, most = 20_000 }: { url: st
       }
     };
     const until = Date.now() + most;
-    while (Date.now() < until && !(await inFrame<boolean>(DRAWN))) await pause(400);
-    if (frame) await inFrame(SETTLED);
-    else await pause(4000);
+    let drawn = false;
+    while (Date.now() < until && !(drawn = (await inFrame<boolean>(DRAWN)) === true)) await pause(400);
+    if (!drawn) throw new Error("Nothing was drawn on the page in time.");
+    await inFrame(SETTLED);
     await pause(300);
 
     const { data } = await to<{ data: string }>("Page.captureScreenshot", { format: "png", clip: { x: 0, y: 0, width, height, scale: 1 } });

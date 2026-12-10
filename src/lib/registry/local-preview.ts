@@ -19,8 +19,11 @@ const HEIGHT = 844;
 /** The same width as the pushed pictures' (see content-repo/.github/scripts/preview.mjs). */
 const OUTPUT_WIDTH = 480;
 const REFRESH_MS = 5 * 60_000;
-/** The most a picture may take; half of it may go on waiting for the page to draw something. */
-const GIVE_UP_MS = 45_000;
+/**
+ * The most a picture may take; half of it may go on waiting for the page to draw something. A template built on the website's own code (BYOB, the
+ * account) opens on a page that goes on to its real one, which a dev server compiles on its first visit: that can take most of a minute.
+ */
+const GIVE_UP_MS = 120_000;
 
 const run = promisify(execFile);
 const pictureOf = (slug: string) => join(workingFolder(slug), ".studio", "preview.jpg");
