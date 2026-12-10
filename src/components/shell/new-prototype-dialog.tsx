@@ -48,7 +48,11 @@ export function NewPrototypeDialog({ starts, onClose }: { starts: Starts; onClos
   const leave = (slug: string) => {
     if (left.current) return;
     left.current = true;
-    window.location.assign(`/prototypes/${slug}`);
+    // The studio still holds the list it read before this one existed, and would show a skeleton until it next looked: it is told to look again first,
+    // so the page opens with the prototype in it.
+    void fetch(`/api/dev-server?${new URLSearchParams({ slug, action: "found" })}`, { method: "POST" })
+      .catch(() => {})
+      .finally(() => window.location.assign(`/prototypes/${slug}`));
   };
 
   // Coming back to this page (the back button restores it as it was left) must not bring the dialog with it.

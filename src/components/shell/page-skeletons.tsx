@@ -13,10 +13,28 @@ export function TilesSkeleton() {
 }
 
 export function PrototypeSkeleton() {
+  // The prototype page's own shape (PrototypeDetail, PrototypeFrame): one tile the height of the window, its bar (back and name, the view menu,
+  // the actions) and the default phone in the middle, so the page arrives where the skeleton already is.
+  const pill = "pulse-soft h-8 rounded-[var(--r-full)] bg-surface-hover";
   return (
-    <div role="status" aria-label="Opening the prototype" className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-6 py-10">
-      <span aria-hidden className="pulse-soft h-6 w-48 rounded-[var(--r-control)] bg-surface-hover" />
-      <span aria-hidden className="pulse-soft h-[min(32rem,60dvh)] w-full rounded-[var(--r-lg)] bg-surface-hover" />
+    <div role="status" aria-label="Opening the prototype" className="flex w-full flex-col pb-4 pt-4 sm:px-4 lg:h-dvh">
+      <div className="flex h-[var(--frame-height)] min-w-0 flex-1 flex-col rounded-[var(--r-tile)] bg-tile max-sm:rounded-none max-sm:px-6 max-sm:pb-14 max-sm:pt-8 lg:h-full">
+        <div aria-hidden className="grid min-h-16 items-center gap-3 max-sm:mb-2 max-sm:grid-cols-[auto_1fr_auto] sm:grid-cols-[1fr_auto_1fr] sm:px-8 sm:py-8">
+          <div className="flex items-center gap-2">
+            <span className={`${pill} w-8`} />
+            <span className={`${pill} w-32`} />
+          </div>
+          <span className={`${pill} w-40 justify-self-center max-sm:hidden`} />
+          <div className="flex items-center gap-2 justify-self-end">
+            <span className={`${pill} w-8`} />
+            <span className={`${pill} w-8`} />
+            <span className={`${pill} w-20`} />
+          </div>
+        </div>
+        <div className="flex min-h-0 flex-1 items-center justify-center sm:px-8 sm:pb-8">
+          <span aria-hidden className="pulse-soft aspect-[390/844] h-full max-h-[844px] max-w-full rounded-[var(--r-device)] bg-surface-hover" />
+        </div>
+      </div>
     </div>
   );
 }

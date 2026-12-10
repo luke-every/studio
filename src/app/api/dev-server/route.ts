@@ -39,14 +39,19 @@ export async function DELETE(request: NextRequest) {
   return NextResponse.json({ stopped: await stopDevServer(slug) });
 }
 
-/** Starts or restarts it (`action`). It answers when the server is up, which can take a few seconds. */
+/** Starts or restarts it (`action`). It answers when the server is up, which can take a few seconds. `found`: the helper has just made it and
+ * started its server, and the studio's list is read again, so the prototype's page opens with it. */
 export async function POST(request: NextRequest) {
   if (!localRequest(request)) {
     return new NextResponse("Not found.", { status: 404 });
   }
   const slug = request.nextUrl.searchParams.get("slug") ?? "";
   const action = request.nextUrl.searchParams.get("action");
-  if (!/^[a-z0-9-]+$/.test(slug) || (action !== "start" && action !== "restart")) return new NextResponse("Not found.", { status: 404 });
+  if (!/^[a-z0-9-]+$/.test(slug) || (action !== "start" && action !== "restart" && action !== "found")) return new NextResponse("Not found.", { status: 404 });
+  if (action === "found") {
+    forgetServers();
+    return NextResponse.json({ ok: true });
+  }
   if (slug.startsWith(QA_PREFIX)) return NextResponse.json(await qaServer(slug.slice(QA_PREFIX.length), action));
   return NextResponse.json(action === "start" ? await startDevServer(slug) : await restartDevServer(slug));
 }
