@@ -91,6 +91,10 @@ export function useFrameResize({ at, camera, clearGuides, cloud, copyOf, copyPag
       return;
     }
     if (!stage || !root || !piece) return;
+    // Drawn from a copy with its page live underneath (a component made on the canvas, see `followCopy`): the page is given the size too, or it would go on saying
+    // its own and the two would take turns.
+    const under = framesRef.current.get(id);
+    if (copyPagesRef.current.has(id) && under?.contentWindow && !under.contentDocument) under.contentWindow.postMessage({ type: "studio:stage-fit", width: w ?? 0, height: h ?? 0 }, "*");
     root.style.width = w ? `${w}px` : "";
     root.style.height = h ? `${h}px` : "";
     root.style.maxWidth = w ? "none" : "";
