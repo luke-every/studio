@@ -5,12 +5,13 @@ import { useRef, useState } from "react";
 import { IconButton } from "@/components/ui/button";
 import { PlusIcon, LinkIcon, ImageIcon, AlignBottomIcon, EyeIcon, EyeOffIcon, AlignCenterXIcon, AlignLeftIcon, AlignMiddleIcon, AlignRightIcon, AlignTopIcon, DistributeXIcon, DistributeYIcon } from "@/components/shell/nav-icons";
 import { TokenColourField } from "@/components/prototype/colour-picker";
-import { Check, Choice, ColorField, Field, FLOW_OPTIONS, Glyph, NumberField, PanelButton, PanelTitle, PresetMenu, Row, SelectField, Section, SizeField } from "@/components/prototype/edit-fields";
+import { Check, Choice, ColorField, Field, FLOW_OPTIONS, Glyph, NumberField, PanelButton, PanelTitle, Row, SelectField, Section, SizeField } from "@/components/prototype/edit-fields";
 import { SPACING } from "@/lib/canvas-layout";
 import { copiedFill } from "@/lib/canvas-clipboard";
 import { toHex } from "@/lib/edit-dom";
 import type { TypeStyle } from "@/lib/design-system/type-styles";
 import { ExportSection } from "@/components/prototype/export-section";
+import { TypographySection } from "@/components/prototype/type-section";
 import { fillsOf, type CanvasFrame, type ExportSetting, type FillLayer, type FrameExtras } from "@/lib/canvas-saved";
 import { formatGradient } from "@/lib/css-look";
 import { asRgb, BlendRow, TextShadowSection, CornerFields, EffectsSection, GradientEditor, newGradient, number, px, StrokeSides, withExtras, type Border } from "@/components/prototype/frame-effects";
@@ -1005,115 +1006,7 @@ export function PiecePanel({
           />
         </Section>
       ) : null}
-      {text && onText ? (
-        <Section title="Typography">
-          {typeStyles ? (
-            <SelectField
-              label="Style"
-              caption="Style"
-              value={text.typeStyle && typeStyles.some((one) => one.id === text.typeStyle) ? text.typeStyle : "none"}
-              options={[{ value: "none", label: "No style" }, ...typeStyles.map((one) => ({ value: one.id, label: `${one.label} · ${one.size}/${one.weight}` }))]}
-              onChange={(id) => {
-                const style = typeStyles.find((one) => one.id === id);
-                // A style sets all of it at once, and the text is linked to it from then on; "no style" keeps what it comes to and lets go.
-                onText(style ? { typeStyle: style.id, size: style.size, weight: style.weight, lineHeight: style.lineHeight, letterSpacing: style.letterSpacing } : { typeStyle: "" });
-              }}
-            />
-          ) : null}
-          <SelectField
-            label="Font"
-            value={text.family === "diatype" ? "diatype" : "system"}
-            options={[
-              { value: "diatype", label: "ABC Diatype" },
-              { value: "system", label: "System" },
-            ]}
-            onChange={(family) => onText({ family })}
-          />
-          <Row>
-            <SelectField
-              label="Weight"
-              caption="Weight"
-              value={`${[400, 500, 700].reduce((best, one) => (Math.abs(one - text.weight) < Math.abs(best - text.weight) ? one : best), 400)}`}
-              options={[
-                { value: "400", label: "Regular" },
-                { value: "500", label: "Medium" },
-                { value: "700", label: "Bold" },
-              ]}
-              onChange={(weight) => onText({ weight: Number(weight) })}
-            />
-            {sizeTokens ? (
-              <SelectField
-                label="Size"
-                caption="Size"
-                value={text.sizeVar && sizeTokens.some((one) => one.value === text.sizeVar) ? text.sizeVar : "custom"}
-                options={[{ value: "custom", label: text.sizeVar ? "Custom" : `${px(text.size)}` }, ...sizeTokens.map((one) => ({ value: one.value, label: `${one.name} · ${one.px}` }))]}
-                onChange={(value) => {
-                  const token = sizeTokens.find((one) => one.value === value);
-                  // Custom keeps the size it has and lets go of the token.
-                  onText(token ? { size: token.px, sizeVar: token.value } : { size: text.size });
-                }}
-              />
-            ) : (
-              <NumberField
-                glyph={<span className="text-11">Aa</span>}
-                label="Size"
-                caption="Size"
-                value={px(text.size)}
-                onCommit={(css) => onText({ size: Math.max(1, number(css)) })}
-                trailing={<PresetMenu label="Size presets" options={[8, 10, 12, 14, 16, 18, 20, 24, 32, 40, 48, 64, 96]} onPick={(size) => onText({ size })} />}
-              />
-            )}
-          </Row>
-          {sizeTokens && !text.sizeVar ? (
-            <Row>
-              <NumberField glyph={<span className="text-11">Aa</span>} label="Custom size" caption="Custom size" value={px(text.size)} onCommit={(css) => onText({ size: Math.max(1, number(css)) })} />
-            </Row>
-          ) : null}
-          <Row>
-            <NumberField
-              unit="number"
-              caption="Line height"
-              glyph={<Glyph><path d="M4.5 10.5 8 3l3.5 7.5M5.7 8h4.6M3 13.5h10" /></Glyph>}
-              label="Line height"
-              value={String(text.lineHeight ?? 130)}
-              onCommit={(css) => onText({ lineHeight: Math.max(50, Number(css) || 130) })}
-              trailing={<span className="pr-1 text-foreground-subtle">%</span>}
-            />
-            <NumberField
-              unit="number"
-              caption="Letter spacing"
-              glyph={<Glyph><path d="M2.5 3v10M13.5 3v10M5.5 11 8 5l2.5 6M6.3 9.5h3.4" /></Glyph>}
-              label="Letter spacing"
-              value={String(text.letterSpacing ?? 0)}
-              onCommit={(css) => onText({ letterSpacing: Number(css) || 0 })}
-              trailing={<span className="pr-1 text-foreground-subtle">%</span>}
-            />
-          </Row>
-          <Choice
-            label="Alignment"
-            caption="Alignment"
-            value={text.align}
-            options={[
-              { value: "left", title: "Left", icon: <Glyph><path d="M2.5 4h11M2.5 8h7M2.5 12h9" /></Glyph> },
-              { value: "center", title: "Centre", icon: <Glyph><path d="M2.5 4h11M4.5 8h7M3.5 12h9" /></Glyph> },
-              { value: "right", title: "Right", icon: <Glyph><path d="M2.5 4h11M6.5 8h7M4.5 12h9" /></Glyph> },
-            ]}
-            onChange={(align) => onText({ align: align as TextStyle["align"] })}
-          />
-          <Choice
-            label="Decoration"
-            caption="Decoration"
-            value={text.decoration ?? "none"}
-            options={[
-              { value: "none", title: "None", icon: <span className="text-11">None</span> },
-              { value: "underline", title: "Underline", icon: <span className="text-11 underline">U</span> },
-              { value: "line-through", title: "Strikethrough", icon: <span className="text-11 line-through">S</span> },
-            ]}
-            onChange={(decoration) => onText({ decoration: decoration === "none" ? "" : decoration })}
-          />
-          <Check label="Italic" checked={!!text.italic} onChange={(italic) => onText({ italic })} />
-        </Section>
-      ) : null}
+      {text && onText ? <TypographySection text={text} onText={onText} typeStyles={typeStyles} sizeTokens={sizeTokens} /> : null}
       {text ? <TextShadowSection value={text.textShadow} onChange={(value) => onText?.({ textShadow: value ?? "" })} /> : null}
       {text ? (
         // A text is drawn in its fill: the colour of the letters, which it always has.
