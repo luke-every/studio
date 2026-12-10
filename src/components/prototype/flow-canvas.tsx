@@ -3912,7 +3912,11 @@ export function FlowCanvas({
       <InteractOverlay base={base} closeInteract={closeInteract} controls={controls} copyOf={copyOf} copyToCanvas={copyToCanvas} fit={fit} inApp={inApp} interact={interact} loadedId={loadedId} picking={picking} previewControls={previewControls} previewFrame={previewFrame} previewOptions={previewOptions} scrolledDown={scrolledDown} setLoadedId={setLoadedId} setPreviewOptions={setPreviewOptions} setScrolledDown={setScrolledDown} shownId={shownId} size={size} standing={standing} stopWatching={stopWatching} viewOnly={viewOnly} zoom={zoom} />
       <DrawingPreviews addFrame={addFrame} addShape={addShape} addText={addText} finishPath={finishPath} framing={framing} lasso={lasso} penAt={penAt} penned={penned} pulledTo={pulledTo} setFraming={setFraming} setPenAt={setPenAt} setPenned={setPenned} setSketch={setSketch} shaping={shaping} sketch={sketch} texting={texting} />
       {/* One card at the top left: the version, closing the canvas and the layers button, and under them the layers when open. */}
-      <LayersCard renameAsk={renameAsk} docked={docked} hover={hover} hoverRow={hoverRow} layerRows={layerRows} layersOpen={layersOpen} layersWidth={layersWidth} moveLayer={moveLayer} renameLayer={renameLayer} resizeLayersRef={resizeLayers} selectLayer={selectLayer} setFolded={setFolded} setLayersWidth={setLayersWidth} setUnfolded={setUnfolded} toggleLayer={toggleLayer} topLeft={topLeft} trees={trees} uiHidden={uiHidden} viewOnly={viewOnly} />
+      <LayersCard renameAsk={renameAsk} docked={docked} hover={hover} hoverRow={hoverRow} layerRows={layerRows} layersOpen={layersOpen} layersWidth={layersWidth} moveLayer={moveLayer} renameLayer={renameLayer} resizeLayersRef={resizeLayers} selectLayer={async (row, shift) => {
+        await selectLayer(row, shift);
+        // A component's original, chosen by its row, is gone into as a tap on it does: its top element is picked, so its frame's own controls (padding, layout, size) are there.
+        if (!shift && row.kind === "component" && isMaster(pieceByKey(row.id))) void enterFork(row.id);
+      }} setFolded={setFolded} setLayersWidth={setLayersWidth} setUnfolded={setUnfolded} toggleLayer={toggleLayer} topLeft={topLeft} trees={trees} uiHidden={uiHidden} viewOnly={viewOnly} />
       {menu ? (
         <div
           ref={menuBox}
