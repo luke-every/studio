@@ -31,7 +31,7 @@ export function TeamView() {
         <AddPrototype teamSlug={team.slug} trigger="button" />
       </div>
       {contents.length > 0 ? (
-        <FeedGrid>
+        <FeedGrid key={team.slug}>
           {contents.map((prototype, index) => (
             <FeedTile key={prototype.slug} prototype={prototype} priority={index < 3} />
           ))}
