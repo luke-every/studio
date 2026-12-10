@@ -47,7 +47,7 @@ import { usePinWatch } from "./use-pin-watch";
 import { useStudioActions } from "@/lib/data/studio-store";
 import { COMMENT_CURSOR, NOTE_CURSOR, SCREEN_SCALE, EDGE_GRIP, PROPERTIES_MIN, PROPERTIES_MAX, PROPERTIES_KEY, LAYERS_MIN, LAYERS_MAX, LAYERS_KEY, whole, STICKY_SIZE, GAP, LABEL_HEIGHT, DEVICE_GAP, FLOW_NOTE_GAP, NOTE_ROOM, NOTE_TEXT, flowSectionHeight, ISOLATE_WIDTHS, MIN_ZOOM, MAX_ZOOM, INSET, DOUBLE_CLICK_ZOOM, SETTLE_MS, INTERACT_MS, DOUBLE_TAP_MS, THUMB_ASPECT, THUMB_PIXELS } from "./canvas/constants";
 import { isMaster, isPiece, pieceDevice, directOf, onVersion, pieceScreen, pictures, componentRoots, Box, GroupBase, Move, View, byIdOf, groupByParent, stateThrough, clipThrough, type Snap, type Area, type Chosen, type MenuItem, type CanvasDrag } from "./canvas/helpers";
-import { FrameHandlers, FrameBox, TextHandlers, NO_PAGE, TextBox, ComponentBox } from "./canvas/layer-boxes";
+import { FrameHandlers, FrameBox, GLIDE, TextHandlers, NO_PAGE, TextBox, ComponentBox } from "./canvas/layer-boxes";
 import { CameraLayer } from "./canvas/camera-layer";
 import { ScreenSurface } from "./canvas/screen-frame";
 import { StickiesLayer } from "./canvas/stickies-layer";
@@ -1802,7 +1802,30 @@ export function FlowCanvas({
   const nearNotes = useRef<string[]>([]);
   // A frame with a layout keeps what is in it laid out: in the order it sits in, spaced and lined up as the layout says, and the
   // frame as big as that. Not while something is being dragged (it follows the pointer), and again when it is let go.
-  const holdLayout = useRef(false);
+  // What is being dragged (its keys, a frame's as `frame:<id>`): the layouts leave it out and make room for it where it is over, the rest of what is in them gliding aside.
+  const holdLayout = useRef<ReadonlySet<string> | null>(null);
+  // For drawing, what is held still: what is dragged and everything in it (frames by id, the rest by key). Everything else glides. Let go of, nothing is held
+  // for a moment, so what was dragged glides into its place too.
+  const [reflowing, setReflowing] = useState<ReadonlySet<string> | null>(null);
+  const reflowEnd = useRef(0);
+  const hold = (ids: ReadonlySet<string> | null) => {
+    holdLayout.current = ids;
+    window.clearTimeout(reflowEnd.current);
+    const still = new Set<string>();
+    for (const id of ids ?? []) {
+      if (!id.startsWith("frame:")) {
+        still.add(id);
+        continue;
+      }
+      for (const frame of [id.slice(6), ...framesIn(id.slice(6))]) {
+        still.add(frame);
+        for (const key of childrenOf(frame)) still.add(key);
+      }
+    }
+    setReflowing(still);
+    if (!ids) reflowEnd.current = window.setTimeout(() => setReflowing(null), 400);
+  };
+  const glides = (id: string) => !!reflowing && !reflowing.has(id);
   // Each pinned layer's distances to its frame's edges, and the frame as it was when they were read; what it was last sent to, until it gets there.
   const pinMemo = useRef(new Map<string, { parent: { x: number; y: number; width: number; height: number }; left: number; right: number; top: number; bottom: number; cx: number; cy: number; sent?: { x: number; y: number; width: number; height: number; at: number } }>());
   const { frameMode, setSettle } = useFrameLayout({ at, byId, childrenOf, copyOf, fitComponent, fitText, framesByParent, framesIn, heightOf, holdLayout, offsets, pieceByKey, pieces, pinMemo, realBox, setOffsets, setPieces, setShapes, shapes, widthOf });
@@ -1829,14 +1852,19 @@ export function FlowCanvas({
   // Make component: what is drawn in the frame is written into the project as a component of its own (JSX and the team's classes, see `frame-code.ts`), and the component,
   // drawn from that code, takes the drawing's place, as a component made in Figma does. From then on it is code: what the panel changes on it, and what Claude does to it, is written there.
   const makeComponent = async (frame: CanvasFrame) => {
-    if (!editComponent || editComponent.busy || !cloud?.slug) return;
-    const colours = await designColours(cloud.slug);
+    if (!editComponent || editComponent.busy) return;
+    const colours = cloud?.slug ? await designColours(cloud.slug) : [];
     const boxOf = (piece: Piece) => {
       const key = copyKey("stage", piece.id);
       return copyOf.has(key) ? { ...at(key), width: widthOf(key), height: heightOf(key) } : undefined;
     };
     const markup = frameMarkup(frame, { frames: shapes, pieces, boxOf, scale: SCREEN_SCALE, ctx: { colours } });
+    // The frame pulses where it is while its code is written, as an element pulled out of a screen does.
+    const rect = box.current!.getBoundingClientRect();
+    const now = camera.target;
+    setPulling({ x: rect.left + now.x + frame.x * now.scale, y: rect.top + now.y + frame.y * now.scale, width: frame.width * now.scale, height: frame.height * now.scale, grip: { x: 0.5, y: 0.5 }, busy: true });
     const made = await editComponent.extract({ markup, name: frame.name });
+    setPulling(null);
     if (!made) return;
     const [width, height] = [Math.round(frame.width / SCREEN_SCALE), Math.round(frame.height / SCREEN_SCALE)];
     const piece: Piece = { id: newId(), story: made.id, label: made.label, component: made.label, fork: made.label, props: {}, width, height, dropped: { width, height }, ...(frame.parent ? { parent: frame.parent } : {}) };
@@ -2238,7 +2266,7 @@ export function FlowCanvas({
     return true;
   };
   const { chooseMade, clipNow, detachInstance, leaveCopy, noteDuplicate, pasteAt, readHeld, selectedPieces, spawn } = useClipboard({ at, box, bunch, camera, childrenOf, cloud, copyOf, deleteGroupNow, finishPull, frameAt, frameState, framesIn, ghostAt, heightOf, held, heldPart, isComponentPiece, isFlowScreen, isolated, kept, lastCopied, letGoInspect, offsets, pageFor, picked, pickingNow, pieceByKey, pieces, pullFind, rand, selected, setBunch, setOffsets, setPieces, setSelected, setShape, setShapes, shape, shapes, stateOfKey, storeDataUrl, textEls, type, viewOnly, widthOf, worldAt });
-  const { frameDown, frameMove, frameUp } = useFramePointer({ aimAt, bunch, camera, childrenOf, clearGuides, frameTarget, framesIn, gone, groupBase, groupRect, holdLayout, isFlow, leaveCopy, letGoInspect, lineUp, moveGroup, movingShape, noteDuplicate, pickingNow, readHeld, selectedPieces, setBunch, setDropInto, setSelected, setSettle, setShape, setShapes, shape, shapes, space, spawn, toggleSelected, updateFrame, viewOnly });
+  const { frameDown, frameMove, frameUp } = useFramePointer({ aimAt, bunch, camera, childrenOf, clearGuides, frameTarget, framesIn, gone, groupBase, groupRect, hold, holdLayout, isFlow, leaveCopy, letGoInspect, lineUp, moveGroup, movingShape, noteDuplicate, pickingNow, readHeld, selectedPieces, setBunch, setDropInto, setSelected, setSettle, setShape, setShapes, shape, shapes, space, spawn, toggleSelected, updateFrame, viewOnly });
   const { autoLayout, changedInstance, deleteSelected, flipSelected, forkPiece, instances, layersSelected, removeLayout, reorderSelected, resetInstances, ungroupable, unwrap, wrap } = useArrange({ at, box, bunchNow, childrenOf, chooseMade, copyOf, deleteGroupNow, detachInstance, editComponent, framesIn, heightOf, isComponentPiece, isFlow, isFlowScreen, pieceByKey, pieces, selectedNow, setBunch, setMenu, setPieces, setSelected, setSettle, setShape, setShapes, shapeNow, shapes, viewOnly, widthOf });
   // An element's box in its screen's own pixels, outlined on the canvas as it is now.
   const outline = (key: string, copyId: string, box: Box, component?: boolean) => {
@@ -2797,7 +2825,7 @@ export function FlowCanvas({
             const nudge = lineUp({ id: screen, x: rest.x + origin.x + x, y: rest.y + LABEL_HEIGHT + origin.y + y, width: widthOf(screen), height: heightOf(screen) }, new Set([screen]), free);
             setSelected(screen);
             if (isPiece(screen)) aimAt(frameAt(rest.x + origin.x + x + nudge.dx + widthOf(screen) / 2, rest.y + LABEL_HEIGHT + origin.y + y + nudge.dy + heightOf(screen) / 2));
-            holdLayout.current = true;
+            if (!holdLayout.current) hold(new Set([screen]));
             setOffsets((now) => ({ ...now, [screen]: { x: whole(rest.x + origin.x + x + nudge.dx) - rest.x, y: whole(rest.y + LABEL_HEIGHT + origin.y + y + nudge.dy) - rest.y - LABEL_HEIGHT } }));
           }
           return;
@@ -2873,7 +2901,7 @@ export function FlowCanvas({
         setDropInto(null);
         // Let go of, what was held out of a layout goes back into it, where it now sits.
         if (holdLayout.current) {
-          holdLayout.current = false;
+          hold(null);
           setSettle((now) => now + 1);
         }
         // A placed component, text or image let go of over a frame is in it from then on, and out of it when let go of elsewhere. So is each one of a group
@@ -2928,7 +2956,7 @@ export function FlowCanvas({
       <div ref={worldEl} className={`absolute left-0 top-0 origin-top-left transition-opacity duration-[var(--dur-standard)] ease-[var(--curve-standard)] ${revealed ? "" : "opacity-0"}`} style={{ visibility: size ? undefined : "hidden" }}>
         {(isolated ? [] : worldFrames).map(({ one, clip, hidden, locked }) => {
           const outline = dropInto === one.id ? "drop" : shape === one.id || marked.frames.includes(one.id) ? "selected" : undefined;
-          return <FrameBox key={one.id} one={one} clip={clip} hidden={hidden} locked={locked} outline={outline} scale={outline ? view.scale : 1} popping={popping === one.id} handlers={frameHandlers} hover={hover} camera={camera} />;
+          return <FrameBox key={one.id} glide={glides(one.id)} one={one} clip={clip} hidden={hidden} locked={locked} outline={outline} scale={outline ? view.scale : 1} popping={popping === one.id} handlers={frameHandlers} hover={hover} camera={camera} />;
         })}
         {standIn ? (
           <div aria-hidden className="pointer-events-none absolute grid place-items-center rounded-[var(--r-device)] border border-border bg-surface-inset pulse-soft" style={{ left: standIn.x, top: standIn.y, width: standIn.width, height: standIn.height }}>
@@ -2967,6 +2995,7 @@ export function FlowCanvas({
             return (
               <ComponentBox
                 key={id}
+                glide={glides(id)}
                 id={id}
                 piece={words}
                 entry={entry}
@@ -2994,6 +3023,7 @@ export function FlowCanvas({
             return (
               <TextBox
                 key={id}
+                glide={glides(id)}
                 id={id}
                 piece={words}
                 label={devices.length > 1 ? `${screen.name} · ${on.name}` : screen.name}
@@ -3050,7 +3080,7 @@ export function FlowCanvas({
                 pointerEvents: stateOfKey(id, "hidden") || stateOfKey(id, "locked") ? "none" : undefined,
                 clipPath: clipOf(id, spot),
               } as React.CSSProperties}
-              className={`absolute block text-left outline-none ${isPiece(id) ? "[&>span[aria-hidden]]:border-0 [&>span[aria-hidden]]:bg-transparent" : "overflow-hidden rounded-[calc(var(--r-device)*0.5)] bg-surface"} ${arrived(id) ? "" : "pointer-events-none"}`}
+              className={`absolute block text-left outline-none ${isPiece(id) ? "[&>span[aria-hidden]]:border-0 [&>span[aria-hidden]]:bg-transparent" : "overflow-hidden rounded-[calc(var(--r-device)*0.5)] bg-surface"} ${arrived(id) ? "" : "pointer-events-none"} ${glides(id) ? GLIDE : ""}`}
             >
               <ScreenSurface
                 held={!probed || onOneApp(id, screen) || onBridge(id, screen)}
@@ -3717,6 +3747,8 @@ export function FlowCanvas({
           // The canvas leaves a plain scroll over this to it: a long menu scrolls, and does not pan what is behind.
           data-scroll=""
           role="menu"
+          // A press on the menu is not a press on the canvas: it would let go of the frame selected, and with it the items about that frame, before the click lands.
+          onPointerDown={(event) => event.stopPropagation()}
           style={{ left: menu.x, top: menu.y, zIndex: "var(--z-sticky)" }}
           onContextMenu={(event) => event.preventDefault()}
           className="absolute flex w-56 flex-col overflow-y-auto overscroll-contain rounded-[var(--r-tile)] border border-border bg-surface-elevated p-1 shadow-floating [scrollbar-width:thin]"

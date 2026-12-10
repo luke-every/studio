@@ -51,6 +51,9 @@
   --pull-drop-duration: var(--dur-immersive);
   --pull-drop-dip: 0.92;
   --pull-drop-rebound: 1.045;
+  /* reflow: what is in an auto layout frame gliding aside to make room for something dragged through it, as in Figma, and what was dragged gliding into its place when let go. */
+  --reflow-duration: var(--dur-standard);
+  --reflow-curve: var(--curve-standard);
   /* tab-slide: the pill under the current tab moving to the next. */
   --tab-slide-duration: var(--dur-standard);
   --tab-slide-curve: var(--curve-spatial);
@@ -122,6 +125,7 @@
     --layer-enter-duration: 120ms;
     --layer-exit-duration: 100ms;
     --step-delay: 0s;
+    --reflow-duration: 0ms;
     --step-blur: 0px;
     --step-travel: 0px;
 

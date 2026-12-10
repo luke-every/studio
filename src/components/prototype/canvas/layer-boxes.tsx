@@ -23,7 +23,10 @@ export type FrameHandlers = {
  * when something about it changed. So everything that comes from the rest of the canvas arrives as a plain value: `clip`, `hidden` and `locked` worked out
  * once per change of the frames (not per step), and `scale`, which only a frame with an outline cares about (its line is a fixed width on screen), is 1 for all others.
  */
-export const FrameBox = memo(function FrameBox({ one, clip, hidden, locked, outline, scale, popping, handlers, hover, camera }: { one: CanvasFrame; clip: string | undefined; hidden: boolean; locked: boolean; outline: "drop" | "selected" | undefined; scale: number; popping: boolean; handlers: FrameHandlers; hover: HoverStore; camera: CanvasCamera }) {
+/** A layer gliding to where an auto layout puts it, while something is dragged through the layout (see `reflow` in motion.css). */
+export const GLIDE = "transition-[left,top,width,height] duration-[var(--reflow-duration)] ease-[var(--reflow-curve)]";
+
+export const FrameBox = memo(function FrameBox({ one, clip, hidden, locked, outline, scale, popping, handlers, hover, camera, glide = false }: { glide?: boolean; one: CanvasFrame; clip: string | undefined; hidden: boolean; locked: boolean; outline: "drop" | "selected" | undefined; scale: number; popping: boolean; handlers: FrameHandlers; hover: HoverStore; camera: CanvasCamera }) {
   // Whether the pointer is over it: this frame hears of that, and no other.
   const hovered = useSyncExternalStore(
     useCallback((listener: () => void) => hover.subscribe(one.id, listener), [hover, one.id]),
@@ -59,7 +62,7 @@ export const FrameBox = memo(function FrameBox({ one, clip, hidden, locked, outl
         outlineOffset: 0,
         transition: popping ? "width var(--dur-fast) var(--curve-spatial)" : undefined,
       }}
-      className="absolute cursor-default"
+      className={`absolute cursor-default ${glide ? GLIDE : ""}`}
     >
       {drawnAsLines(one.shape) ? (
         <svg aria-hidden viewBox={`0 0 ${Math.max(one.width, 1)} ${Math.max(one.height, 1)}`} preserveAspectRatio="none" className="pointer-events-none absolute inset-0 size-full overflow-visible">
@@ -143,7 +146,7 @@ export const TEXT_FACE = '-apple-system, BlinkMacSystemFont, "Segoe UI", system-
  * with `FrameBox`, it is only drawn again when something about it changed; everything from the rest of the canvas arrives as a plain value, and `scale` (which only a text with
  * a line round it cares about) is 1 for all others.
  */
-export const TextBox = memo(function TextBox({ id, piece, label, index, left, top, width, height, shown, arrived, chosen, outline, underlined, scale, unseen, untouchable, clip, handlers }: { id: string; piece: Piece; label: string; index: number; left: number; top: number; width: number; height: number; shown: boolean; arrived: boolean; chosen: boolean; outline: string | undefined; underlined: boolean; scale: number; unseen: boolean; untouchable: boolean; clip: string | undefined; handlers: TextHandlers }) {
+export const TextBox = memo(function TextBox({ glide = false, id, piece, label, index, left, top, width, height, shown, arrived, chosen, outline, underlined, scale, unseen, untouchable, clip, handlers }: { glide?: boolean; id: string; piece: Piece; label: string; index: number; left: number; top: number; width: number; height: number; shown: boolean; arrived: boolean; chosen: boolean; outline: string | undefined; underlined: boolean; scale: number; unseen: boolean; untouchable: boolean; clip: string | undefined; handlers: TextHandlers }) {
   const { props } = piece;
   const [size, weight, lineHeight, tracking, wide] = [Number(props.size) || 24, Number(props.weight) || 400, Number(props.lineHeight), Number(props.letterSpacing), Number(props.w)];
   const style = styleOf(props.typeStyle);
@@ -182,7 +185,7 @@ export const TextBox = memo(function TextBox({ id, piece, label, index, left, to
         pointerEvents: untouchable ? "none" : undefined,
         clipPath: clip,
       } as React.CSSProperties}
-      className={`absolute block text-left outline-none ${arrived ? "" : "pointer-events-none"}`}
+      className={`absolute block text-left outline-none ${arrived ? "" : "pointer-events-none"} ${glide ? GLIDE : ""}`}
     >
       {/* A flex box, so the words are the first thing in it and take their own height: in a block they would sit in a line of the box's own, and be moved by its baseline. */}
       <div aria-hidden className="pointer-events-none" style={{ display: "flex", alignItems: "flex-start", width: piece.width, height: piece.height, transform: `scale(${SCREEN_SCALE})`, transformOrigin: "top left", overflow: "clip" }}>
@@ -234,7 +237,7 @@ export const TextBox = memo(function TextBox({ id, piece, label, index, left, to
  *  - It is as big as it comes out, and says so; a size it was given (`fixedWidth`, `fixedHeight`) is put on it and it fills that.
  *  - It is a picture to the canvas: nothing in it takes the pointer, so a press lands on the layer.
  */
-export const ComponentBox = memo(function ComponentBox({ id, piece, entry, label, index, left, top, width, height, shown, chosen, outline, unseen, untouchable, clip, handlers }: { id: string; piece: Piece; entry: StageEntry; label: string; index: number; left: number; top: number; width: number; height: number; shown: boolean; chosen: boolean; outline: string | undefined; unseen: boolean; untouchable: boolean; clip: string | undefined; handlers: TextHandlers }) {
+export const ComponentBox = memo(function ComponentBox({ glide = false, id, piece, entry, label, index, left, top, width, height, shown, chosen, outline, unseen, untouchable, clip, handlers }: { glide?: boolean; id: string; piece: Piece; entry: StageEntry; label: string; index: number; left: number; top: number; width: number; height: number; shown: boolean; chosen: boolean; outline: string | undefined; unseen: boolean; untouchable: boolean; clip: string | undefined; handlers: TextHandlers }) {
   const { theme, ...given } = piece.props;
   const measured = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -283,7 +286,7 @@ export const ComponentBox = memo(function ComponentBox({ id, piece, entry, label
         pointerEvents: untouchable ? "none" : undefined,
         clipPath: clip,
       } as React.CSSProperties}
-      className="absolute block text-left outline-none"
+      className={`absolute block text-left outline-none ${glide ? GLIDE : ""}`}
     >
       <div aria-hidden inert className="pointer-events-none" style={{ width: piece.width, height: piece.height, transform: `scale(${SCREEN_SCALE})`, transformOrigin: "top left", overflow: "clip" }}>
         <div

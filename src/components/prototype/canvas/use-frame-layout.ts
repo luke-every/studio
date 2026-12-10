@@ -18,7 +18,7 @@ export function useFrameLayout({ at, byId, childrenOf, copyOf, fitComponent, fit
   framesByParent: Map<string, CanvasFrame[]>;
   framesIn: (id: string) => string[];
   heightOf: (id: string) => number;
-  holdLayout: React.RefObject<boolean>;
+  holdLayout: React.RefObject<ReadonlySet<string> | null>;
   offsets: Offsets;
   pieceByKey: (key: string) => Piece | undefined;
   pieces: Piece[];
@@ -34,7 +34,31 @@ export function useFrameLayout({ at, byId, childrenOf, copyOf, fitComponent, fit
   // How a frame is sized along each side: its own number, or hugging what is in it. A frame with a layout hugs unless it was given a size.
   const frameMode = (frame: CanvasFrame, side: "width" | "height") => frame.sizing?.[side] ?? (frame.layout ? "hug" : "fixed");
   useEffect(() => {
-    if (holdLayoutRef.current) return undefined;
+    // While something is dragged the layouts go on, without it: it is where the pointer has it, and the auto layout frame it is over makes room for it there
+    // (it is counted in that one, as a stand-in, at the size it is, ordered by where it is). Nothing else is looked at until it is let go of.
+    const held = holdLayoutRef.current;
+    const heldIn = (frame: CanvasFrame) => {
+      for (let up: CanvasFrame | undefined = frame; up; up = up.parent ? byId.get(up.parent) : undefined) if (held?.has(`frame:${up.id}`)) return true;
+      return false;
+    };
+    const standIns = new Map<string, { id: string; x: number; y: number; width: number; height: number }[]>();
+    if (held) {
+      const depthOf = (frame: CanvasFrame) => {
+        let at = 0;
+        for (let up = frame.parent; up; up = byId.get(up)?.parent) at++;
+        return at;
+      };
+      const targets = shapes.filter((one) => one.layout && !heldIn(one) && !one.hidden);
+      for (const id of held) {
+        const frame = id.startsWith("frame:") ? byId.get(id.slice(6)) : undefined;
+        if (id.startsWith("frame:") && !frame) continue;
+        if (!frame && !copyOf.has(id)) continue;
+        const box = frame ? { id, x: frame.x / SCREEN_SCALE, y: frame.y / SCREEN_SCALE, width: frame.width / SCREEN_SCALE, height: frame.height / SCREEN_SCALE } : realBox(id);
+        const [cx, cy] = [(box.x + box.width / 2) * SCREEN_SCALE, (box.y + box.height / 2) * SCREEN_SCALE];
+        const over = targets.filter((one) => cx >= one.x && cx <= one.x + one.width && cy >= one.y && cy <= one.y + one.height).sort((a, b) => depthOf(b) - depthOf(a))[0];
+        if (over) standIns.set(over.id, [...(standIns.get(over.id) ?? []), box]);
+      }
+    }
     const moves: Record<string, { x: number; y: number }> = {};
     const shifts: Record<string, { dx: number; dy: number }> = {};
     const frames: Record<string, Partial<Area>> = {};
@@ -56,11 +80,12 @@ export function useFrameLayout({ at, byId, childrenOf, copyOf, fitComponent, fit
     };
     for (const frame of [...shapes].sort((a, b) => depths.get(a.id)! - depths.get(b.id)!)) {
       if (waiting(frame)) continue;
+      if (held && (!frame.layout || heldIn(frame))) continue;
       const hugW = frameMode(frame, "width") === "hug";
       const hugH = frameMode(frame, "height") === "hug";
       const mine = piecesIn.get(frame.id) ?? [];
       const inside = framesByParent.get(frame.id) ?? [];
-      if (!mine.length && !inside.length) continue;
+      if (!mine.length && !inside.length && !standIns.has(frame.id)) continue;
       let patch: Partial<Area> = {};
       if (frame.layout) {
         const layout = frame.layout;
@@ -71,13 +96,14 @@ export function useFrameLayout({ at, byId, childrenOf, copyOf, fitComponent, fit
         const [mainHug, crossHug] = row ? [hugW, hugH] : [hugH, hugW];
         const [padMain, padCross] = row ? [pad.x, pad.y] : [pad.y, pad.x];
         const [along, across] = row ? (["width", "height"] as const) : (["height", "width"] as const);
-        type Item = { id: string; box: { id: string; x: number; y: number; width: number; height: number }; fill: { width: boolean; height: boolean }; sizable: "both" | "width" | "none"; frame?: CanvasFrame };
+        type Item = { id: string; box: { id: string; x: number; y: number; width: number; height: number }; fill: { width: boolean; height: boolean }; sizable: "both" | "width" | "none"; frame?: CanvasFrame; /** What is dragged over it: room is made for it, and it is not moved. */ standIn?: boolean };
         const items: Item[] = [
-          ...mine.map((piece): Item => {
+          ...mine.filter((piece) => !held?.has(copyKey("stage", piece.id))).map((piece): Item => {
             const key = copyKey("stage", piece.id);
             return { id: key, box: realBox(key), fill: { width: piece.sizing?.width === "fill", height: piece.sizing?.height === "fill" }, sizable: piece.kind === "text" ? "width" : "both" };
           }),
-          ...inside.map((one): Item => ({ id: `frame:${one.id}`, box: { id: `frame:${one.id}`, x: one.x / SCREEN_SCALE, y: one.y / SCREEN_SCALE, width: one.width / SCREEN_SCALE, height: one.height / SCREEN_SCALE }, fill: { width: one.sizing?.width === "fill", height: one.sizing?.height === "fill" }, sizable: "both", frame: one })),
+          ...inside.filter((one) => !held?.has(`frame:${one.id}`)).map((one): Item => ({ id: `frame:${one.id}`, box: { id: `frame:${one.id}`, x: one.x / SCREEN_SCALE, y: one.y / SCREEN_SCALE, width: one.width / SCREEN_SCALE, height: one.height / SCREEN_SCALE }, fill: { width: one.sizing?.width === "fill", height: one.sizing?.height === "fill" }, sizable: "both", frame: one })),
+          ...(standIns.get(frame.id) ?? []).map((box): Item => ({ id: box.id, box: { ...box }, fill: { width: false, height: false }, sizable: "none", standIn: true })),
         ];
         const innerMain = (row ? frame.width : frame.height) / SCREEN_SCALE - padMain * 2;
         const innerCross = (row ? frame.height : frame.width) / SCREEN_SCALE - padCross * 2;
@@ -100,6 +126,7 @@ export function useFrameLayout({ at, byId, childrenOf, copyOf, fitComponent, fit
         }
         const result = flowLayout(items.map((item) => item.box), layout, { cross: crossHug ? 0 : innerCross, main: mainHug ? undefined : innerMain });
         for (const item of items) {
+          if (item.standIn) continue;
           const to = { x: frame.x + result.positions[item.id].x * SCREEN_SCALE, y: frame.y + result.positions[item.id].y * SCREEN_SCALE };
           if (item.frame) {
             const [dx, dy] = [to.x - item.frame.x, to.y - item.frame.y];

@@ -8,7 +8,7 @@ import type { Part } from "@/lib/edit-part";
 import type { DragMove } from "@/lib/drag-move";
 
 /** A frame under the pointer: pressing selects it (Shift adds it, or a drag of a selected one moves it), dragging moves it and what it holds, letting go puts it in the frame it is over. */
-export function useFramePointer({ aimAt, bunch, camera, childrenOf, clearGuides, frameTarget, framesIn, gone, groupBase, groupRect, holdLayout: holdLayoutRef, isFlow, leaveCopy, letGoInspect: letGoInspectRef, lineUp, moveGroup, movingShape: movingShapeRef, noteDuplicate, pickingNow: pickingNowRef, readHeld, selectedPieces, setBunch, setDropInto, setSelected, setSettle, setShape, setShapes, shape, shapes, space: spaceRef, spawn, toggleSelected, updateFrame, viewOnly }: {
+export function useFramePointer({ aimAt, bunch, camera, childrenOf, clearGuides, frameTarget, framesIn, gone, groupBase, groupRect, hold, holdLayout: holdLayoutRef, isFlow, leaveCopy, letGoInspect: letGoInspectRef, lineUp, moveGroup, movingShape: movingShapeRef, noteDuplicate, pickingNow: pickingNowRef, readHeld, selectedPieces, setBunch, setDropInto, setSelected, setSettle, setShape, setShapes, shape, shapes, space: spaceRef, spawn, toggleSelected, updateFrame, viewOnly }: {
   aimAt: (target: string | undefined) => void;
   bunch: { copies: string[]; frames: string[]; };
   camera: CanvasCamera;
@@ -19,7 +19,9 @@ export function useFramePointer({ aimAt, bunch, camera, childrenOf, clearGuides,
   gone: (base: GroupBase) => { x: number; y: number; };
   groupBase: () => GroupBase;
   groupRect: (base: GroupBase, dx: number, dy: number) => { rect: Rect; skip: Set<string>; };
-  holdLayout: React.RefObject<boolean>;
+  holdLayout: React.RefObject<ReadonlySet<string> | null>;
+  /** Holds the layouts for what is dragged (or lets them go, with null). */
+  hold: (ids: ReadonlySet<string> | null) => void;
   isFlow: (one: CanvasFrame | undefined) => boolean;
   leaveCopy: (sel: Chosen) => void;
   letGoInspect: React.RefObject<() => void>;
@@ -70,7 +72,8 @@ export function useFramePointer({ aimAt, bunch, camera, childrenOf, clearGuides,
     if (!move || move.id !== one.id) return;
     if (!move.moved && Math.hypot(event.clientX - move.x, event.clientY - move.y) >= 4) move.moved = true;
     // A frame in an auto layout is carried by the pointer while it is dragged, and goes back in (or on, into another) when it is let go of.
-    if (move.moved) holdLayoutRef.current = true;
+    // What is held is what moves with it: the frame and the others selected with it. The rest of a layout it is in makes room for it.
+    if (move.moved && !holdLayoutRef.current) hold(new Set([one.id, ...bunch.frames].map((id) => `frame:${id}`).concat(bunch.copies)));
     if (move.dup && move.moved) {
       leaveCopy(move.dup);
       move.dup = undefined;
@@ -108,7 +111,7 @@ export function useFramePointer({ aimAt, bunch, camera, childrenOf, clearGuides,
     const dragged = move?.copied ? shapes.find((item) => item.id === move.id) : undefined;
     if (move && dragged) noteDuplicate(dragged.x - move.from.x, dragged.y - move.from.y);
     if (holdLayoutRef.current) {
-      holdLayoutRef.current = false;
+      hold(null);
       setSettle((now) => now + 1);
     }
     setDropInto(null);
