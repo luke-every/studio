@@ -5,15 +5,15 @@ import { useEffect, useSyncExternalStore } from "react";
 
 const never = () => () => {};
 
-/** What the address says this phone is here for: a fresh pass (nothing), no pass, or a code that ran out. */
+/** What the address says this phone is here for: no pass, a code that ran out, or a pass just given (`pass`); unknown on the server. */
 function useReason() {
   return useSyncExternalStore(
     never,
     () => {
       const params = new URLSearchParams(window.location.search);
-      return params.has("locked") ? "locked" : params.has("expired") ? "expired" : "paired";
+      return params.has("locked") ? "locked" : params.has("expired") ? "expired" : params.get("pass") ? "paired" : "locked";
     },
-    () => "paired" as const,
+    () => "unknown" as const,
   );
 }
 
@@ -22,11 +22,17 @@ const standalone = () => window.matchMedia("(display-mode: standalone)").matches
 
 export function PhoneWelcome() {
   const reason = useReason();
+  const fromHomeScreen = useSyncExternalStore(never, standalone, () => false);
 
-  // From the home screen, this page is only the way in: Live is what the icon is for.
+  // From the home screen this page is only the way in: its pass is kept in the app's own cookies (see /api/phone/pair), then Live.
   useEffect(() => {
-    if (reason === "paired" && standalone()) window.location.replace("/live");
-  }, [reason]);
+    if (reason !== "paired" || !fromHomeScreen) return;
+    const pass = new URLSearchParams(window.location.search).get("pass") ?? "";
+    window.location.replace(`/api/phone/pair?${new URLSearchParams({ pass })}`);
+  }, [reason, fromHomeScreen]);
+
+  // Nothing until the address has been read, and nothing on the way in from the home screen: one screen, never two in turn.
+  if (reason === "unknown" || (reason === "paired" && fromHomeScreen)) return <div className="min-h-dvh bg-[radial-gradient(circle_at_center,var(--backdrop-near),var(--backdrop-far))]" />;
 
   const title = reason === "locked" ? "Open Studio on your Mac" : reason === "expired" ? "That code has run out" : "Add Studio to your Home Screen";
 
