@@ -23,7 +23,7 @@ import { awaitingReview } from "@/lib/content";
 import { getPrototypeHistory } from "@/lib/registry";
 import { LATEST, mintShareToken } from "@/lib/share";
 
-import { readContent, readCopyFile } from "./content";
+import { liveCopyInOrder, readContent, readCopyFile } from "./content";
 import { getAt, languageFile, placeOfKey, printLanguage, readEnglish, readLanguage, setAt } from "./language-files";
 
 import {
@@ -492,7 +492,7 @@ export async function createCopyDoc(
     throw new Error(
       "Claude Code isn't installed where the studio can find it.",
     );
-  const all = await readCopy(workingFolder(slug));
+  const all = await liveCopyInOrder(slug, await readCopy(workingFolder(slug)));
   // Only the lines that were chosen: a copy file holds the words of every variation, and a document is usually about one.
   const chosen = keys ? new Set(keys) : null;
   const groups = chosen
@@ -847,7 +847,7 @@ export async function applyCopyImport(
 /** What the prototype's copy file holds, for choosing from: its sections and their lines, and the lines chosen last time (none yet: null). */
 export async function readCopySections(slug: string) {
   guard();
-  const groups = await readCopy(workingFolder(slug));
+  const groups = await liveCopyInOrder(slug, await readCopy(workingFolder(slug)));
   const docs = await readCopyDocs(slug);
   return {
     groups: groups.map((group) => ({

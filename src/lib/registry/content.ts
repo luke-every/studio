@@ -1,5 +1,8 @@
 import "server-only";
 
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+
 import { keysOnPage, sectionsInOrder } from "@/lib/copy-order";
 import { applyContent, contentFileSchema, opSchema, type ContentLine } from "@/lib/content";
 import { parseCopy } from "@/lib/copy-doc-build";
@@ -8,6 +11,7 @@ import { getAt, parseLanguage, placeOfKey } from "./language-files";
 import { getPrototype } from "@/lib/registry";
 
 import { fetchPrototypeFile } from "./github";
+import { readStudioFile, updateStudioFile, workingCopiesOn, workingFolder, WORKING_VERSION } from "./local-prototypes";
 import { announceContent } from "./push";
 import { isStoreConfigured, readStoreFile, readStoreFileShared, updateStoreFile } from "./store";
 import { VERSION_PATTERN, versionSegment } from "./version";
@@ -87,17 +91,57 @@ async function readScope(slug: string, version: string, fresh = false, path = sc
  */
 export async function readCopyFile(slug: string, version: string): Promise<CopySection[] | null> {
   pathFor(slug, version);
-  const file = await fetchPrototypeFile(slug, versionSegment(version), ["_source", "src", "lib", "copy.ts"], null).catch(() => null);
-  if (!file) return null;
+  const text = await sourceText(slug, version, ["src", "lib", "copy.ts"]);
+  if (text === null) return null;
   try {
-    return (await parseCopy(await file.text())).map((group) => ({ name: group.name, ...(group.component ? { component: group.component } : {}), blurb: group.blurb, find: group.find, entries: group.entries.map(({ key, index, what, value }) => ({ key, index, what, value })) }));
+    return (await parseCopy(text)).map((group) => ({ name: group.name, ...(group.component ? { component: group.component } : {}), blurb: group.blurb, find: group.find, entries: group.entries.map(({ key, index, what, value }) => ({ key, index, what, value })) }));
   } catch {
     return null;
   }
 }
 
-/** The numbers of the copy lines in the order the page draws them, as the push worked them out and kept with the version; null for a version pushed before it did. */
+/** Whether a version is the one running on this machine (v0.0), whose words are read from its folder rather than from what was pushed. */
+const isLive = (version: string) => version === WORKING_VERSION && workingCopiesOn();
+
+/** A file of a version's own source: a pushed version's from the copy saved beside it (`_source/`), the live version's from its folder. */
+async function sourceText(slug: string, version: string, path: string[]) {
+  if (isLive(version)) return readFile(join(workingFolder(slug), ...path), "utf8").catch(() => null);
+  const file = await fetchPrototypeFile(slug, versionSegment(version), ["_source", ...path], null).catch(() => null);
+  return file ? file.text() : null;
+}
+
+/**
+ * The live version's page order, worked out on this machine as /push does it for a version (Map copy order, in the Docs menu): the copy
+ * lines its page shows, by their numbers, in the order it shows them, read by the studio from the page as drawn. Kept in the folder's
+ * `.studio/`, for the copy documents made from it; a push works out its own.
+ */
+export async function saveCopyOrder(slug: string, given: unknown) {
+  workingFolder(slug);
+  // From the browser: only whole line numbers, each once, and not without end.
+  const lines = Array.isArray(given) ? [...new Set(given.filter((line): line is number => Number.isInteger(line) && line >= 0 && line < 100_000))].slice(0, 20_000) : [];
+  if (!lines.length) throw new Error("No copy on the page to put in order. Open the prototype on the page whose copy you want, then try again.");
+  await updateStudioFile(slug, "copy-order.json", () => ({ content: `${JSON.stringify({ lines, at: new Date().toISOString() })}\n` }));
+  return { lines: lines.length };
+}
+
+/** The live version's copy in page order, as Map copy order last read it; the file's order until it has. */
+export async function liveCopyInOrder<G extends { entries: { key: string; index: number }[] }>(slug: string, groups: G[]): Promise<G[]> {
+  const seen = parseOrder(await readStudioFile(slug, "copy-order.json"));
+  return seen?.length ? sectionsInOrder(groups, keysOnPage(groups, seen)) : groups;
+}
+
+const parseOrder = (text: string | null) => {
+  try {
+    const lines: unknown = text ? (JSON.parse(text) as { lines?: unknown }).lines : null;
+    return Array.isArray(lines) ? lines.filter((line): line is number => Number.isInteger(line)) : null;
+  } catch {
+    return null;
+  }
+};
+
+/** The numbers of the copy lines in the order the page draws them, as the push worked them out and kept with the version (or Map copy order, for the live one); null when nothing has. */
 async function readPageOrder(slug: string, version: string): Promise<number[] | null> {
+  if (isLive(version)) return parseOrder(await readStudioFile(slug, "copy-order.json"));
   const file = await fetchPrototypeFile(slug, versionSegment(version), ["copy-order.json"], null).catch(() => null);
   try {
     const lines: unknown = file ? ((await file.json()) as { lines?: unknown }).lines : null;
@@ -116,8 +160,8 @@ export async function readCopyLines(slug: string, version: string, language = "e
   // For a language, each line also carries what that language's file says, read from the copy saved with the version.
   let all = english;
   if (english && language !== "en" && isLanguage(language)) {
-    const file = await fetchPrototypeFile(slug, versionSegment(version), ["_source", "src", "lib", `copy.${language}.ts`], null).catch(() => null);
-    const tree = file ? await parseLanguage(await file.text(), language) : {};
+    const text = await sourceText(slug, version, ["src", "lib", `copy.${language}.ts`]);
+    const tree = text !== null ? await parseLanguage(text, language) : {};
     all = english.map((group) => ({ ...group, entries: group.entries.map((entry) => ({ ...entry, other: getAt(tree, placeOfKey(entry.key)) ?? "" })) }));
   }
   const ordered = all && onPageOrder(all, await readPageOrder(slug, version));

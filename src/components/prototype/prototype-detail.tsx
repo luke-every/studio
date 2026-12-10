@@ -31,6 +31,7 @@ import { usePrototypeFlow } from "@/components/prototype/use-prototype-flow";
 import { VersionMenu } from "@/components/prototype/version-menu";
 import { hintFullscreen } from "@/lib/fullscreen-hint";
 import { PrototypeFrame } from "@/components/ui/prototype-frame";
+import { copyOrderOf } from "@/components/prototype/frame-page";
 import { useLiveControls } from "@/components/prototype/use-live-controls";
 import { applyControls, controlParams, controlsInWords, defaultValues, keepValid, splitQuery, variantControl, type ControlValues } from "@/lib/controls";
 import { withParams, type Flow } from "@/lib/flow";
@@ -366,7 +367,26 @@ export function PrototypeDetail({ prototype }: { prototype: Prototype }) {
     ? { on: wantContent, waiting, onToggle: () => (setWantContent((now) => !now), setWhere(null)), version: selected.key, by }
     : selected.live && lastPushed
       ? { on: false, waiting: 0, version: lastPushed.key, by }
-      : undefined;
+      : // Never pushed: the doc is the live version's own words, in the order Map copy order last read from its page.
+        selected.live
+        ? { on: false, waiting: 0, version: selected.key, by, label: "Live" }
+        : undefined;
+
+  // Map copy order: the live prototype's frame on screen (the biggest one showing it, so the prototype rather than a canvas screen), read as drawn.
+  const readLiveOrder = async () => {
+    // By its port: the studio frames the dev server under whichever name the studio itself was opened by.
+    const port = selected.liveUrl ? new URL(selected.liveUrl).port : null;
+    const frames = [...document.querySelectorAll("iframe")].filter((frame) => {
+      try {
+        return !!port && new URL(frame.src, window.location.href).port === port && frame.getBoundingClientRect().width > 0;
+      } catch {
+        return false;
+      }
+    });
+    const area = (frame: HTMLIFrameElement) => frame.getBoundingClientRect().width * frame.getBoundingClientRect().height;
+    const frame = frames.sort((a, b) => area(b) - area(a))[0];
+    return frame ? copyOrderOf(frame) : null;
+  };
 
   const githubUrl = repoUrl && selected.url ? `${repoUrl}/p/${selected.url.replace(/^\/p\//, "")}${selected.source ? "/_source" : ""}` : undefined;
 
@@ -465,7 +485,7 @@ export function PrototypeDetail({ prototype }: { prototype: Prototype }) {
           reload={reload}
           openUrl={address}
           content={contentUi}
-          docs={!prototype.slug.startsWith("qa-") ? <CopyDocsMenu slug={prototype.slug} name={prototype.name} githubUrl={githubUrl} notionUrl={prototype.notionUrl} content={docsContent} /> : undefined}
+          docs={!prototype.slug.startsWith("qa-") ? <CopyDocsMenu slug={prototype.slug} name={prototype.name} githubUrl={githubUrl} notionUrl={prototype.notionUrl} content={docsContent} readOrder={selected.live ? readLiveOrder : undefined} /> : undefined}
           canvasName={({ onExport }) => <CanvasNameMenu prototype={prototype} selected={selected} onSelect={choose} onCanvas onExport={onExport} />}
           device={device}
           onDevice={chooseDevice}

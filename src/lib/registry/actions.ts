@@ -663,6 +663,10 @@ export async function readCopyDocs(slug: string) {
 export async function createCopyDoc(slug: string, name: string, kind: copyDocs.CopyKind, notionUrl?: string, keys?: string[], languages?: string[]) {
   return attempt(() => copyDocs.createCopyDoc(slug, name, kind, notionUrl, keys, languages), []);
 }
+/** Keeps the live version's copy order, as read from its page (see `content.saveCopyOrder`). */
+export async function saveCopyOrder(slug: string, lines: number[]) {
+  return attempt(() => content.saveCopyOrder(slug, lines), []);
+}
 export async function readCopySections(slug: string) {
   return attempt(() => copyDocs.readCopySections(slug), []);
 }

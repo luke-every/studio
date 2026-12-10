@@ -13,6 +13,7 @@ import { settlePage, snapshotOfDocument } from "@/lib/dom-snapshot";
 import { recordPage } from "@/lib/record-page";
 import { playSteps, type Step } from "@/lib/state-replay";
 import { watchHolds } from "@/lib/long-press";
+import { linesInPage } from "@/lib/copy-order";
 
 /**
  * Comments on, and edits to, a prototype the studio can't see into: a live version, running on its own dev server at
@@ -189,6 +190,8 @@ const ANYWAY_MS = 1000;
           const element = point && document.body ? reachFrom(document, elementAt(document, data.x, data.y), from) ?? (from?.into ? null : elementAt(document, data.x, data.y, data.deep !== false)) : null;
           return answer(element ? describePart(element, Array.isArray(data.components) ? data.components : undefined) : null);
         }
+        // The copy lines the page shows now, in the order it shows them (Map copy order): read from the page as drawn, after whatever was tapped.
+        if (data.what === "copyOrder") return answer(linesInPage(document.documentElement.outerHTML));
         if (data.what === "tree") return answer(treeOf(document, Array.isArray(data.components) ? data.components : components));
         if (data.what === "partOf") {
           const element = typeof data.selector === "string" && document.body ? partIn(document, data.selector) : null;

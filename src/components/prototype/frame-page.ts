@@ -1,4 +1,5 @@
 import { watchHolds } from "@/lib/long-press";
+import { linesInPage } from "@/lib/copy-order";
 import { anchorAt, anchorOf, elementAt, ownedBy, revealAnchor, scrollAt, spotOf, WAIT_FOR, type Box, type Reach, type Spot } from "@/lib/anchor";
 import type { Anchor } from "@/lib/comments";
 import { describePart, facesFor, hideWords, hoverBox, partIn, reachFrom, type From, type Face, type painter, type Part, captureOf, type Capture } from "@/lib/edit-part";
@@ -308,7 +309,7 @@ function near(frame: HTMLIFrameElement): FramePage {
 /** How long a question is waited for before the page is taken not to know (it may not have the helper). */
 const ASK_MS = 1500;
 
-type Ask = { id: number; /** For a snapshot of a state of a screen: what is pressed in the page before it is read. */ steps?: { click: string; words?: string }[]; what: "snapshot" | "tree" | "partOf" | "capture" | "anchor" | "box" | "fonts" | "reveal" | "part" | "anchorOf" | "clip" | "mark" | "sourceAt" | "handoffPartBox" | "selectorBox" | "editTarget" | "raster" | "drag" | "detach" | "play"; phase?: "start" | "end"; ratio?: number; x?: number; y?: number; deep?: boolean; groups?: boolean; from?: From; owns?: string[]; anchor?: Anchor; selector?: string; components?: string[]; css?: Record<string, string>; find?: Find; finds?: Find[]; colour?: string | null; elements?: SourceEl[]; part?: Find; index?: number; hint?: EditHint };
+type Ask = { id: number; /** For a snapshot of a state of a screen: what is pressed in the page before it is read. */ steps?: { click: string; words?: string }[]; what: "snapshot" | "tree" | "partOf" | "capture" | "anchor" | "box" | "fonts" | "reveal" | "part" | "anchorOf" | "clip" | "mark" | "sourceAt" | "handoffPartBox" | "selectorBox" | "editTarget" | "raster" | "drag" | "detach" | "play" | "copyOrder"; phase?: "start" | "end"; ratio?: number; x?: number; y?: number; deep?: boolean; groups?: boolean; from?: From; owns?: string[]; anchor?: Anchor; selector?: string; components?: string[]; css?: Record<string, string>; find?: Find; finds?: Find[]; colour?: string | null; elements?: SourceEl[]; part?: Find; index?: number; hint?: EditHint };
 type Link = {
   /** The page's own address, once it has said hello; questions wait until then. */
   origin: string | null;
@@ -630,4 +631,16 @@ export function watchHeld(frame: HTMLIFrameElement, told: () => void) {
     link.held = null;
     send(win, link, { type: "studio:comments:holds", on: false });
   };
+}
+
+/**
+ * The copy lines the page in a frame shows, by their numbers in its copy file, in the order it shows them (see `linesInPage`): read from the
+ * page as it is drawn now, from the page itself on the studio's own address and through its bridge on another (a live version). Null when
+ * it can't be read.
+ */
+export async function copyOrderOf(frame: HTMLIFrameElement): Promise<number[] | null> {
+  const doc = frame.contentDocument;
+  if (doc?.documentElement) return linesInPage(doc.documentElement.outerHTML);
+  if (!(await bridgeOf(frame.contentWindow, 8000))) return null;
+  return askOf<number[] | null>(frame.contentWindow, { what: "copyOrder" }, 10000, null);
 }

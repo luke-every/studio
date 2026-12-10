@@ -14,6 +14,7 @@ import {
   ImageIcon,
   ImportIcon,
   LinkIcon,
+  ListIcon,
   PencilIcon,
   PlusIcon,
   UploadIcon,
@@ -34,6 +35,7 @@ import {
   forgetCopyDoc,
   linkCopyDoc,
   retryCopyDocDelete,
+  saveCopyOrder,
   previewClaudeUpdate,
   readCopyDocs,
 } from "@/lib/registry/actions";
@@ -65,7 +67,12 @@ type Props = {
   /** Opens the export of the prototype's images, a row at the foot of the menu. */
   onExport?: () => void;
   /** Content mode (writing the copy in the design): its row, with how many submitted changes wait to be looked at. */
-  content?: { on: boolean; waiting: number; /** Not given on the live version, which has no Content mode: the doc there is the latest pushed version's. */ onToggle?: () => void; /** The pushed version the suggestions are for, and who is looking after the copy: what taking them is recorded against. */ version: string; by: string };
+  content?: { on: boolean; waiting: number; /** Not given on the live version, which has no Content mode: the doc there is the latest pushed version's. */ onToggle?: () => void; /** The pushed version the suggestions are for, and who is looking after the copy: what taking them is recorded against. */ version: string; by: string; /** What to call the version beside the doc, when not its number (the live one). */ label?: string };
+  /**
+   * On the live version: reads the copy lines its page shows, in order, from the prototype as it is drawn now (Map copy order, as a push
+   * does for a version). Null when the page can't be read.
+   */
+  readOrder?: () => Promise<number[] | null>;
 };
 
 /** Only where documents can be made (on this machine, in development): there it is always in the bar, from the first paint; elsewhere it isn't built in. */
@@ -78,7 +85,7 @@ export function CopyDocsMenu(props: Props) {
  * The prototype's copy documents, beside the canvas button: a Claude doc and a Notion copy, each made, linked (one made already, somewhere),
  * opened and taken away on its own, and the links the prototype has (its design, its source, its write-up).
  */
-function Menu({ slug, name, githubUrl, notionUrl, variant, onExport, content }: Props) {
+function Menu({ slug, name, githubUrl, notionUrl, variant, onExport, content, readOrder }: Props) {
   const [docs, setDocs] = useState<CopyDocs | null>(() => lastDocs.get(slug) ?? null);
   const [here, setHere] = useState(true);
   const [open, setOpen] = useState(false);
@@ -92,6 +99,21 @@ function Menu({ slug, name, githubUrl, notionUrl, variant, onExport, content }: 
   // Which address was just copied: its icon says so for a moment.
   const [copied, setCopied] = useState<CopyKind | null>(null);
   const [importing, setImporting] = useState(false);
+  // Map copy order: working, then what it found (how many lines are now in page order).
+  const [mapping, setMapping] = useState<"busy" | number | null>(null);
+  const mapOrder = async () => {
+    setProblem(null);
+    setMapping("busy");
+    const lines = await readOrder?.();
+    if (!lines) {
+      setMapping(null);
+      return setProblem("The prototype's page couldn't be read. Wait for it to finish loading, then try again.");
+    }
+    const result = await saveCopyOrder(slug, lines);
+    if (result.ok) return setMapping(result.value.lines);
+    setMapping(null);
+    setProblem(result.error);
+  };
   // Which lines the copy document shows.
   const [choosing, setChoosing] = useState(false);
   // Opened now, in the tap; sent to the page if its link isn't known yet.
@@ -435,7 +457,7 @@ function Menu({ slug, name, githubUrl, notionUrl, variant, onExport, content }: 
               <button type="button" role="menuitem" className={`${row} flex-1`} onClick={openDoc}>
                 <DocumentIcon />
                 <span className="truncate">Copy doc</span>
-                {content.onToggle ? null : <span className="ml-auto shrink-0 text-12 text-foreground-subtle">{content.version}</span>}
+                {content.onToggle ? null : <span className="ml-auto shrink-0 text-12 text-foreground-subtle">{content.label ?? content.version}</span>}
               </button>
               <IconButton
                 variant="ghost"
@@ -490,6 +512,16 @@ function Menu({ slug, name, githubUrl, notionUrl, variant, onExport, content }: 
                 <CheckIcon />
                 Review suggestions
                 <span className="ml-auto text-12 text-foreground-subtle">{content.waiting}</span>
+              </button>
+            ) : null}
+            {readOrder ? (
+              // Stays open while it works, and says what it found.
+              <button type="button" role="menuitem" className={row} disabled={mapping === "busy"} onClick={() => void mapOrder()}>
+                <ListIcon />
+                Map copy order
+                <span className="ml-auto text-12 text-foreground-subtle">
+                  {mapping === "busy" ? "Reading the page…" : typeof mapping === "number" ? `${mapping} lines in order` : ""}
+                </span>
               </button>
             ) : null}
             {section("claude")}
