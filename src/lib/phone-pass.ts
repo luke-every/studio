@@ -14,7 +14,23 @@ const PAIR_MINUTES = 10;
 const PASS_DAYS = 365;
 
 /** The Mac itself, as its own window and browser reach the studio. */
-export const ON_THIS_MAC = new Set(["localhost", "127.0.0.1", "[::1]", "::1"]);
+const ON_THIS_MAC = new Set(["localhost", "127.0.0.1", "[::1]", "::1"]);
+
+/**
+ * The address the device asked at (`Lukes-MacBook-Pro.local:4747` from a phone), from the request's Host. Not `request.url`: the dev
+ * server gives that as localhost whoever asked, so a phone sent there would go to itself, and would pass for the Mac.
+ */
+export function askedAt(request: { headers: Headers }) {
+  try {
+    return new URL(`http://${request.headers.get("host")}`);
+  } catch {
+    // No Host, or not an address: never taken for the Mac.
+    return new URL("http://unknown.invalid");
+  }
+}
+
+/** Whether the request is from the Mac itself. */
+export const fromThisMac = (request: { headers: Headers }) => ON_THIS_MAC.has(askedAt(request).hostname);
 
 const encoder = new TextEncoder();
 
