@@ -42,6 +42,7 @@ import { copyDocument } from "@/components/prototype/copy-page";
 import { NotesPanel } from "@/components/prototype/notes-panel";
 import { ContentLayer, type ContentUi } from "@/components/prototype/content-layer";
 import { SelectLayer, type Selected } from "@/components/prototype/select-layer";
+import { CleanupLayer } from "@/components/prototype/cleanup-highlight";
 import type { Editing } from "@/lib/edit-target";
 import { sendSelection, useTerminal } from "@/lib/terminal";
 import type { ControlValues, Controls } from "@/lib/controls";
@@ -2004,6 +2005,7 @@ function FrameBody({
         : null}
       {scale && select ? <SelectLayer frame={frame} scale={scale} {...select} /> : null}
       {scale && content ? <ContentLayer frame={frame} scale={scale} {...content} /> : null}
+      {scale ? <CleanupLayer frame={frame} /> : null}
       {scale && across && elsewhere ? <EditLayer frame={frame} scale={scale} part={across.part} onPick={across.onPick} onText={across.onText} onMove={across.onMove} onRefuse={across.onRefuse} /> : null}
       {scale && comments ? <CommentLayer key={comments.placing ? "placing" : "looking"} frame={frame} scale={scale} comments={comments} /> : null}
       {/* Eases away when the prototype has loaded, not cut: a page that is still painting is never seen as a blank frame. */}

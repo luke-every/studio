@@ -22,7 +22,7 @@ export const TYPE_STYLES: TypeStyleName[] = [
 ];
 
 /** A style with what it comes to: the size in pixels, the weight, and the line height and spacing as percentages (as a text layer keeps them). */
-export type TypeStyle = TypeStyleName & { size: number; weight: number; lineHeight: number; letterSpacing: number };
+export type TypeStyle = TypeStyleName & { size: number; weight: number; lineHeight: number; letterSpacing: number; /** The face it is set in, when it has one of its own (the prototypes' styles do). */ family?: "diatype" | "marist" };
 
 const PARTS = ["size", "weight", "leading", "tracking"] as const;
 const number = (text: string) => (text.trim().endsWith("rem") ? parseFloat(text) * 16 : parseFloat(text));
