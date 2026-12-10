@@ -57,6 +57,8 @@
     if (fromLayer && data.type === "studio:layer:ready") layerReady = true;
     if (fromLayer && data.type === "studio:layer:show") showLayer(true);
     if (fromLayer && data.type === "studio:layer:hide") showLayer(false);
+    // The frame takes the colour scheme of the page in it, or Safari paints it solid rather than see-through.
+    if (fromLayer && data.type === "studio:layer:scheme" && /^[a-z ]{1,40}$/.test(data.scheme)) layerFrame.style.colorScheme = data.scheme;
     if ((event.source !== window.parent && !fromLayer) || data.type !== "studio:review:pin" || !held[data.id]) return;
     var hold = held[data.id];
     if (data.state === "show") {

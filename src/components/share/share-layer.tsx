@@ -60,15 +60,19 @@ function Layer({ name, description, people, updatedAt, version, slug, token, rev
   const parentOrigin = typeof window === "undefined" ? "" : window.location.origin;
   const tell = (message: object) => window.parent.postMessage(message, parentOrigin);
 
-  // See-through, over the prototype: no background of its own, and the frame's colour scheme (`normal`, set by the script), or Safari
-  // paints the frame solid.
+  // See-through, over the prototype: no background of its own. Safari paints a frame solid when the page in it has another colour scheme
+  // than the frame, and the studio's theme sets this page's (dark on a phone in dark mode), so the frame is told this page's scheme
+  // whenever it changes, and takes the same one.
   useEffect(() => {
-    const root = document.documentElement.style;
-    const body = document.body.style;
-    root.background = "transparent";
-    body.background = "transparent";
-    root.colorScheme = "normal";
+    const root = document.documentElement;
+    root.style.background = "transparent";
+    document.body.style.background = "transparent";
+    const scheme = () => tell({ type: "studio:layer:scheme", scheme: getComputedStyle(root).colorScheme });
+    const watch = new MutationObserver(scheme);
+    watch.observe(root, { attributes: true, attributeFilter: ["style", "data-theme", "class"] });
+    scheme();
     tell({ type: "studio:layer:ready" });
+    return () => watch.disconnect();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on arrival
   }, []);
 
