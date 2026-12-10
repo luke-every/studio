@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en">
 <meta charset="utf-8" />
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src file:; style-src 'unsafe-inline'; script-src 'unsafe-inline'" />
 <title>Studio</title>
 <style>
   :root {
@@ -20,6 +20,7 @@
   ol { margin: 0; padding: 0; list-style: none; display: grid; gap: 24px; }
   li { display: grid; grid-template-columns: 20px 1fr; column-gap: 12px; transition: opacity 200ms ease; }
   li.waiting { opacity: 0.4; }
+  li.bare { grid-template-columns: 1fr; }
   .mark { width: 16px; height: 16px; margin-top: 2px; border-radius: 50%; box-sizing: border-box; border: 1px solid var(--hairline); display: grid; place-items: center; }
   .doing .mark { border: 2px solid var(--hairline); border-top-color: CanvasText; animation: turn 800ms linear infinite; }
   .done .mark, .you .mark { border: none; background: CanvasText; color: Canvas; }
@@ -40,13 +41,20 @@
   button:active { opacity: 0.72; }
   button:focus-visible { outline: 2px solid color-mix(in srgb, CanvasText 32%, transparent); outline-offset: 2px; }
   @keyframes turn { to { transform: rotate(1turn); } }
+  /* Signing in again on a Mac already set up: the studio's star, floating as it does at the studio's door, and the GitHub step alone. */
+  .welcome { justify-items: center; text-align: center; gap: 24px; }
+  .welcome .star { width: 80px; height: 80px; animation: float 4s cubic-bezier(0.37, 0, 0.63, 1) infinite; }
+  .welcome .actions { justify-content: center; }
+  @keyframes float { from, to { translate: 0 8px; } 50% { translate: 0 -8px; } }
   @media (prefers-reduced-motion: reduce) {
     .doing .mark { animation: none; border-top-color: var(--hairline); background: var(--hairline); }
     li { transition: none; }
+    .welcome .star { animation: none; }
   }
 </style>
-<main>
-  <h1>Set up Studio</h1>
+<main id="main">
+  <img class="star" src="studio-mark.png" alt="" hidden />
+  <h1 id="title">Set up Studio</h1>
   <ol id="steps" aria-live="polite"></ol>
 </main>
 <script>
@@ -60,20 +68,25 @@
   };
   const act = (id, value) => window.studioSetup?.act(id, value);
 
-  window.render = (steps) => {
+  window.render = (all, signIn = false) => {
     const list = document.getElementById("steps");
+    document.getElementById("main").classList.toggle("welcome", signIn);
+    document.querySelector(".star").hidden = !signIn;
+    document.getElementById("title").textContent = signIn ? "Welcome to Studio" : "Set up Studio";
+    // Signing in: the GitHub step alone, without its mark or its name.
+    const steps = signIn ? all.filter((step) => step.id === "github").map((step) => ({ ...step, label: "", bare: true })) : all;
     // A re-render keeps what was being typed, and where.
     const typed = list.querySelector("input");
     const kept = typed ? { value: typed.value, focused: document.activeElement === typed } : null;
     list.replaceChildren(
       ...steps.map((step) => {
-        const row = el("li", step.state);
+        const row = el("li", step.bare ? `${step.state} bare` : step.state);
         const mark = el("span", "mark");
         mark.setAttribute("aria-hidden", "true");
         if (step.state === "done") mark.innerHTML = TICK;
         if (step.state === "failed") mark.innerHTML = BANG;
         const body = el("div", "body");
-        body.append(el("span", "label", step.label));
+        if (step.label) body.append(el("span", "label", step.label));
         if (step.detail) body.append(el("span", "detail", step.detail));
         if (step.code) body.append(el("span", "code", step.code));
         if (step.input && step.action) {
@@ -102,7 +115,8 @@
           }
           body.append(actions);
         }
-        row.append(mark, body);
+        if (step.bare) row.append(body);
+        else row.append(mark, body);
         return row;
       }),
     );

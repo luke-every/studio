@@ -184,11 +184,14 @@ function makeSetup({ ROOT, STUDIO, WORKSPACE, SETTINGS, NODE, LOGS }) {
     const state = Object.fromEntries(STEPS.map((step) => [step.id, { state: "waiting" }]));
     let shown = false;
     let waiting = null;
+    // A Mac already set up that only needs a GitHub sign-in (after Log out) sees a sign-in screen, not the list of steps.
+    const returning = Boolean(readSettings().STUDIO_LINK_KEY) && fs.existsSync(join(WORKSPACE, "team-conventions", ".git"));
 
     const render = () => {
       if (!shown || win.isDestroyed()) return;
       const steps = STEPS.map((step) => ({ ...step, ...state[step.id] }));
-      void win.webContents.executeJavaScript(`render(${JSON.stringify(steps)})`).catch(() => {});
+      const signIn = returning && steps.every((step) => step.id === "github" || step.state !== "you" && step.state !== "failed");
+      void win.webContents.executeJavaScript(`render(${JSON.stringify(steps)}, ${signIn})`).catch(() => {});
     };
     const listener = (event, action, value) => {
       if (event.sender !== win.webContents || !waiting || !(event.senderFrame?.url ?? "").startsWith("file://")) return;
