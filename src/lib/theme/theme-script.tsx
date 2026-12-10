@@ -1,11 +1,13 @@
-import Script from "next/script";
-
 import { THEME_STORAGE_KEY } from "./constants";
 
+/** Where the side nav's open or collapsed is kept in this browser (see `sidebar.tsx`). */
+export const SIDEBAR_STORAGE_KEY = "studio.sidebar";
+
 /**
- * Runs before first paint to stamp the resolved theme onto <html>, so the
- * product never flashes the wrong colours. It is intentionally tiny and
- * dependency-free; everything else about theming lives in ThemeProvider.
+ * Runs in <head>, before the first paint, to stamp onto <html> what this browser has chosen: the resolved theme, and the side
+ * nav collapsed (`data-sidebar`, which its styles read through the `side-collapsed` variant). So a refresh never shows the
+ * wrong colours, or the nav open and then closing. Tiny and dependency-free; everything else about theming lives in ThemeProvider.
+ * A plain script in the document, not next/script: an inline `beforeInteractive` one waits for Next's own scripts to run it.
  */
 const script = `(function(){try{
 var k=${JSON.stringify(THEME_STORAGE_KEY)};
@@ -15,10 +17,9 @@ var e=document.documentElement;
 e.dataset.theme=r;
 e.dataset.themePreference=p;
 e.style.colorScheme=r;
+if(localStorage.getItem(${JSON.stringify(SIDEBAR_STORAGE_KEY)})==="collapsed")e.dataset.sidebar="collapsed";
 }catch(_){}})();`;
 
-export function ThemeScript() {
-  // `beforeInteractive` keeps it running before first paint; Next places it in the document itself, so React never renders a bare <script>.
-  // eslint-disable-next-line @next/next/no-before-interactive-script-outside-document -- supported in the App Router's root layout; the rule only knows pages/_document
-  return <Script id="theme-script" strategy="beforeInteractive" dangerouslySetInnerHTML={{ __html: script }} />;
+export function FirstPaintScript() {
+  return <script dangerouslySetInnerHTML={{ __html: script }} />;
 }

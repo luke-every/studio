@@ -31,7 +31,7 @@ type ThemeContextValue = ThemeState & {
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
 /* ---------------------------------------------------------------------------
- * The theme lives on <html>, stamped by ThemeScript before first paint. React
+ * The theme lives on <html>, stamped by FirstPaintScript before first paint. React
  * reads it as an external store rather than mirroring it in state, so there is
  * never a frame where the DOM and React disagree about which theme is painted.
  * ------------------------------------------------------------------------- */
@@ -63,7 +63,7 @@ function publish(next: ThemeState) {
 
 function subscribe(listener: () => void) {
   listeners.add(listener);
-  // First subscriber picks up whatever ThemeScript already wrote.
+  // First subscriber picks up whatever FirstPaintScript already wrote.
   publish(readFromDom());
   return () => {
     listeners.delete(listener);

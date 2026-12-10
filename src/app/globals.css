@@ -4,6 +4,9 @@
 @import "../styles/motion.css";
 @import "../styles/typography.css";
 
+/* The side nav collapsed, as this browser chose it: stamped on <html> before the first paint (FirstPaintScript), so it never opens and then closes. */
+@custom-variant side-collapsed (:root[data-sidebar="collapsed"] &);
+
 @font-face {
   font-family: "ABC Diatype";
   src: url("/fonts/ABCDiatype-Regular.woff2") format("woff2");

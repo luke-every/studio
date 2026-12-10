@@ -17,6 +17,7 @@ import { UnreadBadge } from "./notifications-menu";
 import type { ShellActions } from "./shell-dialogs";
 import { UserAvatar } from "./user-avatar";
 import { UserMenu } from "./user-menu";
+import { SIDEBAR_STORAGE_KEY } from "@/lib/theme";
 
 /** Pages that get the side nav; the rest (a prototype, the canvas) keep the whole window and the top bar. */
 export function hasSidebar(pathname: string) {
@@ -40,8 +41,9 @@ export function hasSidebar(pathname: string) {
 /** Local only: design QA works on the every-website checkout on this machine. */
 const DESIGN_QA = process.env.NODE_ENV === "development";
 
-// Open or collapsed is the person's, kept in this browser. The server and the first paint are open.
-const KEY = "studio.sidebar";
+// Open or collapsed is the person's, kept in this browser. It is drawn from <html data-sidebar>, which FirstPaintScript sets before
+// the first paint and toggling keeps in step; this state is only what the collapse control says and whether rows show tips.
+const KEY = SIDEBAR_STORAGE_KEY;
 const listeners = new Set<() => void>();
 let chosen: boolean | null = null;
 
@@ -68,6 +70,8 @@ function useCollapsed() {
     try {
       localStorage.setItem(KEY, chosen ? "collapsed" : "open");
     } catch {}
+    if (chosen) document.documentElement.dataset.sidebar = "collapsed";
+    else delete document.documentElement.dataset.sidebar;
     listeners.forEach((listener) => listener());
   };
   return { collapsed, toggle };
@@ -110,8 +114,8 @@ export function SidebarItem({
         {icon}
         {badge ? <span className="absolute -right-2 -top-2">{badge}</span> : null}
       </span>
-      <span className="min-w-0 flex-1 truncate whitespace-nowrap transition-opacity duration-[var(--dur-standard)] group-data-[collapsed]/side:opacity-0">{label}</span>
-      {trailing ? <span className="shrink-0 transition-opacity duration-[var(--dur-standard)] group-data-[collapsed]/side:opacity-0">{trailing}</span> : null}
+      <span className="min-w-0 flex-1 truncate whitespace-nowrap transition-opacity duration-[var(--dur-standard)] side-collapsed:opacity-0">{label}</span>
+      {trailing ? <span className="shrink-0 transition-opacity duration-[var(--dur-standard)] side-collapsed:opacity-0">{trailing}</span> : null}
     </>
   );
   const common = { className: `peer ${classes}`, "aria-label": label };
@@ -138,7 +142,7 @@ export function SidebarItem({
 /** A group's name. When collapsed it keeps its height, so the rows below stay put and the gap reads as a break. */
 function Heading({ children }: { children: string }) {
   return (
-    <p className="flex h-8 items-center px-3 text-11 text-foreground-subtle transition-opacity duration-[var(--dur-standard)] group-data-[collapsed]/side:opacity-0">
+    <p className="flex h-8 items-center px-3 text-11 text-foreground-subtle transition-opacity duration-[var(--dur-standard)] side-collapsed:opacity-0">
       {children}
     </p>
   );
@@ -182,8 +186,7 @@ export function Sidebar({
   return (
     <Collapsed.Provider value={collapsed}>
       <aside
-        data-collapsed={collapsed ? "" : undefined}
-        className="group/side sticky top-0 z-[var(--z-sticky)] hidden h-dvh w-[var(--sidebar-width)] shrink-0 flex-col gap-3 border-r border-border bg-background px-2 py-3 transition-[width] duration-[var(--dur-standard)] ease-[var(--curve-standard)] data-[collapsed]:w-[var(--sidebar-rail)] motion-reduce:transition-none lg:flex"
+        className="group/side sticky top-0 z-[var(--z-sticky)] hidden h-dvh w-[var(--sidebar-width)] shrink-0 flex-col gap-3 border-r border-border bg-background px-2 py-3 transition-[width] duration-[var(--dur-standard)] ease-[var(--curve-standard)] side-collapsed:w-[var(--sidebar-rail)] motion-reduce:transition-none lg:flex"
       >
         <nav aria-label="Studio" className="flex min-h-0 flex-1 flex-col gap-3">
           {/* The mark on the left, the collapse control on the right. Collapsed, the rail has room for one: the control stays and the mark fades away. */}
@@ -191,7 +194,7 @@ export function Sidebar({
             <Link
               href="/"
               aria-label="Studio home"
-              className="absolute left-1 top-0 transition-opacity duration-[var(--dur-standard)] group-data-[collapsed]/side:pointer-events-none group-data-[collapsed]/side:opacity-0"
+              className="absolute left-1 top-0 transition-opacity duration-[var(--dur-standard)] side-collapsed:pointer-events-none side-collapsed:opacity-0"
             >
               <Logo />
             </Link>

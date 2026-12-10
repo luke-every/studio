@@ -10,7 +10,7 @@
  *   2. prefers-color-scheme: dark         → dark, unless the user pinned light
  *   3. [data-theme="dark" | "light"]      → an explicit choice always wins
  *
- * The inline script in ThemeScript stamps data-theme before first paint, so
+ * The inline script in FirstPaintScript stamps data-theme before first paint, so
  * rule 3 is normally the one that applies; rules 1–2 keep the product correct
  * with JavaScript disabled.
  * ------------------------------------------------------------------------- */

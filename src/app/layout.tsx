@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next";
 
 import { NoPageZoom } from "@/components/shell/no-page-zoom";
-import { ThemeProvider, ThemeScript } from "@/lib/theme";
+import { FirstPaintScript, ThemeProvider } from "@/lib/theme";
 
 import "./globals.css";
 
@@ -32,8 +32,10 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" suppressHydrationWarning className="h-full antialiased">
+      <head>
+        <FirstPaintScript />
+      </head>
       <body className="min-h-full">
-        <ThemeScript />
         <NoPageZoom />
         <ThemeProvider>{children}</ThemeProvider>
       </body>
