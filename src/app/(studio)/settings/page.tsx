@@ -11,7 +11,7 @@ export default function SettingsPage() {
   const [setupOpen, setSetupOpen] = useState(false);
 
   return (
-    <PageFrame title="Settings">
+    <PageFrame narrow title="Settings">
       <SettingsBody onSetup={() => setSetupOpen(true)} />
       <SetupDialog open={setupOpen} onClose={() => setSetupOpen(false)} />
     </PageFrame>

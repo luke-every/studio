@@ -23,7 +23,7 @@ export default function MePage() {
   if (!ready) return null;
 
   return (
-    <PageFrame title="Me">
+    <PageFrame narrow title="Me">
       <div className="flex flex-col gap-5">
       <div className="flex items-center gap-3">
         <UserAvatar name={name} className="size-14" />

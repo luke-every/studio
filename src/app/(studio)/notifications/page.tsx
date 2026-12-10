@@ -17,7 +17,7 @@ export default function NotificationsPage() {
   useEffect(() => () => void readAll.current(), []);
 
   return (
-    <PageFrame title="Notifications">
+    <PageFrame narrow title="Notifications">
       <NotificationList feed={feed} onNavigate={feed.readAll} listClassName="" />
     </PageFrame>
   );

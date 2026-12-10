@@ -124,7 +124,7 @@ export default function CollaboratePage() {
     ) : null;
 
   return (
-    <PageFrame title="Collaborate">
+    <PageFrame narrow title="Collaborate">
       {problem || failed ? (
         <p role="alert" className="pb-4 text-12 text-destructive">
           {problem ?? failed}
