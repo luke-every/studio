@@ -64,7 +64,8 @@ import { useWriteMoves } from "@/components/prototype/use-write-moves";
 // Loaded when their mode is opened, not with the page. Until then (or while the chunk arrives) they render nothing.
 const DevPanel = dynamic(() => import("@/components/prototype/dev-panel").then((m) => m.DevPanel), { ssr: false });
 const EditBar = dynamic(() => import("@/components/prototype/edit-bar").then((m) => m.EditBar), { ssr: false });
-const EditPanel = dynamic(() => import("@/components/prototype/edit-panel").then((m) => m.EditPanel), { ssr: false });
+// Not loaded on demand: it is what a pick on the canvas opens, and loading it then held the first pick up.
+import { EditPanel } from "@/components/prototype/edit-panel";
 const DevProperties = dynamic(() => import("@/components/prototype/dev-properties").then((m) => m.DevProperties), { ssr: false });
 const FlowCanvas = dynamic(() => import("@/components/prototype/flow-canvas").then((m) => m.FlowCanvas), { ssr: false });
 // The comments code is fetched once the page has painted, so it is ready without being asked for and never holds the prototype up.
@@ -483,12 +484,10 @@ export function PrototypeFrame({
   // A part picked on a static copy (the canvas) is read with the tokens the copy was made with: it has no stylesheets of its own.
   const [copyTokens, setCopyTokens] = useState<Tokens | undefined>();
   const looking = editing || devView;
-  // On the canvas the first tap picks something: the panels it opens are loaded as the canvas opens, not on that tap.
+  // TEMPORARY: timings are traced while the canvas is open (see src/lib/trace.ts).
   useEffect(() => {
     if (!showingFlow) return;
     startTracing();
-    void import("@/components/prototype/edit-panel");
-    void import("@/components/prototype/edit-bar");
   }, [showingFlow]);
   // A part picked on a copy is read again as it changes size (more padding, a hugging frame shrinking), so its outline and handles keep up at once. And when the
   // copy is drawn again (a component's code was just written), the same element in it stays picked: it is found again by its selector, not let go of.
@@ -497,18 +496,22 @@ export function PrototypeFrame({
   useEffect(() => {
     const root = target?.getRootNode();
     if (!target || !(root instanceof ShadowRoot)) return;
-    const watch = new ResizeObserver(() => reflow((count) => count + 1));
+    // Read again on the frame an edit is drawn on its copy (see `paintFrames`), and whenever its own box changes otherwise.
+    const again = () => reflow((count) => count + 1);
+    root.host.addEventListener("studio:painted", again);
+    const watch = new ResizeObserver(again);
     watch.observe(target, { box: "border-box" });
     const redrawn = new MutationObserver(() => {
       trace("copy redrawn", { connected: target.isConnected, selector: pickedSelector.current });
       if (target.isConnected || !pickedSelector.current) return;
       // Through the copy's document, which reads `body` as the copy's root (a copy has no body of its own).
-      const again = partIn(copyDocument(root), pickedSelector.current);
-      trace("re-found", { found: !!again });
-      if (again) setTarget(again);
+      const found = partIn(copyDocument(root), pickedSelector.current);
+      trace("re-found", { found: !!found });
+      if (found) setTarget(found);
     });
     redrawn.observe(root, { childList: true });
     return () => {
+      root.host.removeEventListener("studio:painted", again);
       watch.disconnect();
       redrawn.disconnect();
     };
@@ -1618,7 +1621,8 @@ export function PrototypeFrame({
           panelOpen ? "" : panelKind === "workflow" ? "translate-x-full motion-reduce:translate-x-0 motion-reduce:opacity-0" : "translate-x-6 opacity-0 motion-reduce:translate-x-0"
         }`}
       >
-        {panelBody}
+        {/* On the canvas the panel is in its properties card (`sidePanel`); this one is never shown there, so it isn't drawn a second time. */}
+        {showingFlow ? null : panelBody}
       </div>
     </div>
 

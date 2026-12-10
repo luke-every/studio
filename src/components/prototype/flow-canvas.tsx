@@ -445,7 +445,7 @@ export function FlowCanvas({
   // A screen drawn as a copy has no frame to ask: its page is answered from what was recorded when it was read (see copy-page.ts).
   const copyPages = useRef(new Map<string, FramePage>());
   // The stage of each component made on the canvas, watched for its size (see `registerCopy`).
-  const stageWatch = useRef(new Map<string, ResizeObserver>());
+  const stageWatch = useRef(new Map<string, () => void>());
   // The words of each text drawn by the canvas itself (see `TextBox`), by key: where a text is fitted to its width.
   const textEls = useRef(new Map<string, HTMLElement>());
   const [spotted, setFound] = useState<{ key: string; id: string; copyId: string; spot: Spot }[]>([]);
@@ -1627,8 +1627,10 @@ export function FlowCanvas({
       void pullFind.current.then((found) => (pullPicked.current = found.part ? { left: found.part.box.left, top: found.part.box.top, width: found.part.box.width, height: found.part.box.height } : null));
       return;
     }
-    // A press on the element that is picked in this screen drags that element among its siblings, not the screen.
-    if (!event.altKey && !viewOnly && picking?.onMove && picked && picked.copyId === id) {
+    // A press on the element that is picked in this screen drags that element among its siblings, not the screen. A component's top element is the component:
+    // pressed, it is the component that is dragged.
+    const componentTop = !!pieceByKey(id)?.fork && picked?.part.selector === "body > div > div";
+    if (!event.altKey && !viewOnly && picking?.onMove && picked && picked.copyId === id && !componentTop) {
       const found = pointIn(event.clientX, event.clientY);
       const { left, top, width, height } = picked.part.box;
       if (found && found.copy.id === id && found.x >= left && found.x <= left + width && found.y >= top && found.y <= top + height) {
@@ -1639,7 +1641,14 @@ export function FlowCanvas({
     const alone = !bunch.copies.includes(id);
     // What a copy would be of is kept even without Alt: pressed during the drag, it is made then, as if it had been held from the start.
     const canDup = !viewOnly && !isFlowScreen(id) && (alone ? isPiece(id) : true) ? (alone ? { keys: [id], frames: [] } : selectedPieces()) : undefined;
-    drag.current = { x: event.clientX, y: event.clientY, from: camera.target, moved: false, pan: false, screen: id, origin: offsets[id] ?? { x: 0, y: 0 }, group: alone ? undefined : groupBase(), dup: event.altKey ? canDup : undefined, canDup };
+    // A component's original is selected on the press, as in Figma (its frame picked, for its padding and size), not when the press ends: the press is still a drag.
+    const entered = !event.shiftKey && !event.altKey && !(event.metaKey || event.ctrlKey) && isMaster(pieceByKey(id)) && enteredNow.current !== id && !writeOn;
+    if (entered) {
+      setShape(null);
+      setSelected(id);
+      void enterFork(id);
+    }
+    drag.current = { x: event.clientX, y: event.clientY, from: camera.target, moved: false, pan: false, screen: id, origin: offsets[id] ?? { x: 0, y: 0 }, group: alone ? undefined : groupBase(), dup: event.altKey ? canDup : undefined, canDup, ...(entered ? { entered } : {}) };
   };
   // What a screen, a piece or a text does with the pointer (the same for each, so a text drawn by `TextBox` is handled as any other layer is).
   const screenMove = (event: React.PointerEvent, id: string) => {
@@ -1661,7 +1670,13 @@ export function FlowCanvas({
     if (drag.current?.moved || drag.current?.spaced) return;
     event.stopPropagation();
     // A tap is over: left recorded as a drag begun (this keeps the release from the canvas, which would clear it), the next movement over the canvas would carry the screen along.
+    const entered = !!drag.current?.entered;
     drag.current = null;
+    // Selected on the press already (see `grab`): this release only counts towards a double tap, which goes into what it holds.
+    if (entered) {
+      lastTap.current = { id, at: performance.now() };
+      return;
+    }
     trace("tap", { id, master: isMaster(pieceByKey(id)), entered: enteredNow.current === id, sinceDown: Math.round(performance.now() - event.timeStamp) });
     if (event.shiftKey) return event.metaKey || event.ctrlKey ? void addElement(event.clientX, event.clientY, id) : toggleSelected(id);
     setShape(null);
@@ -1800,7 +1815,9 @@ export function FlowCanvas({
     // What is inside counts too: a fixed or absolute element (a site header) takes no room in the stage, but is as big as it is where it sits. A component made on
     // the canvas is only as big as what is in it: its stage is a block as wide as it was, and would keep it from ever getting narrower.
     let [right, bottom] = stage.hasAttribute("data-studio-page") ? [rect.left, rect.top] : [rect.right, rect.bottom];
-    for (const inner of stage.querySelectorAll("*")) {
+    // Its frame is its box (what the frame clips doesn't make it bigger, as in Figma).
+    const frame = stage.hasAttribute("data-studio-page") ? stage.firstElementChild : null;
+    for (const inner of frame ? [frame] : stage.querySelectorAll("*")) {
       const box = inner.getBoundingClientRect();
       if (box.width && box.height) [right, bottom] = [Math.max(right, box.right), Math.max(bottom, box.bottom)];
     }
@@ -3344,7 +3361,7 @@ export function FlowCanvas({
                 interactive={usingId === id}
                 onLeave={() => setUsing(null)}
                 registerCopy={(page) => {
-                  stageWatch.current.get(id)?.disconnect();
+                  stageWatch.current.get(id)?.();
                   stageWatch.current.delete(id);
                   if (page) {
                     copyPages.current.set(id, page);
@@ -3363,12 +3380,17 @@ export function FlowCanvas({
                         const drawn = drawingsOf(story).map(variantOf);
                         if (values.length !== drawn.length || values.some((value) => !drawn.includes(value)) || (values.length > 1 && !setOf(story))) drawSet(story, values, drawing);
                       }
-                      const watch = new ResizeObserver(() => measurePiece(id));
-                      watch.observe(stage);
-                      // Its top element too: the copy keeps the stage at the size it was laid out at, so a frame that grows or shrinks (its padding) changes only itself.
-                      // Its border box: what changes with padding (its content box doesn't, when it hugs what it holds).
+                      // Measured again on the frame an edit is drawn on it (see `paintFrames`), whatever the edit changed; and, as a net for what changes it otherwise (a
+                      // font arriving), whenever its top element's box does.
+                      const measure = () => measurePiece(id);
+                      const host = (page.scope as Document).body as Element | null;
+                      host?.addEventListener("studio:painted", measure);
+                      const watch = new ResizeObserver(measure);
                       if (stage.firstElementChild) watch.observe(stage.firstElementChild, { box: "border-box" });
-                      stageWatch.current.set(id, watch);
+                      stageWatch.current.set(id, () => {
+                        watch.disconnect();
+                        host?.removeEventListener("studio:painted", measure);
+                      });
                     }
                   }
                   else copyPages.current.delete(id);

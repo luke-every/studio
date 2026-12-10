@@ -54,6 +54,8 @@ export type FramePage = {
   tree(): Promise<PageTree | null>;
   /** The element a selector names, described for the edit panel as if it had been tapped. */
   partOf(selector: string, components?: string[]): Promise<Part | null>;
+  /** The same, at once, for a page that is read where it is (a copy): what is picked then lands in the same render as what is selected. */
+  partNow?: (selector: string) => Part | null;
   /** Where the element a selector names is, in the page's own pixels. Null when it isn't there. */
   boxOf(selector: string): Promise<Box | null>;
   /** Where the element Claude is about to change is, in the page's own pixels (see `targetOf`). Null when it can't be told which. */
@@ -143,6 +145,8 @@ export function paintFrames(frames: HTMLIFrameElement[], edits: Edit[], brush: R
     if (page) {
       const mine = forPage(page);
       brush.paint([copy], mine);
+      // Its box on the canvas and the outline of what is picked in it are measured again now, on the frame it is drawn, whatever the edit changed (padding, margins, words).
+      (copy.body as Element | null)?.dispatchEvent(new Event("studio:painted"));
       // TEMPORARY trace: what the draw did to each element it was for.
       for (const edit of mine) {
         const element = copy.querySelector(edit.selector) as HTMLElement | null;

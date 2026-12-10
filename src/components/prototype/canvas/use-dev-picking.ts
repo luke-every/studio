@@ -102,7 +102,10 @@ export function useDevPicking({ alt, altNow: altNowRef, at, base, camera, commen
   const enterFork = async (id: string) => {
     const page = pageFor(id);
     const began = performance.now();
-    const part = await page?.partOf("[data-stage] > :first-child");
+    const top = "[data-stage] > :first-child";
+    // A copy answers at once: not waiting a turn keeps the selecting and the picking in one render (no frame with the component selected whole in between).
+    const now = page?.partNow?.(top);
+    const part = now !== undefined ? now : await page?.partOf(top);
     trace("enterFork partOf", { id, ms: Math.round(performance.now() - began), found: !!part });
     if (!page || !part) return;
     const frame = framesRef.current.get(id) ?? null;

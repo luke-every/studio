@@ -319,6 +319,10 @@ export function copyPage(snapshot: Snapshot, shadow: ShadowRoot): FramePage {
       const ix = indexOfSelector(selector);
       return ix >= 0 ? partFor(ix) : null;
     },
+    partNow: (selector) => {
+      const ix = indexOfSelector(selector);
+      return ix >= 0 ? partFor(ix) : null;
+    },
     fonts: async () => [],
     anchorAt: async (x, y) => {
       ensure();
