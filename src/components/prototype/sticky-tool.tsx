@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
+import { StickyIcon } from "@/components/shell/nav-icons";
 import { controlOn, IconButton } from "@/components/ui/button";
 import { STICKY_COLORS } from "@/lib/canvas-saved";
 
@@ -12,7 +13,7 @@ const DRAG_PX = 5;
 /**
  * The sticky note in the canvas's bar, as FigJam has it. A click takes it up (a click on the canvas then puts one down, in the colour it holds); pressing
  * and dragging carries a new note out onto the canvas and puts it down where it is let go. Pointing at it opens the colours above it: a click on one takes
- * the note up in that colour, and one can be dragged out too. The button is a small note in the colour in hand.
+ * the note up in that colour (ringed), and one can be dragged out too. The button is the sticky note icon, as the bar's other tools are.
  *
  * The colours are shown by the CSS alone (pointing at the button, or focus inside), with no delay to cross: a bridge of padding joins the two. They open and close as the studio's dropdowns do.
  */
@@ -71,7 +72,6 @@ export function StickyTool({
         label="Sticky note (S)"
         variant="ghost"
         aria-pressed={active}
-        aria-haspopup="menu"
         className={`${active ? controlOn : ""} touch-none`}
         onPointerDown={(event) => down(event, color)}
         onPointerMove={move}
@@ -79,7 +79,7 @@ export function StickyTool({
         onPointerCancel={cancel}
         onClick={() => !dragged.current && onActivate()}
       >
-        <span aria-hidden style={{ background: color }} className="block size-[1.125rem] rounded-[var(--r-xs)] border border-border shadow-[var(--elev-overlay)]" />
+        <StickyIcon className="size-[1.125rem]" />
       </IconButton>
 
       {/* Opens as a dropdown does: it grows up out of the button (small and clear first, from its bottom middle) and goes back into it, on the same timing as the studio's menus. */}
