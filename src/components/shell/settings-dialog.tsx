@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 
 import { ModalStep, MotionStepModal } from "@/components/motion";
 import { Button, IconButton } from "@/components/ui/button";
-import { Toggle } from "@/components/ui/toggle";
+import { Switch } from "@/components/ui/switch";
 import { useDesktopApp, type UpdateResult } from "@/lib/desktop-app";
 import { blockedMessage, usePush } from "@/lib/use-push";
 import { useUser } from "@/lib/use-user";
@@ -93,19 +93,15 @@ function NotificationsRow() {
       <div className={row}>
         <span className="text-14 text-foreground">Notifications</span>
         {state === "unsupported" || state === "checking" ? null : (
-          <Toggle
+          <Switch
             label="Notifications"
             // A blocked browser shows as off; switching it on explains how to unblock.
-            value={state === "on" ? "on" : "off"}
+            on={state === "on"}
             onChange={async (next) => {
               setProblem(null);
-              if (next === "on") setProblem(await enable());
+              if (next) setProblem(await enable());
               else await disable();
             }}
-            options={[
-              { id: "off", label: "Off" },
-              { id: "on", label: "On" },
-            ]}
           />
         )}
       </div>

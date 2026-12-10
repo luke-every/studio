@@ -1,5 +1,6 @@
 "use client";
 
+import { Switch } from "@/components/ui/switch";
 import dynamic from "next/dynamic";
 import { useState, type ReactNode } from "react";
 
@@ -198,9 +199,7 @@ export function ContentPanel({
       {onMarks ? (
       <label className="flex items-center justify-between gap-3 text-14 text-foreground">
         <span>Highlight changes</span>
-        <button type="button" role="switch" aria-checked={!!marks} onClick={() => onMarks(!marks)} className={`flex h-6 w-10 shrink-0 items-center rounded-[var(--r-full)] p-0.5 transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] ${marks ? "justify-end bg-[var(--content)]" : "justify-start bg-tile"}`}>
-          <span className="size-5 rounded-[var(--r-full)] bg-surface" />
-        </button>
+        <Switch label="Highlight changes" on={!!marks} onChange={onMarks} />
       </label>
       ) : null}
         </>

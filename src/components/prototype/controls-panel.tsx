@@ -1,5 +1,6 @@
 "use client";
 
+import { Switch } from "@/components/ui/switch";
 import { useState, type ReactNode } from "react";
 
 import { MotionPopover } from "@/components/motion";
@@ -120,18 +121,7 @@ export function ControlsPanel({
                     })}
                   </div>
                 ) : (
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={values[control.id] === "on"}
-                    aria-label={control.label}
-                    onClick={() => onChange(control.id, values[control.id] === "on" ? "off" : "on")}
-                    className={`flex h-6 w-10 items-center rounded-[var(--r-full)] p-0.5 ${
-                      values[control.id] === "on" ? "justify-end bg-accent" : "justify-start bg-tile"
-                    }`}
-                  >
-                    <span className="size-5 rounded-[var(--r-full)] bg-surface" />
-                  </button>
+                  <Switch label={control.label} on={values[control.id] === "on"} onChange={(next) => onChange(control.id, next ? "on" : "off")} />
                 )}
                 </div>
               </div>
