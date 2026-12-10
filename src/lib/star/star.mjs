@@ -7,13 +7,11 @@
 // lavender-silver base whose sheen shifts through pink, cyan and mint with the angle of the surface, under soft studio
 // lights, so it changes as the star turns.
 //
-// Motion: it sways gently and every SPIN_EVERY it turns once round, easing in and out. With reduced motion it holds
-// still at a slight angle and only its sheen drifts.
+// Motion: it turns steadily round its upright axis, once every TURN seconds, tipped a little towards you so its depth
+// shows, with a slow nod. With reduced motion it holds still at a slight angle and only its sheen drifts.
 
-/** One full turn, then a rest, in seconds. */
-const SPIN_EVERY = 2.6;
-/** How long the turn itself takes, in seconds. */
-const SPIN_TAKES = 1.5;
+/** One full turn, in seconds. */
+const TURN = 2.4;
 
 const VERTEX = `attribute vec2 p; void main() { gl_Position = vec4(p, 0.0, 1.0); }`;
 
@@ -129,12 +127,6 @@ void main() {
 }
 `;
 
-function easeInOutExpo(x) {
-  if (x <= 0) return 0;
-  if (x >= 1) return 1;
-  return x < 0.5 ? Math.pow(2, 20 * x - 10) / 2 : (2 - Math.pow(2, -20 * x + 10)) / 2;
-}
-
 function compile(gl, type, source) {
   const shader = gl.createShader(type);
   gl.shaderSource(shader, source);
@@ -200,9 +192,8 @@ export function mountStar(canvas) {
       gl.uniform1f(yaw, 0.35);
       gl.uniform1f(pitch, 0.12);
     } else {
-      const turn = easeInOutExpo(((seconds % SPIN_EVERY) / SPIN_TAKES));
-      gl.uniform1f(yaw, turn * Math.PI * 2 + 0.3 * Math.sin(seconds * 0.9));
-      gl.uniform1f(pitch, 0.12 + 0.08 * Math.sin(seconds * 0.7));
+      gl.uniform1f(yaw, (seconds / TURN) * Math.PI * 2);
+      gl.uniform1f(pitch, 0.22 + 0.1 * Math.sin(seconds * 0.8));
     }
     gl.uniform1f(time, seconds);
     gl.clearColor(0, 0, 0, 0);
