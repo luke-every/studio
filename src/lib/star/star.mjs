@@ -2,8 +2,8 @@
 // library. Plain JavaScript, so the Mac app's loading page (desktop/main.cjs) can put the same file inline before the
 // studio is running; in the studio it is used through components/ui/studio-star.tsx.
 //
-// The shape is made the way the picture is: a flat outline first (four tapered arms joined by smooth curved sides, each
-// tip leaning a little clockwise), then inflated, puffy in the middle and a round tube at each tip. The colour is a
+// The shape is made the way the picture is: a flat outline first (two pairs of long slim arms whose sides curve in from
+// tip to tip, each tip leaning a little clockwise), then inflated, puffy in the middle and a round tube at each tip. The colour is a
 // lavender-silver base whose sheen shifts through pink, cyan and mint with the angle of the surface, under soft studio
 // lights, so it changes as the star turns.
 //
@@ -29,37 +29,33 @@ float smin(float a, float b, float k) {
   return min(a, b) - h * h * k * 0.25;
 }
 
-// A 2D capsule along +y from the origin (radius r1) to h (radius r2).
-float arm(vec2 p, float r1, float r2, float h) {
-  p.x = abs(p.x);
-  float b = (r1 - r2) / h;
-  float a = sqrt(1.0 - b * b);
-  float k = dot(p, vec2(-b, a));
-  if (k < 0.0) return length(p) - r1;
-  if (k > a * h) return length(p - vec2(0.0, h)) - r2;
-  return dot(p, vec2(a, b)) - r1;
+// A pair of arms along y, length L: the half-width narrows along a curve from the middle to a round tip, so the sides
+// bow in from tip to tip, as the picture's do.
+float pair(vec2 p, float L) {
+  p = abs(p);
+  if (p.y > L) return length(p - vec2(0.0, L)) - 0.065;
+  float t = p.y / L;
+  float w = 0.065 + 0.32 * pow(1.0 - t, 1.5);
+  float slope = 0.32 * 1.5 * sqrt(1.0 - t) / L;
+  return (p.x - w) / sqrt(1.0 + slope * slope);
 }
 
-// The outline: four arms, the vertical pair a touch longer, joined smoothly so the sides curve in.
+// The outline: the upright pair a touch longer than the level one, joined with a little smoothing where they cross.
 float outline(vec2 q) {
-  float k = 0.34;
-  float d = arm(q, 0.25, 0.052, 1.0);
-  d = smin(d, arm(-q, 0.25, 0.052, 1.0), k);
-  d = smin(d, arm(vec2(q.y, q.x), 0.25, 0.052, 0.96), k);
-  d = smin(d, arm(vec2(q.y, -q.x), 0.25, 0.052, 0.96), k);
-  return d;
+  return smin(pair(q, 1.0), pair(q.yx, 0.97), 0.06);
 }
 
 float map(vec3 p) {
   p.yz = rot(u_pitch) * p.yz;
   p.xz = rot(u_yaw) * p.xz;
   vec2 q = p.xy;
-  // Tilted a little, as the picture is, and swirled so each tip leans clockwise.
-  q = rot(-0.12) * q;
-  q = rot(-0.2 * length(q)) * q;
+  // Arms bent a little so each tip leans clockwise, as the picture's do. (GLSL fills mat2 by column, so rot(a) turns
+  // points clockwise; turning the coordinates clockwise-negative leans the shape clockwise.)
+  q = rot(-0.03) * q;
+  q = rot(-0.12 * length(q)) * q;
   float d2 = outline(q);
   // Inflated: thick in the middle, a round tube at the tips.
-  float r = 0.05 + 0.2 * exp(-dot(q, q) * 2.6);
+  float r = 0.055 + 0.17 * exp(-dot(q, q) * 3.0);
   float e = d2 + r;
   float d = (e > 0.0 ? length(vec2(e, p.z)) : abs(p.z)) - r;
   return d * 0.7;
