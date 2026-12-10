@@ -26,10 +26,7 @@ export type Finding = {
   end: number;
   token: string;
   /** The element it is on, as `data-studio-loc` writes it (file:line:col), when it is on one; a class map such as a variant's has none. */
-  element?: string;
-  /** The line of code it is on, as written: what is shown of it when the prototype can't show it. */
-  context: string;
-  why: string;
+  element?: string;  why: string;
   tier: "auto" | "choice" | "none";
   options: Option[];
 };
@@ -181,7 +178,7 @@ export function scanSource(source: string, file: string, colours: ColourToken[])
       const nth = seen.get(key) ?? 0;
       seen.set(key, nth + 1);
       const line = sf.getLineAndCharacterOfPosition(at).line + 1;
-      found.push({ id: `${key}:${nth}`, kind, file, line, start: at, end: at + token.length, token, element: elementOf(node), context: (source.split("\n")[line - 1] ?? "").trim().slice(0, 300), why, tier, options });
+      found.push({ id: `${key}:${nth}`, kind, file, line, start: at, end: at + token.length, token, element: elementOf(node), why, tier, options });
     }
   };
 

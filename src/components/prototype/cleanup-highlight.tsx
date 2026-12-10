@@ -34,7 +34,7 @@ export const useCleanupShown = () =>
 const HOLD_MS = 1800;
 const FADE_MS = 600;
 /** How long a page is given to draw the element (it may be arriving, or opening something) before it is said not to be there. */
-const WAIT_MS = 15000;
+const WAIT_MS = 8000;
 
 /**
  * Takes the prototype to what is chosen and rings it, then lets the ring fade. The prototype is usually another address (a running one), which can't be reached into: it
@@ -46,10 +46,10 @@ export function CleanupLayer({ frame, scale }: { frame: RefObject<HTMLIFrameElem
   useEffect(() => {
     if (!loc) return undefined;
     let stopped = false;
-    let scrolled = false;
     let timer = 0;
     const began = Date.now();
-    let foundAt = 0;
+    // When it last came into the page: each time it appears (the page arriving, a modal being opened) the page is taken to it and it is rung, then the ring fades.
+    let appeared = 0;
     const selector = `[data-studio-loc="${loc}"]`;
     const look = async () => {
       const element = frame.current;
@@ -57,21 +57,21 @@ export function CleanupLayer({ frame, scale }: { frame: RefObject<HTMLIFrameElem
       const box = await pageOf(element).boxOf?.(selector);
       if (stopped) return;
       if (box) {
-        foundAt ||= Date.now();
+        if (!appeared) {
+          appeared = Date.now();
+          // Out of view: the page is scrolled so it is in the middle of what is shown.
+          const room = element.clientHeight;
+          if (box.top < 0 || box.top + box.height > room) pageOf(element).scrollAt(box.left + box.width / 2, Math.min(Math.max(box.top, 0), room - 1), 0, box.top - (room - box.height) / 2);
+        }
         set({ loc, found: true });
-        setRing({ box, loc, fading: Date.now() - foundAt > HOLD_MS });
-        // Out of view: the page is scrolled so it is in the middle of what is shown.
-        const room = element.clientHeight;
-        if (!scrolled && (box.top < 0 || box.top + box.height > room)) {
-          scrolled = true;
-          pageOf(element).scrollAt(box.left + box.width / 2, Math.min(Math.max(box.top, 0), room - 1), 0, box.top - (room - box.height) / 2);
-        } else scrolled = true;
-      } else if (Date.now() - began > WAIT_MS) {
-        set({ loc, found: false });
+        setRing({ box, loc, fading: Date.now() - appeared > HOLD_MS });
+      } else {
+        appeared = 0;
         setRing(null);
-        return;
+        if (Date.now() - began > WAIT_MS) set({ loc, found: false });
       }
-      if (!foundAt || Date.now() - foundAt < HOLD_MS + FADE_MS) timer = window.setTimeout(look, 120);
+      // Kept up with while it is there for the ring's life, and watched for slowly after: it may come later.
+      timer = window.setTimeout(look, box && Date.now() - appeared < HOLD_MS + FADE_MS ? 120 : 500);
     };
     void look();
     return () => {

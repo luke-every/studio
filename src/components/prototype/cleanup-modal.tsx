@@ -81,8 +81,9 @@ export function CleanupModal({ slug, url, onClose }: { slug: string; /** The run
     void findCleanupPage(slug, want).then((result) => {
       if (stale) return;
       setPage({ loc: want, route: result.ok ? result.value : null });
-      if (result.ok && result.value) showCleanupLoc(want);
     });
+    // Watched for from the start: on a page it is outlined at once, and in something that opens (a modal) it is outlined when the prototype is used to open it.
+    showCleanupLoc(want);
     return () => {
       stale = true;
     };
@@ -204,20 +205,11 @@ export function CleanupModal({ slug, url, onClose }: { slug: string; /** The run
                       {one.id === selectedId && selected ? (
                         <div className="flex flex-col gap-3 px-4 pb-4">
                           <p className="text-12 text-foreground-muted">{selected.why}</p>
-                          <p className="rounded-[var(--r-md)] bg-surface-inset px-3 py-2 text-12 text-foreground-muted [overflow-wrap:anywhere]">
-                            {selected.context.split(selected.token).flatMap((part, at) => (at === 0 ? [part] : [<mark key={at} className="rounded-[var(--r-sm)] bg-[var(--selection)] px-0.5 text-[var(--selection-foreground)]">{selected.token}</mark>, part]))}
-                          </p>
-                          <p className="text-12 text-foreground-subtle">
-                            {!selected.element
-                              ? "It is in a class map, not on one element."
-                              : looking
-                                ? "Finding it in the prototype"
-                                : !page?.route
-                                  ? "Not on any page as it first loads: it is in something that opens, or in code no page uses."
-                                  : !shown.found
-                                    ? "Opening the page"
-                                    : null}
-                          </p>
+                          {!selected.element ? (
+                            <p className="text-12 text-foreground-subtle">It is in a class map, not on one element.</p>
+                          ) : !looking && !shown.found ? (
+                            <p className="text-12 text-foreground-subtle">Not showing yet. Open it in the prototype and it is outlined when it appears.</p>
+                          ) : null}
                           {selected.options.length ? (
                             <div role="radiogroup" aria-label="What it becomes" className="flex flex-col gap-1.5">
                               {selected.options.map((to, at) => (
