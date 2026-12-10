@@ -2617,7 +2617,7 @@ export function FlowCanvas({
           const runs = !!key && copyOf.has(key) && (!piece || piece.kind === "state" || !!piece.fork);
           return [
             ...(runs ? [{ label: usingId === key ? "Stop interacting" : "Interact", keys: "⌘I", run: () => void toggleUsing.current() }] : []),
-            ...(key && piece && directOf(piece, cloud?.slug) ? [{ label: "Detach instance", keys: "⌥⌘B", run: () => void detachInstance(key) }] : []),
+            ...(key && piece && (directOf(piece, cloud?.slug) || (piece.fork && piece.instance)) ? [{ label: "Detach instance", keys: "⌥⌘B", run: () => void detachInstance(key) }] : []),
             ...(editComponent && key && piece && isComponentPiece(key) && !piece.fork && !directOf(piece, cloud?.slug) ? [{ label: "Fork", run: () => forkPiece(piece), off: editComponent.busy }] : []),
             // A component a fork uses and doesn't own (drawn purple inside it): to change it, it is forked too, or the change would be the shared original's.
             ...(editComponent && piece && isMaster(piece) && nested && part?.loc && !part.loc.startsWith("src/components/forks/") ? [{ label: `Fork ${nested} too`, run: () => void editComponent.forkNested(piece.story, nested), off: editComponent.busy }] : []),
@@ -3049,6 +3049,8 @@ export function FlowCanvas({
             <button
               key={id}
               data-screen=""
+              // Which layer this is, for what reads its drawing (Detach instance reads a component's copy).
+              data-layer-key={id}
               // What the export names this screen's folder after (see `exportRoots`).
               data-screen-label={devices.length > 1 ? `${screen.name} · ${on.name}` : screen.name}
               type="button"

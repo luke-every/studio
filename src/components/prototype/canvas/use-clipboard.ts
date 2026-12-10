@@ -94,11 +94,16 @@ export function useClipboard({ at, box: boxRef, bunch, camera, childrenOf, cloud
   };
   // Detach instance (⌥⌘B): a component drawn on the canvas as itself is taken apart into the layers it is made of (see `lib/detach-instance.ts`): a frame for each element,
   // as grouped as the code is, with its words as text and its icons as pictures, each of which can be picked and changed. It goes where the component was, in the frame it was in.
+  // An instance of a component made on the canvas is read from its copy: the component's own top element, inside what holds it on its page (`data-stage`). Its
+  // colours are taken as they are drawn (the classes name the prototype's tokens, not the studio's), and Tidy up or Make component match them to tokens again.
   const detachInstance = async (key: string) => {
     const piece = pieceByKey(key);
-    const root = textElsRef.current.get(key)?.firstElementChild;
-    if (viewOnly || !piece || !directOf(piece, cloud?.slug) || !(root instanceof HTMLElement)) return;
-    const { tree, theme } = await readInstance(root);
+    const fromCanvas = !!piece?.fork && !!piece.instance;
+    const root = fromCanvas
+      ? document.querySelector(`[data-layer-key="${CSS.escape(key)}"] [data-copy]`)?.shadowRoot?.querySelector("[data-stage]")?.firstElementChild
+      : textElsRef.current.get(key)?.firstElementChild;
+    if (viewOnly || !piece || !(fromCanvas || directOf(piece, cloud?.slug)) || !(root instanceof HTMLElement)) return;
+    const { tree, theme } = await readInstance(root, fromCanvas ? { linked: false } : undefined);
     const made = toLayers(tree, at(key), { scale: SCREEN_SCALE, parent: piece.parent, name: piece.label, theme, id: rand, picture: storeDataUrl });
     setShapes((was) => [...was, ...made.frames]);
     setPieces((was) => [...was.filter((one) => copyKey("stage", one.id) !== key), ...made.pieces.map((one) => one.piece)]);
