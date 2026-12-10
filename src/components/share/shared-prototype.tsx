@@ -22,6 +22,7 @@ import { useDevice, useFit, useInApp, useZoom } from "@/lib/use-device";
 import { useUser } from "@/lib/use-user";
 
 import { AboutSheet } from "./about-sheet";
+import { HoldIntro } from "./hold-intro";
 import { PagedSheet, SheetRow, SheetRows } from "./paged-sheet";
 import { FindYourself } from "./find-yourself";
 import { ContentPanel, type ContentView } from "./content-panel";
@@ -899,46 +900,8 @@ function Shared({
             onContinue={continueFromWelcome}
           />
         ) : null}
-        {/* How to use it, said once, in the screen: the prototype's own page is as tall as the prototype, so it can't say it there. */}
-        <AboutSheet
-          open={introOpen}
-          onClose={() => setIntroOpen(false)}
-          label="How to comment"
-        >
-          <div className="flex flex-col items-center gap-6 pb-2 text-center">
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.25"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden
-              className="size-[4.5rem] text-foreground"
-            >
-              <path d="M22 14a8 8 0 0 1-8 8" />
-              <path d="M18 11v-1a2 2 0 0 0-2-2a2 2 0 0 0-2 2" />
-              <path d="M14 10V9a2 2 0 0 0-2-2a2 2 0 0 0-2 2v1" />
-              <path d="M10 9.5V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v10" />
-              <path d="M18 11a2 2 0 1 1 4 0v3a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15" />
-            </svg>
-            <div className="flex flex-col gap-1">
-              <h2 className="text-24 font-medium tracking-[var(--tracking-tight)]">
-                Press and hold anywhere
-              </h2>
-              <p className="text-16 text-foreground-muted">
-                to comment or open controls
-              </p>
-            </div>
-            <Button
-              variant="primary"
-              className="w-full"
-              onClick={() => setIntroOpen(false)}
-            >
-              Done
-            </Button>
-          </div>
-        </AboutSheet>
+        {/* How to use it, said once, in the screen rather than in the prototype's own page. */}
+        <HoldIntro open={introOpen} onClose={() => setIntroOpen(false)} does="to comment or open controls" />
       </>
     );
   }

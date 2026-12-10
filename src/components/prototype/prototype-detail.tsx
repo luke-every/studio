@@ -18,6 +18,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSPro
 
 import { LanguageMenu } from "@/components/prototype/language-menu";
 import { PhoneBars, PhoneControls, usePhoneBars, type PhoneOpenedIn } from "@/components/prototype/phone-controls";
+import { HoldIntro, onceAfter } from "@/components/share/hold-intro";
 import { PageHeading } from "@/components/share/page-heading";
 import { collaborators } from "@/lib/registry/select";
 import { setLanguage } from "@/lib/use-language";
@@ -282,6 +283,9 @@ export function PrototypeDetail({ prototype }: { prototype: Prototype }) {
   const phoneBars = usePhoneBars(phone ? openedIn : "browser");
   // Its controls, opened by pressing and holding the prototype.
   const [phoneControls, setPhoneControls] = useState(false);
+  // And the first time on this phone, how to open them.
+  const [holdIntro, setHoldIntro] = useState(false);
+  useEffect(() => (phone ? onceAfter("studio.phone.intro", () => setHoldIntro(true)) : undefined), [phone]);
   const focus = focusChoice || showingFlow || bare || phone;
   // Full screen is the prototype alone: no bar, no controls, no pins. Command-period is the same without leaving the window.
   const hideAll = bare || focusChoice || phone;
@@ -561,6 +565,7 @@ export function PrototypeDetail({ prototype }: { prototype: Prototype }) {
         {phone ? (
           <>
             <PhoneBars openedIn={openedIn} />
+            <HoldIntro open={holdIntro} onClose={() => setHoldIntro(false)} does="to open controls" />
             <PhoneControls
               open={phoneControls}
               onClose={() => setPhoneControls(false)}
