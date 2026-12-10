@@ -1,0 +1,136 @@
+/**
+ * A frame drawn on the canvas as the code the engineers would write: JSX with the team's Tailwind classes (`restyle` picks them, so a value on the scale is a
+ * step, a token colour is its token, and anything else is written as it is, for Tidy up to match later). Auto layout is flex or grid; what is placed freely
+ * is positioned absolutely in its frame. Pure: `scripts/check-frame-code.mts` runs it in Node.
+ *
+ * Left out for now: pictures (kept in the browser, not the project) and components placed in the frame, which are written as a comment where they stand.
+ */
+import { fillsOf, type CanvasFrame, type Piece } from "@/lib/canvas-saved";
+import { restyle, type Context } from "@/lib/tailwind-classes";
+
+type Box = { x: number; y: number; width: number; height: number };
+export type FrameCode = {
+  frames: CanvasFrame[];
+  pieces: Piece[];
+  /** Where a piece is, in the canvas's units (a frame's own fields are). */
+  boxOf: (piece: Piece) => Box | undefined;
+  /** Canvas units in one CSS pixel. */
+  scale: number;
+  ctx: Context;
+};
+
+type Node = { box: Box; frame?: CanvasFrame; piece?: Piece };
+
+const px = (value: number) => `${Math.round(value)}px`;
+
+function classesOf(css: Record<string, string>, ctx: Context) {
+  const made = restyle([""], css, { ...ctx, loose: true, at: undefined });
+  return "why" in made ? "" : paired(made.pieces.join(" ").trim().split(/\s+/)).join(" ");
+}
+
+/** Two sides alike as one class, as they are written by hand: `pl-6 pr-6` is `px-6`. */
+function paired(classes: string[]) {
+  let list = classes;
+  for (const [a, b, both] of [["pl-", "pr-", "px-"], ["pt-", "pb-", "py-"]]) {
+    const left = list.find((one) => one.startsWith(a));
+    if (left && list.includes(b + left.slice(a.length))) list = [...list.filter((one) => one !== left && one !== b + left.slice(a.length)), both + left.slice(a.length)];
+  }
+  return list;
+}
+
+/** JSX text: words as they are, unless they hold what JSX reads as code. */
+const words = (text: string) => (/[{}<>]/.test(text) ? `{${JSON.stringify(text)}}` : text.replace(/\n/g, "<br />"));
+
+const visible = (one: { hidden?: boolean }) => !one.hidden;
+
+export function frameMarkup(root: CanvasFrame, given: FrameCode): string {
+  const { frames, pieces, boxOf, scale, ctx } = given;
+  const childrenOf = (frame: CanvasFrame): Node[] => {
+    const nodes: Node[] = [
+      ...frames.filter((one) => one.parent === frame.id && visible(one)).map((one) => ({ box: one, frame: one })),
+      ...pieces.filter((one) => one.parent === frame.id && visible(one)).flatMap((one) => {
+        const box = boxOf(one);
+        return box ? [{ box, piece: one }] : [];
+      }),
+    ];
+    const layout = frame.layout;
+    // In a layout, what comes first is what is first along it (a grid reads in rows); placed freely, what is below is drawn first.
+    return nodes.sort((a, b) => (layout?.direction === "row" ? a.box.x - b.box.x : layout?.direction === "grid" ? a.box.y - b.box.y || a.box.x - b.box.x : a.box.y - b.box.y || a.box.x - b.box.x));
+  };
+
+  const write = (node: Node, parent: CanvasFrame | null, depth: number): string[] => {
+    const pad = "  ".repeat(depth);
+    const css: Record<string, string> = {};
+    const extra: string[] = [];
+    const layout = parent?.layout;
+    const along = layout?.direction === "row" ? "width" : "height";
+    const across = along === "width" ? "height" : "width";
+    // Free in its frame: where it is, from the frame's top left.
+    if (parent && !layout) extra.push("absolute", `left-[${px((node.box.x - parent.x) / scale)}]`, `top-[${px((node.box.y - parent.y) / scale)}]`);
+    const sizing = node.frame?.sizing ?? node.piece?.sizing;
+    const size = (side: "width" | "height", fixed: () => void) => {
+      const mode = sizing?.[side] ?? "fixed";
+      if (mode === "hug") return;
+      if (mode === "fill" && layout && layout.direction !== "grid") return extra.push(side === along ? "flex-1" : "self-stretch");
+      if (mode === "fill" && !parent) return extra.push(side === "width" ? "w-full" : "h-full");
+      fixed();
+    };
+
+    if (node.piece) {
+      const { piece } = node;
+      if (piece.kind === "text") {
+        const props = piece.props;
+        if (Number(props.size)) css["font-size"] = px(Number(props.size));
+        if (Number(props.weight)) css["font-weight"] = String(Number(props.weight));
+        if (Number(props.lineHeight)) css["line-height"] = String(Number(props.lineHeight) / 100);
+        if (Number(props.letterSpacing)) css["letter-spacing"] = px((Number(props.letterSpacing) / 100) * (Number(props.size) || 24));
+        if (props.family === "diatype") css["font-family"] = "ABC Diatype";
+        if (typeof props.color === "string") css.color = props.color;
+        if (typeof props.align === "string") css["text-align"] = props.align;
+        if (Number(props.w)) css.width = px(Number(props.w));
+        if (piece.opacity !== undefined && piece.opacity < 1) css.opacity = String(piece.opacity);
+        const classes = [...extra, classesOf(css, ctx)].filter(Boolean).join(" ");
+        return [`${pad}<p${classes ? ` className="${classes}"` : ""}>${words(String(props.text ?? ""))}</p>`];
+      }
+      const what = piece.kind === "image" ? "A picture" : `${piece.label}`;
+      return [`${pad}{/* ${what.replace(/\*\//g, "")} goes here (${Math.round(piece.width)} × ${Math.round(piece.height)}) */}`];
+    }
+
+    const frame = node.frame!;
+    size("width", () => (css.width = px(frame.width / scale)));
+    size("height", () => (css.height = px(frame.height / scale)));
+    const fill = fillsOf(frame, "transparent").find((one) => !one.hidden && one.kind === "solid");
+    if (fill?.kind === "solid" && fill.color !== "transparent") css["background-color"] = fill.color;
+    if (frame.shape === "ellipse") extra.push("rounded-full");
+    else if (frame.radius) css["border-radius"] = px(frame.radius / scale);
+    if (frame.opacity !== undefined && frame.opacity < 1) css.opacity = String(frame.opacity);
+    if (frame.stroke && (frame.strokeWidth ?? 1) > 0) css.border = `${px((frame.strokeWidth ?? 1) / scale)} solid ${frame.stroke}`;
+    if (frame.clip) extra.push("overflow-hidden");
+    const own = frame.layout;
+    if (own) {
+      css.display = own.direction === "grid" ? "grid" : "flex";
+      if (own.direction === "grid") extra.push(`grid-cols-${own.columns ?? 2}`);
+      else if (own.direction === "column") css["flex-direction"] = "column";
+      if (own.direction === "grid" && own.rowGap !== undefined && own.rowGap !== own.gap) {
+        css["column-gap"] = px(own.gap);
+        css["row-gap"] = px(own.rowGap);
+      } else if (own.gap) css.gap = px(own.gap);
+      const [x, y] = [own.paddingX ?? own.padding, own.paddingY ?? own.padding];
+      if (x === y && x) css.padding = px(x);
+      else {
+        if (x) css["padding-left"] = css["padding-right"] = px(x);
+        if (y) css["padding-top"] = css["padding-bottom"] = px(y);
+      }
+      if (own.align !== "start") css["align-items"] = own.align === "center" ? "center" : "flex-end";
+      if (own.justify === "between") css["justify-content"] = "space-between";
+    }
+    const children = childrenOf(frame);
+    if (!own && children.length) extra.push("relative");
+    const classes = [...extra, classesOf(css, ctx)].filter(Boolean).join(" ");
+    const open = `${pad}<div${classes ? ` className="${classes}"` : ""}`;
+    if (!children.length) return [`${open} />`];
+    return [`${open}>`, ...children.flatMap((child) => write(child, frame, depth + 1)), `${pad}</div>`];
+  };
+
+  return write({ box: root, frame: root }, null, 0).join("\n");
+}

@@ -6,6 +6,8 @@ import { zoomAbout } from "@/lib/canvas-camera";
 import { dataUrlOf, encodeImage } from "@/lib/image";
 import { copiedFill } from "@/lib/canvas-clipboard";
 import { fillsOf, readCanvas, STICKY_COLORS, writeCanvas, type CanvasFrame, type CanvasPage, type CanvasShape, type ExportSetting, type Offsets, type Piece } from "@/lib/canvas-saved";
+import { frameMarkup } from "@/lib/frame-code";
+import { designColours } from "@/components/prototype/colour-picker";
 import { COMPONENT_DRAG_TYPE } from "./components-panel";
 import { expectCopy, giveUpCopy, hasStyledCopy, readThroughBridge, seedCopy } from "@/lib/screen-copies";
 import type { Snapshot } from "@/lib/dom-snapshot";
@@ -1824,6 +1826,22 @@ export function FlowCanvas({
     return { x: (clientX - rect.left - now.x) / now.scale, y: (clientY - rect.top - now.y) / now.scale };
   };
   const newId = () => `piece-${Math.random().toString(36).slice(2, 8)}`;
+  // Make component: what is drawn in the frame is written into the project as a component of its own (JSX and the team's classes, see `frame-code.ts`), and the component,
+  // drawn from that code, is put beside the drawing. From then on it is code: what the panel changes on it, and what Claude does to it, is written there.
+  const makeComponent = async (frame: CanvasFrame) => {
+    if (!editComponent || editComponent.busy || !cloud?.slug) return;
+    const colours = await designColours(cloud.slug);
+    const boxOf = (piece: Piece) => {
+      const key = copyKey("stage", piece.id);
+      return copyOf.has(key) ? { ...at(key), width: widthOf(key), height: heightOf(key) } : undefined;
+    };
+    const markup = frameMarkup(frame, { frames: shapes, pieces, boxOf, scale: SCREEN_SCALE, ctx: { colours } });
+    const made = await editComponent.extract({ markup, name: frame.name });
+    if (!made) return;
+    const [width, height] = [Math.round(frame.width / SCREEN_SCALE), Math.round(frame.height / SCREEN_SCALE)];
+    const piece: Piece = { id: newId(), story: made.id, label: made.label, component: made.label, fork: made.label, props: {}, width, height, dropped: { width, height } };
+    putDown(piece, { x: frame.x + frame.width + 80 * SCREEN_SCALE, y: frame.y + LABEL_HEIGHT }, false);
+  };
   // Using a screen where it stands records what is pressed in it (only by a person: the replay of a state presses too, and isn't recorded), so what it ends up
   // showing (a modal, a menu, an open accordion) can be kept as a screen of its own. A page on another address can't be reached from here, and isn't recorded.
   // The kept states whose steps didn't all play the last time they were drawn: the page has changed since, and the state can't be reached as it was.
@@ -2550,6 +2568,7 @@ export function FlowCanvas({
           { label: "Ungroup", keys: "⇧⌘G", run: unwrap, off: !ungroupable().length },
           ...(one?.layout ? [{ label: "Remove auto layout", run: removeLayout }] : [{ label: "Add auto layout", keys: "⇧A", run: autoLayout, off: !anySelected }]),
         ],
+        editComponent && one && !one.shape && !one.section ? [{ label: "Make component", run: () => void makeComponent(one), off: editComponent.busy }] : [],
         // The piece is taken now, as the menu is drawn: by the time the item is pressed the selection may have moved on.
         (() => {
           const key = selectedNow.current;

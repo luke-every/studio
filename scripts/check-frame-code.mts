@@ -1,0 +1,46 @@
+// Checks that a drawn frame is written as the code the team writes: `npx tsx scripts/check-frame-code.mts`.
+import assert from "node:assert/strict";
+import { frameMarkup } from "../src/lib/frame-code.ts";
+import type { CanvasFrame, Piece } from "../src/lib/canvas-saved.ts";
+
+const scale = 2;
+const card: CanvasFrame = {
+  id: "card", name: "Card", x: 0, y: 0, width: 640, height: 400, fill: "#ffffff", radius: 32, hidden: false, locked: false,
+  sizing: { height: "hug" },
+  layout: { direction: "column", gap: 16, align: "start", padding: 24 },
+} as CanvasFrame;
+const button: CanvasFrame = {
+  id: "button", name: "Button", parent: "card", x: 48, y: 200, width: 200, height: 96, fill: "#f2c94c", radius: 16, hidden: false, locked: false,
+  sizing: { width: "fill", height: "hug" },
+  layout: { direction: "row", gap: 8, align: "center", padding: 12, paddingX: 24 },
+} as CanvasFrame;
+const title: Piece = { id: "t", kind: "text", story: "", label: "Text", parent: "card", props: { text: "Pick a plan", size: 24, weight: 500 }, width: 200, height: 32 };
+const label: Piece = { id: "l", kind: "text", story: "", label: "Text", parent: "button", props: { text: "Next {step}" }, width: 80, height: 24 };
+const boxes: Record<string, { x: number; y: number; width: number; height: number }> = { t: { x: 48, y: 48, width: 400, height: 64 }, l: { x: 96, y: 224, width: 160, height: 48 } };
+
+const code = frameMarkup(card, { frames: [card, button], pieces: [label, title], boxOf: (piece) => boxes[piece.id], scale, ctx: { colours: [{ name: "white", value: "#ffffff" }] } });
+console.log(code);
+const lines = code.split("\n");
+assert.match(lines[0], /^<div className="[^"]*\bflex\b[^"]*\bflex-col\b/);
+assert.match(lines[0], /\bw-80\b/, "320px is a step on the scale");
+assert.match(lines[0], /\bgap-4\b/);
+assert.match(lines[0], /\bp-6\b/);
+assert.match(lines[0], /\bbg-white\b/, "a token colour is its token");
+assert.match(lines[0], /\brounded-2xl\b|rounded-\[16px\]/);
+assert.doesNotMatch(lines[0], /\bh-/, "a frame that hugs has no height");
+assert.match(lines[1], /^  <p className="[^"]*text-\[24px\]|^  <p className="[^"]*text-2xl/, "the title comes first, being higher");
+assert.match(lines[1], />Pick a plan<\/p>$/);
+assert.match(lines[2], /\bflex-1\b|\bself-stretch\b/, "a fill inside a column");
+assert.match(lines[2], /bg-\[#f2c94c\]/, "a colour off the tokens is written as it is");
+assert.match(lines[2], /\bpx-6\b/);
+assert.match(lines[2], /\bpy-3\b/);
+assert.match(lines[2], /\bitems-center\b/);
+assert.match(lines[3], /\{"Next \{step\}"\}/, "words JSX would read as code are a string");
+
+const free: CanvasFrame = { id: "free", name: "Free", x: 0, y: 0, width: 400, height: 400, hidden: false, locked: false } as CanvasFrame;
+const dot: CanvasFrame = { id: "dot", name: "Dot", parent: "free", shape: "ellipse", x: 40, y: 80, width: 32, height: 32, fill: "#000000", hidden: false, locked: false } as CanvasFrame;
+const placed = frameMarkup(free, { frames: [free, dot], pieces: [], boxOf: () => undefined, scale, ctx: { colours: [] } }).split("\n");
+assert.match(placed[0], /\brelative\b/);
+assert.match(placed[1], /\babsolute left-\[20px\] top-\[40px\]/);
+assert.match(placed[1], /\brounded-full\b/);
+console.log("frame code: ok");

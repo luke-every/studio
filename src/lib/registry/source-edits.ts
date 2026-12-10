@@ -98,7 +98,8 @@ export async function writeSourceEdits(folder: string, edits: Edit[], colours: C
         selectors.forEach((selector) => skip(selector, `Nothing is at ${line}:${col} of ${label} any more: the file has changed since the page loaded.`));
         continue;
       }
-      const ctx = { colours, at };
+      // A component on the canvas is being explored: a colour off the tokens is written as it is, for Tidy up to match later. The prototype's own pages keep to the tokens.
+      const ctx = { colours, at, loose: label.startsWith("src/components/forks/") };
       const attribute = element.attributes.properties.find((one): one is import("typescript").JsxAttribute => ts.isJsxAttribute(one) && one.name.getText(sf) === "className");
       if (!attribute) {
         const made = restyle([""], css, ctx);

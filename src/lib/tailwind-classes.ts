@@ -9,7 +9,7 @@
  */
 
 export type Colour = { name: string; value: string };
-export type Context = { colours: Colour[]; /** The width of the frame the change was made on. */ at?: number };
+export type Context = { colours: Colour[]; /** The width of the frame the change was made on. */ at?: number; /** Exploring on the canvas: a colour that isn't a token is written as it is (`bg-[#f2c94c]`), for Tidy up to match later, instead of refused. */ loose?: boolean };
 
 /** The widths from which `lg:` applies. */
 export const DESKTOP = 1024;
@@ -86,7 +86,10 @@ function parseColour(text: string): { r: number; g: number; b: number; a: number
   return null;
 }
 
-/** A colour as a token class: `bg-dark`, `bg-dark/10`. Only the design system's colours are written. */
+const hexOf = ({ r, g, b, a }: { r: number; g: number; b: number; a: number }) =>
+  `#${[r, g, b, ...(a < 1 ? [Math.round(a * 255)] : [])].map((part) => part.toString(16).padStart(2, "0")).join("")}`;
+
+/** A colour as a token class: `bg-dark`, `bg-dark/10`. Only the design system's colours are written, unless exploring (`loose`). */
 function coloured(prefix: string, value: string, family: (name: string) => boolean, ctx: Context): Made {
   const drop = (name: string) => family(name);
   const text = value.trim();
@@ -101,6 +104,7 @@ function coloured(prefix: string, value: string, family: (name: string) => boole
     const other = parseColour(one.value);
     return other && other.r === colour.r && other.g === colour.g && other.b === colour.b;
   });
+  if (!token && ctx.loose) return { drop, add: [`${prefix}-[${hexOf(colour)}]`] };
   if (!token) return { why: "That colour isn't one of the design system's colours, and prototypes use its tokens only. Pick one from the tokens." };
   return { drop, add: [colour.a < 1 ? `${prefix}-${token.name}/${Math.round(colour.a * 100)}` : `${prefix}-${token.name}`] };
 }

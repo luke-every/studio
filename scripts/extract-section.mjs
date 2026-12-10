@@ -383,7 +383,8 @@ export function snapshotSection({ dir, loc, name, markup, records = {}, commits 
   const target = join(dir, "src", "components", "forks", folder);
   const existed = existsSync(target);
   mkdirSync(target, { recursive: true });
-  const body = `// Markup taken out of ${place ?? "the page"} as it was drawn (a snapshot) for this project. It stands on its own and doesn't run. The original is not touched: what is changed here is what is proposed.\n\nexport function ${fn}() {\n  return (\n${markup.split("\n").map((row) => `    ${row}`).join("\n")}\n  );\n}\n`;
+  const header = loc ? `// Markup taken out of ${place ?? "the page"} as it was drawn (a snapshot) for this project. It stands on its own and doesn't run. The original is not touched: what is changed here is what is proposed.` : "// Drawn on the studio's canvas and written as code. The canvas draws what is here: change it there, here, or with Claude.";
+  const body = `${header}\n\nexport function ${fn}() {\n  return (\n${markup.split("\n").map((row) => `    ${row}`).join("\n")}\n  );\n}\n`;
   const file = join(target, `${fn}.tsx`);
   writeFileSync(file, body);
   const problem = problemIn(file);
@@ -394,7 +395,7 @@ export function snapshotSection({ dir, loc, name, markup, records = {}, commits 
   return {
     id: idOf(folder),
     snapshot: true,
-    record: { label, folder, file: fn, exportName: fn, baseline: "{}", imports: [], elementTypes: [], from: { source: place ? `project:${place}` : "snapshot", commit: commits.project ?? "" }, at: new Date().toISOString() },
+    record: { label, folder, file: fn, exportName: fn, baseline: "{}", imports: [], elementTypes: [], from: { source: place ? `project:${place}` : loc ? "snapshot" : "canvas", commit: commits.project ?? "" }, at: new Date().toISOString() },
   };
 }
 

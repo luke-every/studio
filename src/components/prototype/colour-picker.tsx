@@ -30,7 +30,7 @@ const slugOfPage = () => (window.location.pathname.startsWith("/design-system") 
 
 // The design system's colours, asked for once per prototype and kept.
 const known = new Map<string, Promise<Token[]>>();
-const designColours = (slug: string) => {
+export const designColours = (slug: string) => {
   if (!known.has(slug)) known.set(slug, designTokensOf(slug).then((result) => (result.ok ? result.value : [])));
   return known.get(slug)!;
 };
