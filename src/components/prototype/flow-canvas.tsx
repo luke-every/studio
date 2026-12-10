@@ -1748,9 +1748,7 @@ export function FlowCanvas({
         // A page that has loaded again has lost the size it was given: it says its size as it comes up, and is given it back (it takes the same size twice as once).
         const given = pieceByKey(id);
         if (given && !given.kind && (given.fixedWidth || given.fixedHeight)) frame.contentWindow?.postMessage({ type: "studio:stage-fit", width: given.fixedWidth ?? 0, height: given.fixedHeight ?? 0 }, "*");
-        // A side given a size keeps it, whatever the page says on its way to taking it (a report from before it was told would put the old size back, mid-drag).
-        const fixed = given && !given.kind ? given : undefined;
-        return void settleNow.current(id, fixed?.fixedWidth ?? Math.min(Math.ceil(data.width), 4000), fixed?.fixedHeight ?? Math.min(Math.ceil(data.height), 4000));
+        return void settleNow.current(id, Math.min(Math.ceil(data.width), 4000), Math.min(Math.ceil(data.height), 4000));
       }
     };
     window.addEventListener("message", heard);
