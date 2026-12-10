@@ -67,7 +67,8 @@ export function SelectLayer({
   useEffect(() => {
     const element = frame.current;
     if (!element || !selector) return undefined;
-    if (!element.contentDocument) return followPart(element, selector, (heard) => setSeen({ selector, box: heard?.box ?? null }));
+    // A live version's frame starts on the studio's address and is sent on to its dev server (and back, and on again, as it is
+    // edited and reloads), so which way it is followed is decided again each time it loads.
     // A page the studio can see into is followed the way a live one follows itself (see `comment-bridge.ts`): looked at in the next frame after anything that can move it,
     // and only said again when the box has moved. A page that loads again (a link inside it) is followed afresh.
     let last: string | undefined;
@@ -76,7 +77,10 @@ export function SelectLayer({
       stop();
       const doc = element.contentDocument;
       const win = element.contentWindow;
-      if (!doc || !win) return;
+      if (!doc || !win) {
+        stop = followPart(element, selector, (heard) => setSeen({ selector, box: heard?.box ?? null }));
+        return;
+      }
       let queued = 0;
       const look = () => {
         queued = 0;
@@ -88,7 +92,12 @@ export function SelectLayer({
         setSeen({ selector, box });
       };
       const later = () => {
-        if (!queued) queued = win.requestAnimationFrame(look);
+        if (queued) return;
+        try {
+          queued = win.requestAnimationFrame(look);
+        } catch {
+          // Its page has gone on to another address; the next load follows it there.
+        }
       };
       const LISTEN = { capture: true, passive: true } as const;
       const moves = ["scroll", "transitionend", "animationend", "load"];
@@ -100,11 +109,15 @@ export function SelectLayer({
       sizes.observe(doc.documentElement);
       look();
       stop = () => {
-        win.cancelAnimationFrame(queued);
-        moves.forEach((name) => doc.removeEventListener(name, later, LISTEN));
-        win.removeEventListener("resize", later);
         changes.disconnect();
         sizes.disconnect();
+        try {
+          win.cancelAnimationFrame(queued);
+          moves.forEach((name) => doc.removeEventListener(name, later, LISTEN));
+          win.removeEventListener("resize", later);
+        } catch {
+          // The frame has since gone on to another address (the dev server): its window can't be touched, and what was listened to went with the old page.
+        }
       };
     };
     attach();
