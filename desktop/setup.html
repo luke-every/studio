@@ -15,111 +15,72 @@
     :root { --signal: #ff6961; }
   }
   body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: Canvas; color: CanvasText; }
-  main { width: 400px; padding: 48px 0; display: grid; gap: 32px; }
-  h1 { margin: 0; font-size: 20px; line-height: 28px; font-weight: 600; }
-  ol { margin: 0; padding: 0; list-style: none; display: grid; gap: 24px; }
-  li { display: grid; grid-template-columns: 20px 1fr; column-gap: 12px; transition: opacity 200ms ease; }
-  li.waiting { opacity: 0.4; }
-  li.bare { grid-template-columns: 1fr; }
-  .mark { width: 16px; height: 16px; margin-top: 2px; border-radius: 50%; box-sizing: border-box; border: 1px solid var(--hairline); display: grid; place-items: center; }
-  .doing .mark { border: 2px solid var(--hairline); border-top-color: CanvasText; animation: turn 800ms linear infinite; }
-  .done .mark, .you .mark { border: none; background: CanvasText; color: Canvas; }
-  .failed .mark { border: none; background: var(--signal); color: Canvas; }
-  .mark svg { width: 10px; height: 10px; }
-  .body { display: grid; gap: 4px; min-width: 0; }
-  .label { font-weight: 500; }
-  .detail { color: var(--quiet); }
-  .failed .detail { color: var(--signal); }
-  .code { margin-top: 8px; font-size: 24px; line-height: 32px; font-weight: 600; letter-spacing: 0.08em; font-variant-numeric: tabular-nums; user-select: all; }
-  .actions { margin-top: 12px; display: flex; gap: 8px; align-items: center; }
-  form { margin-top: 12px; display: flex; gap: 8px; }
-  input { flex: 1; height: 32px; padding: 0 12px; border-radius: 6px; border: 1px solid var(--hairline); background: Canvas; color: CanvasText; font: inherit; }
-  input:focus { outline: 2px solid color-mix(in srgb, CanvasText 32%, transparent); outline-offset: -1px; }
-  button { height: 32px; padding: 0 12px; border-radius: 6px; border: none; font: inherit; font-weight: 500; cursor: default; }
+  main { width: 360px; padding: 48px 0; display: grid; justify-items: center; text-align: center; }
+  .star { width: 80px; height: 80px; margin-bottom: 32px; animation: float 4s cubic-bezier(0.37, 0, 0.63, 1) infinite; }
+  h1 { margin: 0; font-size: 24px; line-height: 32px; font-weight: 500; }
+  #now { margin-top: 8px; min-height: 20px; display: grid; justify-items: center; gap: 16px; }
+  .line { display: flex; align-items: center; gap: 8px; color: var(--quiet); }
+  .failed .line { color: var(--signal); }
+  .spinner { width: 14px; height: 14px; border-radius: 50%; box-sizing: border-box; border: 2px solid var(--hairline); border-top-color: CanvasText; animation: turn 800ms linear infinite; }
+  .code { font-size: 24px; line-height: 32px; font-weight: 600; letter-spacing: 0.08em; font-variant-numeric: tabular-nums; user-select: all; }
+  .actions { margin-top: 8px; display: flex; gap: 8px; align-items: center; }
+  button { height: 40px; padding: 0 20px; border-radius: 999px; border: none; font: inherit; font-weight: 500; cursor: default; }
   button.primary { background: CanvasText; color: Canvas; }
   button.secondary { background: none; color: var(--quiet); }
   button:active { opacity: 0.72; }
   button:focus-visible { outline: 2px solid color-mix(in srgb, CanvasText 32%, transparent); outline-offset: 2px; }
   @keyframes turn { to { transform: rotate(1turn); } }
-  /* Signing in again on a Mac already set up: the studio's star, floating as it does at the studio's door, and the GitHub step alone. */
-  .welcome { justify-items: center; text-align: center; gap: 24px; }
-  .welcome .star { width: 80px; height: 80px; animation: float 4s cubic-bezier(0.37, 0, 0.63, 1) infinite; }
-  .welcome .actions { justify-content: center; }
+  /* The studio's star, floating as it does at the studio's door. */
   @keyframes float { from, to { translate: 0 8px; } 50% { translate: 0 -8px; } }
   @media (prefers-reduced-motion: reduce) {
-    .doing .mark { animation: none; border-top-color: var(--hairline); background: var(--hairline); }
-    li { transition: none; }
-    .welcome .star { animation: none; }
+    .star { animation: none; }
+    .spinner { animation: none; border-top-color: var(--hairline); background: var(--hairline); }
   }
 </style>
-<main id="main">
-  <img class="star" src="studio-mark.png" alt="" hidden />
-  <h1 id="title">Set up Studio</h1>
-  <ol id="steps" aria-live="polite"></ol>
+<main>
+  <img class="star" src="studio-mark.png" alt="" />
+  <h1>Welcome to Studio</h1>
+  <div id="now" aria-live="polite"></div>
 </main>
 <script>
-  const TICK = '<svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 5.2 4.2 7.4 8 2.8"/></svg>';
-  const BANG = '<svg viewBox="0 0 10 10" fill="currentColor"><rect x="4.25" y="1.5" width="1.5" height="4.5" rx="0.75"/><circle cx="5" cy="8" r="0.9"/></svg>';
   const el = (tag, className, text) => {
     const node = document.createElement(tag);
     if (className) node.className = className;
     if (text != null) node.textContent = text;
     return node;
   };
-  const act = (id, value) => window.studioSetup?.act(id, value);
+  const act = (id) => window.studioSetup?.act(id);
 
-  window.render = (all, signIn = false) => {
-    const list = document.getElementById("steps");
-    document.getElementById("main").classList.toggle("welcome", signIn);
-    document.querySelector(".star").hidden = !signIn;
-    document.getElementById("title").textContent = signIn ? "Welcome to Studio" : "Set up Studio";
-    // Signing in: the GitHub step alone, without its mark or its name.
-    const steps = signIn ? all.filter((step) => step.id === "github").map((step) => ({ ...step, label: "", bare: true })) : all;
-    // A re-render keeps what was being typed, and where.
-    const typed = list.querySelector("input");
-    const kept = typed ? { value: typed.value, focused: document.activeElement === typed } : null;
-    list.replaceChildren(
-      ...steps.map((step) => {
-        const row = el("li", step.bare ? `${step.state} bare` : step.state);
-        const mark = el("span", "mark");
-        mark.setAttribute("aria-hidden", "true");
-        if (step.state === "done") mark.innerHTML = TICK;
-        if (step.state === "failed") mark.innerHTML = BANG;
-        const body = el("div", "body");
-        if (step.label) body.append(el("span", "label", step.label));
-        if (step.detail) body.append(el("span", "detail", step.detail));
-        if (step.code) body.append(el("span", "code", step.code));
-        if (step.input && step.action) {
-          const form = el("form");
-          const input = el("input");
-          input.type = "password";
-          input.setAttribute("aria-label", step.label);
-          input.autocomplete = "off";
-          if (kept) input.value = kept.value;
-          const submit = el("button", "primary", step.action.label);
-          form.append(input, submit);
-          form.addEventListener("submit", (event) => {
-            event.preventDefault();
-            if (input.value.trim()) act(step.action.id, input.value);
-          });
-          body.append(form);
-          queueMicrotask(() => (kept && !kept.focused ? null : input.focus()));
-        } else if (step.action || step.second) {
-          const actions = el("div", "actions");
-          for (const [button, kind] of [[step.action, "primary"], [step.second, "secondary"]]) {
-            if (!button) continue;
-            const node = el("button", kind, button.label);
-            node.type = "button";
-            node.addEventListener("click", () => act(button.id));
-            actions.append(node);
-          }
-          body.append(actions);
-        }
-        if (step.bare) row.append(body);
-        else row.append(mark, body);
-        return row;
-      }),
-    );
+  /**
+   * One screen: the step that needs the person, if one does (its line, code and buttons), else the one under way (a spinner and its
+   * line). Signing in to GitHub comes first; whatever the Mac still needs happens here after it, and then the studio opens.
+   */
+  window.render = (steps) => {
+    const step = steps.find((one) => one.state === "you" || one.state === "failed") ?? steps.find((one) => one.state === "doing");
+    const now = document.getElementById("now");
+    now.className = step?.state ?? "";
+    if (!step) return now.replaceChildren();
+    const parts = [];
+    const text = step.detail ?? (step.state === "doing" ? "Getting Studio ready" : null);
+    if (text) {
+      const line = el("span", "line");
+      if (step.state === "doing") line.append(el("span", "spinner"));
+      line.append(el("span", null, text));
+      parts.push(line);
+    }
+    if (step.code) parts.push(el("span", "code", step.code));
+    if (step.action || step.second) {
+      const actions = el("div", "actions");
+      for (const [button, kind] of [[step.action, "primary"], [step.second, "secondary"]]) {
+        if (!button) continue;
+        const node = el("button", kind, button.label);
+        node.type = "button";
+        node.addEventListener("click", () => act(button.id));
+        actions.append(node);
+      }
+      parts.push(actions);
+    }
+    now.replaceChildren(...parts);
   };
 </script>
 </html>

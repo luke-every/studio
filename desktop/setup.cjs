@@ -6,7 +6,7 @@
  *
  *   Git            Apple's developer tools, which Studio and every prototype use
  *   Claude Code    the Claude panel runs it; it asks for its own sign-in the first time the panel opens
- *   GitHub         a sign-in as yourself (GitHub's device flow): the content, the conventions and the website, and pushes in your name.
+^ *   GitHub         first: a sign-in as yourself (GitHub's device flow): the content, the conventions and the website, and pushes in your name.
  *                  It is also who you are in the studio, and what fetches the settings a studio on a Mac shares with the deployed one
  *                  (src/app/skill/app).
  *                  Someone not yet let into the studio's repositories asks from here; whoever owns them allows it from the studio's
@@ -29,11 +29,11 @@ const CONTENT_REPO = "luke-every/prototype-studio-content";
 const CONVENTIONS_REPO = "luke-every/team-conventions";
 const WEBSITE_REPO = "Every-Foods/every-website";
 
-/** Which steps are shown, in order. */
+/** Which steps run, in order: signing in first, then whatever the Mac still needs, shown as it happens on the one welcome screen. */
 const STEPS = [
+  { id: "github", label: "GitHub" },
   { id: "git", label: "Git" },
   { id: "claude", label: "Claude Code" },
-  { id: "github", label: "GitHub" },
   { id: "workspace", label: "Conventions and the website" },
   { id: "skills", label: "Skills" },
 ];
@@ -184,14 +184,11 @@ function makeSetup({ ROOT, STUDIO, WORKSPACE, SETTINGS, NODE, LOGS }) {
     const state = Object.fromEntries(STEPS.map((step) => [step.id, { state: "waiting" }]));
     let shown = false;
     let waiting = null;
-    // A Mac already set up that only needs a GitHub sign-in (after Log out) sees a sign-in screen, not the list of steps.
-    const returning = Boolean(readSettings().STUDIO_LINK_KEY) && fs.existsSync(join(WORKSPACE, "team-conventions", ".git"));
 
     const render = () => {
       if (!shown || win.isDestroyed()) return;
       const steps = STEPS.map((step) => ({ ...step, ...state[step.id] }));
-      const signIn = returning && steps.every((step) => step.id === "github" || step.state !== "you" && step.state !== "failed");
-      void win.webContents.executeJavaScript(`render(${JSON.stringify(steps)}, ${signIn})`).catch(() => {});
+      void win.webContents.executeJavaScript(`render(${JSON.stringify(steps)})`).catch(() => {});
     };
     const listener = (event, action, value) => {
       if (event.sender !== win.webContents || !waiting || !(event.senderFrame?.url ?? "").startsWith("file://")) return;
@@ -266,7 +263,7 @@ function makeSetup({ ROOT, STUDIO, WORKSPACE, SETTINGS, NODE, LOGS }) {
       if (await found()) return;
       await ui.show();
       for (;;) {
-        ui.set("claude", { state: "doing", detail: "Installing" });
+        ui.set("claude", { state: "doing", detail: "Installing Claude Code" });
         try {
           await run(env, "/bin/bash", ["-c", "curl -fsSL https://claude.ai/install.sh | bash"]);
           if (await found()) return;
@@ -451,24 +448,27 @@ function makeSetup({ ROOT, STUDIO, WORKSPACE, SETTINGS, NODE, LOGS }) {
       ui.set("github", { state: "failed", detail: "This copy of Studio can't sign in to GitHub yet: it has no GitHub app." });
       return new Promise(() => {});
     }
+    // One button: it gets a code, copies it and opens GitHub, where the code is pasted.
+    ui.set("github", { state: "you", action: { id: "github-start", label: "Sign in with GitHub" } });
+    await ui.wait("github-start");
     for (;;) {
       ui.set("github", { state: "doing", detail: "Asking GitHub" });
       try {
         const code = await githubForm("/login/device/code", { client_id: GITHUB_CLIENT_ID, scope: "repo" });
         if (!code.device_code) throw new Error(code.error_description || "GitHub didn't give a code.");
+        clipboard.writeText(code.user_code);
+        void shell.openExternal(code.verification_uri);
         ui.set("github", {
           state: "you",
-          detail: "Sign in as yourself, and enter this code when GitHub asks.",
+          detail: "Paste this code on GitHub (it's copied). Studio carries on by itself once you have.",
           code: code.user_code,
-          action: { id: "github-open", label: "Copy code and open GitHub" },
+          action: { id: "github-open", label: "Open GitHub again" },
         });
         let interval = (code.interval || 5) * 1000;
         const until = Date.now() + (code.expires_in || 900) * 1000;
-        let opened = false;
         // The button works every time it's pressed, until a later step waits for one of its own.
         const listen = () =>
           ui.wait("github-open").then(() => {
-            opened = true;
             clipboard.writeText(code.user_code);
             void shell.openExternal(code.verification_uri);
             listen();
@@ -485,7 +485,6 @@ function makeSetup({ ROOT, STUDIO, WORKSPACE, SETTINGS, NODE, LOGS }) {
           if (answer.error === "slow_down") interval += 5000;
           else if (answer.error === "access_denied") throw new Error("The sign-in was cancelled on GitHub.");
           else if (answer.error && answer.error !== "authorization_pending") throw new Error(answer.error_description || answer.error);
-          if (opened) ui.set("github", { state: "you", detail: "Enter the code on GitHub. Studio carries on by itself once you have.", code: code.user_code, action: { id: "github-open", label: "Open GitHub again" } });
         }
         throw new Error("The code ran out before it was used.");
       } catch (error) {
