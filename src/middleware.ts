@@ -14,6 +14,9 @@ import { doorOn, openSession, SESSION_COOKIE } from "@/lib/session";
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
+  const ownFile = prototypeFile(request);
+  if (ownFile) return NextResponse.redirect(ownFile, 307);
+
   const exempt =
     pathname === "/unlock" ||
     // The same welcome, to look at without leaving the studio.
@@ -75,6 +78,29 @@ export async function middleware(request: NextRequest) {
   const door = new URL("/unlock", request.url);
   if (pathname !== "/") door.searchParams.set("next", pathname + request.nextUrl.search);
   return NextResponse.redirect(door);
+}
+
+/**
+ * A file a prototype's page asks for from the site's root (`/img/meal.png`, as a prototype writes it when it is served from its own
+ * address) is looked for in the prototype's own folder: the page is at `/p/<slug>/<version>/`, and the studio has no such file. Only a
+ * file (a picture, a font, a video), only asked for by a prototype's page, and never one of the studio's own that its scripts load.
+ */
+const FILE = /\.(png|jpe?g|webp|gif|avif|svg|ico|woff2?|ttf|otf|mp4|webm|mov|mp3|json|lottie)$/i;
+const STUDIO_FILES = /^\/(api|avatars|icons|inapp|previews|fonts|studio-[^/]+|canvas-[^/]+|claude-avatar\.png|manifest\.webmanifest|favicon\.ico|icon\.png|apple-icon\.png)(\/|$)/;
+function prototypeFile(request: NextRequest) {
+  const { pathname } = request.nextUrl;
+  if (request.method !== "GET" || !FILE.test(pathname) || STUDIO_FILES.test(pathname)) return null;
+  let from: URL;
+  try {
+    from = new URL(request.headers.get("referer") ?? "");
+  } catch {
+    return null;
+  }
+  const page = from.origin === request.nextUrl.origin ? from.pathname.match(/^\/p\/([a-z0-9-]+)\/(v\d+-\d+(?:-\d+)?)(?:\/|$)/) : null;
+  if (!page) return null;
+  const to = request.nextUrl.clone();
+  to.pathname = `/p/${page[1]}/${page[2]}${pathname}`;
+  return to;
 }
 
 export const config = {
