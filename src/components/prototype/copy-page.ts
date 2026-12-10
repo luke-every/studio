@@ -275,7 +275,8 @@ export function copyPage(snapshot: Snapshot, shadow: ShadowRoot): FramePage {
     },
     tree: async () => {
       const root = shadow.querySelector("[data-studio-root]");
-      return root ? treeOfRoot(root, nameOfElement, (element) => {
+      if (!root) return null;
+      const tree = treeOfRoot(root, nameOfElement, (element) => {
         const ix = Number(element.getAttribute("data-ix"));
         return !!g.drawn[ix] || element.children.length > 0;
       }, (element) => {
@@ -283,7 +284,12 @@ export function copyPage(snapshot: Snapshot, shadow: ShadowRoot): FramePage {
         const ix = Number(element.getAttribute("data-ix"));
         const one = g.components[g.inComponent[ix]];
         return one && one.root === ix ? one.name : null;
-      }) : null;
+      });
+      // A component's page: what holds it is marked, as the live page marks it (see `treeOf`), so its layers start at the component's own top element.
+      const holder = root.querySelector("[data-stage]");
+      const at = holder ? tree.selector.indexOf(selectorFor(holder)) : -1;
+      if (at >= 0) tree.stage = at;
+      return tree;
     },
     editTarget: async () => null,
     snapshot: async (selector) => {

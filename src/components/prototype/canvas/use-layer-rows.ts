@@ -78,7 +78,7 @@ export function useLayerRows({ basePiece, bunch, copyOf, devices, echo, frames: 
       const pickedIx = tree && pickedHere ? tree.selector.indexOf(pickedHere) : -1;
       const open = unfolded.has(`screen:${id}`);
       // A fork is code, and all of it is its own: its layers begin at its top element (the `<section>` of a section), not inside the wrappers that hold one thing.
-      const start = piece.kind === "state" ? -1 : tree ? (isMaster(piece) && tree.stage !== undefined ? tree.stage : contentStart(tree)) : -1;
+      const start = piece.kind === "state" ? -1 : tree ? (piece.fork && tree.stage !== undefined ? tree.stage : contentStart(tree)) : -1;
       // What is picked below the component's root is what is selected, not the component; the root itself (or a wrapper above it) is the component.
       let below = false;
       if (tree && pickedIx >= 0) {
