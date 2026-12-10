@@ -813,7 +813,7 @@ function Shared({
   if (phone) {
     return (
       <>
-        <GrowingFrame
+        <ScreenFrame
           src={frameUrl ?? address}
           title={`${name} ${version.label}`}
           frameRef={frameRef}
@@ -1321,11 +1321,11 @@ function Shared({
 }
 
 /**
- * The prototype as tall as its own content, so the page scrolls rather than
- * the frame. Safari only slides its bars away and draws the page beneath them
- * when the document scrolls, as it does when a prototype is opened directly.
+ * The prototype on a phone: a frame exactly the screen's size that scrolls itself, as the page does in a browser, so what is fixed to the
+ * screen (a modal, a sticky button, a bar) is fixed to this screen. A frame as tall as the page, with the share page scrolling round it,
+ * let Safari's bars collapse, but put the prototype's screen at the foot of the page and left iOS painting a very tall frame as it scrolled.
  */
-function GrowingFrame({
+function ScreenFrame({
   src,
   title,
   frameRef,
@@ -1334,64 +1334,14 @@ function GrowingFrame({
   title: string;
   frameRef: RefObject<HTMLIFrameElement | null>;
 }) {
-  const frame = frameRef;
-  const [height, setHeight] = useState<number>();
-
-  useEffect(() => {
-    const el = frame.current;
-    let watch: ResizeObserver | undefined;
-    const rootStyle = document.documentElement.style;
-    const wasBehind = rootStyle.backgroundColor;
-    // Scrolled faster than iOS can draw it, a very tall frame shows what is behind it where it hasn't painted yet. That is the studio's own
-    // background, which in the dark theme is near black, against a prototype that is usually light. So what is behind it is the prototype's
-    // own background, read from it (it is the same origin), and white, as a browser's default is, if it sets none.
-    const tint = (doc: Document) => {
-      const win = el?.contentWindow;
-      if (!el || !win || !doc.body) return;
-      const drawn = (value: string) =>
-        !!value && value !== "transparent" && !/,\s*0\)$/.test(value);
-      const color =
-        [
-          win.getComputedStyle(doc.body).backgroundColor,
-          win.getComputedStyle(doc.documentElement).backgroundColor,
-        ].find(drawn) ?? "white";
-      el.style.backgroundColor = color;
-      rootStyle.backgroundColor = color;
-    };
-    const attach = () => {
-      const doc = el?.contentDocument;
-      if (!doc?.documentElement) return;
-      watch?.disconnect();
-      const measure = () => {
-        setHeight(
-          Math.max(doc.documentElement.scrollHeight, window.innerHeight),
-        );
-        tint(doc);
-      };
-      watch = new ResizeObserver(measure);
-      watch.observe(doc.documentElement);
-      watch.observe(doc.body);
-      measure();
-    };
-    el?.addEventListener("load", attach);
-    attach();
-    return () => {
-      el?.removeEventListener("load", attach);
-      watch?.disconnect();
-      rootStyle.backgroundColor = wasBehind;
-    };
-  }, [src]);
-
   return (
     <iframe
-      ref={frame}
+      ref={frameRef}
       src={src}
       title={title}
       // A prototype may copy (a link, a code, the error overlay's Copy): the frame lets it write to the clipboard.
       allow="clipboard-write"
-      scrolling="no"
-      style={{ height: height ?? "100dvh" }}
-      className="block w-full border-0 bg-surface"
+      className="fixed inset-0 block h-dvh w-full border-0 bg-surface"
     />
   );
 }
