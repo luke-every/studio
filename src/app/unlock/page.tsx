@@ -2,8 +2,6 @@ import { redirect } from "next/navigation";
 
 import { Welcome } from "@/components/welcome/welcome";
 import { isUnlocked } from "@/lib/gate";
-import { getPrototypes } from "@/lib/registry";
-import { latestPictures } from "@/lib/registry/select";
 import { destination } from "@/lib/session";
 
 /**
@@ -15,5 +13,5 @@ export default async function UnlockPage({ searchParams }: PageProps<"/unlock">)
   const to = destination(typeof next === "string" ? next : null);
   if (await isUnlocked()) redirect(to);
 
-  return <Welcome next={to} ask={ask === "1"} problem={typeof problem === "string" ? problem : undefined} pictures={latestPictures(15, await getPrototypes())} />;
+  return <Welcome next={to} ask={ask === "1"} problem={typeof problem === "string" ? problem : undefined} />;
 }

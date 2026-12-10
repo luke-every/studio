@@ -4,7 +4,6 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, type AnimationEvent } from "react";
 
 import { GithubIcon } from "@/components/shell/nav-icons";
-import { SplashCarousel } from "@/components/welcome/splash-carousel";
 
 /** What went wrong on the way back from GitHub, said as what to do. */
 const PROBLEMS: Record<string, string> = {
@@ -16,12 +15,12 @@ const PROBLEMS: Record<string, string> = {
 const LOOK_EVERY = 10_000;
 
 /**
- * The door: Sign in with GitHub, under the ring of phones. Someone GitHub signs in who isn't in the studio yet comes back to it to ask
+ * The door: Sign in with GitHub, under the studio's star, floating. Someone GitHub signs in who isn't in the studio yet comes back to it to ask
  * to join (`ask`); the ask waits in the notifications, and once they're let in the studio opens by itself.
  *
  * Each step arrives line by line, top to bottom, and leaves all at once (`welcome-in` / `welcome-out`), into the studio.
  */
-export function Welcome({ next, pictures, ask = false, problem }: { next: string; pictures: string[]; ask?: boolean; problem?: string }) {
+export function Welcome({ next, ask = false, problem }: { next: string; ask?: boolean; problem?: string }) {
   const router = useRouter();
   const [leaving, setLeaving] = useState(false);
   const [going, setGoing] = useState(false);
@@ -65,14 +64,15 @@ export function Welcome({ next, pictures, ask = false, problem }: { next: string
     "inline-flex h-11 items-center justify-center gap-2 rounded-[var(--r-full)] bg-accent px-5 text-14 font-medium text-accent-foreground transition-colors duration-[var(--dur-standard)] ease-[var(--curve-standard)] hover:bg-accent-hover aria-busy:pointer-events-none";
 
   return (
-    <div className="flex min-h-dvh flex-col items-center justify-center gap-12 overflow-hidden bg-[radial-gradient(circle_at_center,var(--backdrop-near),var(--backdrop-far))] px-5 py-16">
+    <div className="flex min-h-dvh flex-col items-center justify-center gap-8 overflow-hidden bg-[radial-gradient(circle_at_center,var(--backdrop-near),var(--backdrop-far))] px-5 py-16">
       <div style={{ "--welcome-wait": "var(--splash-start)" } as React.CSSProperties} className={`flex w-full justify-center ${leaving ? "welcome-out" : "welcome-in"}`}>
-        <SplashCarousel pictures={pictures} />
+        {/* eslint-disable-next-line @next/next/no-img-element -- the same small mark as the side nav's */}
+        <img src="/studio-mark.png" alt="" className="float size-20" />
       </div>
 
       <div
         onAnimationEnd={left}
-        // The door lets the ring above it get under way first.
+        // The door arrives a moment after the star above it.
         style={{ "--welcome-wait": "calc(var(--splash-start) + var(--splash-door-delay))" } as React.CSSProperties}
         className={`flex w-full max-w-[22rem] flex-col items-center text-center ${leaving ? "welcome-out pointer-events-none" : ""}`}
       >

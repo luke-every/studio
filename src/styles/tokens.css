@@ -118,13 +118,6 @@
   --tile-device-width: calc(var(--tile-height) * 0.85 * 9 / 19.5);
   /* The prototype on its own page: never taller than the window, so all of it is in view. */
   --frame-height: 90svh;
-  /* A phone in the welcome's carousel: shrinks with the window's width and height, so the ring and the door below it both fit. */
-  --splash-device-width: clamp(5.5rem, min(13vw, 18dvh), 9rem);
-  /* The ring the carousel's phones stand on: twelve phones 30° apart with a
-   * fifth of a phone between neighbours (1.2 / (2 · sin 15°)). */
-  --splash-radius: calc(var(--splash-device-width) * 2.32);
-  /* How deep the carousel reads: smaller is more dramatic. */
-  --splash-perspective: calc(var(--splash-radius) * 2.6);
   /* The column beside a prototype: its name, description, variants and links. */
   --detail-side-width: 21.75rem;
   /* The same column while it holds a document: half of the room the two columns share (the gap between them is 1rem). A share of the room, not of the window, so it changes with the prototype beside it as the window is resized, and a transition on the width doesn't make it lag behind. */
