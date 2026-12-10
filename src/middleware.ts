@@ -36,6 +36,8 @@ export async function middleware(request: NextRequest) {
     pathname === "/sw.js" ||
     pathname === "/manifest.webmanifest" ||
     pathname === "/apple-icon.png" ||
+    // The star on the door, seen before anyone is signed in.
+    pathname === "/studio-mark.png" ||
     pathname.startsWith("/icons/") ||
     // A notification's picture, fetched by the browser without the cookie.
     pathname.startsWith("/avatars/") ||
