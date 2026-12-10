@@ -424,6 +424,13 @@ ipcMain.handle("studio-app:github", async (event) => {
     return null;
   }
 });
+// Sign out: the GitHub sign-in is forgotten and the app starts again, where setup asks who to sign in as.
+ipcMain.handle("studio-app:sign-out", async (event) => {
+  if (!fromStudio(event)) return;
+  setup.forgetToken();
+  app.relaunch();
+  app.exit(0);
+});
 ipcMain.handle("studio-app:conventions", async (event) => (fromStudio(event) ? setup.conventions(env) : null));
 ipcMain.handle("studio-app:update-conventions", async (event) =>
   fromStudio(event) ? setup.updateConventions(env) : { status: "failed", message: "Not from the studio." },

@@ -15,6 +15,8 @@ export type StudioApp = {
   updateConventions: () => Promise<UpdateResult>;
   /** The GitHub account the app is signed in as. Missing in an app built before it could say. */
   github?: () => Promise<{ login: string; avatar: string | null } | null>;
+  /** Forgets the GitHub sign-in and starts the app again, to sign in as someone (or the same person) afresh. Missing in an app built before it. */
+  signOut?: () => Promise<void>;
 };
 
 declare global {

@@ -109,6 +109,8 @@ function makeSetup({ ROOT, STUDIO, WORKSPACE, SETTINGS, NODE, LOGS }) {
       return null;
     }
   }
+  /** Signs the app out of GitHub: the saved sign-in goes, and the next setup asks for one. */
+  const forgetToken = () => fs.rmSync(TOKEN, { force: true });
   const saveToken = (token) => fs.writeFileSync(TOKEN, safeStorage.encryptString(token), { mode: 0o600 });
 
   const github = (path, token) =>
@@ -547,7 +549,7 @@ function makeSetup({ ROOT, STUDIO, WORKSPACE, SETTINGS, NODE, LOGS }) {
     }
   }
 
-  return { tools, setUp, githubEnv, readToken, conventions, updateConventions, readSettings, writeSettings };
+  return { tools, setUp, githubEnv, readToken, forgetToken, conventions, updateConventions, readSettings, writeSettings };
 }
 
 module.exports = { makeSetup };

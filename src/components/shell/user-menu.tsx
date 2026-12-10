@@ -6,7 +6,7 @@ import { useState, type ReactNode } from "react";
 import { MotionPopover } from "@/components/motion";
 import { IconButton } from "@/components/ui/button";
 import { menuItem } from "@/components/ui/menu-item";
-import { signOut, useAccount } from "@/lib/use-account";
+import { signOut, useCanSignOut } from "@/lib/use-account";
 import { useUser } from "@/lib/use-user";
 
 import { BoxIcon, GearIcon, LogOutIcon } from "./nav-icons";
@@ -29,8 +29,7 @@ export function UserMenu({
   beside?: boolean;
 }) {
   const { ready, name } = useUser();
-  // Signing out is for a browser signed in to the deployed studio; on a Mac the studio is the app's GitHub sign-in.
-  const signedIn = useAccount()?.signedIn;
+  const signedIn = useCanSignOut();
   const [open, setOpen] = useState(false);
 
   if (!ready) return null;
