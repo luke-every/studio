@@ -100,7 +100,12 @@ export function frameMarkup(root: CanvasFrame, given: FrameCode): string {
         size("width", () => undefined);
         size("height", () => undefined);
         const classes = [...extra, classesOf(css, ctx)].filter(Boolean).join(" ");
-        return [`${pad}<StudioFork id="${piece.story}"${classes ? ` className="${classes}"` : ""} />`];
+        // What this instance says of its own (its variant, its words) is what it is given where it is used.
+        const given = Object.entries(piece.props)
+          .filter(([key, value]) => /^[a-z]\w*$/i.test(key) && key !== "className" && ["string", "number", "boolean"].includes(typeof value))
+          .map(([key, value]) => (typeof value === "string" && !/["{}<>\n]/.test(value) ? ` ${key}="${value}"` : value === true ? ` ${key}` : ` ${key}={${JSON.stringify(value)}}`))
+          .join("");
+        return [`${pad}<StudioFork id="${piece.story}"${given}${classes ? ` className="${classes}"` : ""} />`];
       }
       const what = piece.kind === "image" ? "A picture" : `${piece.label}`;
       return [`${pad}{/* ${what.replace(/\*\//g, "")} goes here (${Math.round(piece.width)} × ${Math.round(piece.height)}) */}`];

@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
 import { renderMade } from "./render-fork.mjs";
 import { snapshotSection } from "./extract-section.mjs";
+import { addVariant, exposeText } from "./made-edits.mjs";
 
 const dir = mkdtempSync(join(tmpdir(), "render-fork-"));
 const write = (path, text) => {
@@ -52,7 +53,8 @@ export function Card({ className = "", title = "Hello" }: { className?: string; 
 
   const card = await renderMade(dir, "card", (file) => `/font/${file}`);
   const html = card.html;
-  assert.ok(html.startsWith('<div data-stage style="display:block"><div data-studio-loc="src/components/forks/Card/Card.tsx:6:6" class="flex flex-col gap-4">'), html);
+  assert.ok(html.startsWith('<div data-stage data-studio-page="fork:card" '), html);
+  assert.ok(html.includes('style="display:block"><div data-studio-loc="src/components/forks/Card/Card.tsx:6:6" class="flex flex-col gap-4">'), html);
   assert.ok(html.includes('<p data-studio-loc="src/components/forks/Card/Card.tsx:7:8" class="text-foreground">Hello</p>'), html);
   // The badge: drawn from its own file where it is used, its root marked as an instance (where it is used, its name, its plain props), its classes merged.
   assert.ok(html.includes('<span data-studio-loc="src/components/forks/Card/Card.tsx:10:8" data-studio-component="Badge" data-studio-instance data-studio-props="{&quot;variant&quot;:&quot;quiet&quot;}" class="rounded-full px-2 bg-surface text-foreground self-start">New</span>'), html);
@@ -69,6 +71,12 @@ export function Card({ className = "", title = "Hello" }: { className?: string; 
   // Drawn on its own, the badge's elements are its own: no instance mark, its own lines.
   const badge = await renderMade(dir, "badge", () => "", { variant: "primary" });
   assert.ok(badge.html.includes('<span data-studio-loc="src/components/forks/Badge/Badge.tsx:10:6" class="rounded-full px-2 bg-foreground text-background">New</span>'), badge.html);
+  // Its props, as its panel shows them: the variant's options come from its type. The default variant is the component's own page; another is that variant's.
+  assert.ok(badge.html.includes('data-studio-page="fork:badge"'), badge.html);
+  const spec = JSON.parse(/data-studio-spec="([^"]*)"/.exec(badge.html)[1].replace(/&quot;/g, '"'));
+  assert.deepEqual(spec.map((one) => [one.name, one.kind, one.options, one.value]), [["variant", "options", ["primary", "quiet"], "primary"], ["label", "string", undefined, "New"]]);
+  const quiet = await renderMade(dir, "badge", () => "", { variant: "quiet" });
+  assert.ok(quiet.html.includes('data-studio-page="fork:badge#variant=quiet"'), quiet.html);
 
   // A frame holding the badge, made a component: the badge is imported and used by name, the root takes the classes it is given, and it draws.
   const records = JSON.parse(readFileSync(join(dir, ".studio/forks.json"), "utf8"));
@@ -83,6 +91,29 @@ export function Card({ className = "", title = "Hello" }: { className?: string; 
   assert.ok(panel.html.includes('class="flex gap-2 w-full"'), panel.html);
   assert.ok(panel.html.includes('data-studio-component="Badge" data-studio-instance'), panel.html);
   assert.equal(snapshotSection({ dir, loc: "", name: "Gone", markup: '<div>\n  <StudioFork id="nope" />\n</div>', records }).error?.startsWith("A component inside it"), true);
+
+  // Words typed over in an instance become a prop of the component, its old words the default; then a variant is added.
+  write("src/components/forks/Pill/Pill.tsx", `export function Pill() {\n  return (\n    <p className="px-2">\n      Get started\n    </p>\n  );\n}\n`);
+  const withPill = { ...JSON.parse(readFileSync(join(dir, ".studio/forks.json"), "utf8")), pill: { folder: "Pill", file: "Pill", exportName: "Pill", from: { source: "canvas" } } };
+  writeFileSync(join(dir, ".studio/forks.json"), JSON.stringify(withPill));
+  assert.deepEqual(exposeText(dir, "pill", "src/components/forks/Pill/Pill.tsx:3:6", "Get started"), { name: "getStarted" });
+  let pill = readFileSync(join(dir, "src/components/forks/Pill/Pill.tsx"), "utf8");
+  assert.ok(pill.includes('export function Pill({ getStarted = "Get started" }: { getStarted?: string }) {'), pill);
+  assert.ok(pill.includes("{getStarted}"), pill);
+  assert.deepEqual(exposeText(dir, "pill", "src/components/forks/Pill/Pill.tsx:3:6", "Get started"), { name: "getStarted" }, "already a prop: the same one");
+  assert.ok((await renderMade(dir, "pill", () => "", { getStarted: "Go" })).html.includes(">Go</p>"));
+  assert.deepEqual(addVariant(dir, "pill", "quiet"), { variants: ["default", "quiet"] });
+  pill = readFileSync(join(dir, "src/components/forks/Pill/Pill.tsx"), "utf8");
+  assert.ok(pill.startsWith('export type PillVariant = "default" | "quiet";\n\nexport function Pill({ getStarted = "Get started", variant = "default" }: { getStarted?: string; variant?: PillVariant }) {'), pill);
+  assert.equal(addVariant(dir, "pill", "quiet").error, "There's already a variant called quiet.");
+  // A map of classes by variant gains the new one, as the default looks.
+  writeFileSync(join(dir, "src/components/forks/Pill/Pill.tsx"), pill.replace("export function", 'const VARIANTS: Record<PillVariant, string> = {\n  default: "bg-foreground",\n  quiet: "bg-white",\n};\n\nexport function'));
+  assert.deepEqual(addVariant(dir, "pill", "loud"), { variants: ["default", "quiet", "loud"] });
+  pill = readFileSync(join(dir, "src/components/forks/Pill/Pill.tsx"), "utf8");
+  assert.ok(pill.includes('export type PillVariant = "default" | "quiet" | "loud";'), pill);
+  assert.ok(pill.includes('  quiet: "bg-white",\n  loud: "bg-foreground",\n};'), pill);
+  const pillSpec = JSON.parse(/data-studio-spec="([^"]*)"/.exec((await renderMade(dir, "pill", () => "")).html)[1].replace(/&quot;/g, '"'));
+  assert.deepEqual(pillSpec.find((one) => one.name === "variant").options, ["default", "quiet", "loud"]);
 
   // Not made on the canvas: not drawn here.
   assert.equal(await renderMade(dir, "other", () => ""), null);

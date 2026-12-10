@@ -26,6 +26,7 @@ import { STUDIO_PORT as DEFAULT_STUDIO_PORT, TERMINAL_PORT as DEFAULT_TERMINAL_P
 import { extractSection, snapshotSection } from "./extract-section.mjs";
 import { forkNested } from "./fork-nested.mjs";
 import { madeRecord, renderMade } from "./render-fork.mjs";
+import { addVariant, exposeText } from "./made-edits.mjs";
 import { ensureTagging, ensureNoBrowserZoom } from "./tag-source.mjs";
 
 const PORT = Number(process.env.TERMINAL_PORT ?? DEFAULT_TERMINAL_PORT);
@@ -845,6 +846,30 @@ const server = createServer(async (request, response) => {
     const type = { woff2: "font/woff2", woff: "font/woff", ttf: "font/ttf", otf: "font/otf" }[file.split(".").pop() ?? ""];
     if (!file.startsWith(root + sep) || !type || !existsSync(file)) return void response.writeHead(404, { "Access-Control-Allow-Origin": origin }).end();
     response.writeHead(200, { "Access-Control-Allow-Origin": origin, "Content-Type": type, "Cache-Control": "max-age=3600" }).end(readFileSync(file));
+    return;
+  }
+  // Changes the canvas asks of a component made on it, by name (see made-edits.mjs): words of an instance made a prop, a variant added. Plain text, so no preflight.
+  if (ours && request.method === "POST" && (url.pathname === "/made/expose" || url.pathname === "/made/variant") && SLUG.test(slug) && existsSync(folderOf(slug))) {
+    let body = "";
+    request.on("data", (chunk) => body.length < 8192 && (body += chunk));
+    request.on("end", () => {
+      let asked = {};
+      try {
+        asked = JSON.parse(body);
+      } catch {
+        // Nothing that parses is nothing asked.
+      }
+      const id = typeof asked.id === "string" && /^[a-z0-9-]+$/.test(asked.id) ? asked.id : "";
+      let answer;
+      try {
+        if (!id) answer = { error: "Which component?" };
+        else if (url.pathname === "/made/expose") answer = typeof asked.loc === "string" && typeof asked.words === "string" && asked.words.length < 2000 ? exposeText(folderOf(slug), id, asked.loc, asked.words) : { error: "Which words?" };
+        else answer = typeof asked.name === "string" ? addVariant(folderOf(slug), id, asked.name) : { error: "Name the variant." };
+      } catch (error) {
+        answer = { error: error instanceof Error ? error.message : "It couldn't be changed." };
+      }
+      response.writeHead(answer.error ? 422 : 200, { "Access-Control-Allow-Origin": origin, "Content-Type": "application/json" }).end(JSON.stringify(answer));
+    });
     return;
   }
   // Which components made on the canvas have changed (their file, or the prototype's stylesheet: then every one), as they change, by whoever changed them.

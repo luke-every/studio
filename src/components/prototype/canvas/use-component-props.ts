@@ -45,7 +45,11 @@ export function useComponentProps({ cloud, pageFor, pagesSeen, picked, pieceByKe
       stale = true;
     };
   }, [specsFrom, specsOf]);
+  // A component made on the canvas says what props it takes on its own stage (see render-fork.mjs): no page to ask, nothing to look up.
+  const [madeSpecs, setMadeSpecs] = useState<{ id: string; specs: PropSpec[] } | null>(null);
   const optionsOf = (key: string) => {
+    const made = madeSpecs && madeSpecs.id === propsShown?.id ? madeSpecs.specs.find((one) => one.name === key) : undefined;
+    if (made) return made.kind === "options" ? made.options : undefined;
     const spec = propSpecs && propSpecs.name === propsShown?.name ? propSpecs.specs.find((one) => one.name === key) : undefined;
     return spec?.kind === "options" ? spec.options : undefined;
   };
@@ -57,6 +61,18 @@ export function useComponentProps({ cloud, pageFor, pagesSeen, picked, pieceByKe
     // A moment for the page to have drawn (it may have just loaded again with new props).
     const timer = window.setTimeout(async () => {
       const page = pageFor(propsComponent);
+      const stage = page?.scope?.querySelector("[data-stage][data-studio-spec]");
+      if (stage) {
+        try {
+          const specs = JSON.parse(stage.getAttribute("data-studio-spec") ?? "[]") as PropSpec[];
+          const values = JSON.parse(stage.getAttribute("data-studio-values") ?? "{}") as Record<string, string | number | boolean>;
+          if (stale) return;
+          setMadeSpecs({ id: propsComponent, specs });
+          return setRootProps({ id: propsComponent, name: pieceByKey(propsComponent)?.label ?? "", values });
+        } catch {
+          // A spec that doesn't parse: read as any other component.
+        }
+      }
       const tree = await page?.tree();
       if (!page || !tree) return;
       for (let at = 0; at < Math.min(tree.selector.length, 8); at++) {

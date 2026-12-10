@@ -46,7 +46,8 @@ import { useVariants } from "@/lib/use-variants";
 import { usePinWatch } from "./use-pin-watch";
 import { useStudioActions } from "@/lib/data/studio-store";
 import { snapResize, type Guide, type Rect } from "@/lib/canvas-geometry";
-import { COMMENT_CURSOR, NOTE_CURSOR, RESIZE_SNAP_PX,SCREEN_SCALE, EDGE_GRIP, PROPERTIES_MIN, PROPERTIES_MAX, PROPERTIES_KEY, LAYERS_MIN, LAYERS_MAX, LAYERS_KEY, whole, STICKY_SIZE, GAP, LABEL_HEIGHT, DEVICE_GAP, FLOW_NOTE_GAP, NOTE_ROOM, NOTE_TEXT, flowSectionHeight, ISOLATE_WIDTHS, MIN_ZOOM, MAX_ZOOM, INSET, DOUBLE_CLICK_ZOOM, SETTLE_MS, INTERACT_MS, DOUBLE_TAP_MS, THUMB_ASPECT, THUMB_PIXELS } from "./canvas/constants";
+import { addVariant, exposeWords } from "@/lib/made-components";
+import { COMMENT_CURSOR, NOTE_CURSOR, RESIZE_SNAP_PX, DUPLICATE_GAP, SCREEN_SCALE,EDGE_GRIP, PROPERTIES_MIN, PROPERTIES_MAX, PROPERTIES_KEY, LAYERS_MIN, LAYERS_MAX, LAYERS_KEY, whole, STICKY_SIZE, GAP, LABEL_HEIGHT, DEVICE_GAP, FLOW_NOTE_GAP, NOTE_ROOM, NOTE_TEXT, flowSectionHeight, ISOLATE_WIDTHS, MIN_ZOOM, MAX_ZOOM, INSET, DOUBLE_CLICK_ZOOM, SETTLE_MS, INTERACT_MS, DOUBLE_TAP_MS, THUMB_ASPECT, THUMB_PIXELS } from "./canvas/constants";
 import { isMaster, isPiece, pieceDevice, directOf, onVersion, pieceScreen, pictures, componentRoots, Box, GroupBase, Move, View, byIdOf, groupByParent, stateThrough, clipThrough, type Snap, type Area, type Chosen, type MenuItem, type CanvasDrag } from "./canvas/helpers";
 import { FrameHandlers, FrameBox, GLIDE, TextHandlers, NO_PAGE, TextBox, ComponentBox } from "./canvas/layer-boxes";
 import { CameraLayer } from "./canvas/camera-layer";
@@ -1886,6 +1887,28 @@ export function FlowCanvas({
     setShape(null);
     setSelected(key);
   };
+  // Whether a piece is drawn from a component made on the canvas (its stage says whose it is; a fork of a production component's doesn't).
+  const madeHere = (key: string) => !!copyPages.current.get(key)?.scope?.querySelector("[data-stage][data-studio-page]");
+  // Add variant: the component gains one in its code (a `variant` prop, as production's Button has), starting as its default looks, and that variant is drawn
+  // beside its other drawings, where it is changed as the component is: what is changed on it is written into that variant's classes alone.
+  const makeVariant = async (key: string) => {
+    const master = pieceByKey(key);
+    if (!master?.fork || master.instance || !master.story || !cloud?.slug) return;
+    const drawings = pieces.filter((one) => one.story === master.story && !one.instance && !one.kind);
+    const names = new Set(drawings.map((one) => String(one.props.variant ?? "default")));
+    let count = drawings.length + 1;
+    while (names.has(`variant${count}`)) count++;
+    const name = `variant${count}`;
+    const made = await addVariant(cloud.slug, master.story, name);
+    if ("error" in made) return picking?.onRefuse?.(made.error);
+    const right = Math.max(...drawings.map((one) => at(copyKey("stage", one.id)).x + widthOf(copyKey("stage", one.id))));
+    const from = offsets[key] ?? { x: 0, y: 0 };
+    const piece: Piece = { ...master, id: newId(), props: { ...master.props, variant: name }, label: `${master.label} / ${name}` };
+    const drawn = copyKey("stage", piece.id);
+    setPieces((was) => [...was, piece]);
+    setOffsets((was) => ({ ...was, [drawn]: { x: from.x + right - at(key).x + DUPLICATE_GAP, y: from.y } }));
+    setSelected(drawn);
+  };
   // Using a screen where it stands records what is pressed in it (only by a person: the replay of a state presses too, and isn't recorded), so what it ends up
   // showing (a modal, a menu, an open accordion) can be kept as a screen of its own. A page on another address can't be reached from here, and isn't recorded.
   // The kept states whose steps didn't all play the last time they were drawn: the page has changed since, and the state can't be reached as it was.
@@ -2731,6 +2754,7 @@ export function FlowCanvas({
           return [
             ...(runs ? [{ label: usingId === key ? "Stop interacting" : "Interact", keys: "⌘I", run: () => void toggleUsing.current() }] : []),
             ...(key && piece && (directOf(piece, cloud?.slug) || (piece.fork && piece.instance)) ? [{ label: "Detach instance", keys: "⌥⌘B", run: () => void detachInstance(key) }] : []),
+            ...(key && piece && isMaster(piece) && !viewOnly && cloud?.slug && madeHere(key) ? [{ label: "Add variant", run: () => void makeVariant(key) }] : []),
             ...(editComponent && key && piece && isComponentPiece(key) && !piece.fork && !directOf(piece, cloud?.slug) ? [{ label: "Fork", run: () => forkPiece(piece), off: editComponent.busy }] : []),
             // A component a fork uses and doesn't own (drawn purple inside it): to change it, it is forked too, or the change would be the shared original's.
             ...(editComponent && piece && isMaster(piece) && nested && part?.loc && !part.loc.startsWith("src/components/forks/") ? [{ label: `Fork ${nested} too`, run: () => void editComponent.forkNested(piece.story, nested), off: editComponent.busy }] : []),
@@ -3834,7 +3858,17 @@ export function FlowCanvas({
                     onLive={(text) => (typing.prop || isComponentPiece(typing.copyId) ? undefined : picking?.onText(typing.part, text))}
                     onDone={(text) => {
                       setTyping(null);
-                      if (text !== null) {
+                      const instanceOf = pieceByKey(typing.copyId);
+                      if (text !== null && !typing.prop && instanceOf?.fork && instanceOf.instance && instanceOf.story && cloud?.slug && typing.part.loc) {
+                        // An instance of a component made on the canvas: its words become one of the component's props (in its code), and this instance says its own.
+                        // Meanwhile they are shown where they were typed; if they can't be a prop they stay that way, on this instance only.
+                        const { copyId, part } = typing;
+                        setPieceText(copyId, part.selector, text);
+                        void exposeWords(cloud.slug, instanceOf.story, part.loc!, part.text ?? "").then((made) => {
+                          if ("error" in made) return picking?.onRefuse?.(made.error);
+                          setPieces((all) => all.map((one) => (copyKey("stage", one.id) !== copyId ? one : { ...one, props: { ...one.props, [made.name]: text }, texts: Object.fromEntries(Object.entries(one.texts ?? {}).filter(([selector]) => selector !== part.selector)) })));
+                        });
+                      } else if (text !== null) {
                         if (typing.prop) setPieceProp(typing.copyId, typing.prop, text);
                         else if (isComponentPiece(typing.copyId)) setPieceText(typing.copyId, typing.part.selector, text);
                         else picking?.onText(typing.part, text);

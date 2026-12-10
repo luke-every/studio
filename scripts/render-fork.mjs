@@ -48,6 +48,7 @@ function moduleOf(file) {
   const functions = new Map();
   const constants = new Map();
   const imports = new Map();
+  const types = new Map();
   const words = new Set();
   const visit = (node) => {
     if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node) || ts.isJsxText(node)) {
@@ -69,9 +70,9 @@ function moduleOf(file) {
       const named = statement.importClause?.namedBindings;
       if (named && ts.isNamedImports(named)) for (const one of named.elements) imports.set(one.name.text, { from: statement.moduleSpecifier.text, name: (one.propertyName ?? one.name).text });
       if (statement.importClause?.name) imports.set(statement.importClause.name.text, { from: statement.moduleSpecifier.text, name: "default" });
-    }
+    } else if (ts.isTypeAliasDeclaration(statement)) types.set(statement.name.text, statement.type);
   }
-  const made = { stamp, file, sf, functions, constants, imports, words, values: new Map() };
+  const made = { stamp, file, sf, functions, constants, imports, types, words, values: new Map() };
   modules.set(file, made);
   return made;
 }
@@ -147,6 +148,15 @@ function evaluate(node, scope) {
     if (op === ts.SyntaxKind.EqualsEqualsEqualsToken || op === ts.SyntaxKind.EqualsEqualsToken) return left === right;
     if (op === ts.SyntaxKind.ExclamationEqualsEqualsToken || op === ts.SyntaxKind.ExclamationEqualsToken) return left !== right;
     if (op === ts.SyntaxKind.PlusToken) return left + right;
+    return undefined;
+  }
+  // Class lists put together as production's Button does: `[BASE, VARIANTS[variant], className].filter(Boolean).join(" ")`.
+  if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) {
+    const on = evaluate(node.expression.expression, scope);
+    const method = node.expression.name.text;
+    if (Array.isArray(on) && method === "filter" && node.arguments[0]?.getText(scope.mod.sf) === "Boolean") return on.filter(Boolean);
+    if (Array.isArray(on) && method === "join") return on.join(node.arguments.length ? String(evaluate(node.arguments[0], scope)) : ",");
+    if (typeof on === "string" && method === "trim") return on.trim();
     return undefined;
   }
   if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) {
@@ -335,5 +345,46 @@ export async function renderMade(dir, id, fontAt, props = {}) {
   const sheet = join(dir, "src", "app", "globals.css");
   const candidates = new Set([...seen].flatMap((one) => [...one.words]));
   const css = existsSync(sheet) ? (await compilerFor(sheet)).build([...candidates]) : "";
-  return { html: `<div data-stage style="display:block">${markup}</div>`, css, fonts: localFonts(dir, fontAt), files: [...seen].map((one) => relative(dir, one.file).split(sep).join("/")) };
+  // What is changed on it belongs to this component (and to the variant drawn, if it has them): the edits it makes are written into its file (see source-edits.ts).
+  const spec = propSpecs(fn, mod, dir);
+  const variant = spec.find((one) => one.name === "variant");
+  const page = `fork:${id}${variant && typeof props.variant === "string" && props.variant !== variant.value ? `#variant=${props.variant}` : ""}`;
+  const values = Object.fromEntries(spec.map((one) => [one.name, props[one.name] ?? one.value]));
+  const stage = `<div data-stage data-studio-page="${quote(page)}" data-studio-spec="${quote(JSON.stringify(spec))}" data-studio-values="${quote(JSON.stringify(values))}" style="display:block">`;
+  return { html: `${stage}${markup}</div>`, css, fonts: localFonts(dir, fontAt), files: [...seen].map((one) => relative(dir, one.file).split(sep).join("/")) };
+}
+
+/** The options a type gives, when it is a union of words (`"default" | "quiet"`, or the name of one); else what kind of value it is. */
+function kindOf(type, mod) {
+  if (!type) return { kind: "other" };
+  if (ts.isTypeReferenceNode(type) && ts.isIdentifier(type.typeName) && mod.types.has(type.typeName.text)) return kindOf(mod.types.get(type.typeName.text), mod);
+  // `keyof typeof VARIANTS`: the keys of that map.
+  if (ts.isTypeOperatorNode(type) && type.operator === ts.SyntaxKind.KeyOfKeyword && ts.isTypeQueryNode(type.type) && ts.isIdentifier(type.type.exprName)) {
+    const map = evaluate(type.type.exprName, { vars: {}, mod });
+    if (map && typeof map === "object" && !Array.isArray(map)) return { kind: "options", options: Object.keys(map) };
+  }
+  if (ts.isUnionTypeNode(type)) {
+    const words = type.types.filter((one) => ts.isLiteralTypeNode(one) && ts.isStringLiteral(one.literal)).map((one) => one.literal.text);
+    if (words.length && words.length === type.types.filter((one) => one.kind !== ts.SyntaxKind.UndefinedKeyword).length) return { kind: "options", options: words };
+  }
+  if (type.kind === ts.SyntaxKind.StringKeyword) return { kind: "string" };
+  if (type.kind === ts.SyntaxKind.BooleanKeyword) return { kind: "boolean" };
+  if (type.kind === ts.SyntaxKind.NumberKeyword) return { kind: "number" };
+  return { kind: "other" };
+}
+
+/** The props a component made on the canvas takes, as its panel shows them: each one's kind (and options), and what it is when it isn't given. Not `className` or `children`. */
+export function propSpecs(fn, mod, dir) {
+  const param = fn.parameters[0];
+  if (!param || !ts.isObjectBindingPattern(param.name)) return [];
+  const members = param.type && ts.isTypeLiteralNode(param.type) ? param.type.members : [];
+  const typeOf = (name) => members.find((one) => ts.isPropertySignature(one) && one.name.getText(mod.sf) === name)?.type;
+  const scope = { vars: {}, mod, dir };
+  return param.name.elements
+    .filter((one) => !one.dotDotDotToken && ts.isIdentifier(one.name))
+    .map((one) => {
+      const name = (one.propertyName ?? one.name).getText(mod.sf);
+      return { name, optional: true, ...kindOf(typeOf(name), mod), value: one.initializer ? evaluate(one.initializer, scope) : undefined };
+    })
+    .filter((one) => one.name !== "className" && one.name !== "children" && ["string", "number", "boolean"].includes(typeof one.value));
 }

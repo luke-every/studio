@@ -3,6 +3,7 @@ import { relative, resolve, sep } from "node:path";
 
 import type { Edit } from "@/lib/edits";
 import { moveSibling } from "./jsx-move";
+import { variantWrite } from "./variant-classes";
 import { restyle, showsFrom, type Colour } from "@/lib/tailwind-classes";
 
 /**
@@ -22,7 +23,7 @@ export async function writeSourceEdits(folder: string, edits: Edit[], colours: C
   const own = resolve(folder, "src");
 
   // By file, then element: the later change of the same property wins.
-  type Entry = { removals: { line: number; col: number; selector: string; expect?: string }[]; styles: Map<string, { line: number; col: number; css: Record<string, string>; selectors: string[]; at?: number }>; texts: { line: number; col: number; edit: Edit & { kind: "text" } }[]; moves: { line: number; col: number; over: string; after: boolean; selector: string }[] };
+  type Entry = { removals: { line: number; col: number; selector: string; expect?: string }[]; styles: Map<string, { line: number; col: number; css: Record<string, string>; selectors: string[]; at?: number; variant?: string }>; texts: { line: number; col: number; edit: Edit & { kind: "text" } }[]; moves: { line: number; col: number; over: string; after: boolean; selector: string }[] };
   const files = new Map<string, Entry>();
   for (const edit of edits) {
     if (edit.kind !== "style" && edit.kind !== "text" && edit.kind !== "move") {
@@ -56,8 +57,10 @@ export async function writeSourceEdits(folder: string, edits: Edit[], colours: C
     } else if (edit.kind === "style" && edit.remove) {
       entry.removals.push({ line, col, selector: edit.selector, expect: edit.expect });
     } else if (edit.kind === "style") {
-      const key = `${line}:${col}:${showsFrom(edit.at)}`;
-      const at = entry.styles.get(key) ?? { line, col, css: {}, selectors: [], at: edit.at };
+      // Made on one variant of a component made on the canvas (its drawing's page says which; see render-fork.mjs): written into that variant's classes.
+      const variant = /#variant=(\w+)$/.exec(edit.page ?? "")?.[1];
+      const key = `${line}:${col}:${showsFrom(edit.at)}:${variant ?? ""}`;
+      const at = entry.styles.get(key) ?? { line, col, css: {}, selectors: [], at: edit.at, variant };
       Object.assign(at.css, edit.css);
       at.selectors.push(edit.selector);
       entry.styles.set(key, at);
@@ -92,7 +95,8 @@ export async function writeSourceEdits(folder: string, edits: Edit[], colours: C
 
     const changes: Change[] = [];
     const wrote: string[] = [];
-    for (const { line, col, css, selectors, at } of styles.values()) {
+    const maps = new Set<string>();
+    for (const { line, col, css, selectors, at, variant } of styles.values()) {
       const element = elementAt(line, col);
       if (!element) {
         selectors.forEach((selector) => skip(selector, `Nothing is at ${line}:${col} of ${label} any more: the file has changed since the page loaded.`));
@@ -100,6 +104,16 @@ export async function writeSourceEdits(folder: string, edits: Edit[], colours: C
       }
       // A component on the canvas is being explored: a colour off the tokens is written as it is, for Tidy up to match later. The prototype's own pages keep to the tokens.
       const ctx = { colours, at, loose: label.startsWith("src/components/forks/") };
+      // A component made on the canvas with variants: the change is that variant's (the default's, on its own drawing), shared classes split off as needed.
+      const varied = ctx.loose ? variantWrite(ts, sf, element, css, ctx, variant, maps) : null;
+      if (varied) {
+        if ("why" in varied) selectors.forEach((selector) => skip(selector, varied.why));
+        else {
+          changes.push(...varied.changes);
+          wrote.push(...selectors);
+        }
+        continue;
+      }
       const attribute = element.attributes.properties.find((one): one is import("typescript").JsxAttribute => ts.isJsxAttribute(one) && one.name.getText(sf) === "className");
       if (!attribute) {
         const made = restyle([""], css, ctx);

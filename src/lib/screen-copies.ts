@@ -164,7 +164,7 @@ function onMadeChange(slug: string, listener: (ids: string[]) => void) {
  * Lays out what the helper made of a component's file in a page of the studio's own (blank, and sandboxed: nothing in it runs) and reads it as any
  * screen is read. Its fonts are the prototype's, from the helper.
  */
-async function layOutMade(made: { html: string; css: string; fonts: string }, width: number) {
+async function layOutMade(made: { html: string; css: string; fonts: string }, width: number, texts: string | null) {
   const frame = document.createElement("iframe");
   frame.setAttribute("aria-hidden", "true");
   frame.tabIndex = -1;
@@ -179,6 +179,15 @@ async function layOutMade(made: { html: string; css: string; fonts: string }, wi
     const doc = frame.contentDocument;
     const view = frame.contentWindow as (Window & typeof globalThis) | null;
     if (!doc?.body || !view) throw new Error("It couldn't be laid out.");
+    // Words typed over in an instance that aren't one of its props: put where they were typed, as its stage page did.
+    try {
+      for (const [selector, words] of Object.entries(JSON.parse(texts || "{}") as Record<string, string>)) {
+        const element = doc.querySelector(selector);
+        if (element && typeof words === "string") element.textContent = words;
+      }
+    } catch {
+      // Words that don't parse, or a selector that finds nothing, change nothing.
+    }
     void doc.body.offsetHeight;
     await doc.fonts.ready;
     return await snapshotOfDocument(doc, view, document, { width });
@@ -193,6 +202,9 @@ async function layOutMade(made: { html: string; css: string; fonts: string }, wi
  * of a production component, which needs its dev server). Returns a stop.
  */
 export function followMade(src: string, width: number, slug: string, id: string, notMade: () => void) {
+  // What an instance is given rides in its address, as it did to its stage page (see `pieceScreen`): its props, and words typed over by where they are.
+  const address = new URL(src, window.location.href);
+  const given = { props: address.searchParams.get("props"), texts: address.searchParams.get("texts") };
   let stopped = false;
   let reading = false;
   let again = false;
@@ -200,14 +212,14 @@ export function followMade(src: string, width: number, slug: string, id: string,
     if (reading) return void (again = true);
     reading = true;
     try {
-      const response = await fetch(`http://${TERMINAL_HOST}/made?slug=${encodeURIComponent(slug)}&id=${encodeURIComponent(id)}`, { cache: "no-store" });
+      const response = await fetch(`http://${TERMINAL_HOST}/made?slug=${encodeURIComponent(slug)}&id=${encodeURIComponent(id)}${given.props ? `&props=${encodeURIComponent(given.props)}` : ""}`, { cache: "no-store" });
       if (response.status === 404) {
         if (!stopped) notMade();
         return;
       }
       const made = (await response.json()) as { html: string; css: string; fonts: string; error?: string };
       if (!response.ok) throw new Error(made.error ?? "It couldn't be read.");
-      const snapshot = await layOutMade(made, width);
+      const snapshot = await layOutMade(made, width, given.texts);
       if (!stopped) seedCopy(src, width, snapshot, { from: "", to: "" });
     } catch (error) {
       // A file that is half written (Claude is in the middle of it) keeps the copy there; with none yet, it is drawn from its page instead.

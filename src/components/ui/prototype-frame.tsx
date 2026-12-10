@@ -673,7 +673,8 @@ export function PrototypeFrame({
   // A part picked through a frame's page (the canvas; a live version): held as the element where the page can be read.
   // On a static copy there is no frame: `scope` is the copy, looked up the same way.
   const pickPart = (frame: HTMLIFrameElement | null, found: Part | null, scope?: Document | null) => {
-    session.setScope(frame ? scopeOf(frame) : undefined, frame?.clientWidth);
+    // A component made on the canvas is drawn from its file, with no page of it running: its stage says whose (and which variant's) it is (see render-fork.mjs).
+    session.setScope(frame ? scopeOf(frame) : (scope?.querySelector("[data-stage]")?.getAttribute("data-studio-page") ?? undefined), frame?.clientWidth);
     const doc = frame?.contentDocument ?? scope ?? null;
     const element = found && doc ? partIn(doc, found.selector) : null;
     if (!found || (!frame && !scope) || (doc && !element)) return letGo();
