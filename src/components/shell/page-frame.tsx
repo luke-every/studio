@@ -9,8 +9,9 @@ export function PageFrame({ title, narrow = false, children }: { title: string; 
   return (
     <div className={`flex w-full flex-col px-5 pb-8 sm:px-8 sm:pb-10 lg:px-[var(--page-gutter)] ${narrow ? "pt-6 sm:pt-10" : "pt-2"}`}>
       <div className={`flex w-full flex-col gap-6 ${narrow ? "mx-auto max-w-[var(--content-width)]" : ""}`}>
-        <h1 className="text-20 font-medium tracking-[var(--tracking-tight)] text-foreground">{title}</h1>
-        <div className="flex flex-col">{children}</div>
+        {/* It arrives as the feed's tiles do (`stagger-in`), the title and then what is under it, each time the page is opened. */}
+        <h1 className="stagger-in text-20 font-medium tracking-[var(--tracking-tight)] text-foreground">{title}</h1>
+        <div className="stagger-in flex flex-col [--i:1]">{children}</div>
       </div>
     </div>
   );
