@@ -15,34 +15,53 @@ const KINDS: { kind: Kind; label: string }[] = [
   { kind: "radius", label: "Corners" },
 ];
 
-/** A picture of the element a finding is on, taken from the running prototype; where it can't be (it isn't on the first page, the prototype isn't running) the code stands in. */
+/** The value typed in, drawn as it is: for a spot the prototype doesn't show (a modal that is shut, a state not reached) there is no picture to take, and this is still a visual. */
+function Sample({ finding }: { finding: Finding }) {
+  const value = /\[([^\]]+)\]/.exec(finding.token)?.[1] ?? "";
+  const box = "grid size-24 place-items-center border border-border-strong bg-surface text-12 text-foreground-muted";
+  if (finding.kind === "colour") return <div className="size-24 rounded-[var(--r-md)] border border-border" style={{ background: value }} />;
+  if (finding.kind === "radius") return <div className={box} style={{ borderRadius: value }}>{value}</div>;
+  if (finding.kind === "type") return <p className="text-foreground" style={{ fontSize: value, lineHeight: 1.2 }}>Aa Every meal, ready</p>;
+  return (
+    <div className="border border-dashed border-border-strong" style={{ padding: value }}>
+      <div className="bg-surface-inset px-3 py-1 text-12 text-foreground-muted">{value}</div>
+    </div>
+  );
+}
+
+/** A picture of the element a finding is on, taken from the running prototype; when it can't be taken, the value drawn and why. */
 function Picture({ finding, slug, folder }: { finding: Finding; slug: string; folder: string }) {
-  const [url, setUrl] = useState<string | null>(null);
-  const [state, setState] = useState<"loading" | "shown" | "missing">(finding.element ? "loading" : "missing");
+  const [shot, setShot] = useState<{ url: string } | { why: string } | null>(finding.element ? null : { why: "It is in a class map, which isn't one place on a page." });
   useEffect(() => {
-    let stale = false;
     if (!finding.element) return undefined;
-    void reviewToken(slug, folder).then((minted) => {
-      if (stale) return;
-      if (!minted.ok) return setState("missing");
-      setUrl(`/api/handoff/shot?${new URLSearchParams({ slug, version: folder, token: minted.value, width: "390", loc: finding.element! })}`);
-    });
+    let stale = false;
+    let made: string | null = null;
+    void (async () => {
+      const minted = await reviewToken(slug, folder);
+      if (!minted.ok) return stale ? undefined : setShot({ why: minted.error });
+      const response = await fetch(`/api/handoff/shot?${new URLSearchParams({ slug, version: folder, token: minted.value, width: "390", loc: finding.element! })}`).catch(() => null);
+      if (stale) return undefined;
+      if (!response?.ok) return setShot({ why: response ? await response.text() : "The picture couldn't be taken." });
+      made = URL.createObjectURL(await response.blob());
+      setShot({ url: made });
+    })();
     return () => {
       stale = true;
+      if (made) URL.revokeObjectURL(made);
     };
-  }, [finding.element, finding.id, slug, folder]);
+  }, [finding.element, slug, folder]);
   return (
-    <div className="relative grid min-h-48 place-items-center overflow-hidden rounded-[var(--r-md)] border border-border bg-surface-inset">
-      {state === "missing" ? (
-        <p className="px-6 py-8 text-center text-12 text-foreground-muted">{finding.element ? "Not on the first page of the prototype." : "A class map: it has no one place on a page."}</p>
+    <div className="relative grid min-h-48 place-items-center overflow-hidden rounded-[var(--r-md)] border border-border bg-surface-inset p-6">
+      {shot === null ? (
+        <span className="text-12 text-foreground-muted motion-safe:animate-pulse">Taking the picture</span>
+      ) : "url" in shot ? (
+        // eslint-disable-next-line @next/next/no-img-element -- a picture taken on demand by the studio, not a page's image
+        <img src={shot.url} alt={`${finding.token} in ${finding.file}`} className="max-h-80 max-w-full object-contain" />
       ) : (
-        <>
-          {state === "loading" ? <span className="absolute text-12 text-foreground-muted motion-safe:animate-pulse">Taking the picture</span> : null}
-          {url ? (
-            // eslint-disable-next-line @next/next/no-img-element -- a picture taken on demand by the studio, not a page's image
-            <img src={url} alt={`${finding.token} in ${finding.file}`} onLoad={() => setState("shown")} onError={() => setState("missing")} className={`max-h-80 max-w-full object-contain transition-opacity duration-[var(--dur-standard)] ${state === "shown" ? "opacity-100" : "opacity-0"}`} />
-          ) : null}
-        </>
+        <div className="flex flex-col items-center gap-4">
+          <Sample finding={finding} />
+          <p className="max-w-sm text-center text-11 text-foreground-subtle">{shot.why}</p>
+        </div>
       )}
     </div>
   );

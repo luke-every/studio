@@ -1,9 +1,11 @@
 import "server-only";
 
-import { readdir, readFile, rename, writeFile } from "node:fs/promises";
+import { readdir, readFile, rename, stat, writeFile } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 
 import { applyFixes, scanSource, type Finding } from "@/lib/cleanup-scan";
+
+import { PRODUCTION } from "@/lib/paths.mjs";
 
 import { designTokens } from "./design-system";
 import { readStudioFile, updateStudioFile, workingFolder } from "./local-prototypes";
@@ -29,6 +31,28 @@ async function filesOf(folder: string, root = folder): Promise<string[]> {
   return found;
 }
 
+/**
+ * What the designer wrote. A template copies the website's own files into the prototype all at once, and what is in them is the developers' code, not drift. So a file the
+ * website also has is looked at only once it has been saved after that copy (the most common save time of the folder's files, and an hour), and then only for classes
+ * the website's file doesn't have; a file the website doesn't have is all the designer's.
+ */
+async function copiedAt(folder: string, files: string[]): Promise<number> {
+  const counts = new Map<number, number>();
+  for (const file of files) {
+    const minute = Math.floor(((await stat(join(folder, file)).catch(() => null))?.mtimeMs ?? 0) / 60_000);
+    counts.set(minute, (counts.get(minute) ?? 0) + 1);
+  }
+  const [common] = [...counts].sort((a, b) => b[1] - a[1])[0] ?? [0];
+  return (common + 60) * 60_000;
+}
+
+async function ownFindings(folder: string, copied: number, file: string, source: string, found: Finding[]): Promise<Finding[]> {
+  const theirs = await readFile(join(PRODUCTION, file), "utf8").catch(() => null);
+  if (theirs === null) return found;
+  if (((await stat(join(folder, file)).catch(() => null))?.mtimeMs ?? 0) <= copied) return [];
+  return found.filter((one) => !theirs.includes(one.token));
+}
+
 const keptOf = async (slug: string): Promise<Set<string>> => {
   try {
     const list = JSON.parse((await readStudioFile(slug, "cleanup-kept.json")) ?? "[]");
@@ -44,10 +68,12 @@ export async function scanPrototype(slug: string): Promise<{ findings: Finding[]
   const colours = await designTokens(slug);
   const kept = await keptOf(slug);
   const findings: Finding[] = [];
-  for (const file of await filesOf(join(folder, "src"), folder)) {
+  const files = await filesOf(join(folder, "src"), folder);
+  const copied = await copiedAt(folder, files);
+  for (const file of files) {
     const source = await readFile(join(folder, file), "utf8").catch(() => "");
     if (source.length > BIGGEST) continue;
-    findings.push(...scanSource(source, file, colours));
+    findings.push(...(await ownFindings(folder, copied, file, source, scanSource(source, file, colours))));
   }
   const open = findings.filter((one) => !kept.has(one.id));
   return { findings: open, kept: findings.length - open.length };
@@ -78,9 +104,11 @@ export async function applyCleanup(slug: string, chosen: { id: string; option: n
   const colours = await designTokens(slug);
   const wanted = new Map(chosen.map((one) => [one.id, one.option]));
   const byFile = new Map<string, { finding: Finding; replacement: string }[]>();
-  for (const file of await filesOf(join(folder, "src"), folder)) {
+  const names = await filesOf(join(folder, "src"), folder);
+  const copied = await copiedAt(folder, names);
+  for (const file of names) {
     const source = await readFile(join(folder, file), "utf8").catch(() => "");
-    for (const finding of scanSource(source, file, colours)) {
+    for (const finding of await ownFindings(folder, copied, file, source, scanSource(source, file, colours))) {
       const option = wanted.get(finding.id);
       const to = option === undefined ? undefined : finding.options[option];
       if (to) byFile.set(file, [...(byFile.get(file) ?? []), { finding, replacement: to.replacement }]);
