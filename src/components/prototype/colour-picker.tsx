@@ -61,7 +61,7 @@ const swatch = "size-4 shrink-0 rounded-[var(--r-sm)] border border-border";
 
 /**
  * A colour chosen from the design system's: the field shows the token the colour is (or its hex, when it is none) and opens a panel beside the properties
- * with a search and every colour in a list, the one in use marked. A plus makes a new one, kept under "Local" and only on this machine.
+ * with a search and every colour in a list, the one in use marked. Add custom, at its foot, uses a colour off the tokens; named, it is kept under "Local", on this machine only.
  */
 export function TokenColourField({ label, caption, value, onCommit, trailing }: { label: string; caption?: string; value: string; onCommit: (css: string) => void; trailing?: React.ReactNode }) {
   const [design, setDesign] = useState<Token[]>([]);
@@ -167,9 +167,12 @@ export function TokenColourField({ label, caption, value, onCommit, trailing }: 
                 taken={tokens.map((one) => one.name.toLowerCase())}
                 onBack={() => setMaking(false)}
                 onCreate={(token) => {
-                  const next = [...local, token];
-                  setLocal(next);
-                  writeLocal(next);
+                  // Named, it is kept under Local for next time; unnamed, it is only used.
+                  if (token.name) {
+                    const next = [...local, token];
+                    setLocal(next);
+                    writeLocal(next);
+                  }
                   pick(token);
                 }}
               />
@@ -186,9 +189,6 @@ export function TokenColourField({ label, caption, value, onCommit, trailing }: 
                     onChange={(event) => setQuery(event.target.value)}
                     className="h-12 min-w-0 flex-1 bg-transparent text-12 text-foreground outline-none placeholder:text-foreground-muted"
                   />
-                  <button type="button" aria-label="New colour" onClick={() => setMaking(true)} className="grid size-7 shrink-0 place-items-center rounded-[var(--r-control)] text-foreground-muted transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] hover:bg-surface-inset hover:text-foreground">
-                    <PlusIcon className="size-4" />
-                  </button>
                   <button type="button" aria-label="Close" onClick={() => setOpen(false)} className="grid size-7 shrink-0 place-items-center rounded-[var(--r-control)] text-foreground-muted transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] hover:bg-surface-inset hover:text-foreground">
                     <CloseIcon className="size-4" />
                   </button>
@@ -203,6 +203,17 @@ export function TokenColourField({ label, caption, value, onCommit, trailing }: 
                   ) : null}
                   {!matching(design).length && !matching(local).length ? <p className="px-4 py-3 text-12 text-foreground-muted">No colour matches “{query.trim()}”.</p> : null}
                 </div>
+                {/* A colour off the tokens is allowed, but chosen on purpose: Tidy up finds it later. */}
+                <button
+                  type="button"
+                  onClick={() => setMaking(true)}
+                  className="flex h-10 shrink-0 items-center gap-3 border-t border-divider px-4 text-left text-12 text-foreground-muted transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] hover:bg-surface-hover hover:text-foreground"
+                >
+                  <span className="grid size-5 shrink-0 place-items-center">
+                    <PlusIcon className="size-4" />
+                  </span>
+                  Add custom
+                </button>
               </>
             )}
           </div>,
@@ -256,8 +267,8 @@ function NewToken({ value, taken, onBack, onCreate }: { value: string; taken: st
     return spelt.startsWith("#") ? spelt : "#000000";
   });
   const [opacity, setOpacity] = useState(100);
-  const clash = taken.includes(name.trim().toLowerCase());
-  const ready = !!name.trim() && !clash;
+  const clash = !!name.trim() && taken.includes(name.trim().toLowerCase());
+  const ready = !clash;
   const create = () => ready && onCreate({ name: name.trim(), value: withOpacity(hex, opacity) });
   return (
     <form
@@ -268,7 +279,7 @@ function NewToken({ value, taken, onBack, onCreate }: { value: string; taken: st
       className="flex flex-col gap-4 p-4"
     >
       <div className="flex items-center justify-between">
-        <h3 className="text-12 font-medium text-foreground">New colour</h3>
+        <h3 className="text-12 font-medium text-foreground">Custom colour</h3>
         <button type="button" aria-label="Back to the colours" onClick={onBack} className="grid size-7 place-items-center rounded-[var(--r-control)] text-foreground-muted transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] hover:bg-surface-inset hover:text-foreground">
           <CloseIcon className="size-4" />
         </button>
@@ -277,6 +288,7 @@ function NewToken({ value, taken, onBack, onCreate }: { value: string; taken: st
         <input
           autoFocus
           aria-label="Name"
+          placeholder="Optional"
           value={name}
           onChange={(event) => setName(event.target.value)}
           className={`h-8 w-full rounded-[var(--r-md)] bg-surface-inset px-2 text-12 text-foreground outline-none focus:ring-1 focus:ring-[var(--selection)] ${clash ? "ring-1 ring-destructive" : ""}`}
@@ -299,7 +311,7 @@ function NewToken({ value, taken, onBack, onCreate }: { value: string; taken: st
         </Field>
       </div>
       <Button type="submit" variant="primary" disabled={!ready}>
-        Create colour
+        Use colour
       </Button>
     </form>
   );

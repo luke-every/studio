@@ -1827,7 +1827,7 @@ export function FlowCanvas({
   };
   const newId = () => `piece-${Math.random().toString(36).slice(2, 8)}`;
   // Make component: what is drawn in the frame is written into the project as a component of its own (JSX and the team's classes, see `frame-code.ts`), and the component,
-  // drawn from that code, is put beside the drawing. From then on it is code: what the panel changes on it, and what Claude does to it, is written there.
+  // drawn from that code, takes the drawing's place, as a component made in Figma does. From then on it is code: what the panel changes on it, and what Claude does to it, is written there.
   const makeComponent = async (frame: CanvasFrame) => {
     if (!editComponent || editComponent.busy || !cloud?.slug) return;
     const colours = await designColours(cloud.slug);
@@ -1839,8 +1839,19 @@ export function FlowCanvas({
     const made = await editComponent.extract({ markup, name: frame.name });
     if (!made) return;
     const [width, height] = [Math.round(frame.width / SCREEN_SCALE), Math.round(frame.height / SCREEN_SCALE)];
-    const piece: Piece = { id: newId(), story: made.id, label: made.label, component: made.label, fork: made.label, props: {}, width, height, dropped: { width, height } };
-    putDown(piece, { x: frame.x + frame.width + 80 * SCREEN_SCALE, y: frame.y + LABEL_HEIGHT }, false);
+    const piece: Piece = { id: newId(), story: made.id, label: made.label, component: made.label, fork: made.label, props: {}, width, height, dropped: { width, height }, ...(frame.parent ? { parent: frame.parent } : {}) };
+    // What was in the frame is in the code now: the frame goes, and everything in it, however deep.
+    const gone = new Set([frame.id]);
+    for (let grew = true; grew; ) {
+      grew = false;
+      for (const one of shapes) if (one.parent && gone.has(one.parent) && !gone.has(one.id)) grew = !!gone.add(one.id);
+    }
+    const key = copyKey("stage", piece.id);
+    setShapes((was) => was.filter((one) => !gone.has(one.id)));
+    setPieces((was) => [...was.filter((one) => !one.parent || !gone.has(one.parent)), piece]);
+    setOffsets((was) => ({ ...was, [key]: { x: frame.x, y: frame.y - LABEL_HEIGHT } }));
+    setShape(null);
+    setSelected(key);
   };
   // Using a screen where it stands records what is pressed in it (only by a person: the replay of a state presses too, and isn't recorded), so what it ends up
   // showing (a modal, a menu, an open accordion) can be kept as a screen of its own. A page on another address can't be reached from here, and isn't recorded.
