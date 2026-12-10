@@ -1,9 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { MotionPopover } from "@/components/motion";
-import { ArchiveIcon, CheckIcon, ChevronDownIcon, PencilIcon, SendIcon, TrashIcon, UndoIcon } from "@/components/shell/nav-icons";
+import { ArchiveIcon, CheckIcon, ChevronDownIcon, FolderIcon, PencilIcon, SendIcon, TrashIcon, UndoIcon } from "@/components/shell/nav-icons";
 import { IconButton } from "@/components/ui/button";
 import { menuItem } from "@/components/ui/menu-item";
 import { useStudioStatus, useStudioActions } from "@/lib/data/studio-store";
@@ -34,9 +34,33 @@ export function CanvasNameMenu({ prototype, selected, onSelect, variant = "ghost
   // A design QA is managed from Design QA, not here.
   const deletable = !prototype.slug.startsWith("qa-");
 
+  // Open in Finder: only on the studio on this Mac, for a prototype with a folder here. Asked each time the menu opens.
+  const [hasFolder, setHasFolder] = useState(false);
+  const [finder, setFinder] = useState<{ busy: boolean; problem: string | null }>({ busy: false, problem: null });
+  useEffect(() => {
+    if (!open) return;
+    let live = true;
+    void fetch(`/api/reveal?slug=${encodeURIComponent(prototype.slug)}`, { cache: "no-store" })
+      .then((response) => (response.ok ? response.json() : { folder: false }))
+      .then((found: { folder: boolean }) => live && setHasFolder(found.folder))
+      .catch(() => live && setHasFolder(false));
+    return () => {
+      live = false;
+    };
+  }, [open, prototype.slug]);
+
   const close = () => {
     setOpen(false);
     setView("menu");
+    setFinder({ busy: false, problem: null });
+  };
+  const openInFinder = async () => {
+    setFinder({ busy: true, problem: null });
+    const result = (await fetch(`/api/reveal?slug=${encodeURIComponent(prototype.slug)}`, { method: "POST" })
+      .then((response) => response.json())
+      .catch(() => ({ ok: false, error: "The studio didn't answer. Try again." }))) as { ok: boolean; error?: string };
+    if (result.ok) close();
+    else setFinder({ busy: false, problem: result.error ?? "Finder didn't open it. Try again." });
   };
   const choose = (next: Dialog) => {
     close();
@@ -111,6 +135,15 @@ export function CanvasNameMenu({ prototype, selected, onSelect, variant = "ghost
                   Move to…
                 </button>
                 <ReadyForDevItem prototype={prototype} version={selected} className={item} onDone={() => setOpen(false)} />
+                {hasFolder ? (
+                  <>
+                    <button type="button" role="menuitem" onClick={() => void openInFinder()} disabled={finder.busy} className={item}>
+                      <FolderIcon />
+                      Open in Finder
+                    </button>
+                    {finder.problem ? <p role="alert" className="px-3 pb-1 text-12 text-destructive">{finder.problem}</p> : null}
+                  </>
+                ) : null}
                 {onCanvas ? (
                   <>
                     <div role="separator" className="my-1 h-px bg-border" />
