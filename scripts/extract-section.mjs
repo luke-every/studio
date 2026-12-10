@@ -374,6 +374,29 @@ function ownProps({ element, uses, owners }) {
  * place in this project's code at all. What the page draws is still there, so the component made is of that: the markup of the element as the page draws it now (`jsxOf`), as a component
  * with no props, in the folder the others go to. It looks as it does on the page and doesn't run. Returns the record as `extractSection` does (with `snapshot: true`), or `{ error }`.
  */
+/**
+ * What the canvas wrote for a frame (`frameMarkup`), as a component of this project: another component made on the canvas inside it (`<StudioFork id>`) is
+ * that component, imported, and the root takes the classes it is given where it is used (its `className`), so whoever places it can size and place it.
+ */
+function canvasMarkup(markup, records) {
+  const imports = new Map();
+  let missing = "";
+  let written = markup.replace(/<StudioFork id="([a-z0-9-]+)"/g, (_whole, id) => {
+    const record = records[id];
+    if (!record?.exportName || !record.folder || !record.file) {
+      missing = id;
+      return "<div";
+    }
+    imports.set(record.exportName, `import { ${record.exportName} } from "@/components/forks/${record.folder}/${record.file}";`);
+    return `<${record.exportName}`;
+  });
+  if (missing) return { error: "A component inside it isn't in this project any more. Detach it first." };
+  const [first, ...rest] = written.split("\n");
+  const root = /className="([^"]*)"/.test(first) ? first.replace(/className="([^"]*)"/, (_whole, classes) => `className={\`${classes} \${className}\`}`) : first.replace(/^(\s*<\w+)/, "$1 className={className}");
+  written = [root, ...rest].join("\n");
+  return { imports: [...imports.values()], markup: written };
+}
+
 export function snapshotSection({ dir, loc, name, markup, records = {}, commits = {} }) {
   const found = /^(.+):(\d+):(\d+)$/.exec(loc ?? "");
   const place = found ? `${found[1]}:${found[2]}` : null;
@@ -384,7 +407,11 @@ export function snapshotSection({ dir, loc, name, markup, records = {}, commits 
   const existed = existsSync(target);
   mkdirSync(target, { recursive: true });
   const header = loc ? `// Markup taken out of ${place ?? "the page"} as it was drawn (a snapshot) for this project. It stands on its own and doesn't run. The original is not touched: what is changed here is what is proposed.` : "// Drawn on the studio's canvas and written as code. The canvas draws what is here: change it there, here, or with Claude.";
-  const body = `${header}\n\nexport function ${fn}() {\n  return (\n${markup.split("\n").map((row) => `    ${row}`).join("\n")}\n  );\n}\n`;
+  const made = loc ? null : canvasMarkup(markup, records);
+  if (made?.error) return { error: made.error };
+  const body = made
+    ? `${header}\n${made.imports.length ? `\n${made.imports.join("\n")}\n` : ""}\nexport function ${fn}({ className = "" }: { className?: string }) {\n  return (\n${made.markup.split("\n").map((row) => `    ${row}`).join("\n")}\n  );\n}\n`
+    : `${header}\n\nexport function ${fn}() {\n  return (\n${markup.split("\n").map((row) => `    ${row}`).join("\n")}\n  );\n}\n`;
   const file = join(target, `${fn}.tsx`);
   writeFileSync(file, body);
   const problem = problemIn(file);

@@ -44,6 +44,14 @@ const placed = frameMarkup(free, { frames: [free, dot], pieces: [], boxOf: () =>
 assert.match(placed[0], /\brelative\b/);
 assert.match(placed[1], /\babsolute left-\[20px\] top-\[40px\]/);
 assert.match(placed[1], /\brounded-full\b/);
+
+// A component made on the canvas inside a frame: used where it stands, placed by the classes it is given.
+const badge: Piece = { id: "b", story: "badge-2", fork: "Badge", label: "Badge", parent: "card", props: {}, width: 120, height: 40, sizing: { width: "fill" } } as Piece;
+const used = frameMarkup(card, { frames: [card], pieces: [badge], boxOf: () => ({ x: 48, y: 48, width: 240, height: 80 }), scale, ctx: { colours: [] } }).split("\n");
+assert.match(used[1], /^  <StudioFork id="badge-2" className="self-stretch" \/>$/, used[1]);
+const fixedBadge: Piece = { ...badge, sizing: undefined, fixedWidth: 120 } as Piece;
+const sized = frameMarkup(free, { frames: [free], pieces: [{ ...fixedBadge, parent: "free" }], boxOf: () => ({ x: 40, y: 80, width: 240, height: 80 }), scale, ctx: { colours: [] } }).split("\n");
+assert.match(sized[1], /<StudioFork id="badge-2" className="absolute left-\[20px\] top-\[40px\] w-30" \/>|w-\[120px\]/, sized[1]);
 console.log("frame code: ok");
 
 // Fill, fixed and hug, chosen in the panel on an element in an auto layout, as classes.

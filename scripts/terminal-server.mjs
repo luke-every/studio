@@ -822,7 +822,15 @@ const server = createServer(async (request, response) => {
     if (!/^[a-z0-9-]+$/.test(id)) return void response.writeHead(400, { "Access-Control-Allow-Origin": origin }).end();
     const fontAt = (file) => `http://127.0.0.1:${PORT}/made/font?slug=${encodeURIComponent(slug)}&path=${encodeURIComponent(file)}`;
     try {
-      const made = await renderMade(folderOf(slug), id, fontAt);
+      // What an instance is given (a variant, words of its own): plain values only.
+      let props = {};
+      try {
+        const given = JSON.parse(url.searchParams.get("props") || "{}");
+        if (given && typeof given === "object" && !Array.isArray(given)) props = Object.fromEntries(Object.entries(given).filter(([key, value]) => /^\w{1,40}$/.test(key) && ["string", "number", "boolean"].includes(typeof value)));
+      } catch {
+        // Props that don't parse are none.
+      }
+      const made = await renderMade(folderOf(slug), id, fontAt, props);
       if (!made) return void response.writeHead(404, { "Access-Control-Allow-Origin": origin }).end();
       response.writeHead(200, { "Access-Control-Allow-Origin": origin, "Content-Type": "application/json", "Cache-Control": "no-store" }).end(JSON.stringify(made));
     } catch (error) {
@@ -866,7 +874,18 @@ const server = createServer(async (request, response) => {
           } catch {
             return;
           }
-          for (const [id, record] of Object.entries(records)) if (record?.folder === folder && madeRecord(root, id)) tell(id);
+          // The component itself, and every one made on the canvas that uses it (it is drawn inside them).
+          for (const [id, record] of Object.entries(records)) {
+            if (!madeRecord(root, id)) continue;
+            if (record.folder === folder) tell(id);
+            else {
+              try {
+                if (readFileSync(join(forks, record.folder, `${record.file}.tsx`), "utf8").includes(`/forks/${folder}/`)) tell(id);
+              } catch {
+                // A component whose file is gone draws nothing to change.
+              }
+            }
+          }
         }),
       );
     }

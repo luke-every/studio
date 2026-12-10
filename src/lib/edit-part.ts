@@ -293,15 +293,17 @@ function nestedOriginal(element: Element): Element | null {
 export function componentOf(element: Element, names: Set<string>) {
   // A page that says what it drew: the studio's stage marks its component (`data-studio-component`, with its plain props as JSON), which works in a production
   // build, where there are no owners to read. The component's root is what the mark holds; everything in it is inside it.
+  // A component drawn inside one made on the canvas marks its own root instead (`data-studio-instance`, see render-fork.mjs): no wrapper around it.
   const marked = element.closest("[data-studio-component]");
-  if (marked?.firstElementChild) {
+  const own = marked?.hasAttribute("data-studio-instance") ? marked : marked?.firstElementChild;
+  if (marked && own) {
     let props: Record<string, string | number | boolean> = {};
     try {
       props = JSON.parse(marked.getAttribute("data-studio-props") ?? "{}") as typeof props;
     } catch {
       // Props that don't parse are none.
     }
-    return { root: marked.firstElementChild, name: marked.getAttribute("data-studio-component") ?? "", props, fiber: null as Fiber | null };
+    return { root: own, name: marked.getAttribute("data-studio-component") ?? "", props, fiber: null as Fiber | null };
   }
   // On a fork's page, a component the fork uses but doesn't own is a component here, whole: not the fork's to change, as the design system's are not.
   const nested = nestedOriginal(element);

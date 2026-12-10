@@ -160,7 +160,7 @@ export async function writeSourceEdits(folder: string, edits: Edit[], colours: C
       const tag = opening?.tagName.getText(sf).toLowerCase();
       if (!node) {
         skip(selector, `Nothing is at ${line}:${col} of ${label} any more: the file has changed since the page loaded.`);
-      } else if (expect && tag !== expect) {
+      } else if (expect && tag !== expect && !/^[A-Z]/.test(opening?.tagName.getText(sf) ?? "")) {
         skip(selector, `What is at ${line}:${col} of ${label} is a ${tag}, not the ${expect} that was picked: the file has changed since the page loaded, so nothing was removed.`);
       } else if (!node.parent || !(ts.isJsxElement(node.parent) || ts.isJsxFragment(node.parent))) {
         skip(selector, "It can't be taken out on its own: it is what its component returns, or it is in a condition or a loop. Change that in the code.");

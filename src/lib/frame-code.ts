@@ -3,7 +3,7 @@
  * step, a token colour is its token, and anything else is written as it is, for Tidy up to match later). Auto layout is flex or grid; what is placed freely
  * is positioned absolutely in its frame. Pure: `scripts/check-frame-code.mts` runs it in Node.
  *
- * Left out for now: pictures (kept in the browser, not the project) and components placed in the frame, which are written as a comment where they stand.
+ * Left out for now: pictures (kept in the browser, not the project) and components that are not made on the canvas, which are written as a comment where they stand.
  */
 import { fillsOf, type CanvasFrame, type Piece } from "@/lib/canvas-saved";
 import { restyle, type Context } from "@/lib/tailwind-classes";
@@ -91,6 +91,16 @@ export function frameMarkup(root: CanvasFrame, given: FrameCode): string {
         if (piece.opacity !== undefined && piece.opacity < 1) css.opacity = String(piece.opacity);
         const classes = [...extra, classesOf(css, ctx)].filter(Boolean).join(" ");
         return [`${pad}<p${classes ? ` className="${classes}"` : ""}>${words(String(props.text ?? ""))}</p>`];
+      }
+      // Another component made on the canvas: used where it stands, placed and sized by the classes it is given (it adds them to its own). The helper writes its
+      // real name and import in place of `StudioFork` (see `snapshotSection`), which only it knows.
+      if (piece.fork && piece.story && !piece.kind) {
+        if (piece.fixedWidth && !(sizing?.width === "fill" && layout)) css.width = px(piece.fixedWidth);
+        if (piece.fixedHeight && !(sizing?.height === "fill" && layout)) css.height = px(piece.fixedHeight);
+        size("width", () => undefined);
+        size("height", () => undefined);
+        const classes = [...extra, classesOf(css, ctx)].filter(Boolean).join(" ");
+        return [`${pad}<StudioFork id="${piece.story}"${classes ? ` className="${classes}"` : ""} />`];
       }
       const what = piece.kind === "image" ? "A picture" : `${piece.label}`;
       return [`${pad}{/* ${what.replace(/\*\//g, "")} goes here (${Math.round(piece.width)} × ${Math.round(piece.height)}) */}`];
