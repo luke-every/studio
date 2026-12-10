@@ -14,10 +14,10 @@ import type { ContentUi } from "@/components/prototype/content-layer";
 import { studioContent, useContent } from "@/components/prototype/use-content";
 import { awaitingReview, keyOf, newContentId, ownOption, type Where } from "@/lib/content";
 import { IconButton } from "@/components/ui/button";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 
 import { LanguageMenu } from "@/components/prototype/language-menu";
-import { PhoneHandle } from "@/components/prototype/phone-handle";
+import { PhoneHandle, usePhoneBars, type PhoneOpenedIn } from "@/components/prototype/phone-handle";
 import { setLanguage } from "@/lib/use-language";
 import { useLiveParam } from "@/components/prototype/use-live-param";
 import { ViewMenu } from "@/components/prototype/view-menu";
@@ -275,6 +275,9 @@ export function PrototypeDetail({ prototype }: { prototype: Prototype }) {
   const [bare, setBare] = useState(false);
   // `?phone=1` (a tile on Live, on a phone): the prototype alone, filling the screen, with a handle at the edge for everything else.
   const phone = useUrlParam("phone") !== null;
+  // What it is opened in on that phone: the browser, or Instagram's bars drawn round it (the prototype laid out between them).
+  const [openedIn, setOpenedIn] = useState<PhoneOpenedIn>("browser");
+  const phoneBars = usePhoneBars(phone ? openedIn : "browser");
   const focus = focusChoice || showingFlow || bare || phone;
   // Full screen is the prototype alone: no bar, no controls, no pins. Command-period is the same without leaving the window.
   const hideAll = bare || focusChoice || phone;
@@ -429,7 +432,15 @@ export function PrototypeDetail({ prototype }: { prototype: Prototype }) {
       }`}
     >
 
-      <div className="stagger-in [--i:0] min-w-0 flex-1 lg:min-h-0">
+      <div
+        className="stagger-in [--i:0] min-w-0 flex-1 lg:min-h-0"
+        // Opened in Instagram on a phone: the prototype has the screen less Instagram's bars, which are drawn over the room left for them.
+        style={
+          phoneBars.top
+            ? ({ paddingTop: phoneBars.top, paddingBottom: phoneBars.bottom, "--bare-height": `calc(100dvh - ${phoneBars.top + phoneBars.bottom}px)` } as CSSProperties)
+            : undefined
+        }
+      >
         <WithWorkflow on={hasWorkflow} prototype={prototype} version={selected.live ? "" : selected.version} open={workflowOpen}>
         <PrototypeFrame
           // Back, then the prototype's name with its menu, then the canvas and the docs.
@@ -548,6 +559,8 @@ export function PrototypeDetail({ prototype }: { prototype: Prototype }) {
             onBack={goBack}
             onReload={() => setReload((count) => count + 1)}
             safariUrl={address}
+            openedIn={openedIn}
+            onOpenedIn={setOpenedIn}
           >
             {prototype.versions.length > 1 ? versionMenu : null}
             {selected.live ? <LanguageMenu /> : null}

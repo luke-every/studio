@@ -44,6 +44,9 @@
   /* Content: writing the copy in the design, as a highlighter marks words. Blue is Design, green Dev, violet components, orange forks. */
   --amber-500: #f5a300;
   --instagram-chrome: #191b1f;
+  --instagram-button: #383b40;
+  --instagram-muted: #a0a9b5;
+  --instagram-dim: #6e747c;
 
   /* --- Palette: handoff tones ------------------------------------------------
    * What a handoff found and what was decided, as a chip or a dot. Each tone

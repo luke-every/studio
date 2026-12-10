@@ -42,6 +42,9 @@
 
   --color-inapp-chrome: var(--inapp-chrome);
   --color-inapp-chrome-foreground: var(--inapp-chrome-foreground);
+  --color-inapp-chrome-button: var(--inapp-chrome-button);
+  --color-inapp-chrome-muted: var(--inapp-chrome-muted);
+  --color-inapp-chrome-dim: var(--inapp-chrome-dim);
   --color-inapp-light: var(--inapp-light);
   --color-inapp-light-foreground: var(--inapp-light-foreground);
   --color-surface: var(--surface);

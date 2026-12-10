@@ -106,6 +106,9 @@
   /* A design-system component instance picked in edit mode: drawn over the prototype's page too, so the same in every theme. */
   --inapp-chrome: var(--instagram-chrome);
   --inapp-chrome-foreground: var(--paper-50);
+  --inapp-chrome-button: var(--instagram-button);
+  --inapp-chrome-muted: var(--instagram-muted);
+  --inapp-chrome-dim: var(--instagram-dim);
   --inapp-light: var(--paper-50);
   --inapp-light-foreground: var(--ink-800);
   --component: var(--violet-500);

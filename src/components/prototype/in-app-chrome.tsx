@@ -42,53 +42,100 @@ export function InAppChrome({
   );
 }
 
-const fade =
-  "transition-[opacity,transform] duration-[var(--dur-standard)] ease-[var(--curve-standard)] motion-reduce:transition-none";
-const sprite = "/inapp/instagram-chrome.png";
-
-function Instagram({
-  edge,
-  compact,
-}: {
-  edge: "top" | "bottom";
-  compact: boolean;
-}) {
-  const bar = "absolute left-0 w-[420px] overflow-hidden";
+/** Instagram's own browser, drawn in its colours: a status bar, then its bar with close, the address and more; its toolbar at the foot. */
+function Instagram({ edge, compact }: { edge: "top" | "bottom"; compact: boolean }) {
   return (
     <div className="absolute inset-0 bg-inapp-chrome">
       {edge === "top" ? (
         <>
-          <div
-            className={`${bar} h-[57px] ${compact ? "top-[20px]" : "top-[60px]"}`}
-          >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              alt=""
-              src={sprite}
-              className="absolute left-0 top-[-64.5px] h-[911px] w-[420px] max-w-none"
-            />
+          <div className={`absolute left-0 ${compact ? "top-[20px]" : "top-[60px]"}`}>
+            <InstagramTopBar />
           </div>
-          <div
-            className={`absolute left-1/2 flex ${compact ? "top-[27px]" : "top-[67px]"} h-[21px] w-[161px] -translate-x-1/2 items-center justify-center bg-inapp-chrome text-[13px] font-medium tracking-[-0.35px] text-inapp-chrome-foreground`}
-          >
-            every-foods.com
-          </div>
-          <Status
-            clock="text-inapp-chrome-foreground"
-            icons="/inapp/status.svg"
-            compact={compact}
-          />
+          <Status clock="text-inapp-chrome-foreground" icons="/inapp/status.svg" compact={compact} />
         </>
       ) : (
-        <div className={`${bar} bottom-0 ${compact ? "h-[55px]" : "h-[89px]"}`}>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            alt=""
-            src={sprite}
-            className={`absolute left-0 h-[911px] w-[420px] max-w-none ${compact ? "top-[-833px]" : "top-[-819px]"}`}
-          />
+        <div className="absolute bottom-0 left-0">
+          <InstagramBottomBar compact={compact} />
         </div>
       )}
+    </div>
+  );
+}
+
+/** Instagram's bars are drawn this wide; scale them to the screen. */
+export const INSTAGRAM_WIDTH = 420;
+/** How tall its top bar is, under the status bar, and its toolbar, with and without the home indicator's strip. */
+export const INSTAGRAM_TOP = 57;
+export const INSTAGRAM_BOTTOM = 89;
+export const INSTAGRAM_BOTTOM_COMPACT = 55;
+
+const round = "absolute grid size-[44px] place-items-center rounded-[var(--r-full)] bg-inapp-chrome-button text-inapp-chrome-foreground";
+const line = { fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
+
+/** Close, the address with its lock and "Instagram" under it, and more. */
+export function InstagramTopBar() {
+  return (
+    <div style={{ width: INSTAGRAM_WIDTH, height: INSTAGRAM_TOP }} className="relative bg-inapp-chrome font-sans">
+      <span className={`${round} left-[16px] top-[8px]`}>
+        <svg viewBox="0 0 24 24" className="size-[20px]" {...line}>
+          <path d="M5 5l14 14M19 5L5 19" />
+        </svg>
+      </span>
+      <div className="absolute inset-x-[72px] top-[9px] flex flex-col items-center">
+        <span className="flex h-[20px] items-center gap-[4px] text-[14px] font-semibold tracking-[-0.2px] text-inapp-chrome-foreground">
+          <svg viewBox="0 0 12 14" className="h-[12px] w-[10px]" fill="currentColor" aria-hidden>
+            <path d="M3 6V4a3 3 0 0 1 6 0v2h.5A1.5 1.5 0 0 1 11 7.5v5A1.5 1.5 0 0 1 9.5 14h-7A1.5 1.5 0 0 1 1 12.5v-5A1.5 1.5 0 0 1 2.5 6H3Zm1.5 0h3V4a1.5 1.5 0 0 0-3 0v2Z" />
+          </svg>
+          every-foods.com
+        </span>
+        <span className="h-[18px] text-[12px] leading-[18px] text-inapp-chrome-muted">Instagram</span>
+      </div>
+      <span className={`${round} right-[16px] top-[8px]`}>
+        <svg viewBox="0 0 24 24" className="size-[20px]" fill="currentColor">
+          <circle cx="6" cy="12" r="1.6" />
+          <circle cx="12" cy="12" r="1.6" />
+          <circle cx="18" cy="12" r="1.6" />
+        </svg>
+      </span>
+    </div>
+  );
+}
+
+/** Back and forward (nothing to go to yet), share, the speed of the page, and reload. */
+export function InstagramBottomBar({ compact }: { compact: boolean }) {
+  const button = "grid size-[48px] place-items-center rounded-[var(--r-full)] bg-inapp-chrome-button";
+  return (
+    <div
+      style={{ width: INSTAGRAM_WIDTH, height: compact ? INSTAGRAM_BOTTOM_COMPACT : INSTAGRAM_BOTTOM }}
+      className={`flex items-start justify-between bg-inapp-chrome px-[19.5px] text-inapp-chrome-foreground ${compact ? "pt-[4px]" : "pt-[13px]"}`}
+    >
+      <span className={`${button} text-inapp-chrome-dim`}>
+        <svg viewBox="0 0 24 24" className="size-[22px]" {...line}>
+          <path d="M15 5l-7 7 7 7" />
+        </svg>
+      </span>
+      <span className={`${button} text-inapp-chrome-dim opacity-60`}>
+        <svg viewBox="0 0 24 24" className="size-[22px]" {...line}>
+          <path d="M9 5l7 7-7 7" />
+        </svg>
+      </span>
+      <span className={button}>
+        <svg viewBox="0 0 24 24" className="size-[22px]" {...line}>
+          <path d="M21 4L3 10.5l7 2.5 2.5 7L21 4ZM10 13l4-4" />
+        </svg>
+      </span>
+      <span className={button}>
+        <svg viewBox="0 0 24 24" className="size-[22px]" {...line}>
+          <path d="M12 4a8 8 0 1 0 8 8" strokeDasharray="2 3" />
+          <path d="M12 4a8 8 0 0 1 8 8M12 12l4-4" />
+        </svg>
+      </span>
+      <span className={button}>
+        <svg viewBox="0 0 24 24" className="size-[22px]" {...line}>
+          <path d="M5 12a7 7 0 1 0 2.1-5" />
+          <path d="M5 4v4h4" />
+        </svg>
+      </span>
     </div>
   );
 }
