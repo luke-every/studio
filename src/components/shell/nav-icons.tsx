@@ -155,6 +155,15 @@ export function ChevronDownIcon(props: IconProps) {
   );
 }
 
+/** Up and down: a row that opens a menu of its own. */
+export function ChevronUpDownIcon(props: IconProps) {
+  return (
+    <Frame {...props}>
+      <path d="m5 6 3-3 3 3M5 10l3 3 3-3" />
+    </Frame>
+  );
+}
+
 export function ChevronRightIcon(props: IconProps) {
   return (
     <Frame {...props}>

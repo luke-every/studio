@@ -2,7 +2,7 @@
 
 import { trackPage } from "@/lib/came-from";
 import { usePathname } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 
 import { RouteTransition } from "@/components/motion";
 import { useStudioData, useStudioStatus, useStudioActions } from "@/lib/data/studio-store";
@@ -27,7 +27,6 @@ export function AppShell({ children }: { children: ReactNode }) {
   const { error } = useStudioStatus();
   const { dismissError } = useStudioActions();
   const { ready, current } = useUser();
-  const [switching, setSwitching] = useState(false);
   const feed = useActivity();
   const pathname = usePathname();
   // Where a click is going, from the click on: the frame is already that page's, with its skeleton, until the page is there.
@@ -52,10 +51,10 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="flex min-h-dvh">
-      {side ? <Sidebar teams={teams} unread={feed.unread} actions={actions} onSwitchUser={() => setSwitching(true)} /> : null}
+      {side ? <Sidebar teams={teams} unread={feed.unread} actions={actions} /> : null}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        {bare ? null : <TopNav feed={feed} actions={actions} onSwitchUser={() => setSwitching(true)} hiddenOnDesktop={side} />}
+        {bare ? null : <TopNav feed={feed} actions={actions} hiddenOnDesktop={side} />}
 
         {error ? (
           <button
@@ -79,7 +78,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       </div>
 
       {dialogs}
-      <UserPicker open={ready && (current === null || switching)} onClose={() => setSwitching(false)} />
+      <UserPicker open={ready && current === null} onClose={() => undefined} />
     </div>
   );
 }

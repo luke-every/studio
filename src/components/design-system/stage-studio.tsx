@@ -135,7 +135,7 @@ export const STUDIO_STAGE: StageEntry[] = [
     ),
   },
   { id: "notifications-menu", props: {}, render: () => <Studio><Notifications /></Studio> },
-  { id: "user-menu", props: {}, render: () => <Studio><Room><UserMenu onSwitch={() => undefined} onSetup={() => undefined} onSettings={() => undefined} onEditProfile={() => undefined} /></Room></Studio> },
+  { id: "user-menu", props: {}, render: () => <Studio><Room><UserMenu onSettings={() => undefined} /></Room></Studio> },
   { id: "team-menu", props: {}, render: () => <Studio><Room><TeamMenu /></Room></Studio> },
   { id: "shared-docs-menu", props: {}, render: () => <Studio><Room><SharedDocsMenu links={{ notion: "https://notion.so", figma: "https://figma.com", github: "https://github.com" }} /></Room></Studio> },
   { id: "rename-dialog", props: {}, render: () => <Studio><Dialog label="Rename">{(close) => <RenameDialog prototype={PROTOTYPE} onClose={close} />}</Dialog></Studio> },

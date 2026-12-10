@@ -23,7 +23,7 @@ export function ShellSkeleton() {
 
   return (
     <div className="flex min-h-dvh">
-      {side ? <Sidebar teams={null} unread={0} actions={noActions} onSwitchUser={nothing} /> : null}
+      {side ? <Sidebar teams={null} unread={0} actions={noActions} /> : null}
       <div className="flex min-w-0 flex-1 flex-col">
         {bare ? null : (
           <header className={`${side ? "lg:hidden " : ""}sticky top-0 z-[var(--z-sticky)] bg-background`}>

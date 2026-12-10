@@ -23,7 +23,7 @@ import { UserMenu } from "./user-menu";
  * top of the window while the page scrolls under it. Search is a button that
  * opens a floating search over the page.
  */
-export function TopNav({ feed, actions, onSwitchUser, hiddenOnDesktop = false }: { feed: ActivityFeed; actions: ShellActions; onSwitchUser: () => void; hiddenOnDesktop?: boolean }) {
+export function TopNav({ feed, actions, hiddenOnDesktop = false }: { feed: ActivityFeed; actions: ShellActions; hiddenOnDesktop?: boolean }) {
   const pathname = usePathname();
   const atHome = pathname === "/" || pathname === "/pulse" || pathname === "/storybook" || pathname === "/design-qa" || pathname === "/components";
   const onPrototype = pathname.startsWith("/prototypes/");
@@ -62,7 +62,7 @@ export function TopNav({ feed, actions, onSwitchUser, hiddenOnDesktop = false }:
             <SearchIcon className="size-[1.125rem]" />
           </IconButton>
           <NotificationsMenu feed={feed} />
-          <UserMenu onSwitch={onSwitchUser} onSetup={actions.setup} onSettings={actions.settings} onEditProfile={actions.profile} />
+          <UserMenu onSettings={actions.settings} />
         </nav>
       </div>
 

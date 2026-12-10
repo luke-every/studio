@@ -9,7 +9,7 @@ import { useStarts } from "@/lib/terminal";
 import { useUser } from "@/lib/use-user";
 
 import { Logo } from "./logo";
-import { ArchiveIcon, BellIcon, CheckCircleIcon, HomeIcon, PlusIcon, ReviewIcon, SearchIcon, SidebarIcon } from "./nav-icons";
+import { ArchiveIcon, BellIcon, CheckCircleIcon, ChevronUpDownIcon, HomeIcon, PlusIcon, ReviewIcon, SearchIcon, SidebarIcon } from "./nav-icons";
 import { groupRows } from "@/lib/collaborate";
 import { useCollaborate } from "@/lib/use-collaborate";
 
@@ -88,6 +88,7 @@ export function SidebarItem({
   active = false,
   badge,
   noTip = false,
+  trailing,
   ...aria
 }: {
   icon: ReactNode;
@@ -98,6 +99,8 @@ export function SidebarItem({
   badge?: ReactNode;
   /** While the row's own menu is open, which would sit under the label. */
   noTip?: boolean;
+  /** At the row's far end, fading with the label when the nav is collapsed: the user row's up-and-down. */
+  trailing?: ReactNode;
 } & Pick<ButtonHTMLAttributes<HTMLButtonElement>, "aria-haspopup" | "aria-expanded" | "disabled">) {
   const collapsed = useContext(Collapsed);
   const classes = `flex h-8 w-full items-center gap-3 rounded-[var(--r-control)] px-3 text-left text-14 transition-colors duration-[var(--dur-instant)] hover:bg-surface-hover disabled:pointer-events-none disabled:opacity-40 ${active ? "bg-surface-hover text-foreground" : "text-foreground-muted hover:text-foreground"}`;
@@ -108,6 +111,7 @@ export function SidebarItem({
         {badge ? <span className="absolute -right-2 -top-2">{badge}</span> : null}
       </span>
       <span className="min-w-0 flex-1 truncate whitespace-nowrap transition-opacity duration-[var(--dur-standard)] group-data-[collapsed]/side:opacity-0">{label}</span>
+      {trailing ? <span className="shrink-0 transition-opacity duration-[var(--dur-standard)] group-data-[collapsed]/side:opacity-0">{trailing}</span> : null}
     </>
   );
   const common = { className: `peer ${classes}`, "aria-label": label };
@@ -158,13 +162,11 @@ export function Sidebar({
   teams,
   unread,
   actions,
-  onSwitchUser,
 }: {
   /** Null until the studio's data has arrived: the frame is on screen before it, with the teams' places held. */
   teams: { slug: string; name: string; archived?: boolean }[] | null;
   unread: number;
   actions: ShellActions;
-  onSwitchUser: () => void;
 }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -247,14 +249,13 @@ export function Sidebar({
         <div className="flex flex-col gap-0.5">
           <SidebarItem icon={<ArchiveIcon />} label="Archive" href="/archive" active={pathname === "/archive"} />
           <UserMenu
-            onSwitch={onSwitchUser}
-            onSetup={actions.setup}
             onSettings={() => router.push("/settings")}
-            onEditProfile={actions.profile}
+            beside={collapsed}
             trigger={({ open, toggle: toggleMenu }) => (
               <SidebarItem
                 icon={<UserAvatar name={name} className="size-5" />}
                 label={name || "Guest"}
+                trailing={<ChevronUpDownIcon className="text-foreground-subtle" />}
                 onClick={toggleMenu}
                 aria-haspopup="menu"
                 aria-expanded={open}
