@@ -2489,22 +2489,25 @@ export function FlowCanvas({
 
     const linkId = one && isFlow(one) ? one.id : keys.length === 1 && !held.length && pieceByKey(keys[0])?.kind === "state" ? pieceByKey(keys[0])!.id : undefined;
     const noteKey = !viewOnly && keys.length === 1 && !held.length && pieceByKey(keys[0])?.kind === "state" ? keys[0] : undefined;
-    // One screen or one frame, on a working copy: it can be the prototype's thumbnail.
-    const thumbKey = keys.length === 1 && !held.length && (copyOf.has(keys[0]) || pieceByKey(keys[0])?.kind === "state") ? keys[0] : undefined;
-    const thumbRect = !recordable || viewOnly || !cloud ? undefined : thumbKey ? (() => {
+    // One screen or one frame, on the working copy (v0.0, on this Mac): it can be the prototype's thumbnail. A prototype's own screen isn't one of the
+    // layers `layersSelected` counts, so the screen pressed is read as it is selected.
+    const pressed = selectedNow.current;
+    const thumbKey = held.length ? undefined : keys.length === 1 ? keys[0] : !keys.length && pressed && copyOf.has(pressed) ? pressed : undefined;
+    const thumbRect = !recordable || viewOnly || cloud?.version !== "v0.0" ? undefined : thumbKey ? (() => {
       const piece = pieceByKey(thumbKey);
       return { ...at(thumbKey), width: piece ? piece.width * SCREEN_SCALE : widthOf(thumbKey), height: piece ? piece.height * SCREEN_SCALE : heightOf(thumbKey) };
     })() : one && !one.shape && !one.section ? { x: one.x, y: one.y, width: one.width, height: one.height } : undefined;
     const link: MenuItem[] = [
       ...(linkId ? [{ label: "Copy link", run: () => copyDeepLink(linkId) }] : []),
       ...(noteKey ? [{ label: pieceByKey(noteKey)?.story ? "Edit note" : "Add note", run: () => setNoting(noteKey) }] : []),
-      ...(thumbRect ? [{ label: "Set as thumbnail", run: () => void setThumbnail(thumbRect) }] : []),
     ];
+    // Rarely wanted, so low in the menu: its own section, above what is shown.
+    const thumb: MenuItem[] = thumbRect ? [{ label: "Set as thumbnail", run: () => void setThumbnail(thumbRect) }] : [];
 
     const flowScreen = keys.length === 1 && !held.length && isFlowScreen(keys[0]) ? keys[0] : undefined;
     if (flowScreen) {
       // A flow's screen is not shaped or moved: its menu is only what can be done with it.
-      sections.push([...link, ...(viewOnly ? [] : [{ label: usingId === flowScreen ? "Stop interacting" : "Interact", keys: "⌘I", run: () => void toggleUsing.current() }])], view);
+      sections.push([...link, ...(viewOnly ? [] : [{ label: usingId === flowScreen ? "Stop interacting" : "Interact", keys: "⌘I", run: () => void toggleUsing.current() }])], thumb, view);
     } else if (one && isFlow(one)) {
       // A flow is changed in its viewer, not shaped like a section: its menu is only what can be done with it.
       sections.push([...link, ...(viewOnly ? [] : [{ label: "Play flow", run: () => playFlow(one) }, { label: "Open in viewer", run: () => setViewing({ at: Date.now(), section: one }) }])], view);
@@ -2552,6 +2555,7 @@ export function FlowCanvas({
           { label: first?.hidden ? "Show" : "Hide", keys: "⇧⌘H", run: () => flipSelected("hidden"), off: !anySelected },
           { label: first?.locked ? "Unlock" : "Lock", keys: "⇧⌘L", run: () => flipSelected("locked"), off: !anySelected },
         ],
+        thumb,
         [{ label: "Delete", keys: "⌫", run: deleteSelected, off: !anySelected, danger: true }],
         view,
       );
