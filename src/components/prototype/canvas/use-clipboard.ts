@@ -82,9 +82,15 @@ export function useClipboard({ at, box: boxRef, bunch, camera, childrenOf, cloud
     const frameIds = new Map(data.frames.map((one) => [one.id, rand("frame")]));
     const madeFrames = data.frames.map((one) => ({ ...one, id: frameIds.get(one.id)!, parent: one.parent && frameIds.has(one.parent) ? frameIds.get(one.parent) : rehome ? undefined : one.parent, x: one.x + dx, y: one.y + dy }));
     const made = data.pieces.map(({ piece, offset }) => {
-      const spot = { x: offset.x + dx, y: offset.y + dy };
+      let spot = { x: offset.x + dx, y: offset.y + dy };
       const inOwn = piece.parent ? frameIds.get(piece.parent) : undefined;
-      const parent = inOwn ?? (rehome ? frameAt(spot.x + (piece.width * SCREEN_SCALE) / 2, spot.y + LABEL_HEIGHT + (piece.height * SCREEN_SCALE) / 2) : piece.parent);
+      let parent = inOwn ?? (rehome ? frameAt(spot.x + (piece.width * SCREEN_SCALE) / 2, spot.y + LABEL_HEIGHT + (piece.height * SCREEN_SCALE) / 2) : piece.parent);
+      // A component's set holds its own variants and nothing else (a copy of one is an instance): what would land in one goes beside it, as in Figma.
+      const set = parent ? shapes.find((one) => one.id === parent && one.set) : undefined;
+      if (set) {
+        parent = set.parent;
+        spot = { x: set.x + set.width + DUPLICATE_GAP, y: set.y - LABEL_HEIGHT };
+      }
       return { piece: { ...piece, id: rand("piece"), props: { ...piece.props }, parent, ...(isMaster(piece) ? { instance: true, label: piece.component ?? piece.label } : {}) }, spot, own: !!inOwn };
     });
     setPieces((now) => [...now, ...made.map((one) => one.piece)]);

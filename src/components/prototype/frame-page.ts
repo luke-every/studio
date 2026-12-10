@@ -140,11 +140,13 @@ export function paintFrames(frames: HTMLIFrameElement[], edits: Edit[], brush: R
   const forPage = (scope: string | undefined, width = Infinity) => edits.filter((edit) => edit.page === scope && !(edit.kind === "style" && width < showsFrom(edit.at)));
   // A copy of a component made on the canvas is that component's page (its stage says which): its edits are drawn on it at once, not only once its code has them.
   const docs: Document[] = [];
+  // Put back once, then each is drawn with its own edits: painting one (`paint` puts back everything drawn before) would undo the others.
+  brush.clear();
   for (const copy of copies) {
     const page = copy.querySelector?.("[data-stage][data-studio-page]")?.getAttribute("data-studio-page");
     if (page) {
       const mine = forPage(page);
-      brush.paint([copy], mine);
+      brush.keep([copy], mine);
       // Its box on the canvas and the outline of what is picked in it are measured again now, on the frame it is drawn, whatever the edit changed (padding, margins, words).
       (copy.body as Element | null)?.dispatchEvent(new Event("studio:painted"));
       // TEMPORARY trace: what the draw did to each element it was for.
@@ -162,7 +164,7 @@ export function paintFrames(frames: HTMLIFrameElement[], edits: Edit[], brush: R
     if (doc) {
       if (doc.body) dragNote(doc, mine.some((edit) => edit.kind === "move"));
       if (doc.body && !scope) docs.push(doc);
-      else if (doc.body) brush.paint([doc], mine);
+      else if (doc.body) brush.keep([doc], mine);
     } else if (frame.contentWindow) {
       const link = linkOf(frame.contentWindow);
       // A swapped picture is a file in the studio, which that page can't open: it is sent the picture itself (a data address), for those edits that use one.
@@ -171,7 +173,7 @@ export function paintFrames(frames: HTMLIFrameElement[], edits: Edit[], brush: R
       send(frame.contentWindow, link, { type: "studio:edits:paint", edits: link.edits, pictures: link.pictures });
     }
   }
-  brush.paint(docs, forPage(undefined));
+  brush.keep(docs, forPage(undefined));
 }
 
 /**

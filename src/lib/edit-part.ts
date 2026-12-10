@@ -623,7 +623,8 @@ export function painter(picture?: (src: string) => string | undefined) {
     preview(docs, edits);
   };
 
-  const paint = (docs: Document[], edits: Edit[]) => {
+  // Everything drawn before is put back as the page had it.
+  const clear = () => {
     for (const [element, original] of originals) {
       if (original.style === null) element.removeAttribute("style");
       else element.setAttribute("style", original.style);
@@ -635,8 +636,11 @@ export function painter(picture?: (src: string) => string | undefined) {
     }
     originals.clear();
     left.clear();
+  };
+  const paint = (docs: Document[], edits: Edit[]) => {
+    clear();
     keep(docs, edits);
   };
 
-  return { paint, keep };
+  return { paint, keep, clear };
 }

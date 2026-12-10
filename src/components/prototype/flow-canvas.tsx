@@ -1926,7 +1926,10 @@ export function FlowCanvas({
     setPulling(null);
     if (!made) return;
     const [width, height] = [Math.round(frame.width / SCREEN_SCALE), Math.round(frame.height / SCREEN_SCALE)];
-    const piece: Piece = { id: newId(), story: made.id, label: made.label, component: made.label, fork: made.label, made: true, props: {}, width, height, dropped: { width, height }, ...(frame.parent ? { parent: frame.parent } : {}) };
+    // Not into another component's set (only its own variants are in one): beside it, in what holds the set.
+    const inSet = shapes.find((one) => one.id === frame.parent && one.set);
+    const home = inSet ? inSet.parent : frame.parent;
+    const piece: Piece = { id: newId(), story: made.id, label: made.label, component: made.label, fork: made.label, made: true, props: {}, width, height, dropped: { width, height }, ...(home ? { parent: home } : {}) };
     // What was in the frame is in the code now: the frame goes, and everything in it, however deep.
     const gone = new Set([frame.id]);
     for (let grew = true; grew; ) {
