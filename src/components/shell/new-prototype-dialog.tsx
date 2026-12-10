@@ -15,7 +15,7 @@ import { TERMINAL_HOST, type Area, type Starts } from "@/lib/terminal";
 
 /**
  * What making a prototype goes through, in order: each is a stage of the /newprototype script, which says which it is at (`STEP: install`,
- * relayed by the helper). The last is this page's own: the studio reads its list again and opens the new prototype.
+ * relayed by the helper). Once it is done every one is ticked, while the new prototype's page loads.
  */
 const STEPS = [
   { id: "templates", label: "Getting the latest templates" },
@@ -23,7 +23,6 @@ const STEPS = [
   { id: "copy", label: "Copying the template" },
   { id: "install", label: "Installing packages" },
   { id: "start", label: "Starting the prototype" },
-  { id: "open", label: "Opening it in the studio" },
 ];
 
 /**
@@ -229,7 +228,7 @@ export function NewPrototypeDialog({ starts, onClose }: { starts: Starts; onClos
     >
       <ol className="flex w-full max-w-64 flex-col gap-3 text-left text-14">
         {STEPS.map((item, index) => {
-          const at = done ? STEPS.length - 1 : Math.max(0, STEPS.findIndex((each) => each.id === progress));
+          const at = done ? STEPS.length : Math.max(0, STEPS.findIndex((each) => each.id === progress));
           const state = index < at ? "done" : index > at ? "later" : problem ? "failed" : "now";
           return (
             <li key={item.id} aria-current={state === "now" ? "step" : undefined} className={`flex items-center gap-3 ${state === "later" ? "text-foreground-subtle" : state === "failed" ? "text-destructive" : ""}`}>
