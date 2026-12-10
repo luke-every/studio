@@ -86,3 +86,11 @@ assert.equal(run("p-4", { "padding-top": "16px" }), "p-4", "the same value chang
 assert.equal(run("-mx-2 lg:px-6", { "margin-left": "0px" }), "-mr-2 lg:px-6 ml-0", "a negative margin splits; another breakpoint's class is left alone");
 assert.equal(run("px-6 bg-white", { "padding-left": "24px", "padding-right": "24px" }), "px-6 bg-white");
 console.log("padding sides: ok");
+
+// A layer that names a token (what the canvas's colour pickers store) is written as that token's class, not matched back from a colour; a stale name is refused.
+const greys = [{ name: "light-grey-2", value: "#f2f2f2" }, { name: "light-grey-3", value: "#f2f2f2" }];
+const named = frameMarkup({ ...card, fill: "var(--color-light-grey-2)" }, { frames: [card], pieces: [], boxOf: () => undefined, scale, ctx: { colours: greys } });
+assert.match(named, /\bbg-light-grey-2\b/, named);
+assert.doesNotMatch(named, /light-grey-3/, "two tokens with one colour: the one named is the one written");
+assert.ok("why" in restyle(["flex"], { "background-color": "var(--color-gone)" }, { colours: greys }), "a token the design system no longer has isn't written");
+console.log("token references: ok");

@@ -30,10 +30,15 @@ const slugOfPage = () => (window.location.pathname.startsWith("/design-system") 
 
 // The design system's colours, asked for once per prototype and kept.
 const known = new Map<string, Promise<Token[]>>();
+// A prototype's own colours are named by reference (`var(--color-light-grey-2)`), not by the colour they come to: the canvas defines those variables from this same list (see
+// `tokenVariables`), so a layer drawn on it follows the token, and what is written to code names the token itself. The studio's own tokens already carry theirs.
 export const designColours = (slug: string) => {
-  if (!known.has(slug)) known.set(slug, designTokensOf(slug).then((result) => (result.ok ? result.value : [])));
+  if (!known.has(slug)) known.set(slug, designTokensOf(slug).then((result) => (result.ok ? (result.value as { name: string; value: string; css?: string }[]) : []).map((one): Token => ({ ...one, css: one.css ?? `var(--color-${one.name})` }))));
   return known.get(slug)!;
 };
+
+/** The variables a canvas defines so its layers can name a prototype's colours: `--color-<name>` for each, set on its root. */
+export const tokenVariables = (tokens: Token[]) => Object.fromEntries(tokens.filter((one) => one.css === `var(--color-${one.name})`).map((one) => [`--color-${one.name}`, one.value]));
 
 const readLocal = (): Token[] => {
   try {

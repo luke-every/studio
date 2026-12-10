@@ -7,7 +7,7 @@ import { dataUrlOf, encodeImage } from "@/lib/image";
 import { copiedFill } from "@/lib/canvas-clipboard";
 import { fillsOf, readCanvas, STICKY_COLORS, writeCanvas, type CanvasFrame, type CanvasPage, type CanvasShape, type ExportSetting, type Offsets, type Piece } from "@/lib/canvas-saved";
 import { frameMarkup } from "@/lib/frame-code";
-import { designColours } from "@/components/prototype/colour-picker";
+import { designColours, tokenVariables } from "@/components/prototype/colour-picker";
 import { COMPONENT_DRAG_TYPE } from "./components-panel";
 import { expectCopy, giveUpCopy, hasStyledCopy, readThroughBridge, seedCopy } from "@/lib/screen-copies";
 import type { Snapshot } from "@/lib/dom-snapshot";
@@ -2007,6 +2007,15 @@ export function FlowCanvas({
   };
   // Deleting a component's set deletes the component, as in Figma: asked first, then its folder goes to the Trash and its drawings and instances from the canvas.
   const [deletingSet, setDeletingSet] = useState<CanvasFrame | null>(null);
+  // The prototype's colours, defined on the canvas as variables so a layer drawn on it names a token and follows it (see `tokenVariables`).
+  const [colourVars, setColourVars] = useState<Record<string, string>>({});
+  useEffect(() => {
+    let stale = false;
+    if (cloud?.slug) void designColours(cloud.slug).then((tokens) => !stale && setColourVars(tokenVariables(tokens)));
+    return () => {
+      stale = true;
+    };
+  }, [cloud?.slug]);
   const deleteComponent = async (frame: CanvasFrame) => {
     if (!frame.set || !cloud?.slug) return "This canvas isn't a project's, so there's nothing to delete.";
     const done = await deleteMade(cloud.slug, frame.set);
@@ -3207,7 +3216,7 @@ export function FlowCanvas({
         openMenu(event, {});
       }}
       // Placing a comment or a note: the pointer says so, over everything, as it does while panning.
-      style={{ ...(placing && !panning ? { cursor: comments?.noting ? NOTE_CURSOR : COMMENT_CURSOR } : {}), background: page && !page.hidden ? `color-mix(in srgb, ${page.color} ${Math.round((page.opacity ?? 1) * 100)}%, transparent)` : undefined }}
+      style={{ ...colourVars, ...(placing && !panning ? { cursor: comments?.noting ? NOTE_CURSOR : COMMENT_CURSOR } : {}), background: page && !page.hidden ? `color-mix(in srgb, ${page.color} ${Math.round((page.opacity ?? 1) * 100)}%, transparent)` : undefined }}
       className={`absolute inset-0 touch-none overflow-hidden data-[pressed]:select-none ${panning ? "cursor-grab active:cursor-grabbing [&_*]:!cursor-[inherit]" : placing ? "[&_*:not([data-ui],[data-ui]_*)]:!cursor-[inherit]" : ""}`}
     >
       {perfOn() ? (
