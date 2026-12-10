@@ -34,7 +34,7 @@ export const useCleanupShown = () =>
 const HOLD_MS = 1800;
 const FADE_MS = 600;
 /** How long a page is given to draw the element (it may be arriving, or opening something) before it is said not to be there. */
-const WAIT_MS = 4000;
+const WAIT_MS = 15000;
 
 /**
  * Takes the prototype to what is chosen and rings it, then lets the ring fade. The prototype is usually another address (a running one), which can't be reached into: it

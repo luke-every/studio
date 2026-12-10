@@ -6,7 +6,7 @@ import { MotionModal } from "@/components/motion";
 import { CloseIcon } from "@/components/shell/nav-icons";
 import { Button, IconButton } from "@/components/ui/button";
 import type { Finding, Kind } from "@/lib/cleanup-scan";
-import { applyCleanupFixes, keepCleanup, scanCleanup, stepWritten } from "@/lib/registry/actions";
+import { applyCleanupFixes, findCleanupPage, keepCleanup, scanCleanup, stepWritten } from "@/lib/registry/actions";
 import { useDevice, useFit, useZoom } from "@/lib/use-device";
 
 import { CleanupLayer, showCleanupLoc, useCleanupShown } from "./cleanup-highlight";
@@ -71,11 +71,26 @@ export function CleanupModal({ slug, url, onClose }: { slug: string; /** The run
   const selected = order.find((one) => one.id === selectedId) ?? null;
   const sure = order.filter((one) => one.tier === "auto");
 
-  // What is chosen is shown in the prototype; leaving lets it go.
+  // What is chosen is shown in the prototype: first the page that draws it is found and opened, then the element is rung. Leaving lets it go.
+  const [page, setPage] = useState<{ loc: string; route: string | null } | null>(null);
+  const want = selected?.element ?? null;
   useEffect(() => {
-    showCleanupLoc(selected?.element ?? null);
-  }, [selected?.element]);
+    showCleanupLoc(null);
+    if (!want) return undefined;
+    let stale = false;
+    void findCleanupPage(slug, want).then((result) => {
+      if (stale) return;
+      setPage({ loc: want, route: result.ok ? result.value : null });
+      if (result.ok && result.value) showCleanupLoc(want);
+    });
+    return () => {
+      stale = true;
+    };
+  }, [want, slug]);
   useEffect(() => () => showCleanupLoc(null), []);
+  const looking = !!want && page?.loc !== want;
+  const route = page?.route && page.route !== "/" ? page.route : null;
+  const address = route ? `${url}${url.includes("?") ? "&" : "?"}go=${encodeURIComponent(route)}` : url;
 
   const run = async (work: () => Promise<string | null>) => {
     setBusy(true);
@@ -189,11 +204,20 @@ export function CleanupModal({ slug, url, onClose }: { slug: string; /** The run
                       {one.id === selectedId && selected ? (
                         <div className="flex flex-col gap-3 px-4 pb-4">
                           <p className="text-12 text-foreground-muted">{selected.why}</p>
-                          {!selected.element ? (
-                            <p className="text-12 text-foreground-subtle">It is in a class map, not on one element.</p>
-                          ) : !shown.found ? (
-                            <p className="text-12 text-foreground-subtle">Not showing in the prototype right now: it may be in something that is closed.</p>
-                          ) : null}
+                          <p className="rounded-[var(--r-md)] bg-surface-inset px-3 py-2 text-12 text-foreground-muted [overflow-wrap:anywhere]">
+                            {selected.context.split(selected.token).flatMap((part, at) => (at === 0 ? [part] : [<mark key={at} className="rounded-[var(--r-sm)] bg-[var(--selection)] px-0.5 text-[var(--selection-foreground)]">{selected.token}</mark>, part]))}
+                          </p>
+                          <p className="text-12 text-foreground-subtle">
+                            {!selected.element
+                              ? "It is in a class map, not on one element."
+                              : looking
+                                ? "Finding it in the prototype"
+                                : !page?.route
+                                  ? "Not on any page as it first loads: it is in something that opens, or in code no page uses."
+                                  : !shown.found
+                                    ? "Opening the page"
+                                    : null}
+                          </p>
                           {selected.options.length ? (
                             <div role="radiogroup" aria-label="What it becomes" className="flex flex-col gap-1.5">
                               {selected.options.map((to, at) => (
@@ -261,7 +285,7 @@ export function CleanupModal({ slug, url, onClose }: { slug: string; /** The run
               <div className="relative shrink-0 overflow-hidden rounded-[var(--r-tile)] bg-surface" style={{ width: device.width * scale, height: device.height * scale }}>
                 <iframe
                   ref={frame}
-                  src={url}
+                  src={address}
                   title="Prototype"
                   className="absolute left-0 top-0 border-0"
                   style={{ width: device.width, height: device.height, transform: `scale(${scale})`, transformOrigin: "top left" }}

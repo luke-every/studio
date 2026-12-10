@@ -482,6 +482,10 @@ export async function buildHandoffPackage(slug: string, name: string) {
 export async function scanCleanup(slug: string) {
   return attempt(() => cleanup.scanPrototype(slug), []);
 }
+/** The page of the running prototype an element is on (see `pageOfElement`). */
+export async function findCleanupPage(slug: string, loc: string) {
+  return attempt(() => cleanup.pageOfElement(slug, loc), []);
+}
 export async function keepCleanup(slug: string, ids: string[]) {
   return attempt(() => cleanup.keepFindings(slug, ids), []);
 }
