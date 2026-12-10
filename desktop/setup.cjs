@@ -6,7 +6,7 @@
  *
  *   Git            Apple's developer tools, which Studio and every prototype use
  *   Claude Code    the Claude panel runs it; it asks for its own sign-in the first time the panel opens
-^ *   GitHub         first: a sign-in as yourself (GitHub's device flow): the content, the conventions and the website, and pushes in your name.
+ *   GitHub         first: a sign-in as yourself (GitHub's device flow): the content, the conventions and the website, and pushes in your name.
  *                  It is also who you are in the studio, and what fetches the settings a studio on a Mac shares with the deployed one
  *                  (src/app/skill/app).
  *                  Someone not yet let into the studio's repositories asks from here; whoever owns them allows it from the studio's
