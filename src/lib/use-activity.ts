@@ -25,6 +25,8 @@ export type Entry = {
   kind: "comment" | "reply" | "like" | "copy" | "review";
   text?: string;
   href: string;
+  /** Where its Review button goes, when it has one: copy opens its words to be read, as the workflow menu's Review X lines does. */
+  reviewHref?: string;
   /** Copy or a review still to be looked at: nothing handed in has been taken yet, or the review request is still open. Offers Review. */
   pending?: boolean;
 };
@@ -38,6 +40,7 @@ const entryOf = (item: Activity): Entry => ({
   kind: item.content ? "copy" : item.like ? "like" : item.reply ? "reply" : "comment",
   text: item.text,
   href: `/prototypes/${item.slug}?v=${item.version}${item.content ? "&content=1" : item.comment ? `&comment=${item.comment}` : ""}`,
+  ...(item.content ? { reviewHref: `/prototypes/${item.slug}?v=${item.version}&review-copy=${item.version}` } : {}),
 });
 
 const SEEN_KEY = "proto.activity-seen";

@@ -140,7 +140,7 @@ export function NotificationList({
                 {words ? <p className="mt-1 line-clamp-3 break-words text-12 text-foreground-muted">{words}</p> : null}
                 {needsReview ? (
                   <div className="relative mt-2">
-                    <IconButton variant="primary" size="sm" tooltip={false} onClick={() => go(lead.href)}>
+                    <IconButton variant="primary" size="sm" tooltip={false} onClick={() => go(lead.reviewHref ?? lead.href)}>
                       Review
                     </IconButton>
                   </div>

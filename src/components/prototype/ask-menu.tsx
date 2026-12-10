@@ -93,6 +93,26 @@ export function WorkflowProvider({ prototype, version, open, children }: { proto
   const { reviews, reload: reloadReviews } = useReviews(prototype.slug);
   const { requests: copies, reload: reloadCopies } = useCopyRequests(prototype.slug);
   const needsYou = (copies?.filter((request) => !request.closedAt && request.waiting).length ?? 0) + (reviews?.filter((review) => !review.closedAt && review.reviewers.some((one) => one.doneAt)).length ?? 0);
+  // A notification's Review (`?review-copy=v0.2`): once the copy requests are read, the words handed in on that version open to be read, as Review X lines
+  // does here. The instruction is taken out of the address so a reload doesn't open it again.
+  const [askedToRead, setAskedToRead] = useState<string | null>(null);
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const asked = url.searchParams.get("review-copy");
+    if (!asked) return;
+    url.searchParams.delete("review-copy");
+    window.history.replaceState(window.history.state, "", url);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- read from the address once the page is there
+    setAskedToRead(asked);
+  }, []);
+  useEffect(() => {
+    if (!askedToRead || !copies) return;
+    const onVersion = copies.filter((request) => request.version === askedToRead);
+    const request = onVersion.find((one) => !one.closedAt && one.waiting) ?? onVersion[0];
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- once the requests it waited for have been read
+    setAskedToRead(null);
+    setReading({ version: askedToRead, languages: request?.languages ?? [] });
+  }, [askedToRead, copies]);
   const [steps, setSteps] = useState<ProcessStep[] | null>(() => lastSteps.get(prototype.slug) ?? null);
   const loadSteps = useCallback(async () => {
     const result = await listSteps(prototype.slug);
