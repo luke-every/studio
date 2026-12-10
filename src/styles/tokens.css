@@ -143,7 +143,7 @@
   --content-width: 45rem;
   --dev-panel-width: 14rem;
   /* The canvas's properties card (top right) opens at its least and can be dragged out to its most. Mirrored for JS as PROPERTIES_MIN / PROPERTIES_MAX in flow-canvas.tsx. */
-  --properties-min-width: 250px;
+  --properties-min-width: 255px;
   --properties-max-width: 400px;
   /* The layers panel, docked on the left, is the same: its least is what its header needs, and it can be dragged out to its most. Mirrored for JS as LAYERS_MIN / LAYERS_MAX in flow-canvas.tsx. */
   --layers-min-width: 230px;

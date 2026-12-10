@@ -42,7 +42,7 @@ export function PanelTitle({ name, note, component = false, fork = false, action
   );
 }
 
-export function Section({ title, action, children, applied = true, onAdd }: { title: string; action?: ReactNode; children?: ReactNode; applied?: boolean; onAdd?: () => void }) {
+export function Section({ title, action, children, applied = true, onAdd, last = false }: { title: string; action?: ReactNode; children?: ReactNode; applied?: boolean; onAdd?: () => void; /** The panel's last section: no line under it, at the card's foot. */ last?: boolean }) {
   if (!applied) {
     return (
       <button
@@ -57,7 +57,7 @@ export function Section({ title, action, children, applied = true, onAdd }: { ti
     );
   }
   return (
-    <section className="flex flex-col border-b border-divider pb-3">
+    <section className={`flex flex-col pb-3 ${last ? "" : "border-b border-divider"}`}>
       <div className="flex h-10 items-center justify-between gap-2 px-4">
         <h3 className="text-11 font-medium text-foreground">{title}</h3>
         <div className="flex items-center gap-1">{action}</div>

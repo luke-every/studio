@@ -27,7 +27,8 @@ export function PagePanel({ page, onChange }: { page: CanvasPage | undefined; on
   };
 
   return (
-    <Section title="Page">
+    // Shown when nothing is selected, it is the last thing in the panel.
+    <Section title="Page" last>
       <ColorField
         label="Page colour"
         value={color}

@@ -14,7 +14,7 @@ export const SCREEN_SCALE = 0.5;
 export const EDGE_GRIP = 8;
 
 /** The properties card's width: where it opens, and the most it can be dragged to (mirrors `--properties-min-width` and `--properties-max-width` in tokens.css). Kept per browser. */
-export const PROPERTIES_MIN = 250;
+export const PROPERTIES_MIN = 255;
 
 export const PROPERTIES_MAX = 400;
 
