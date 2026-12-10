@@ -22,7 +22,7 @@ export function AboutSheet({ open, onClose, label, children, focus, lockScroll =
         aria-label={label}
         tabIndex={-1}
         onAnimationEnd={() => !open && setMounted(false)}
-        className={`${open ? "sheet-up" : "sheet-down pointer-events-none"} absolute inset-x-0 bottom-0 max-h-[85dvh] overflow-y-auto overscroll-contain rounded-t-[var(--r-xl)] border-t border-border bg-surface-elevated p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-8 shadow-[var(--elev-overlay)] outline-none`}
+        className={`${open ? "sheet-up" : "sheet-down pointer-events-none"} absolute inset-x-0 bottom-0 max-h-[90dvh] overflow-y-auto overscroll-contain rounded-t-[var(--r-xl)] border-t border-border bg-surface-elevated p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-8 shadow-[var(--elev-overlay)] outline-none`}
       >
         {children}
       </div>

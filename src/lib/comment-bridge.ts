@@ -12,6 +12,7 @@ import { rasterise } from "@/lib/raster";
 import { settlePage, snapshotOfDocument } from "@/lib/dom-snapshot";
 import { recordPage } from "@/lib/record-page";
 import { playSteps, type Step } from "@/lib/state-replay";
+import { watchHolds } from "@/lib/long-press";
 
 /**
  * Comments on, and edits to, a prototype the studio can't see into: a live version, running on its own dev server at
@@ -118,6 +119,8 @@ const ANYWAY_MS = 1000;
 
   let stop = () => {};
   let stopClip = () => {};
+  // Watching for a press and hold, for the studio on a phone (it opens its controls): said with where it was.
+  let stopHolds: (() => void) | null = null;
   // A flow being recorded in this page: what it reaches is told to the studio as it happens (see `record-page.ts`).
   let recorder: ReturnType<typeof recordPage> | null = null;
   window.addEventListener("message", (event) => {
@@ -129,6 +132,10 @@ const ANYWAY_MS = 1000;
       // Asked to load when it already has: the studio's page has started over (its code reloaded while this page stayed), so it is told again that this is here.
       case "studio:comments:load":
         tell({ type: "studio:comments:ready" });
+        return;
+      case "studio:comments:holds":
+        stopHolds?.();
+        stopHolds = data.on && document.head ? watchHolds(document, (x, y) => tell({ type: "studio:comments:held", x, y })) : null;
         return;
       case "studio:record:start":
         // Said again when the studio hears the bridge again, with the page still the same: the recording going is left as it is, or its first screen would be taken twice.

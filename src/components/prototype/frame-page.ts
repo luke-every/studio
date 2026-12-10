@@ -1,3 +1,4 @@
+import { watchHolds } from "@/lib/long-press";
 import { anchorAt, anchorOf, elementAt, ownedBy, revealAnchor, scrollAt, spotOf, WAIT_FOR, type Box, type Reach, type Spot } from "@/lib/anchor";
 import type { Anchor } from "@/lib/comments";
 import { describePart, facesFor, hideWords, hoverBox, partIn, reachFrom, type From, type Face, type painter, type Part, captureOf, type Capture } from "@/lib/edit-part";
@@ -325,6 +326,8 @@ type Link = {
   hiding: string | null;
   /** Told when the page is scrolled down or back up. */
   scrolled: ((down: boolean) => void) | null;
+  /** Told when the page is pressed and held. */
+  held: (() => void) | null;
   /** Told each screen a flow being recorded in the page reaches. The page is asked to start again when it loads again. */
   recording: ((state: Captured) => void) | null;
 };
@@ -368,6 +371,7 @@ function listen() {
         if (link.edits.length) send(win, link, { type: "studio:edits:paint", edits: link.edits, pictures: link.pictures });
         if (link.part) send(win, link, { type: "studio:edits:follow", selector: link.part.selector, components: link.part.plain ? [] : designSystem });
         if (link.recording) send(win, link, { type: "studio:record:start" });
+        if (link.held) send(win, link, { type: "studio:comments:holds", on: true });
         readyListeners.forEach((listener) => listener(win));
         if (link.hiding) send(win, link, { type: "studio:edits:hide", selector: link.hiding });
         for (const { ask } of link.waiting.values()) send(win, link, { type: "studio:comments:ask", ...ask });
@@ -382,6 +386,9 @@ function listen() {
       case "studio:comments:spots":
         if (event.origin !== link.origin || typeof data.spots !== "object" || !data.spots) return;
         link.spots = data.spots;
+        return;
+      case "studio:comments:held":
+        if (event.origin === link.origin) link.held?.();
         return;
       case "studio:comments:scrolled":
         if (event.origin === link.origin) link.scrolled?.(!!data.down);
@@ -400,7 +407,7 @@ function linkOf(win: Window) {
   listen();
   let link = links.get(win);
   if (!link) {
-    link = { origin: null, sent: "", wanted: {}, spots: {}, waiting: new Map(), edits: [], pictures: {}, part: null, hiding: null, scrolled: null, recording: null };
+    link = { origin: null, sent: "", wanted: {}, spots: {}, waiting: new Map(), edits: [], pictures: {}, part: null, hiding: null, scrolled: null, held: null, recording: null };
     links.set(win, link);
     // "*": the page's address isn't known until it answers, and this carries nothing. A page whose helper has already
     // said hello (before comments were wanted here) loads the bridge on this; one still loading says hello itself.
@@ -603,5 +610,24 @@ function across(frame: HTMLIFrameElement, plain = false): FramePage {
       void ask<boolean>({ what: "reveal", anchor }, WAIT_FOR * 2, false).then((found) => stopped || done(found));
       return () => void (stopped = true);
     },
+  };
+}
+
+/**
+ * Told when the page in a frame is pressed and held: listened for in the page itself on the studio's own address, through the bridge on
+ * another (a live version). Returns the way to stop.
+ */
+export function watchHeld(frame: HTMLIFrameElement, told: () => void) {
+  const doc = frame.contentDocument;
+  if (doc?.head) return watchHolds(doc, () => told());
+  const win = frame.contentWindow;
+  if (!win) return () => {};
+  const link = linkOf(win);
+  link.held = told;
+  send(win, link, { type: "studio:comments:holds", on: true });
+  return () => {
+    if (link.held !== told) return;
+    link.held = null;
+    send(win, link, { type: "studio:comments:holds", on: false });
   };
 }

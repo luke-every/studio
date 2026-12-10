@@ -50,7 +50,7 @@ import { ALWAYS_ON_SHARE_LINKS, CanvasIntro } from "@/components/prototype/canva
 import { EditLayer } from "@/components/prototype/edit-layer";
 import type { SourceEl } from "@/lib/handoff-clip";
 import type { Selection } from "@/lib/handoff-selection";
-import { followPart, scopeOf, setDesignSystem, watchScrolled } from "@/components/prototype/frame-page";
+import { followPart, scopeOf, setDesignSystem, watchHeld, watchScrolled } from "@/components/prototype/frame-page";
 import { useWritten } from "@/components/prototype/use-written";
 import { refreshCopies } from "@/lib/screen-copies";
 import { designSystemOf, sharedDesignSystem } from "@/lib/registry/actions";
@@ -156,6 +156,7 @@ export function PrototypeFrame({
   fullscreen,
   onFullscreen,
   bare = false,
+  onHold,
   noCanvas = false,
   alongside = null,
   afterComments,
@@ -268,6 +269,8 @@ export function PrototypeFrame({
   onFullscreen: (on: boolean) => void;
   /** Only the prototype is on screen: no toolbar, panels, pins or handles. Command-period turns it on and off. */
   bare?: boolean;
+  /** Told when the prototype is pressed and held (on a phone, where it opens the studio's controls). */
+  onHold?: () => void;
   /** Without the canvas: no button for it and no card announcing it (a prototype shown beside a document). */
   noCanvas?: boolean;
   /** A second copy of the prototype shown beside it (side by side, for comparing languages): the address it loads. Both are fitted to the room together and centred. */
@@ -1329,6 +1332,7 @@ export function PrototypeFrame({
               device={shown}
               inset={bars}
               onScrolled={setScrolledDown}
+              onHold={onHold}
               side="a"
               fill={fill}
               sizing={sizing || (sideMoving ? "device" : false)}
@@ -1661,6 +1665,7 @@ function FrameBody({
   device,
   inset,
   onScrolled,
+  onHold,
   fill,
   sizing,
   inspect,
@@ -1686,6 +1691,7 @@ function FrameBody({
   inset: { top: number; bottom: number } | null;
   /** Told whether the page has been scrolled down (and not back up since), for an app bar that shrinks. */
   onScrolled: (down: boolean) => void;
+  onHold?: () => void;
   /** Full screen: the prototype is the size of its frame, whatever that is at the moment, rather than a measured one. */
   fill: boolean;
   /** The device has just changed, or full screen has: the prototype is resized with its frame rather than at once. */
@@ -1848,6 +1854,17 @@ function FrameBody({
     told.current(false);
     return frame.current ? watchScrolled(frame.current, (down) => told.current(down)) : undefined;
   }, [documents]);
+
+  // A press and hold in the prototype, for whoever asked (a phone opens the studio's controls with it).
+  const heldRef = useRef(onHold);
+  useEffect(() => {
+    heldRef.current = onHold;
+  });
+  const holding = !!onHold;
+  useEffect(() => {
+    if (!holding || !frame.current) return undefined;
+    return watchHeld(frame.current, () => heldRef.current?.());
+  }, [documents, holding]);
 
   // Handlers live in a ref so a new pick doesn't tear the listeners down.
   const handlers = useRef(inspect);

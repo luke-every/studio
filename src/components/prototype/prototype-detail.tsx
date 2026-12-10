@@ -17,7 +17,9 @@ import { IconButton } from "@/components/ui/button";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 
 import { LanguageMenu } from "@/components/prototype/language-menu";
-import { PhoneHandle, usePhoneBars, type PhoneOpenedIn } from "@/components/prototype/phone-handle";
+import { PhoneBars, PhoneControls, usePhoneBars, type PhoneOpenedIn } from "@/components/prototype/phone-controls";
+import { PageHeading } from "@/components/share/page-heading";
+import { collaborators } from "@/lib/registry/select";
 import { setLanguage } from "@/lib/use-language";
 import { useLiveParam } from "@/components/prototype/use-live-param";
 import { ViewMenu } from "@/components/prototype/view-menu";
@@ -278,6 +280,8 @@ export function PrototypeDetail({ prototype }: { prototype: Prototype }) {
   // What it is opened in on that phone: the browser, or Instagram's bars drawn round it (the prototype laid out between them).
   const [openedIn, setOpenedIn] = useState<PhoneOpenedIn>("browser");
   const phoneBars = usePhoneBars(phone ? openedIn : "browser");
+  // Its controls, opened by pressing and holding the prototype.
+  const [phoneControls, setPhoneControls] = useState(false);
   const focus = focusChoice || showingFlow || bare || phone;
   // Full screen is the prototype alone: no bar, no controls, no pins. Command-period is the same without leaving the window.
   const hideAll = bare || focusChoice || phone;
@@ -528,6 +532,7 @@ export function PrototypeDetail({ prototype }: { prototype: Prototype }) {
           onListing={setListing}
           fullscreen={focus}
           bare={hideAll}
+          onHold={phone ? () => setPhoneControls(true) : undefined}
           onBare={(next) => {
             setBare(next);
             // Leaving the bare view (Escape, command-period) leaves full screen too, which hides the same things.
@@ -554,18 +559,42 @@ export function PrototypeDetail({ prototype }: { prototype: Prototype }) {
         />
         </WithWorkflow>
         {phone ? (
-          <PhoneHandle
-            title={`${prototype.name} · ${selected.live ? "Live" : selected.version}`}
-            onBack={goBack}
-            onReload={() => setReload((count) => count + 1)}
-            safariUrl={address}
-            openedIn={openedIn}
-            onOpenedIn={setOpenedIn}
-          >
-            {prototype.versions.length > 1 ? versionMenu : null}
-            {selected.live ? <LanguageMenu /> : null}
-            {options}
-          </PhoneHandle>
+          <>
+            <PhoneBars openedIn={openedIn} />
+            <PhoneControls
+              open={phoneControls}
+              onClose={() => setPhoneControls(false)}
+              label={`About ${prototype.name}`}
+              heading={
+                <PageHeading
+                  name={prototype.name}
+                  versionLabel={selected.live ? "Live" : selected.version}
+                  people={collaborators(prototype)}
+                  updatedAt={prototype.updatedAt}
+                />
+              }
+              onCloseProto={goBack}
+              onReload={() => setReload((count) => count + 1)}
+              safariUrl={address}
+              openedIn={openedIn}
+              onOpenedIn={setOpenedIn}
+              options={options}
+              optionsValue={variantsLabel}
+              languages={!!selected.live}
+              versions={
+                prototype.versions.length > 1
+                  ? {
+                      items: prototype.versions.map((one) => ({ id: one.id, label: one.live ? "Live" : one.version })),
+                      selected: selected.id,
+                      onSelect: (id) => {
+                        const next = prototype.versions.find((one) => one.id === id);
+                        if (next) choose(next);
+                      },
+                    }
+                  : undefined
+              }
+            />
+          </>
         ) : null}
         {deletingPage ? (
           <DialogForm

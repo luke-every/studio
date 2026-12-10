@@ -22,12 +22,14 @@ import { useDevice, useFit, useInApp, useZoom } from "@/lib/use-device";
 import { useUser } from "@/lib/use-user";
 
 import { AboutSheet } from "./about-sheet";
+import { PagedSheet, SheetRow, SheetRows } from "./paged-sheet";
 import { FindYourself } from "./find-yourself";
 import { ContentPanel, type ContentView } from "./content-panel";
 import { useDocComments } from "./doc-comments";
 import { sectionLink } from "@/lib/section-link";
 import { ThanksDialog } from "./thanks";
-import { AboutBody, AboutPanel } from "./about-panel";
+import { AboutBody, AboutPanel, PrototypeControls } from "./about-panel";
+import { PageHeading } from "./page-heading";
 import { useDocStage } from "./doc-stage";
 import { can, roleOf } from "./role";
 import type { CopySection } from "@/lib/registry/content";
@@ -859,14 +861,37 @@ function Shared({
             return null;
           }}
         />
-        {/* Opened from the prototype's press-and-hold menu (Controls), not from a button over it. */}
-        <AboutSheet
-          open={aboutOpen}
-          onClose={() => setAboutOpen(false)}
-          label={`${request ? "Review of" : "About"} ${name}`}
-        >
-          <div className="flex flex-col gap-6">{info}</div>
-        </AboutSheet>
+        {/* Opened from the prototype's press-and-hold menu (Controls), not from a button over it. Someone viewing gets the heading and a
+            row for what can be changed, a page of its own; a review or the copy keeps its panel as it is. */}
+        {info === about ? (
+          <PagedSheet
+            open={aboutOpen}
+            onClose={() => setAboutOpen(false)}
+            label={`About ${name}`}
+            pages={{ options: { title: "Options", body: <PrototypeControls {...controlsProps} /> } }}
+            home={(go) => (
+              <>
+                <div className="flex flex-col gap-4">
+                  <PageHeading name={name} versionLabel={version.label} people={people} updatedAt={updatedAt} />
+                  {description ? <p className="text-16 leading-[var(--leading-relaxed)] text-foreground-muted">{description}</p> : null}
+                </div>
+                {offered || variants.length ? (
+                  <SheetRows>
+                    <SheetRow label="Options" value={variants.find((one) => one.id === variant)?.label ?? (variants.length ? "Baseline" : undefined)} onClick={() => go("options")} />
+                  </SheetRows>
+                ) : null}
+              </>
+            )}
+          />
+        ) : (
+          <AboutSheet
+            open={aboutOpen}
+            onClose={() => setAboutOpen(false)}
+            label={`${request ? "Review of" : "About"} ${name}`}
+          >
+            <div className="flex flex-col gap-6">{info}</div>
+          </AboutSheet>
+        )}
         {request ? (
           <ReviewWelcome
             open={welcomeOpen}

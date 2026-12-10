@@ -156,7 +156,7 @@ not a partition of it, so the team page always lists everything.
   its history. `?v=v0.2` opens a particular version.
 - `/p/<slug>/<version>` — the prototype's own files, outside the door.
 - `/r/<slug>/<request>?k=<key>` — a review request, for the person asked: the share view in review mode, no nav. The key is theirs alone and says who they are; no password, no sign-in.
-- `/phone` — where a phone lands from the Add to phone code in the Mac app's Settings: add the Mac's studio to the home screen, which then opens on Live ("Live on your Mac"). On a phone a Live tile opens the prototype full screen (`/prototypes/<slug>?phone=1`) with a handle at the edge for the rest.
+- `/phone` — where a phone lands from the Add to phone code in the Mac app's Settings: add the Mac's studio to the home screen, which then opens on Live ("Live on your Mac"). On a phone a Live tile opens the prototype full screen (`/prototypes/<slug>?phone=1`) pressed and held for its controls: one sheet whose rows (Browser, Options, Language, Version) each lead to a page inside it (`PagedSheet`, `src/components/share/paged-sheet.tsx`, also the share page's Controls).
 
 The top bar is the Every Studio logo (a square with an E), then Home (a menu of teams) or breadcrumbs, and on the right search, notifications and the user menu. There is no settings page.
 
