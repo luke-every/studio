@@ -91,10 +91,21 @@ function makeSetup({ ROOT, STUDIO, WORKSPACE, SETTINGS, NODE, LOGS }) {
 
   // —— the GitHub sign-in, kept in the Keychain's key (Electron's safeStorage) ——
 
-  function readToken() {
+  /** A line in setup.log saying why the sign-in was kept or asked for again: never the token. */
+  const note = (line) => {
     try {
-      return fs.existsSync(TOKEN) ? safeStorage.decryptString(fs.readFileSync(TOKEN)) : null;
+      fs.appendFileSync(join(LOGS, "setup.log"), `${new Date().toISOString()} sign-in: ${line}\n`);
     } catch {
+      // A log that can't be written changes nothing.
+    }
+  };
+
+  function readToken() {
+    if (!fs.existsSync(TOKEN)) return null;
+    try {
+      return safeStorage.decryptString(fs.readFileSync(TOKEN));
+    } catch (error) {
+      note(`the saved sign-in couldn't be read from the Keychain (${error?.message ?? error})`);
       return null;
     }
   }
@@ -271,9 +282,19 @@ function makeSetup({ ROOT, STUDIO, WORKSPACE, SETTINGS, NODE, LOGS }) {
         try {
           const response = await github("/user", token);
           if (response.ok) login = (await response.json()).login;
-          else token = null;
+          else if (response.status === 401) {
+            // Only GitHub saying the sign-in is no longer good (revoked, or the app's access removed) asks for it again.
+            note("GitHub says the saved sign-in is no longer good (401); asking again");
+            token = null;
+          } else {
+            // A hiccup, a rate limit, a network still waking up: the sign-in is kept, and checked next time.
+            note(`GitHub answered ${response.status}; keeping the sign-in`);
+            done(token);
+            return undefined;
+          }
         } catch {
           // Offline: the sign-in is kept, and checked next time.
+          note("GitHub couldn't be reached; keeping the sign-in");
           done(token);
           return undefined;
         }
