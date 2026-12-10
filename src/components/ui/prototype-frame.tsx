@@ -482,6 +482,20 @@ export function PrototypeFrame({
   // A part picked on a static copy (the canvas) is read with the tokens the copy was made with: it has no stylesheets of its own.
   const [copyTokens, setCopyTokens] = useState<Tokens | undefined>();
   const looking = editing || devView;
+  // On the canvas the first tap picks something: the panels it opens are loaded as the canvas opens, not on that tap.
+  useEffect(() => {
+    if (!showingFlow) return;
+    void import("@/components/prototype/edit-panel");
+    void import("@/components/prototype/edit-bar");
+  }, [showingFlow]);
+  // A part picked on a copy is read again as it changes size (more padding, a hugging frame shrinking), so its outline and handles keep up at once.
+  const [, reflow] = useState(0);
+  useEffect(() => {
+    if (!target || !(target.getRootNode() instanceof ShadowRoot)) return;
+    const watch = new ResizeObserver(() => reflow((count) => count + 1));
+    watch.observe(target);
+    return () => watch.disconnect();
+  }, [target]);
   const part = looking && target?.isConnected ? describePart(target, undefined, target.getRootNode() instanceof ShadowRoot ? copyTokens : undefined) : looking ? (remote?.part ?? null) : null;
   const remoteFrame = remote?.frame;
   const remoteSelector = remote?.part.selector;
