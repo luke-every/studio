@@ -18,7 +18,7 @@ export default function NotificationsPage() {
 
   return (
     <PageFrame narrow title="Notifications">
-      <NotificationList feed={feed} onNavigate={feed.readAll} listClassName="" />
+      <NotificationList feed={feed} onNavigate={feed.readAll} listClassName="divide-y divide-divider" />
     </PageFrame>
   );
 }

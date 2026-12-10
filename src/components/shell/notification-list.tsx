@@ -115,7 +115,7 @@ export function NotificationList({
         return (
           <li key={lead.id} className="relative">
             {heading ? <p className="px-2.5 pb-1 pt-3 text-11 text-foreground-subtle">{heading}</p> : null}
-            <div className="relative flex items-start gap-2 rounded-[var(--r-control)] py-2.5 pl-1 pr-2.5 hover:bg-surface-hover">
+            <div className="relative my-1 flex items-start gap-2 rounded-[var(--r-control)] py-2.5 pl-1 pr-2.5 hover:bg-surface-hover">
               {/* The whole row opens it; the Review button sits above that. */}
               <Link
                 href={lead.href}
