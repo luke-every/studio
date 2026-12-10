@@ -6,7 +6,36 @@ import type { Activity } from "./activity";
 import type { AccessRequest } from "./registry/access";
 import { allowAccessRequest, listAccessRequests, listActivity } from "./registry/actions";
 import { sharedRead } from "./shared-read";
+import { useStudioData } from "./data/studio-store";
+import { VERDICTS } from "./reviews";
+import { useFeedback } from "./use-feedback";
 import { useUser } from "./use-user";
+
+/**
+ * One notification: a comment, a reply or a like from the activity feed, copy handed in for review, or a review finished on a request this person
+ * made (from the review requests, `doneAt`). `href` is where it opens; `text` is what it said (the comment, the comment liked, the verdict).
+ */
+export type Entry = {
+  id: string;
+  at: string;
+  author: string;
+  slug: string;
+  prototype: string;
+  kind: "comment" | "reply" | "like" | "copy" | "review";
+  text?: string;
+  href: string;
+};
+
+const entryOf = (item: Activity): Entry => ({
+  id: item.id,
+  at: item.at,
+  author: item.author,
+  slug: item.slug,
+  prototype: item.prototype,
+  kind: item.content ? "copy" : item.like ? "like" : item.reply ? "reply" : "comment",
+  text: item.text,
+  href: `/prototypes/${item.slug}?v=${item.version}${item.content ? "&content=1" : item.comment ? `&comment=${item.comment}` : ""}`,
+});
 
 const SEEN_KEY = "proto.activity-seen";
 const CHANGED = "proto:activity-seen";
@@ -76,11 +105,34 @@ export function useActivity() {
 
   const me = name.toLowerCase();
   const others = all.filter((item) => item.author.toLowerCase() !== me && (!item.to || item.to.toLowerCase() === me));
-  const isNew = (item: Activity) => seen !== null && item.at > seen;
+  const isNew = (item: { at: string }) => seen !== null && item.at > seen;
+  // Reviews finished on the requests this person made: somebody else's answer, waiting to be read.
+  const { reviews } = useFeedback();
+  const { prototypes } = useStudioData();
+  const nameOf = (slug: string) => prototypes.find((prototype) => prototype.slug === slug)?.name ?? slug;
+  const reviewed: Entry[] = (reviews ?? [])
+    .filter((review) => !!me && review.by.toLowerCase() === me)
+    .flatMap((review) =>
+      review.reviewers
+        .filter((reviewer) => reviewer.doneAt && reviewer.name.toLowerCase() !== me)
+        .map((reviewer) => ({
+          id: `review:${review.id}:${reviewer.name}`,
+          at: reviewer.doneAt!,
+          author: reviewer.name,
+          slug: review.slug,
+          prototype: nameOf(review.slug),
+          kind: "review" as const,
+          text: reviewer.verdict ? VERDICTS[reviewer.verdict] : undefined,
+          href: `/prototypes/${review.slug}?v=${review.version}&comments=1`,
+        })),
+    );
+  const entries = [...others.map(entryOf), ...reviewed].sort((a, b) => b.at.localeCompare(a.at));
   return {
     items: others,
+    /** Everything to show, newest first. */
+    entries,
     // An ask waits for an answer, so it counts until it has one.
-    unread: others.filter(isNew).length + asks.length,
+    unread: entries.filter(isNew).length + asks.length,
     asks,
     /** Lets someone in. Says what went wrong, or null. */
     allow: async (login: string) => {
@@ -91,7 +143,7 @@ export function useActivity() {
     },
     isNew,
     /** Everything shown so far is now read. */
-    readAll: () => all.length && markSeen(all[0].at),
+    readAll: () => entries.length && markSeen([all[0]?.at ?? "", entries[0].at].sort().pop()!),
   };
 }
 
