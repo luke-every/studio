@@ -9,6 +9,8 @@ import { CheckIcon, ChevronDownIcon, CloseIcon } from "@/components/shell/nav-ic
 import { IconButton } from "@/components/ui/button";
 import { menuItem } from "@/components/ui/menu-item";
 import { freezeMotion } from "@/lib/embed";
+import { NOTE_LABEL, type FlowToNote, type NoteDraft } from "@/lib/flow-notes";
+import { draftNotesForFlow } from "@/lib/registry/actions";
 import { withParams } from "@/lib/flow";
 import type { Device } from "@/lib/phone";
 import { PREVIEW_QUERY } from "@/lib/preview-query";
@@ -187,12 +189,16 @@ function BreakpointMenu({ devices, device, disabled, onChoose }: { devices: read
   );
 }
 
-export function FlowViewer({ open, flow, prototype, device: start, devices, onSave, onDelete, onClose }: { open: boolean; flow: RecordedFlow | null; prototype: string; /** The breakpoint it opens on. */ device: Device; devices: readonly Device[]; onSave: (flow: RecordedFlow, device: Device) => void; /** Only for a flow already on the canvas. */ onDelete?: () => void; onClose: () => void }) {
+export function FlowViewer({ open, flow, prototype, slug, device: start, devices, onSave, onDelete, onClose }: { open: boolean; /** The prototype's slug: given, notes for the developers can be written once the screens are recorded. */ slug?: string; flow: RecordedFlow | null; prototype: string; /** The breakpoint it opens on. */ device: Device; devices: readonly Device[]; onSave: (flow: RecordedFlow, device: Device, notes: NoteDraft[]) => void; /** Only for a flow already on the canvas. */ onDelete?: () => void; onClose: () => void }) {
   const [device, setDevice] = useState(start);
   const [id] = useState(() => flow?.id ?? newId());
   const [name, setName] = useState(flow?.name ?? "");
   const [screens, setScreens] = useState<RecordedScreen[]>(flow?.screens ?? []);
   const [mode, setMode] = useState<Mode>(flow?.screens.length ? "screens" : "prototype");
+  // Notes for the developers, written from the prototype's code for the screens as they are now: kept (as the ones left on the canvas) only when the flow is saved.
+  const [notes, setNotes] = useState<NoteDraft[]>([]);
+  const [writing, setWriting] = useState(false);
+  const [noteError, setNoteError] = useState<string | null>(null);
   const [recording, setRecording] = useState(false);
   const [silent, setSilent] = useState(false);
   // Taking a flow off the canvas is asked twice.
@@ -282,8 +288,25 @@ export function FlowViewer({ open, flow, prototype, device: start, devices, onSa
   const save = () => {
     if (!screens.length) return;
     stop.current?.stop();
-    onSave({ id, name: name.trim() || "Untitled flow", screens }, device);
+    onSave({ id, name: name.trim() || "Untitled flow", screens }, device, notes.filter((note) => screens.some((one) => one.id === note.screen)));
   };
+  const writeNotes = async () => {
+    if (!slug || !screens.length || writing) return;
+    setWriting(true);
+    setNoteError(null);
+    const told: FlowToNote = {
+      name: name.trim() || "Untitled flow",
+      screens: screens.map((one) => ({ id: one.id, label: one.label, url: one.url, params: one.params, steps: one.steps.map((step) => step.click) })),
+      taps: screens.flatMap((one) => (one.via?.from ? [{ on: one.via.from, selector: one.via.selector, words: one.via.words, to: one.id }] : [])),
+    };
+    const result = await draftNotesForFlow(slug, told);
+    setWriting(false);
+    if (!result.ok) return setNoteError(result.error);
+    setNotes(result.value);
+    if (!result.value.length) setNoteError("Nothing in the code needed a note.");
+  };
+  /** The words of the control a note is pinned to. */
+  const tapOf = (note: NoteDraft) => (note.selector ? screens.find((one) => one.via?.from === note.screen && one.via.selector === note.selector)?.via?.words : undefined);
 
   // How big a screen is drawn: as tall as the room leaves, never bigger than it really is.
   const scale = room ? Math.min(1, Math.max(0.2, (room - 144) / device.height)) : 0.5;
@@ -333,6 +356,18 @@ export function FlowViewer({ open, flow, prototype, device: start, devices, onSa
                 <span>{sure ? "Delete?" : "Delete"}</span>
               </IconButton>
             ) : null}
+            {slug && screens.length ? (
+              <>
+                {noteError ? (
+                  <span role="alert" className="truncate text-11 text-foreground-muted">
+                    {noteError}
+                  </span>
+                ) : null}
+                <IconButton tooltip={false} label="Write notes" variant="secondary" className="px-3" disabled={recording || writing} onClick={() => void writeNotes()}>
+                  <span aria-live="polite">{writing ? "Writing notes…" : notes.length ? "Write again" : "Write notes"}</span>
+                </IconButton>
+              </>
+            ) : null}
             <IconButton tooltip={false} label="Save" variant="primary" className="px-4" disabled={!screens.length || recording} onClick={save}>
               <span>Save</span>
             </IconButton>
@@ -378,6 +413,30 @@ export function FlowViewer({ open, flow, prototype, device: start, devices, onSa
                         className="h-6 w-full rounded-[var(--r-xs)] bg-transparent px-1 text-11 text-foreground-muted outline-none placeholder:text-foreground-subtle hover:bg-surface-inset focus:bg-surface-inset"
                       />
                       <span className="h-4 truncate px-1 text-11 text-foreground-subtle">{screen.via?.words ? `Tap ${screen.via.words}` : ""}</span>
+                      {notes.some((note) => note.screen === screen.id) ? (
+                        <div className="flex max-h-48 flex-col gap-1 overflow-y-auto">
+                          {notes.filter((note) => note.screen === screen.id).map((note) => (
+                            <div key={note.id} className="flex items-start gap-1 rounded-[var(--r-xs)] px-1 py-1 hover:bg-surface-inset">
+                              <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                                <span className="truncate text-11 text-foreground-subtle">
+                                  {NOTE_LABEL[note.kind]}
+                                  {tapOf(note) ? ` · ${tapOf(note)}` : ""}
+                                </span>
+                                <textarea
+                                  aria-label="Note for developers"
+                                  rows={1}
+                                  value={note.text}
+                                  onChange={(event) => setNotes((now) => now.map((one) => (one.id === note.id ? { ...one, text: event.target.value } : one)))}
+                                  className="w-full resize-none bg-transparent text-11 text-foreground outline-none [field-sizing:content]"
+                                />
+                              </div>
+                              <IconButton tooltip={false} label="Remove note" variant="ghost" size="sm" onClick={() => setNotes((now) => now.filter((one) => one.id !== note.id))}>
+                                <CloseIcon className="size-3" />
+                              </IconButton>
+                            </div>
+                          ))}
+                        </div>
+                      ) : null}
                     </div>
                   </li>
                 ))}

@@ -14,11 +14,12 @@ import { FlowsButton } from "../flow-routes";
 import type { CommentsUi } from "@/components/prototype/comment-parts";
 import type { CanvasFrame, Piece } from "@/lib/canvas-saved";
 import type { Device } from "@/lib/phone";
+import { noteText, type NoteDraft } from "@/lib/flow-notes";
 import type { RecordedFlow } from "@/lib/recorded-flows";
 import type { ControlValues } from "@/lib/controls";
 
 /** The tools along the bottom, as in Figma. */
-export function CanvasToolbar({ adjustable, adjustableOn, bar, base, bringIntoView, comments, deleteFlow, deviceOfFlow, flowOf, framing, framingKind, interact, isolated, keepState, moving, optionsOpen, pickFraming, pickShape, pieces, placeDevice, placeFlow, placing, prototypeControls, recordable, recordedCount, setFraming, setOptionsOpen, setPenned, setShape, setShaping, setSketch, setTexting, setUsing, setViewing, shapeKind, shapes, shaping, stickies, stickyTool, texting, tools, uiHidden, usingId, viewOnly, viewToggle, viewing }: {
+export function CanvasToolbar({ slug, adjustable, adjustableOn, bar, base, bringIntoView, comments, deleteFlow, deviceOfFlow, flowOf, framing, framingKind, interact, isolated, keepState, moving, optionsOpen, pickFraming, pickShape, pieces, placeDevice, placeFlow, placing, prototypeControls, recordable, recordedCount, setFraming, setOptionsOpen, setPenned, setShape, setShaping, setSketch, setTexting, setUsing, setViewing, shapeKind, shapes, shaping, stickies, stickyTool, texting, tools, uiHidden, usingId, viewOnly, viewToggle, viewing }: {
   adjustable: { controls: ({ type: "choice"; options: { value: string; label: string; }[]; default: string; id: string; label: string; variants?: boolean | undefined; param?: string | undefined; when?: { control: string; is: string; } | undefined; } | { type: "toggle"; value: string; default: boolean; id: string; label: string; param?: string | undefined; when?: { control: string; is: string; } | undefined; } | { type: "range"; min: number; max: number; step: number; default: number; id: string; label: string; param?: string | undefined; when?: { control: string; is: string; } | undefined; } | { type: "multi"; options: { value: string; label: string; }[]; default: string[]; id: string; label: string; param?: string | undefined; when?: { control: string; is: string; } | undefined; })[]; } | null;
   adjustableOn: boolean;
   bar: React.ReactNode;
@@ -39,7 +40,9 @@ export function CanvasToolbar({ adjustable, adjustableOn, bar, base, bringIntoVi
   pickShape: (kind: CanvasShape, chosen?: boolean) => void;
   pieces: Piece[];
   placeDevice: (on: Device) => void;
-  placeFlow: (made: RecordedFlow, existing?: CanvasFrame | undefined, on?: Device | undefined) => void;
+  placeFlow: (made: RecordedFlow, existing?: CanvasFrame | undefined, on?: Device | undefined) => string[];
+  /** The prototype's slug, for the notes written when a flow is made. */
+  slug?: string;
   placing: boolean;
   prototypeControls: { controls: { controls: ({ type: "choice"; options: { value: string; label: string; }[]; default: string; id: string; label: string; variants?: boolean | undefined; param?: string | undefined; when?: { control: string; is: string; } | undefined; } | { type: "toggle"; value: string; default: boolean; id: string; label: string; param?: string | undefined; when?: { control: string; is: string; } | undefined; } | { type: "range"; min: number; max: number; step: number; default: number; id: string; label: string; param?: string | undefined; when?: { control: string; is: string; } | undefined; } | { type: "multi"; options: { value: string; label: string; }[]; default: string[]; id: string; label: string; param?: string | undefined; when?: { control: string; is: string; } | undefined; })[]; }; values: ControlValues; onChange: (id: string, value: string) => void; } | null | undefined;
   recordable: boolean;
@@ -66,6 +69,31 @@ export function CanvasToolbar({ adjustable, adjustableOn, bar, base, bringIntoVi
   viewToggle: React.ReactNode;
   viewing: { at: number; section: CanvasFrame | null; } | null;
 }) {
+  // The notes accepted for a flow, kept as notes for the developers on the screens it has just been given: each on the screen it was written for, pinned to the element that was tapped.
+  const keepNotes = async (made: RecordedFlow, ids: string[], notes: NoteDraft[]) => {
+    for (const note of notes) {
+      const at = made.screens.findIndex((one) => one.id === note.screen);
+      const screen = made.screens[at];
+      const flowScreen = ids[at];
+      if (!screen || !flowScreen || !comments) continue;
+      const query = new URLSearchParams(screen.params).toString();
+      const path = (() => {
+        try {
+          return new URL(screen.url, "http://studio.local").pathname;
+        } catch {
+          return "/";
+        }
+      })();
+      // One after the other: they are all saved to the same file.
+      await comments.onAdd(
+        noteText(note),
+        { screen: path, state: query ? `?${query}` : "", selector: note.selector, flowScreen, steps: screen.steps.slice(-5).map((step) => ({ selector: step.click })), x: 0.5, y: 0.5, fx: 0.5, fy: 0.5 },
+        "",
+        undefined,
+        true,
+      );
+    }
+  };
   return (
     <>
       <div
@@ -140,7 +168,7 @@ export function CanvasToolbar({ adjustable, adjustableOn, bar, base, bringIntoVi
             ) : null}
           </div>
         ) : null}
-        {viewing ? <FlowViewer key={viewing.at} open flow={viewing.section ? flowOf(viewing.section) : null} prototype={base} device={deviceOfFlow(viewing.section)} devices={DEVICES} onClose={() => setViewing(null)} onSave={(made, on) => { placeFlow(made, viewing.section ?? undefined, on); setViewing(null); }} onDelete={viewing.section && !viewOnly ? () => { deleteFlow(viewing.section!); setViewing(null); } : undefined} /> : null}
+        {viewing ? <FlowViewer key={viewing.at} open flow={viewing.section ? flowOf(viewing.section) : null} prototype={base} device={deviceOfFlow(viewing.section)} devices={DEVICES} onClose={() => setViewing(null)} slug={slug} onSave={(made, on, notes) => { const ids = placeFlow(made, viewing.section ?? undefined, on); setViewing(null); if (notes.length) void keepNotes(made, ids, notes); }} onDelete={viewing.section && !viewOnly ? () => { deleteFlow(viewing.section!); setViewing(null); } : undefined} /> : null}
         <div role="toolbar" aria-label="Canvas tools" inert={!!usingId} style={usingId ? { display: "none" } : undefined} className="pointer-events-auto flex items-center gap-3 rounded-[var(--r-control)] border border-border bg-surface-elevated p-1 shadow-floating [&_button:not([role=radio])]:rounded-[var(--r-xl)] [&_button:not([role=radio],[aria-haspopup])]:min-w-8 [&_button:not([role=radio],[aria-haspopup])]:px-2">
           <div className="flex items-center gap-1">
           <IconButton

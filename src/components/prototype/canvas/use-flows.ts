@@ -231,9 +231,9 @@ export function useFlows({ at, base, box: boxRef, camera, copies, copyOf, device
     const width = section ? pieces.find((piece) => piece.parent === section.id && piece.kind === "state")?.width : undefined;
     return DEVICES.find((one) => one.width === width) ?? device;
   };
-  const placeFlow = (made: RecordedFlow, existing?: CanvasFrame, on?: Device) => {
+  const placeFlow = (made: RecordedFlow, existing?: CanvasFrame, on?: Device): string[] => {
     const origin = copyKey(devices[0].id, flow.screens[0]?.id ?? "");
-    if (!made.screens.length || !copyOf.has(origin)) return;
+    if (!made.screens.length || !copyOf.has(origin)) return [];
     // The breakpoint the flow was made at, which is its screens' size; the canvas's own first device when none was chosen.
     const size = on ?? copyOf.get(origin)!.device;
     const wide = size.width * SCREEN_SCALE;
@@ -276,6 +276,7 @@ export function useFlows({ at, base, box: boxRef, camera, copies, copyOf, device
     setOffsets((was) => ({ ...Object.fromEntries(Object.entries(was).filter(([key]) => ![...gone].some((old) => key === copyKey("stage", old)))), ...Object.fromEntries(made_.map((piece, index) => [copyKey("stage", piece.id), { x: left + index * (wide + DEVICE_GAP), y: top - LABEL_HEIGHT }])) }));
     setPieces((was) => [...was.filter((piece) => !gone.has(piece.id)), ...made_]);
     bringIntoView({ x: section.x, y: section.y, width: section.width, height: section.height });
+    return made_.map((piece) => piece.id);
   };
   // A recorded flow's section has the same padding above its screens as the others: one made with room for a heading that is no longer there is trimmed to that. And one
   // that was locked (it was, for a while) is let go of, so it and its screens can be selected.

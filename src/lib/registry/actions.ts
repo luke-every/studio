@@ -15,6 +15,7 @@ import * as activity from "./activity";
 import * as canvases from "./canvas";
 import * as cleanup from "./cleanup";
 import * as comments from "./comments";
+import * as flowNotes from "./flow-notes";
 import * as content from "./content";
 import * as copyDocs from "./copy-docs";
 import * as copyRequests from "./copy-requests";
@@ -480,6 +481,10 @@ export async function buildHandoffPackage(slug: string, name: string) {
   return attempt(() => changeSet.buildChangeSet(slug, name), []);
 }
 
+/** Notes for the developers, drafted for a flow just recorded (see `flow-notes.ts`): read from the prototype's code on this machine, nothing saved. */
+export async function draftNotesForFlow(slug: string, flow: import("@/lib/flow-notes").FlowToNote) {
+  return attempt(() => flowNotes.draftFlowNotes(slug, flow), []);
+}
 /** Cleanup (see `cleanup.ts`): what in the prototype's own files has a name in its design system, what to keep as it is, and the fixes chosen. Only on this machine, where the files are. */
 export async function scanCleanup(slug: string) {
   return attempt(() => cleanup.scanPrototype(slug), []);
