@@ -2172,7 +2172,12 @@ export function FlowCanvas({
     : [];
   const openFlow = (id: string) => {
     const section = shapes.find((one) => one.id === id);
-    if (section) bringIntoView({ x: section.x, y: section.y, width: section.width, height: section.height });
+    if (!section || !size) return;
+    // The view goes to it: zoomed so the whole flow fills what the panels leave clear, with a little room round it, and centred there.
+    const space = clear(size);
+    const scale = Math.min(MAX_ZOOM, space.width / (section.width * 1.1), space.height / (section.height * 1.1));
+    touch(true);
+    camera.set({ scale, x: centreX(size) - (section.x + section.width / 2) * scale, y: INSET.top + space.height / 2 - (section.y + section.height / 2) * scale }, { glide: true });
   };
   // A flow on the canvas as the viewer opens it: its states left to right, each with what was pressed to come to it.
   const flowOf = (section: CanvasFrame): RecordedFlow => {
