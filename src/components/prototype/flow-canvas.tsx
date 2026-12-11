@@ -67,6 +67,7 @@ import { CanvasLoader } from "./canvas/canvas-loader";
 import { CommentsLayer } from "./canvas/comments-layer";
 import { InteractOverlay } from "./canvas/interact-overlay";
 import { DrawingPreviews } from "./canvas/drawing-previews";
+import { useComponents } from "./canvas/components-list";
 import { LayersCard } from "./canvas/layers-card";
 import { ZoomMarquee } from "./canvas/zoom-marquee";
 import { useCanvasLoading } from "./canvas/use-canvas-loading";
@@ -2170,6 +2171,7 @@ export function FlowCanvas({
         return first?.state ? [{ id: section.id, name: section.name, edited: section.edited, src: withParams(onVersion(first.state.url, base), first.state.params) }] : [];
       })
     : [];
+  const componentRows = useComponents(cloud?.slug, dev);
   const openFlow = (id: string) => {
     const section = shapes.find((one) => one.id === id);
     if (!section || !size) return;
@@ -4190,7 +4192,7 @@ export function FlowCanvas({
       ) : null}
       <DrawingPreviews addFrame={addFrame} addShape={addShape} addText={addText} finishPath={finishPath} framing={framing} lasso={lasso} penAt={penAt} penned={penned} pulledTo={pulledTo} setFraming={setFraming} setPenAt={setPenAt} setPenned={setPenned} setSketch={setSketch} shaping={shaping} sketch={sketch} texting={texting} />
       {/* One card at the top left: the version, closing the canvas and the layers button, and under them the layers when open. */}
-      <LayersCard flows={flowRows} onOpenFlow={openFlow} renameAsk={renameAsk} docked={docked} hover={hover} hoverRow={hoverRow} layerRows={layerRows} layersOpen={layersOpen} layersWidth={layersWidth} moveLayer={moveLayer} renameLayer={renameLayer} resizeLayersRef={resizeLayers} selectLayer={async (row, shift) => {
+      <LayersCard components={componentRows} flows={flowRows} onOpenFlow={openFlow} renameAsk={renameAsk} docked={docked} hover={hover} hoverRow={hoverRow} layerRows={layerRows} layersOpen={layersOpen} layersWidth={layersWidth} moveLayer={moveLayer} renameLayer={renameLayer} resizeLayersRef={resizeLayers} selectLayer={async (row, shift) => {
         await selectLayer(row, shift);
         // A component's original, chosen by its row, is gone into as a tap on it does: its top element is picked, so its frame's own controls (padding, layout, size) are there.
         if (!shift && row.kind === "component" && isMaster(pieceByKey(row.id))) void enterFork(row.id);

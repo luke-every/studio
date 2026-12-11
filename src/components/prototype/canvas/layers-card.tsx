@@ -4,6 +4,7 @@ import { LAYERS_MIN, LAYERS_MAX, LAYERS_KEY } from "./constants";
 import { LayersPanel } from "../layers-panel";
 import { useState } from "react";
 
+import { ComponentsList, type ComponentRow } from "./components-list";
 import { FlowsList, SectionTitle, type FlowRow } from "./flows-list";
 import { childrenIn } from "@/lib/page-tree";
 import type { HoverStore } from "@/lib/hover-store";
@@ -11,7 +12,9 @@ import type { LayerRow } from "@/components/prototype/layers-panel";
 import type { PageTree } from "@/lib/page-tree";
 
 /** The card at the top left: the version, closing the canvas, and the layers when open. */
-export function LayersCard({ flows, onOpenFlow, renameAsk, docked, hover, hoverRow, layerRows, layersOpen, layersWidth, moveLayer, renameLayer, resizeLayersRef, selectLayer, setFolded, setLayersWidth, setUnfolded, toggleLayer, topLeft, trees, uiHidden, viewOnly }: {
+export function LayersCard({ components, flows, onOpenFlow, renameAsk, docked, hover, hoverRow, layerRows, layersOpen, layersWidth, moveLayer, renameLayer, resizeLayersRef, selectLayer, setFolded, setLayersWidth, setUnfolded, toggleLayer, topLeft, trees, uiHidden, viewOnly }: {
+  /** The components the prototype changes, listed between the flows and the layers (Dev view). */
+  components?: ComponentRow[];
   /** The flows of the canvas, listed above the layers (Dev view). */
   flows?: FlowRow[];
   onOpenFlow?: (id: string) => void;
@@ -38,8 +41,9 @@ export function LayersCard({ flows, onOpenFlow, renameAsk, docked, hover, hoverR
 }) {
   // With flows above them (Dev view), the layers have a title of their own, start folded, and either section folds away.
   const [flowsOpen, setFlowsOpen] = useState(true);
+  const [componentsOpen, setComponentsOpen] = useState(true);
   const [layersFolded, setLayersFolded] = useState(true);
-  const titled = !!flows?.length && !!onOpenFlow;
+  const titled = (!!flows?.length && !!onOpenFlow) || !!components?.length;
   return (
     <>
       <div data-ui="" className={`pointer-events-none absolute z-[var(--z-raised)] hidden cursor-default flex-col items-start transition-[top,left,bottom] duration-[var(--dur-standard)] ease-[var(--curve-standard)] sm:flex ${docked ? "inset-y-0 left-0" : "bottom-16 left-4 top-4"} ${!topLeft && !layersOpen ? "!hidden" : ""}`}>
@@ -86,6 +90,7 @@ export function LayersCard({ flows, onOpenFlow, renameAsk, docked, hover, hoverR
             </div>
           ) : null}
           {layersOpen && flows?.length && onOpenFlow ? <FlowsList rows={flows} onOpen={onOpenFlow} open={flowsOpen} onToggle={() => setFlowsOpen((now) => !now)} /> : null}
+          {layersOpen && components?.length ? <ComponentsList rows={components} open={componentsOpen} onToggle={() => setComponentsOpen((now) => !now)} /> : null}
           {layersOpen && titled ? <SectionTitle title="Layers" open={!layersFolded} onToggle={() => setLayersFolded((now) => !now)} rule /> : null}
           {layersOpen && !(titled && layersFolded) ? (
             <div className={`min-h-0 flex-1 overflow-hidden ${titled ? "" : "border-t border-divider"}`}>
