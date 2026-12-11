@@ -10,7 +10,7 @@ export async function GET(request: NextRequest) {
   const slug = request.nextUrl.searchParams.get("slug") ?? "";
   if (!/^[\w-]+$/.test(slug)) return NextResponse.json({ ok: false, error: "That isn't a prototype." }, { status: 400 });
   try {
-    return NextResponse.json({ ok: true, components: await componentsOf(slug) });
+    return NextResponse.json({ ok: true, ...(await componentsOf(slug)) });
   } catch (error) {
     return NextResponse.json({ ok: false, error: userMessage(error) }, { status: 500 });
   }

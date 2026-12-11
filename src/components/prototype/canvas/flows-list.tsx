@@ -47,7 +47,7 @@ export function FlowsList({ rows, onOpen, open, onToggle }: { rows: FlowRow[]; o
 
 function FlowItems({ rows, onOpen }: { rows: FlowRow[]; onOpen: (id: string) => void }) {
   return (
-    <ul aria-label="Flows" className="flex max-h-64 shrink-0 flex-col gap-1 overflow-y-auto px-2 pb-2">
+    <ul aria-label="Flows" data-scroll="" className="flex max-h-64 shrink-0 flex-col gap-1 overflow-y-auto px-2 pb-2">
       {rows.map((row) => (
         <li key={row.id}>
           <button

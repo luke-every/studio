@@ -3,23 +3,25 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 
-import type { ComponentRecord } from "@/lib/registry/components";
+import type { ComponentRecord, Components } from "@/lib/registry/components";
 
 import { ComponentSheet } from "./component-sheet";
 import { SectionTitle } from "./flows-list";
 
 /** A component the prototype changes, as the list in Dev view shows it. */
 export type ComponentRow = ComponentRecord;
+export type { Components };
+const NONE: Components = { changed: [], used: [] };
 
 /** The components a live version changes. Asked once when Dev view opens; nothing is shown while it loads or if it can't be read. */
 export function useComponents(slug: string | undefined, enabled: boolean) {
-  const [rows, setRows] = useState<ComponentRow[]>([]);
+  const [rows, setRows] = useState<Components>(NONE);
   useEffect(() => {
     if (!slug || !enabled) return undefined;
     let stale = false;
     fetch(`/api/components?slug=${encodeURIComponent(slug)}`)
       .then((response) => response.json())
-      .then((body: { ok?: boolean; components?: ComponentRow[] }) => !stale && setRows(body.ok ? (body.components ?? []) : []))
+      .then((body: { ok?: boolean } & Partial<Components>) => !stale && setRows(body.ok ? { changed: body.changed ?? [], used: body.used ?? [] } : NONE))
       .catch(() => undefined);
     return () => {
       stale = true;
@@ -42,14 +44,16 @@ function detail(row: ComponentRow) {
 }
 
 /** The components of the prototype that are new or extended, one under another, between the flows and the layers. */
-export function ComponentsList({ rows, open, onToggle }: { rows: ComponentRow[]; open: boolean; onToggle: () => void }) {
+export function ComponentsList({ components, open, onToggle }: { components: Components; open: boolean; onToggle: () => void }) {
   const [shown, setShown] = useState<ComponentRow | null>(null);
-  if (!rows.length) return null;
+  const [showUsed, setShowUsed] = useState(false);
+  const { changed: rows, used } = components;
+  if (!rows.length && !used.length) return null;
   return (
     <>
       <SectionTitle title="Components" open={open} onToggle={onToggle} rule />
       {open ? (
-        <ul aria-label="Components" className="flex max-h-64 min-h-0 shrink flex-col overflow-y-auto px-2 pb-2">
+        <ul aria-label="Components" data-scroll="" className="flex max-h-64 min-h-0 shrink flex-col overflow-y-auto px-2 pb-2">
           {rows.map((row) => (
             <li key={row.name}>
               <button
@@ -65,6 +69,25 @@ export function ComponentsList({ rows, open, onToggle }: { rows: ComponentRow[];
               </button>
             </li>
           ))}
+          {showUsed
+            ? used.map((one) => (
+                <li key={one.name} title={one.file} className="truncate px-1 py-1 text-12 text-foreground-muted">
+                  {one.name}
+                </li>
+              ))
+            : null}
+          {used.length ? (
+            <li>
+              <button
+                type="button"
+                aria-expanded={showUsed}
+                onClick={() => setShowUsed((now) => !now)}
+                className="w-full cursor-default rounded-[var(--r-md)] px-1 py-1.5 text-left text-11 text-foreground-subtle transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] hover:bg-surface-inset hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--focus-ring)]"
+              >
+                {showUsed ? "Hide" : "Show"} existing components used ({used.length})
+              </button>
+            </li>
+          ) : null}
         </ul>
       ) : null}
       {shown ? createPortal(<ComponentSheet component={shown} onClose={() => setShown(null)} />, document.body) : null}

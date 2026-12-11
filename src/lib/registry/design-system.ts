@@ -20,7 +20,7 @@ const DIRS = [join("src", "components", "shared"), join("src", "components", "sh
 /** The folders searched all the way down: a site section is a component however deep in them it is kept. */
 const DEEP = [join("src", "components", "shared"), join("src", "components", "website")];
 
-async function walk(folder: string): Promise<string[]> {
+export async function walk(folder: string): Promise<string[]> {
   const out: string[] = [];
   for (const entry of await readdir(folder, { withFileTypes: true }).catch(() => [])) {
     const path = join(folder, entry.name);
