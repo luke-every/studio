@@ -36,9 +36,9 @@ export function LayersCard({ flows, onOpenFlow, renameAsk, docked, hover, hoverR
   uiHidden: boolean;
   viewOnly: boolean;
 }) {
-  // With flows above them, the layers have a title of their own, and either section folds away.
+  // With flows above them (Dev view), the layers have a title of their own, start folded, and either section folds away.
   const [flowsOpen, setFlowsOpen] = useState(true);
-  const [layersFolded, setLayersFolded] = useState(false);
+  const [layersFolded, setLayersFolded] = useState(true);
   const titled = !!flows?.length && !!onOpenFlow;
   return (
     <>
