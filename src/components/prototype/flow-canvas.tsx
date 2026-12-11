@@ -24,7 +24,6 @@ import { targetOf, type Selection } from "@/lib/handoff-selection";
 import { IconButton } from "@/components/ui/button";
 import type { Spot } from "@/lib/anchor";
 import { setupOf, type Anchor, type Comment } from "@/lib/comments";
-import { trace } from "@/lib/trace";
 import { copyKey, fitView, followShift, layoutFlow, screenOfCopy, spreadCopies, withParams, type Flow, type FlowScreen } from "@/lib/flow";
 import { type Device, type InApp } from "@/lib/phone";
 import { designSystemReady, handoffPartBox, handoffSourceAt, pageOf, selectorBox, type FramePage } from "./frame-page";
@@ -1627,7 +1626,6 @@ export function FlowCanvas({
   /** Where the outline that follows the pointer is, its top left in the window: where the piece is put down. */
   const ghostAt = useRef<{ x: number; y: number; grip: { x: number; y: number } } | null>(null);
   const grab = (event: React.PointerEvent, id: string) => {
-    trace("grab", { id, placing: !!placing, space: !!space.current, picked: picked?.copyId ?? null });
     // With Space held, a press on a screen pans like anywhere else.
     if (placing || space.current) return;
     event.stopPropagation();
@@ -1679,7 +1677,6 @@ export function FlowCanvas({
     if (selecting && !placing) point(null);
   };
   const screenUp = (event: React.PointerEvent, id: string) => {
-    trace("screenUp", { id, moved: !!drag.current?.moved, spaced: !!drag.current?.spaced, lift: !!drag.current?.lift });
     if (drag.current?.moved || drag.current?.spaced) return;
     event.stopPropagation();
     // A tap is over: left recorded as a drag begun (this keeps the release from the canvas, which would clear it), the next movement over the canvas would carry the screen along.
@@ -1690,7 +1687,6 @@ export function FlowCanvas({
       lastTap.current = { id, at: performance.now() };
       return;
     }
-    trace("tap", { id, master: isMaster(pieceByKey(id)), entered: enteredNow.current === id, sinceDown: Math.round(performance.now() - event.timeStamp) });
     if (event.shiftKey) return event.metaKey || event.ctrlKey ? void addElement(event.clientX, event.clientY, id) : toggleSelected(id);
     setShape(null);
     setSelected(id);
@@ -1835,7 +1831,6 @@ export function FlowCanvas({
       if (box.width && box.height) [right, bottom] = [Math.max(right, box.right), Math.max(bottom, box.bottom)];
     }
     const [wide, tall] = [Math.min((right - rect.left) / (by || 1), 4000), Math.min((bottom - rect.top) / (by || 1), 4000)];
-    trace("measurePiece", { id, wide: Math.round(wide), tall: Math.round(tall), was: pieceByKey(id)?.width ?? null, by: Math.round(by * 100) / 100 });
     if (!wide || !tall) return;
     settlePiece(id, Math.ceil(wide), Math.ceil(tall));
   };

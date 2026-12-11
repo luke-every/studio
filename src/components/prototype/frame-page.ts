@@ -11,7 +11,6 @@ import { treeOf, type PageTree } from "@/lib/page-tree";
 import type { Captured } from "@/lib/record-page";
 import { targetOf, type EditHint } from "@/lib/edit-target";
 import { findClip, partBox, setMarks, sourceAt, type Clip, type Find, type SourceEl, type SourceHit } from "@/lib/handoff-clip";
-import { trace } from "@/lib/trace";
 
 /**
  * A prototype's page, for comments and for editing: what is at a point, where comments are on it, going to one, the
@@ -159,12 +158,6 @@ export function paintFrames(frames: HTMLIFrameElement[], edits: Edit[], brush: R
       brush.keep([copy], mine);
       // Its box on the canvas and the outline of what is picked in it are measured again now, on the frame it is drawn, whatever the edit changed (padding, margins, words).
       (copy.body as Element | null)?.dispatchEvent(new Event("studio:painted"));
-      // TEMPORARY trace: what the draw did to each element it was for.
-      for (const edit of mine) {
-        const element = copy.querySelector(edit.selector) as HTMLElement | null;
-        const style = element ? getComputedStyle(element) : null;
-        trace("paint made", { page, selector: edit.selector, found: !!element, inline: element?.getAttribute("style")?.slice(0, 160) ?? null, paddingLeft: style?.paddingLeft ?? null, width: element ? Math.round(element.getBoundingClientRect().width) : null });
-      }
     } else docs.push(copy);
   }
   for (const frame of frames) {

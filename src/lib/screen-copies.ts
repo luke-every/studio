@@ -7,7 +7,6 @@ import { snapshotOf, snapshotOfDocument, type Snapshot } from "@/lib/dom-snapsho
 import { TERMINAL_HOST } from "@/lib/terminal";
 import type { Step } from "@/lib/state-replay";
 import { loadQueue } from "@/lib/load-queue";
-import { trace } from "@/lib/trace";
 
 /**
  * Static copies of the canvas's screens (see dom-snapshot.ts).
@@ -223,7 +222,6 @@ export function followMade(src: string, width: number, slug: string, id: string,
       if (!response.ok) throw new Error(made.error ?? "It couldn't be read.");
       const fetched = performance.now();
       const snapshot = await layOutMade(made, width, given.texts);
-      trace("made redraw", { id, fetchMs: Math.round(fetched - began), layoutMs: Math.round(performance.now() - fetched), cssKb: Math.round(made.css.length / 1024) });
       if (!stopped) seedCopy(src, width, snapshot, { from: "", to: "" });
     } catch (error) {
       // A file that is half written (Claude is in the middle of it) keeps the copy there; with none yet, it is drawn from its page instead.

@@ -17,7 +17,6 @@ import type { Part } from "@/lib/edit-part";
 import type { DragMove } from "@/lib/drag-move";
 import type { Piece } from "@/lib/canvas-saved";
 import type { Placed } from "@/lib/flow";
-import { trace } from "@/lib/trace";
 
 /** Pointing at what is in a screen: what the pointer is over, entering a fork, measuring with Alt, the open comment, and the one-app page's screens. */
 export function useDevPicking({ alt, altNow: altNowRef, at, base, camera, comments, copies, copiesChosen, copyOf, cursor, found, frames: framesRef, framing, heightOf, inspect, interact, isComponentPiece, openInteract, origin, pageFor, parentOf, picked, pickedOn, pickingNow: pickingNowRef, pieceByKey, pinOn, placed, placing, pointIn, selected, selecting, setPickedOn, setTapping, shape, shapes, toScreen, widthOf, writeOn, zoomControls: zoomControlsRef }: {
@@ -106,7 +105,6 @@ export function useDevPicking({ alt, altNow: altNowRef, at, base, camera, commen
     // A copy answers at once: not waiting a turn keeps the selecting and the picking in one render (no frame with the component selected whole in between).
     const now = page?.partNow?.(top);
     const part = now !== undefined ? now : await page?.partOf(top);
-    trace("enterFork partOf", { id, ms: Math.round(performance.now() - began), found: !!part });
     if (!page || !part) return;
     const frame = framesRef.current.get(id) ?? null;
     enteredNow.current = id;

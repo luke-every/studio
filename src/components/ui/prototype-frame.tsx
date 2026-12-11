@@ -1,8 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { Profiler, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { startTracing, trace, traceRender } from "@/lib/trace";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { ToolGroup } from "@/components/prototype/tool-group";
 import type { EditComponent } from "@/components/prototype/use-fork";
@@ -486,11 +485,6 @@ export function PrototypeFrame({
   // A part picked on a static copy (the canvas) is read with the tokens the copy was made with: it has no stylesheets of its own.
   const [copyTokens, setCopyTokens] = useState<Tokens | undefined>();
   const looking = editing || devView;
-  // TEMPORARY: timings are traced while the canvas is open (see src/lib/trace.ts).
-  useEffect(() => {
-    if (!showingFlow) return;
-    startTracing();
-  }, [showingFlow]);
   // A part picked on a copy is read again as it changes size (more padding, a hugging frame shrinking), so its outline and handles keep up at once. And when the
   // copy is drawn again (a component's code was just written), the same element in it stays picked: it is found again by its selector, not let go of.
   const [, reflow] = useState(0);
@@ -504,11 +498,9 @@ export function PrototypeFrame({
     const watch = new ResizeObserver(again);
     watch.observe(target, { box: "border-box" });
     const redrawn = new MutationObserver(() => {
-      trace("copy redrawn", { connected: target.isConnected, selector: pickedSelector.current });
       if (target.isConnected || !pickedSelector.current) return;
       // Through the copy's document, which reads `body` as the copy's root (a copy has no body of its own).
       const found = partIn(copyDocument(root), pickedSelector.current);
-      trace("re-found", { found: !!found });
       if (found) setTarget(found);
     });
     redrawn.observe(root, { childList: true });
@@ -521,14 +513,6 @@ export function PrototypeFrame({
   const part = looking && target?.isConnected ? describePart(target, undefined, target.getRootNode() instanceof ShadowRoot ? copyTokens : undefined) : looking ? (remote?.part ?? null) : null;
   useEffect(() => {
     if (part) pickedSelector.current = part.selector;
-  });
-  // TEMPORARY trace: when a newly picked part is first committed, and when that frame is painted.
-  const tracedTarget = useRef<Element | null>(null);
-  useLayoutEffect(() => {
-    if (!part || tracedTarget.current === target) return;
-    tracedTarget.current = target;
-    trace("part committed", { selector: part.selector, editing });
-    requestAnimationFrame(() => setTimeout(() => trace("part painted")));
   });
   const remoteFrame = remote?.frame;
   const remoteSelector = remote?.part.selector;
@@ -668,7 +652,6 @@ export function PrototypeFrame({
   const here = seen.url === url ? seen : { url, picked: null, motion: [] as MotionSeen[] };
   // ⌘Z undoes, ⇧⌘Z and ⌘Y redo, whether the focus is in the studio or in the prototype.
   const deselect = () => {
-    trace("deselect", { from: new Error().stack?.split("\n").slice(2, 6).map((line) => line.trim().slice(0, 90)) });
     setTarget(null);
     setRemote(null);
     setSeen((now) => ({ ...now, picked: null }));
@@ -721,7 +704,6 @@ export function PrototypeFrame({
   // A part picked through a frame's page (the canvas; a live version): held as the element where the page can be read.
   // On a static copy there is no frame: `scope` is the copy, looked up the same way.
   const pickPart = (frame: HTMLIFrameElement | null, found: Part | null, scope?: Document | null) => {
-    trace("pickPart", { selector: found?.selector ?? null, editing });
     // A component made on the canvas is drawn from its file, with no page of it running: its stage says whose (and which variant's) it is (see render-fork.mjs).
     session.setScope(frame ? scopeOf(frame) : (scope?.querySelector("[data-stage]")?.getAttribute("data-studio-page") ?? undefined), frame?.clientWidth);
     const doc = frame?.contentDocument ?? scope ?? null;
@@ -1459,7 +1441,6 @@ export function PrototypeFrame({
       {(showingFlow || (canvasKey && warmKey === canvasKey)) && canvas && addressed ? (
         <div ref={canvasBox} inert={!showingFlow} className={`absolute inset-0 transition-[border-radius] duration-[var(--dur-standard)] ease-[var(--curve-standard)] ${showingFlow ? "" : "pointer-events-none invisible opacity-0"} ${noCanvas ? "overflow-hidden rounded-[var(--r-tile)]" : terminalShown ? "overflow-hidden rounded-r-[var(--r-tile)]" : ""}`}>
           <CanvasProfiler>
-          <Profiler id="canvas" onRender={traceRender}>
           <FlowCanvas
             viewOnly={minimal || devView}
             onDeletePage={onDeletePage}
@@ -1524,7 +1505,7 @@ export function PrototypeFrame({
             deviceChoice={chosenDevices}
             onDeviceChoice={keepDevices}
             sideFull={commenting}
-            sidePanel={panelOpen ? <Profiler id="panel" onRender={traceRender}><div className="w-full">{panelBody}</div></Profiler> : undefined}
+            sidePanel={panelOpen ? <div className="w-full">{panelBody}</div> : undefined}
             focusFind={focusFind}
             focusId={focusId}
             topRight={
@@ -1600,7 +1581,6 @@ export function PrototypeFrame({
             // Wherever the version can be edited, and nothing else is going on: not on a share page or a phone, nor on a live version (no `edit`).
             picking={showingFlow && (edit || devView) && (!minimal || devLink) && !narrow && !bare && (mode === "view" || editing || devView) ? { target: part, onPick: pickPart, onText: session.setText, onRemove: session.remove, onMove: session.move, onStyles: devView ? undefined : session.setStyles, onRefuse: (why: string) => notify(why, true), busy: (editing && (session.edits.length > 0 || session.canUndo || session.canRedo)) || written.canUndo || written.canRedo, onPage: session.redraw } : undefined}
           />
-          </Profiler>
           </CanvasProfiler>
         </div>
       ) : null}

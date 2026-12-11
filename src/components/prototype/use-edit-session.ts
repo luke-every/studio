@@ -8,7 +8,6 @@ import { dataUrlOf, fitImage } from "@/lib/image";
 import { painter, type Part } from "@/lib/edit-part";
 
 import { paintFrames } from "./frame-page";
-import { trace } from "@/lib/trace";
 
 /** Changes to the same thing within this long are one step to undo. */
 const SAME_STEP_MS = 800;
@@ -71,7 +70,6 @@ export function useEditSession(url: string | undefined, frames: () => HTMLIFrame
       frame.current = 0;
       const began = performance.now();
       paint(latest.current.edits);
-      trace("paint", { edits: latest.current.edits.length, ms: Math.round(performance.now() - began), copies: copies?.().length ?? 0 });
     });
   };
 
@@ -94,7 +92,6 @@ export function useEditSession(url: string | undefined, frames: () => HTMLIFrame
 
   /** Change several properties of one element as a single step to undo. */
   const setStyles = (part: Touched, css: Record<string, string>) => {
-    trace("setStyles", { selector: part.selector, css, page: scope.current ?? null });
     apply({ kind: "style", selector: part.selector, css, loc: part.loc }, `style:${part.selector}:${Object.keys(css).join(",")}`);
   };
 
