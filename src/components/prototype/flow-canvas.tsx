@@ -2163,6 +2163,17 @@ export function FlowCanvas({
   const previewParams = previewControls && previewScreen ? JSON.stringify({ ...previewScreen.params, ...controlParams(previewControls.controls, previewControls.values) }) : null;
   const previewFrame = useRef<HTMLIFrameElement | null>(null);
   const { bringIntoView, copyToCanvas, deleteFlow, deviceOfFlow, keepState, optionsOpen, placeFlow, playFlow, previewOptions, recordedCount, setOptionsOpen, setPreviewOptions } = useFlows({ at, base, box, camera, copies, copyOf, device, devices, dock, flow, frames, heightOf, interact, isFlow, loadedId, moveBy, newId, notify, offsets, openInteract, pageHeight, pageHeights, pieceByKey, pieces, placed, previewFrame, previewParams, prototypeControls, putDown, revealed, setOffsets, setPieces, setRenaming, setSelected, setShapes, setUsing, shapes, toldParams, usingId, viewOnly, widthOf });
+  // Dev view lists the flows made on the canvas above the layers: the first screen of each, its name and when it was saved. Opening one goes to it.
+  const flowRows = dev
+    ? shapes.flatMap((section) => {
+        const first = section.section ? pieces.find((piece) => piece.parent === section.id && piece.kind === "state" && piece.state) : undefined;
+        return first?.state ? [{ id: section.id, name: section.name, edited: section.edited, src: withParams(onVersion(first.state.url, base), first.state.params) }] : [];
+      })
+    : [];
+  const openFlow = (id: string) => {
+    const section = shapes.find((one) => one.id === id);
+    if (section) bringIntoView({ x: section.x, y: section.y, width: section.width, height: section.height });
+  };
   // A flow on the canvas as the viewer opens it: its states left to right, each with what was pressed to come to it.
   const flowOf = (section: CanvasFrame): RecordedFlow => {
     const states = pieces.filter((piece) => piece.parent === section.id && piece.kind === "state" && piece.state).sort((a, b) => at(copyKey("stage", a.id)).x - at(copyKey("stage", b.id)).x);
@@ -4172,7 +4183,7 @@ export function FlowCanvas({
       ) : null}
       <DrawingPreviews addFrame={addFrame} addShape={addShape} addText={addText} finishPath={finishPath} framing={framing} lasso={lasso} penAt={penAt} penned={penned} pulledTo={pulledTo} setFraming={setFraming} setPenAt={setPenAt} setPenned={setPenned} setSketch={setSketch} shaping={shaping} sketch={sketch} texting={texting} />
       {/* One card at the top left: the version, closing the canvas and the layers button, and under them the layers when open. */}
-      <LayersCard renameAsk={renameAsk} docked={docked} hover={hover} hoverRow={hoverRow} layerRows={layerRows} layersOpen={layersOpen} layersWidth={layersWidth} moveLayer={moveLayer} renameLayer={renameLayer} resizeLayersRef={resizeLayers} selectLayer={async (row, shift) => {
+      <LayersCard flows={flowRows} onOpenFlow={openFlow} renameAsk={renameAsk} docked={docked} hover={hover} hoverRow={hoverRow} layerRows={layerRows} layersOpen={layersOpen} layersWidth={layersWidth} moveLayer={moveLayer} renameLayer={renameLayer} resizeLayersRef={resizeLayers} selectLayer={async (row, shift) => {
         await selectLayer(row, shift);
         // A component's original, chosen by its row, is gone into as a tap on it does: its top element is picked, so its frame's own controls (padding, layout, size) are there.
         if (!shift && row.kind === "component" && isMaster(pieceByKey(row.id))) void enterFork(row.id);

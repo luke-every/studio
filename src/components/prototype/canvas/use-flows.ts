@@ -249,6 +249,8 @@ export function useFlows({ at, base, box: boxRef, camera, copies, copyOf, device
       // eslint-disable-next-line react-hooks/purity -- only when a flow is saved from the viewer, never while drawing
       id: existing?.id ?? `frame-${Math.random().toString(36).slice(2, 8)}`,
       section: true,
+      // eslint-disable-next-line react-hooks/purity -- only when a flow is saved from the viewer, never while drawing
+      edited: new Date().toISOString(),
       name: made.name,
       x: left - pad,
       y: top - LABEL_HEIGHT - pad,

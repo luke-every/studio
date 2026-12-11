@@ -2,13 +2,17 @@
 
 import { LAYERS_MIN, LAYERS_MAX, LAYERS_KEY } from "./constants";
 import { LayersPanel } from "../layers-panel";
+import { FlowsList, type FlowRow } from "./flows-list";
 import { childrenIn } from "@/lib/page-tree";
 import type { HoverStore } from "@/lib/hover-store";
 import type { LayerRow } from "@/components/prototype/layers-panel";
 import type { PageTree } from "@/lib/page-tree";
 
 /** The card at the top left: the version, closing the canvas, and the layers when open. */
-export function LayersCard({ renameAsk, docked, hover, hoverRow, layerRows, layersOpen, layersWidth, moveLayer, renameLayer, resizeLayersRef, selectLayer, setFolded, setLayersWidth, setUnfolded, toggleLayer, topLeft, trees, uiHidden, viewOnly }: {
+export function LayersCard({ flows, onOpenFlow, renameAsk, docked, hover, hoverRow, layerRows, layersOpen, layersWidth, moveLayer, renameLayer, resizeLayersRef, selectLayer, setFolded, setLayersWidth, setUnfolded, toggleLayer, topLeft, trees, uiHidden, viewOnly }: {
+  /** The flows of the canvas, listed above the layers (Dev view). */
+  flows?: FlowRow[];
+  onOpenFlow?: (id: string) => void;
   /** Counted up to rename the selected layer (⌘R). */
   renameAsk: number;
   docked: boolean;
@@ -75,6 +79,7 @@ export function LayersCard({ renameAsk, docked, hover, hoverRow, layerRows, laye
               {typeof topLeft === "function" ? topLeft(docked) : topLeft}
             </div>
           ) : null}
+          {layersOpen && flows?.length && onOpenFlow ? <FlowsList rows={flows} onOpen={onOpenFlow} /> : null}
           {layersOpen ? (
             <div className="min-h-0 flex-1 overflow-hidden border-t border-divider">
           <LayersPanel
