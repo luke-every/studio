@@ -1099,7 +1099,7 @@ export function PrototypeFrame({
 
   // A set height, the window's on a wide screen: a bigger phone scrolls inside the tile instead of stretching the page.
   return (
-    <div data-view={devView ? "dev" : undefined} className={`relative flex w-full gap-4 lg:h-full ${bare ? "h-[var(--bare-height,100dvh)]" : "h-[var(--frame-height)]"}`}>
+    <div data-view={devView ? "dev" : undefined} className={`relative flex w-full gap-4 lg:h-full ${bare ? "h-[var(--bare-height,100dvh)]" : showingFlow ? "h-dvh" : "h-[var(--frame-height)]"}`}>
     <div
       // Clicking the tile around the phone lets go of what was picked, unless it was a button that was pressed. A click inside the prototype never reaches here.
       // On the canvas that is the canvas's own to decide: a click there may be the picking itself.
