@@ -3111,6 +3111,17 @@ export function FlowCanvas({
           } else if (lift.state === "live" && lift.last) lift.page.dragMove(lift.last.x, lift.last.y);
           return;
         }
+        if (start.copyFrame) {
+          // The frame's outline follows the pointer, held where it was pressed.
+          const rect = box.current?.getBoundingClientRect();
+          const { copyId } = start.copyFrame;
+          if (rect) {
+            const spot = toScreen(at(copyId).x, at(copyId).y);
+            const [wide, tall] = [widthOf(copyId) * camera.target.scale, heightOf(copyId) * camera.target.scale];
+            setPulling({ x: rect.left + spot.x + (event.clientX - start.x), y: rect.top + spot.y + (event.clientY - start.y), width: wide, height: tall, grip: { x: 0.5, y: 0.5 }, busy: false });
+          }
+          return;
+        }
         if (start.pull) {
           // The outline is the element, held where it was pressed: the pointer keeps the same place on it as it moves.
           const picked = pullPicked.current;
@@ -3201,6 +3212,12 @@ export function FlowCanvas({
             done.lift.released = true;
             if (done.lift.state === "live") void endLift(done.lift);
           }
+          return;
+        }
+        if (done?.copyFrame) {
+          window.setTimeout(() => (drag.current = null), 0);
+          setPulling(null);
+          if (done.moved) void duplicateFrame(done.copyFrame.screenId);
           return;
         }
         if (done?.pull) {
@@ -3935,7 +3952,8 @@ export function FlowCanvas({
                   if (event.altKey && frameVariants && !viewOnly && !isPiece(id) && !screen.pending) {
                     event.stopPropagation();
                     event.preventDefault();
-                    void duplicateFrame(screen.id);
+                    // Carried first and made when it is let go of, so it can be seen and dropped (or let go of where it started to leave it).
+                    drag.current = { x: event.clientX, y: event.clientY, from: camera.target, moved: false, pan: false, copyFrame: { copyId: id, screenId: screen.id } };
                     return;
                   }
                   grab(event, id);

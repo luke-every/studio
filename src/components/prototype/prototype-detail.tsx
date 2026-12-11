@@ -65,6 +65,29 @@ const EMPTY_FLOW: Flow = { screens: [], edges: [] };
  * lives in the URL, so a link to a particular version is a link somebody
  * else can open.
  */
+// The studio's own write of a variant to the prototype's studio.json is not news to the prototype: it reads nothing from the file, and reloading would redraw every screen.
+let lastOwnWrite = 0;
+const ownWriteRecent = () => Date.now() - lastOwnWrite < 20_000;
+
+/** A variant of the main frame made in code; the screen shows as a placeholder while it is (see `makeFrameVariant`). Answers with what went wrong, or null. */
+async function makeFrame(slug: string, from: string, label: string, setMaking: (now: { label: string; id?: string } | null) => void) {
+  lastOwnWrite = Date.now();
+  setMaking({ label });
+  const result = await makeFrameVariant(slug, from, label);
+  lastOwnWrite = Date.now();
+  if (!result.ok) {
+    setMaking(null);
+    return result.error;
+  }
+  setMaking({ label: result.value.label, id: result.value.id });
+  return null;
+}
+async function renameFrame(slug: string, id: string, name: string) {
+  lastOwnWrite = Date.now();
+  const result = await renameFrameVariant(slug, id, name);
+  return result.ok ? null : result.error;
+}
+
 export function PrototypeDetail({ prototype }: { prototype: Prototype }) {
   const router = useRouter();
   // The workflow beside Share, drawn in the frame's side panel; a QA prototype has none.
@@ -118,7 +141,10 @@ export function PrototypeDetail({ prototype }: { prototype: Prototype }) {
   // When what it offers changes under it (its agent added, changed or deleted a variant), the frame is loaded again: what the page held of the old list (its own copy of
   // studio.json, and the listener that answers the studio) is not trusted to follow, and a page that broke on a variant that is gone has nothing to recover with.
   const [reload, setReload] = useState(0);
-  const offered = usePrototypeControls(selected.url, selected.live ? { slug: prototype.slug } : undefined, () => setReload((count) => count + 1));
+  const offered = usePrototypeControls(selected.url, selected.live ? { slug: prototype.slug } : undefined, () => {
+    // The studio's own write of the variant (see `frameVariants`) is not news to the page: it reads nothing from the file, and reloading would redraw every screen.
+    if (!ownWriteRecent()) setReload((count) => count + 1);
+  });
   // Editing and dev mode take the page over: the side column steps aside for a panel next to the canvas.
   const [mode, setMode] = useState<"view" | "dev" | "edit" | "comment">("view");
   const [listing, setListing] = useState(false);
@@ -218,21 +244,6 @@ export function PrototypeDetail({ prototype }: { prototype: Prototype }) {
   const [making, setMaking] = useState<{ label: string; id?: string } | null>(null);
   const frameControl = variantControl(offered);
   const pendingFrame = making && !(making.id && frameControl?.options.some((option) => option.value === making.id)) ? making : null;
-  const variantsCanvas = (() => {
-    const control = frameControl;
-    if (!selected.url || (!control && !pendingFrame)) return null;
-    const setups: Record<string, string> = {};
-    const options = control?.options ?? [{ value: "original", label: "Original" }];
-    const id = control?.id ?? "frame";
-    const fallback = control?.default ?? "original";
-    const screens = options.map((option) => {
-      const query = applyControls(selected.url!, offered, { ...defaultValues(offered), ...mine, [id]: option.value }).split("?")[1] ?? "";
-      setups[option.value] = query;
-      return { id: option.value, name: option.label, params: option.value === fallback ? {} : { [control?.param ?? id]: option.value } } as Flow["screens"][number];
-    });
-    if (pendingFrame) screens.push({ id: pendingFrame.id ?? "making", name: pendingFrame.label, params: {}, pending: true });
-    return { flow: { screens, edges: [] } satisfies Flow, setups };
-  })();
 
   // The flow, when it has one, is looked at instead of the prototype; like a mode, it takes the side column's room.
   const fetchedFlow = usePrototypeFlow(canvasOnly ? undefined : address?.split("?")[0], selected.live ? { slug: prototype.slug } : undefined);
@@ -246,21 +257,26 @@ export function PrototypeDetail({ prototype }: { prototype: Prototype }) {
             const taken = new Set((frameControl?.options ?? []).map((option) => option.value));
             let next = 2;
             while (taken.has(`variant-${next}`)) next++;
-            setMaking({ label: `Variant ${next}` });
-            const result = await makeFrameVariant(prototype.slug, frameControl ? screenId : "original", `Variant ${next}`);
-            if (!result.ok) {
-              setMaking(null);
-              return result.error;
-            }
-            setMaking({ label: result.value.label, id: result.value.id });
-            return null;
+            return makeFrame(prototype.slug, frameControl ? screenId : "original", `Variant ${next}`, setMaking);
           },
-          onRename: async (screenId: string, name: string) => {
-            const result = await renameFrameVariant(prototype.slug, screenId, name);
-            return result.ok ? null : result.error;
-          },
+          onRename: renameFrame.bind(null, prototype.slug),
         }
       : null;
+  const variantsCanvas = (() => {
+    const control = frameControl;
+    if (!selected.url || (!control && !frameVariants)) return null;
+    const setups: Record<string, string> = {};
+    const options = control?.options ?? [{ value: "original", label: "Original" }];
+    const id = control?.id ?? "frame";
+    const fallback = control?.default ?? "original";
+    const screens = options.map((option) => {
+      const query = applyControls(selected.url!, offered, { ...defaultValues(offered), ...mine, [id]: option.value }).split("?")[1] ?? "";
+      setups[option.value] = query;
+      return { id: option.value, name: option.label, params: option.value === fallback ? {} : { [control?.param ?? id]: option.value } } as Flow["screens"][number];
+    });
+    if (pendingFrame) screens.push({ id: pendingFrame.id ?? "making", name: pendingFrame.label, params: {}, pending: true });
+    return { flow: { screens, edges: [] } satisfies Flow, setups };
+  })();
   const [flowOpen, setFlowOpen] = useState(canvasOnly);
   const [deletingPage, setDeletingPage] = useState<{ id: string; name: string } | null>(null);
   // A link into the canvas (`?canvas=1&find=…`, as the copy docs carry): it opens the canvas once, zoomed to the section the lines belong to.
