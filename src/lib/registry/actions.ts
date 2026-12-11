@@ -482,10 +482,6 @@ export async function buildHandoffPackage(slug: string, name: string) {
 export async function scanCleanup(slug: string) {
   return attempt(() => cleanup.scanPrototype(slug), []);
 }
-/** Where each element of the running prototype is drawn, and the presses that bring it to the screen (see `mapPrototype`). Slow the first time. */
-export async function mapCleanup(slug: string, width: number) {
-  return attempt(() => cleanup.mapPrototype(slug, Math.min(1920, Math.max(320, Math.round(width)))), []);
-}
 export async function keepCleanup(slug: string, ids: string[]) {
   return attempt(() => cleanup.keepFindings(slug, ids), []);
 }

@@ -596,7 +596,7 @@ export function PrototypeDetail({ prototype }: { prototype: Prototype }) {
           bottom={options ? <VariantsDropdown label={variantsLabel}>{options}</VariantsDropdown> : undefined}
         />
         </WithWorkflow>
-        {cleanupOpen && selected.live && selected.url ? <CleanupModal slug={prototype.slug} url={selected.url} onClose={() => setCleanupOpen(false)} /> : null}
+        {cleanupOpen && selected.live ? <CleanupModal slug={prototype.slug} onClose={() => setCleanupOpen(false)} /> : null}
         {phone ? (
           <>
             <PhoneBars openedIn={openedIn} />

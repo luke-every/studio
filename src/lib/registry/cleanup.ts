@@ -11,8 +11,7 @@ import { PROTOTYPE_TYPE_STYLES } from "@/lib/design-system/prototype-type-styles
 
 import { designTokens } from "./design-system";
 import { installTypeStyles } from "./type-styles-install";
-import { explore, type Recipe } from "./explore";
-import { liveOrigin, readStudioFile, updateStudioFile, workingFolder } from "./local-prototypes";
+import { readStudioFile, updateStudioFile, workingFolder } from "./local-prototypes";
 import { recordWrite } from "./written-history";
 
 /**
@@ -134,46 +133,4 @@ export async function applyCleanup(slug: string, chosen: { id: string; option: n
   if (files.some((one) => PROTOTYPE_TYPE_STYLES.some((style) => one.after.includes(style.id)))) await installTypeStyles(folder);
   await recordWrite(folder, files);
   return { applied, left: chosen.filter((one) => !applied.includes(one.id)).map((one) => one.id) };
-}
-
-/** The routes the prototype has: a folder of `src/app` with a page in it, route groups and dynamic parts left out (there is no one address for those). */
-async function routesOf(folder: string, at = join(folder, "src", "app"), route = ""): Promise<string[]> {
-  const entries = await readdir(at, { withFileTypes: true }).catch(() => []);
-  const here = entries.some((one) => one.isFile() && /^page\.(tsx|jsx|ts|js)$/.test(one.name)) ? [route || "/"] : [];
-  const below = await Promise.all(
-    entries
-      .filter((one) => one.isDirectory() && !/[[@]/.test(one.name) && !one.name.startsWith("_") && one.name !== "api" && one.name !== "studio-stage" && one.name !== "screens")
-      .map((one) => routesOf(folder, join(at, one.name), /^\(.*\)$/.test(one.name) ? route : `${route}/${one.name}`)),
-  );
-  return [...here, ...below.flat()];
-}
-
-/** The newest save of any file in the prototype's source: a map made before it is out of date. */
-async function newestSave(folder: string, at = join(folder, "src")): Promise<number> {
-  let newest = 0;
-  for (const entry of await readdir(at, { withFileTypes: true }).catch(() => [])) {
-    const path = join(at, entry.name);
-    newest = Math.max(newest, entry.isDirectory() ? await newestSave(folder, path) : ((await stat(path).catch(() => null))?.mtimeMs ?? 0));
-  }
-  return newest;
-}
-
-const maps = new Map<string, { width: number; newest: number; made: Promise<Record<string, Recipe>> }>();
-
-/**
- * Where each element of the running prototype is drawn, and the way to it (see `explore.ts`): the page, and the presses that open whatever it is in. It takes a minute or
- * two the first time, so what it found is kept until a file of the prototype is saved. `{}` when the prototype isn't running.
- */
-export async function mapPrototype(slug: string, width: number): Promise<Record<string, Recipe>> {
-  const origin = await liveOrigin(slug);
-  if (!origin) return {};
-  const folder = workingFolder(slug);
-  const newest = await newestSave(folder);
-  const kept = maps.get(slug);
-  if (kept && kept.width === width && kept.newest === newest) return kept.made;
-  const made = explore(origin, await routesOf(folder), width);
-  maps.set(slug, { width, newest, made });
-  // A map that failed is not kept: the next ask tries again.
-  made.catch(() => maps.delete(slug));
-  return made;
 }

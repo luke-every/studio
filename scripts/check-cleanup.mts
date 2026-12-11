@@ -64,9 +64,22 @@ assert.equal(found.some((one) => one.token === "leading-[1.5]"), false);
 
 // Where it is, and the element it is on; a class map has none.
 assert.equal(by("p-[16px]").line, 5);
-assert.equal(by("p-[16px]").element, "src/components/Card.tsx:5:6");
-assert.equal(by("text-[40px]").element, "src/components/Card.tsx:6:8");
-assert.equal(by("bg-[#dad6d2]").element, undefined);
+// What it is a value of, as the screen's sections say it; and what is decided together.
+assert.equal(by("p-[16px]").property, "Padding");
+assert.equal(by("-mt-[8px]").property, "Margin");
+assert.equal(by("gap-[13px]").property, "Gap");
+assert.equal(by("rounded-[8px]").property, "Corners");
+assert.equal(by("text-[40px]").property, "Text size");
+assert.equal(by("text-[#372d27]").property, "Text colour");
+assert.equal(by("hover:bg-[#372d28]").property, "Background");
+assert.equal(by("bg-[#DAD6D2]").options[0].swatch, "#DAD6D2", "a colour token is drawn beside its name");
+const both = scanSource(`export const A = () => <i className="bg-[#dad6d2] lg:bg-[#dad6d2]/50 p-[13px]" />; export const B = () => <b className="bg-[#DAD6D2] p-[13px]" />;`, "src/A.tsx", colours);
+assert.equal(new Set(both.filter((one) => one.kind === "colour").map((one) => one.group)).size, 1, "the same colour in another case, variant or opacity is one row");
+assert.equal(both.filter((one) => one.kind === "colour").length, 3);
+assert.equal(new Set(both.filter((one) => one.kind === "spacing").map((one) => one.group)).size, 1);
+assert.notEqual(by("gap-[13px]").group, both.find((one) => one.token === "p-[13px]")!.group, "another property is another row");
+const sized = scanSource(`export const A = () => <><i className="text-[14px] font-medium" /><i className="text-[14px] font-bold" /><i className="text-[14px] font-medium" /></>;`, "src/A.tsx", []);
+assert.deepEqual(sized.map((one) => one.group === sized[0].group), [true, false, true], "a size said in another weight is another row: its suggestions differ");
 assert.equal(source.slice(by("p-[16px]").start, by("p-[16px]").end), "p-[16px]");
 
 // Found again, it has the same id; two of one class are told apart.

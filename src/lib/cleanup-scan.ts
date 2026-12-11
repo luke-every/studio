@@ -13,7 +13,7 @@ import type { TypeStyle } from "./design-system/type-styles.ts";
  */
 
 export type Kind = "colour" | "spacing" | "type" | "radius";
-export type Option = { label: string; replacement: string; note?: string; /** Other classes in the same string that the replacement says for itself (a type style sets the line height and spacing), taken out with it. */ drop?: { start: number; end: number; token: string }[] };
+export type Option = { label: string; replacement: string; note?: string; /** A colour token's colour, to draw beside its name. */ swatch?: string; /** Other classes in the same string that the replacement says for itself (a type style sets the line height and spacing), taken out with it. */ drop?: { start: number; end: number; token: string }[] };
 export type Finding = {
   /** The same one found again later: its kind, file, class, and which of that class's in the file it is (not the line, which moves as the file is edited). */
   id: string;
@@ -25,8 +25,11 @@ export type Finding = {
   start: number;
   end: number;
   token: string;
-  /** The element it is on, as `data-studio-loc` writes it (file:line:col), when it is on one; a class map such as a variant's has none. */
-  element?: string;  why: string;
+  /** What it is a value of, as a person would say it: Background, Padding, Corners, Text size. */
+  property: string;
+  /** Findings with the same group are the same value for the same thing, and are decided together: the value (without its variants or opacity), and for type what the text says of its weight and face. */
+  group: string;
+  why: string;
   tier: "auto" | "choice" | "none";
   options: Option[];
 };
@@ -73,25 +76,27 @@ const CLOSE = 0.08;
 
 const named = (px: number) => (px === 1 ? "px" : String(px / STEP));
 
+const PROPERTY: [RegExp, string][] = [
+  [/^bg$/, "Background"],
+  [/^text$/, "Text colour"],
+  [/^(border|border-[xytrblse]|divide|outline|ring)$/, "Border colour"],
+  [/^(fill|stroke)$/, "Icon colour"],
+  [/^shadow$/, "Shadow colour"],
+  [/^(from|via|to)$/, "Gradient"],
+  [/^(p|px|py|pt|pr|pb|pl|ps|pe)$/, "Padding"],
+  [/^(m|mx|my|mt|mr|mb|ml|ms|me)$/, "Margin"],
+  [/^(gap|gap-x|gap-y|space-x|space-y)$/, "Gap"],
+];
+const propertyOf = (kind: Kind, utility: string) => (kind === "radius" ? "Corners" : kind === "type" ? "Text size" : (PROPERTY.find(([test]) => test.test(utility))?.[1] ?? "Colour"));
+
 export function scanSource(source: string, file: string, colours: ColourToken[]): Finding[] {
   const sf = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const tokens = colours.flatMap((one) => {
     const rgba = hexOf(one.value);
-    return rgba ? [{ name: one.name, rgba }] : [];
+    return rgba ? [{ name: one.name, value: one.value, rgba }] : [];
   });
   const found: Finding[] = [];
   const seen = new Map<string, number>();
-
-  const elementOf = (node: ts.Node) => {
-    for (let up: ts.Node | undefined = node; up && !ts.isSourceFile(up); up = up.parent) {
-      if (ts.isJsxOpeningElement(up) || ts.isJsxSelfClosingElement(up)) {
-        const at = sf.getLineAndCharacterOfPosition(up.tagName.getStart(sf));
-        return `${file}:${at.line + 1}:${at.character + 1}`;
-      }
-      if (ts.isFunctionLike(up)) return undefined;
-    }
-    return undefined;
-  };
 
   const check = (node: ts.Node) => {
     const start = node.getStart(sf);
@@ -103,6 +108,7 @@ export function scanSource(source: string, file: string, colours: ColourToken[])
       let kind: Kind | null = null;
       let why = "";
       let tier: Finding["tier"] = "choice";
+      let group = "";
       const swap = (name: string) => `${variants}${name}${opacity}`;
 
       if (SPACING.test(utility)) {
@@ -142,6 +148,7 @@ export function scanSource(source: string, file: string, colours: ColourToken[])
         const drop = siblings
           .filter((one) => /^(leading-|tracking-|font-(thin|extralight|light|normal|medium|semibold|bold|extrabold|black|sans|serif|book)$)/.test(one[2]))
           .map((one) => ({ start: start + one.index, end: start + one.index + one[0].length, token: one[0] }));
+        group = `|${weight}|${marist ? "marist" : "diatype"}`;
         const rank = (style: TypeStyle) => (style.weight === weight ? 0 : 2) + ((style.family === "marist") === marist ? 0 : 1);
         const exact = PROTOTYPE_TYPE_STYLES.filter((one) => one.size === px).sort((a, b) => rank(a) - rank(b));
         const sizes = [...new Set(PROTOTYPE_TYPE_STYLES.map((one) => one.size))].sort((a, b) => Math.abs(a - px) - Math.abs(b - px)).slice(0, 2);
@@ -164,11 +171,11 @@ export function scanSource(source: string, file: string, colours: ColourToken[])
         const same = ranked.filter((one) => one.rgba[0] === rgba[0] && one.rgba[1] === rgba[1] && one.rgba[2] === rgba[2]);
         if (same.length) {
           tier = same.length === 1 ? "auto" : "choice";
-          for (const one of same) options.push({ label: `${utility}-${one.name}`, replacement: `${variants}${utility}-${one.name}${alpha}` });
+          for (const one of same) options.push({ label: `${utility}-${one.name}`, replacement: `${variants}${utility}-${one.name}${alpha}`, swatch: one.value });
           why = same.length === 1 ? `That is the colour ${same[0].name}.` : "More than one token is this colour.";
         } else {
           const close = ranked.filter((one) => one.gap <= CLOSE && !same.includes(one)).slice(0, 2);
-          for (const one of close) options.push({ label: `${utility}-${one.name}`, replacement: `${variants}${utility}-${one.name}${alpha}`, note: one.gap < 0.03 ? "Very close" : "Close" });
+          for (const one of close) options.push({ label: `${utility}-${one.name}`, replacement: `${variants}${utility}-${one.name}${alpha}`, note: one.gap < 0.03 ? "Very close" : "Close", swatch: one.value });
           tier = close.length ? "choice" : "none";
           why = close.length ? "No token is exactly this colour." : "No token is close to this colour.";
         }
@@ -178,7 +185,7 @@ export function scanSource(source: string, file: string, colours: ColourToken[])
       const nth = seen.get(key) ?? 0;
       seen.set(key, nth + 1);
       const line = sf.getLineAndCharacterOfPosition(at).line + 1;
-      found.push({ id: `${key}:${nth}`, kind, file, line, start: at, end: at + token.length, token, element: elementOf(node), why, tier, options });
+      found.push({ id: `${key}:${nth}`, kind, file, line, start: at, end: at + token.length, token, property: propertyOf(kind, utility), group: `${kind}|${utility}|${negative}${value.toLowerCase()}${group}`, why, tier, options });
     }
   };
 
