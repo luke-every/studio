@@ -4,7 +4,8 @@ import { createContext, useCallback, useContext, useEffect, useState, type React
 import dynamic from "next/dynamic";
 import { createPortal } from "react-dom";
 
-import { CheckIcon, GlobeIcon, ImportIcon, PencilIcon, PlusIcon, ReviewIcon, UndoIcon } from "@/components/shell/nav-icons";
+import { CheckIcon, GlobeIcon, ImportIcon, PencilIcon, PlusIcon, ReviewIcon, SparkleIcon, UndoIcon } from "@/components/shell/nav-icons";
+import { CleanupModal } from "@/components/prototype/cleanup-modal";
 import { UnreadBadge } from "@/components/shell/notifications-menu";
 import { UserAvatar } from "@/components/shell/user-avatar";
 import { Button, IconButton } from "@/components/ui/button";
@@ -44,6 +45,8 @@ const ADD = [
   { id: "review", label: "Review", icon: ReviewIcon },
   { id: "storyblok", label: "Storyblok", icon: ImportIcon },
   { id: "handoff", label: "Handoff to dev", icon: CheckIcon },
+  /** Only for the version running on this machine, where the files are. */
+  { id: "cleanup", label: "Cleanup", icon: SparkleIcon },
 ] as const;
 
 type Review = NonNullable<ReturnType<typeof useReviews>["reviews"]>[number];
@@ -52,6 +55,8 @@ type TrailItem = { kind: "review"; at: string; review: Review } | { kind: "copy"
 
 type Flow = {
   prototype: Prototype;
+  /** Whether the version is the one running on this machine. */
+  live: boolean;
   needsYou: number;
   trail: TrailItem[] | null;
   arrived: (id: string) => boolean;
@@ -83,6 +88,8 @@ export function WorkflowProvider({ prototype, version, open, children }: { proto
   // A copy request with words handed in opens on those words, to read.
   const [reading, setReading] = useState<{ version: string; languages: string[] } | null>(null);
   const [storyblok, setStoryblok] = useState(false);
+  // Cleanup: the prototype's own files read for what has a name in its design system.
+  const [cleaning, setCleaning] = useState(false);
   const [adding, setAdding] = useState(false);
   const [translating, setTranslating] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -145,6 +152,8 @@ export function WorkflowProvider({ prototype, version, open, children }: { proto
     await loadSteps();
   };
   const pick = (id: (typeof ADD)[number]["id"]) => {
+    // It works on the files here, so nothing has to be pushed first.
+    if (id === "cleanup") return setCleaning(true);
     if (!pushed.some((one) => one.url)) return setNeedsPush(true);
     if (id === "copy" || id === "review") return setDialog(id);
     if (id === "storyblok") return setStoryblok(true);
@@ -182,7 +191,7 @@ export function WorkflowProvider({ prototype, version, open, children }: { proto
   }, [keys]);
   const arrived = (id: string) => !!known && !known.has(id);
 
-  const value: Flow = { prototype, needsYou, trail, arrived, see, pick, adding, setAdding, problem, loadSteps };
+  const value: Flow = { prototype, live: version === "", needsYou, trail, arrived, see, pick, adding, setAdding, problem, loadSteps };
   return (
     <Flow.Provider value={value}>
       {children}
@@ -192,6 +201,7 @@ export function WorkflowProvider({ prototype, version, open, children }: { proto
       {dialog === "review" ? createPortal(<RequestReviewDialog prototype={prototype} version={version} onDone={() => undefined} onClose={() => setDialog(null)} />, document.body) : null}
       {translating ? createPortal(<SendCopyDialog slug={prototype.slug} name={prototype.name} translations onDone={() => undefined} onClose={() => setTranslating(false)} />, document.body) : null}
       {dialog === "copy" ? createPortal(<SendCopyDialog slug={prototype.slug} name={prototype.name} onDone={() => undefined} onClose={() => setDialog(null)} />, document.body) : null}
+      {cleaning ? createPortal(<CleanupModal slug={prototype.slug} onClose={() => setCleaning(false)} />, document.body) : null}
       {storyblok ? createPortal(<StoryblokDialog slug={prototype.slug} onClose={() => setStoryblok(false)} />, document.body) : null}
       {reading ? createPortal(<CopyReviewModal slug={prototype.slug} version={reading.version} languages={reading.languages} onClose={() => setReading(null)} />, document.body) : null}
       {focusedTarget ? createPortal(<StepModal key={`${focusedTarget.kind}:${focused?.id}`} slug={prototype.slug} target={focusedTarget} onClose={() => setFocused(null)} onChanged={() => void Promise.all([reloadReviews(), reloadCopies(), loadSteps()])} onReadWords={focusedTarget.kind === "copy" ? () => (setFocused(null), setReading({ version: focusedTarget.request.version, languages: focusedTarget.request.languages ?? [] })) : undefined} />, document.body) : null}
@@ -214,7 +224,7 @@ export function WorkflowButton({ open, onToggle }: { open: boolean; onToggle: ()
 
 /** What the frame's side panel holds for the workflow: the trail, and the way to add to it. */
 export function WorkflowPanel() {
-  const { prototype, trail, arrived, see, pick, adding, setAdding, problem, loadSteps } = useFlow();
+  const { prototype, live, trail, arrived, see, pick, adding, setAdding, problem, loadSteps } = useFlow();
   return (
     <div className="flex min-h-full flex-col gap-4 p-4 sm:p-6 sm:pt-8">
       <p className="text-16 font-medium text-foreground">Workflow</p>
@@ -312,7 +322,7 @@ export function WorkflowPanel() {
             <div role="separator" className="my-1 h-px bg-border" />
           ) : null}
           {adding ? (
-            ADD.map((option) => (
+            ADD.filter((option) => option.id !== "cleanup" || live).map((option) => (
               <button key={option.id} type="button" onClick={() => pick(option.id)} className={rowClass}>
                 <option.icon />
                 {option.label}
