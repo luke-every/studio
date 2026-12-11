@@ -1,12 +1,34 @@
 "use client";
 
+import { useEffect, useState } from "react";
+
 import { MotionModal } from "@/components/motion";
+import { Check, Field, SelectField } from "@/components/prototype/edit-fields";
 import { CloseIcon } from "@/components/shell/nav-icons";
 import { IconButton } from "@/components/ui/button";
 import type { PropSpec } from "@/lib/design-system/props";
 import type { ComponentRecord } from "@/lib/registry/components";
 
+const WIDTHS = [
+  { label: "Mobile", px: 375 },
+  { label: "Tablet", px: 768 },
+  { label: "Desktop", px: 1280 },
+];
+const input = "h-7 w-full rounded-[var(--r-md)] bg-surface-inset px-1.5 text-11 text-foreground outline-none focus-visible:ring-1 focus-visible:ring-[var(--focus-ring)]";
 const typeOf = (prop: PropSpec) => (prop.kind === "options" ? (prop.options ?? []).map((option) => `"${option}"`).join(" | ") : prop.kind);
+
+/** What a component needs to draw at all: a value for each prop that is required and a kind we can give one to. The rest are left to its own defaults. */
+function required(props: PropSpec[]): Record<string, unknown> {
+  const values: Record<string, unknown> = {};
+  for (const prop of props) {
+    if (prop.optional) continue;
+    if (prop.kind === "options" && prop.options?.length) values[prop.name] = prop.options[0];
+    else if (prop.kind === "string") values[prop.name] = prop.name;
+    else if (prop.kind === "number") values[prop.name] = 1;
+    else if (prop.kind === "boolean") values[prop.name] = false;
+  }
+  return values;
+}
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -19,11 +41,39 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 
 const Line = ({ children }: { children: React.ReactNode }) => <p className="text-12 text-foreground-muted">{children}</p>;
 
-/** One component the prototype adds or extends, as a developer opening it would want it: what it takes, how that differs from production's, and the states its code gives it. */
-export function ComponentSheet({ component, onClose }: { component: ComponentRecord; onClose: () => void }) {
+/**
+ * One component the prototype adds or extends, as a playground: the component alone on the left (drawn by the prototype's own dev server, at the width of a phone, a tablet
+ * or a desktop), its props to change on the right, and under them what a developer opening it would want: how it differs from where it started, and what its code gives it.
+ */
+export function ComponentSheet({ component, slug, base, onClose }: { component: ComponentRecord; slug: string; /** The address of the prototype's dev server. */ base?: string; onClose: () => void }) {
   const { diff, props, states, uses } = component;
+  const [values, setValues] = useState<Record<string, unknown>>(() => required(props));
+  const [width, setWidth] = useState(WIDTHS[2].px);
+  const [ready, setReady] = useState(false);
+
+  // The stage draws only what the prototype's list names, so the list is written (with this component in it) before the first draw.
+  useEffect(() => {
+    let stale = false;
+    fetch(`/api/components?slug=${encodeURIComponent(slug)}`, { method: "POST" })
+      .then(() => !stale && setReady(true))
+      .catch(() => undefined);
+    return () => {
+      stale = true;
+    };
+  }, [slug]);
+
+  const set = (name: string, value: unknown) =>
+    setValues((now) => {
+      const next = { ...now };
+      if (value === "" || value === undefined) delete next[name];
+      else next[name] = value;
+      return next;
+    });
+  const src = base && ready ? `${base.replace(/\/$/, "")}/studio-stage?own=${encodeURIComponent(component.name)}&props=${encodeURIComponent(JSON.stringify(values))}` : null;
+  const presets = states.filter((state) => !state.pseudo);
+
   return (
-    <MotionModal open onClose={onClose} label={component.name} className="!flex !h-[40rem] !max-w-[36rem] !flex-col !overflow-hidden !p-0">
+    <MotionModal open onClose={onClose} label={component.name} className="!flex !h-[44rem] !max-w-[64rem] !flex-col !overflow-hidden !p-0">
       <header className="flex h-14 shrink-0 items-center justify-between border-b border-border pl-6 pr-3">
         <h2 className="flex items-center gap-2 text-14 font-medium text-foreground">
           {component.name}
@@ -33,44 +83,102 @@ export function ComponentSheet({ component, onClose }: { component: ComponentRec
           <CloseIcon />
         </IconButton>
       </header>
-      <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto p-6">
-        <Line>{component.file}{component.against ? `, against ${component.against}` : ""}</Line>
-        {diff && (diff.added.length || diff.removed.length || diff.changed.length) ? (
-          <Section title="Changes from production">
-            <ul className="flex flex-col gap-1 text-12 text-foreground-muted">
-              {diff.added.map((prop) => <li key={`a${prop.name}`}>Added <span className="text-foreground">{prop.name}</span>: {typeOf(prop)}</li>)}
-              {diff.removed.map((prop) => <li key={`r${prop.name}`}>Removed <span className="text-foreground">{prop.name}</span></li>)}
-              {diff.changed.map((change) => <li key={`c${change.name}`}>Changed <span className="text-foreground">{change.name}</span>: {change.what.join(", ")}</li>)}
-            </ul>
-          </Section>
-        ) : null}
-        {props.length ? (
-          <Section title="Props">
-            <ul className="flex flex-col divide-y divide-divider text-12">
-              {props.map((prop) => (
-                <li key={prop.name} className="flex items-baseline justify-between gap-4 py-1.5">
-                  <span className="text-foreground">{prop.name}{prop.optional ? "" : " *"}</span>
-                  <span className="truncate text-foreground-muted">{typeOf(prop)}</span>
-                </li>
-              ))}
-            </ul>
-          </Section>
-        ) : null}
-        {states.length ? (
-          <Section title="States">
-            <Line>{states.map((state) => state.label).join(", ")}</Line>
-          </Section>
-        ) : null}
-        {component.data ? (
-          <Section title="Loads data">
-            <Line>Its data is faked in the prototype and has to be wired up.</Line>
-          </Section>
-        ) : null}
-        {uses.length ? (
-          <Section title="Contains">
-            <Line>{uses.join(", ")}</Line>
-          </Section>
-        ) : null}
+      <div className="flex min-h-0 flex-1">
+        <div className="relative flex min-w-0 flex-1 flex-col bg-surface-inset">
+          <div className="flex min-h-0 flex-1 justify-center overflow-auto p-6">
+            {src ? <iframe key={width} title={component.name} src={src} style={{ width }} className="h-full max-w-none shrink-0 border-0 bg-transparent" /> : <p className="self-center text-12 text-foreground-subtle">{base ? "Getting it ready" : "Open the working copy to see it"}</p>}
+          </div>
+          <div role="group" aria-label="Width" className="absolute bottom-4 left-4 flex items-center gap-1 rounded-[var(--r-md)] border border-border bg-surface-elevated p-1 shadow-floating">
+            {WIDTHS.map((one) => (
+              <button
+                key={one.px}
+                type="button"
+                aria-pressed={width === one.px}
+                onClick={() => setWidth(one.px)}
+                className={`h-6 cursor-default rounded-[var(--r-sm)] px-2 text-11 font-medium transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] ${width === one.px ? "bg-surface-inset text-foreground" : "text-foreground-muted hover:text-foreground"}`}
+              >
+                {one.label}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="flex w-80 shrink-0 flex-col gap-6 overflow-y-auto border-l border-border p-4">
+          {props.length ? (
+            <Section title="Props">
+              <div className="flex flex-col gap-3">
+                {props.map((prop) => {
+                  const value = values[prop.name];
+                  if (prop.kind === "options") {
+                    const options = (prop.options ?? []).map((option) => ({ value: option, label: option }));
+                    return <SelectField key={prop.name} caption={prop.name} label={prop.name} value={String(value ?? "")} options={prop.optional ? [{ value: "", label: "Default" }, ...options] : options} onChange={(next) => set(prop.name, next)} />;
+                  }
+                  if (prop.kind === "boolean") return <Check key={prop.name} label={prop.name} checked={value === true} onChange={(next) => set(prop.name, next)} />;
+                  if (prop.kind === "string" || prop.kind === "number") {
+                    const shown = String(value ?? "");
+                    return (
+                      <Field key={prop.name} caption={prop.name}>
+                        <input
+                          key={shown}
+                          aria-label={prop.name}
+                          defaultValue={shown}
+                          inputMode={prop.kind === "number" ? "decimal" : undefined}
+                          onBlur={(event) => {
+                            const text = event.target.value;
+                            if (text === shown) return;
+                            if (prop.kind === "string") return set(prop.name, text);
+                            const number = parseFloat(text);
+                            if (!Number.isNaN(number)) set(prop.name, number);
+                          }}
+                          className={input}
+                        />
+                      </Field>
+                    );
+                  }
+                  return null;
+                })}
+              </div>
+              <button type="button" onClick={() => setValues(required(props))} className="cursor-default self-start text-11 text-foreground-subtle transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] hover:text-foreground">
+                Reset
+              </button>
+            </Section>
+          ) : null}
+          {presets.length ? (
+            <Section title="States">
+              <div className="flex flex-wrap gap-1">
+                {presets.map((state) => (
+                  <button
+                    key={state.label}
+                    type="button"
+                    onClick={() => setValues({ ...required(props), ...state.props })}
+                    className="h-6 cursor-default rounded-[var(--r-sm)] border border-border px-2 text-11 text-foreground-muted transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] hover:bg-surface-inset hover:text-foreground"
+                  >
+                    {state.label}
+                  </button>
+                ))}
+              </div>
+            </Section>
+          ) : null}
+          {diff && (diff.added.length || diff.removed.length || diff.changed.length) ? (
+            <Section title={`Changes from ${component.against ?? "production"}`}>
+              <ul className="flex flex-col gap-1 text-12 text-foreground-muted">
+                {diff.added.map((prop) => <li key={`a${prop.name}`}>Added <span className="text-foreground">{prop.name}</span>: {typeOf(prop)}</li>)}
+                {diff.removed.map((prop) => <li key={`r${prop.name}`}>Removed <span className="text-foreground">{prop.name}</span></li>)}
+                {diff.changed.map((change) => <li key={`c${change.name}`}>Changed <span className="text-foreground">{change.name}</span>: {change.what.join(", ")}</li>)}
+              </ul>
+            </Section>
+          ) : null}
+          {component.data ? (
+            <Section title="Loads data">
+              <Line>Its data is faked in the prototype and has to be wired up.</Line>
+            </Section>
+          ) : null}
+          {uses.length ? (
+            <Section title="Contains">
+              <Line>{uses.join(", ")}</Line>
+            </Section>
+          ) : null}
+          <Line>{component.file}</Line>
+        </div>
       </div>
     </MotionModal>
   );

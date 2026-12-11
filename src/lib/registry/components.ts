@@ -1,8 +1,8 @@
 import "server-only";
 
 import { existsSync } from "node:fs";
-import { readFile } from "node:fs/promises";
-import { join, relative } from "node:path";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { dirname, join, relative } from "node:path";
 
 import { diffProps, sameCode, statesOf, traitsOf, usesOf, type ComponentState, type PropsDiff } from "@/lib/component-analysis";
 import { propsOf, type PropSpec } from "@/lib/design-system/props";
@@ -102,4 +102,19 @@ export async function componentsOf(slug: string): Promise<Components> {
     .map((name) => ({ name, file: untouched.get(name) ?? relative(PRODUCTION, production.get(name) as string) }));
   const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
   return { changed: out.sort(byName), used: used.sort(byName) };
+}
+
+/**
+ * Writes the list the prototype's stage draws a component alone from (`src/lib/studio-own.ts`): each component it changed, by name, loaded when asked for. Generated, so
+ * nothing in the prototype's own code changes. Left as it is when it already says the same, so the dev server doesn't reload for nothing.
+ */
+export async function writeStageList(slug: string) {
+  const { changed } = await componentsOf(slug);
+  const rows = changed.map((one) => `  ${JSON.stringify(one.name)}: () => import(${JSON.stringify("@/" + one.file.replace(/^src\//, "").replace(/\.tsx$/, ""))}),`);
+  const next = `// Written by the studio: the components this prototype changes, so the stage can draw one alone.\nexport const own: Record<string, () => Promise<Record<string, unknown>>> = {\n${rows.join("\n")}\n};\n`;
+  const file = join(workingFolder(slug), "src", "lib", "studio-own.ts");
+  if ((await text(file)) !== next) {
+    await mkdir(dirname(file), { recursive: true });
+    await writeFile(file, next);
+  }
 }

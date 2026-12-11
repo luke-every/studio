@@ -12,9 +12,11 @@ import type { LayerRow } from "@/components/prototype/layers-panel";
 import type { PageTree } from "@/lib/page-tree";
 
 /** The card at the top left: the version, closing the canvas, and the layers when open. */
-export function LayersCard({ components, flows, onOpenFlow, renameAsk, docked, hover, hoverRow, layerRows, layersOpen, layersWidth, moveLayer, renameLayer, resizeLayersRef, selectLayer, setFolded, setLayersWidth, setUnfolded, toggleLayer, topLeft, trees, uiHidden, viewOnly }: {
+export function LayersCard({ components, stage, flows, onOpenFlow, renameAsk, docked, hover, hoverRow, layerRows, layersOpen, layersWidth, moveLayer, renameLayer, resizeLayersRef, selectLayer, setFolded, setLayersWidth, setUnfolded, toggleLayer, topLeft, trees, uiHidden, viewOnly }: {
   /** The components the prototype changes, listed between the flows and the layers (Dev view). */
   components?: Components;
+  /** The prototype and the address of its dev server, for drawing one of its components alone. */
+  stage?: { slug: string; base?: string };
   /** The flows of the canvas, listed above the layers (Dev view). */
   flows?: FlowRow[];
   onOpenFlow?: (id: string) => void;
@@ -90,7 +92,7 @@ export function LayersCard({ components, flows, onOpenFlow, renameAsk, docked, h
             </div>
           ) : null}
           {layersOpen && flows?.length && onOpenFlow ? <FlowsList rows={flows} onOpen={onOpenFlow} open={flowsOpen} onToggle={() => setFlowsOpen((now) => !now)} /> : null}
-          {layersOpen && components && (components.changed.length || components.used.length) ? <ComponentsList components={components} open={componentsOpen} onToggle={() => setComponentsOpen((now) => !now)} /> : null}
+          {layersOpen && components && stage && (components.changed.length || components.used.length) ? <ComponentsList components={components} stage={stage} open={componentsOpen} onToggle={() => setComponentsOpen((now) => !now)} /> : null}
           {layersOpen && titled ? <SectionTitle title="Layers" open={!layersFolded} onToggle={() => setLayersFolded((now) => !now)} rule /> : null}
           {layersOpen && !(titled && layersFolded) ? (
             <div className={`min-h-0 flex-1 overflow-hidden ${titled ? "" : "border-t border-divider"}`}>

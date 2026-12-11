@@ -44,7 +44,7 @@ function detail(row: ComponentRow) {
 }
 
 /** The components of the prototype that are new or extended, one under another, between the flows and the layers. */
-export function ComponentsList({ components, open, onToggle }: { components: Components; open: boolean; onToggle: () => void }) {
+export function ComponentsList({ components, stage, open, onToggle }: { components: Components; /** The prototype, and the address of its dev server, which draws a component alone. */ stage: { slug: string; base?: string }; open: boolean; onToggle: () => void }) {
   const [shown, setShown] = useState<ComponentRow | null>(null);
   const [showUsed, setShowUsed] = useState(false);
   const { changed: rows, used } = components;
@@ -90,7 +90,7 @@ export function ComponentsList({ components, open, onToggle }: { components: Com
           ) : null}
         </ul>
       ) : null}
-      {shown ? createPortal(<ComponentSheet component={shown} onClose={() => setShown(null)} />, document.body) : null}
+      {shown ? createPortal(<ComponentSheet component={shown} slug={stage.slug} base={stage.base} onClose={() => setShown(null)} />, document.body) : null}
     </>
   );
 }

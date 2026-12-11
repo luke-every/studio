@@ -412,10 +412,23 @@ const commitOf = (repo) => {
 /** The preview a copy is drawn by: `/studio-stage?id=<component>&props=<json>`, the component alone, as wide as the frame it is in. */
 const STAGE_PAGE = `"use client";
 
-import { Component as ReactComponent, Fragment, Suspense, createElement, useEffect, useRef, type ReactNode } from "react";
+import { Component as ReactComponent, Fragment, Suspense, createElement, lazy, useEffect, useRef, type ComponentType, type ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
 
 import { elementTypes, forks } from "@/lib/studio-forks";
+import { own } from "@/lib/studio-own";
+
+// One of the project's own components drawn alone (?own=Name, the component playground): found by name in what the studio wrote to studio-own.ts, and loaded when asked for.
+const ownCache = new Map<string, ComponentType<Record<string, unknown>>>();
+function ownComponent(name: string) {
+  let one = ownCache.get(name);
+  const load = Object.prototype.hasOwnProperty.call(own, name) ? own[name] : undefined;
+  if (!one && load) {
+    one = lazy(() => load().then((mod) => ({ default: (mod[name] ?? mod.default) as ComponentType<Record<string, unknown>> })));
+    ownCache.set(name, one);
+  }
+  return one;
+}
 
 // What a copy is drawn with was captured as plain data (the studio's capture-props.ts): a function is {"$fn":true}, a date {"$date"}, and markup (children)
 // a description, {"$el", props, children}, which is built again here from the components named in elementTypes.
@@ -535,6 +548,21 @@ function Stage() {
   } catch {
     // Props that don't parse change nothing.
   }
+  const Own = params.get("own") ? ownComponent(params.get("own") ?? "") : undefined;
+  if (Own) {
+    return (
+      <>
+        <style>{"html,body{background:transparent!important;margin:0}"}</style>
+        <div data-stage ref={box} style={{ display: "block" }}>
+          <Boundary>
+            <Suspense>
+              <Own {...over} />
+            </Suspense>
+          </Boundary>
+        </div>
+      </>
+    );
+  }
   if (!entry) return <p style={{ padding: 24 }}>{id ? \`No copy of \${id} in this project.\` : "Choose a component."}</p>;
   const Component = entry.component;
   return (
@@ -561,7 +589,17 @@ export default function Page() {
 /** Brings a project's stage page (written by the studio, for copies drawn alone) up to this one when it is older: a copy is then given the size set for it from the canvas. */
 function refreshStage(dir) {
   const file = join(dir, "src", "app", "studio-stage", "page.tsx");
-  if (existsSync(file) && readFileSync(file, "utf8") !== STAGE_PAGE) writeFileSync(file, STAGE_PAGE);
+  if (!existsSync(file)) return;
+  ensureOwn(dir);
+  if (readFileSync(file, "utf8") !== STAGE_PAGE) writeFileSync(file, STAGE_PAGE);
+}
+
+/** The list of a project's own components the stage can draw alone is written by the studio when a component is opened; until then it is empty, so the stage's import always finds it. */
+function ensureOwn(dir) {
+  const file = join(dir, "src", "lib", "studio-own.ts");
+  if (existsSync(file)) return;
+  mkdirSync(join(dir, "src", "lib"), { recursive: true });
+  writeFileSync(file, "export const own: Record<string, () => Promise<Record<string, unknown>>> = {};\n");
 }
 
 /** The registry and the preview a project draws its copies by, written from `.studio/forks.json`'s records. */
@@ -573,6 +611,7 @@ function writeRegistry(dir, records) {
     join(dir, "src", "lib", "studio-forks.ts"),
     `// Written by the studio from .studio/forks.json: the copies of components this project has made, and the props each starts with.\nimport type { ComponentType } from "react";\n\n${[...new Set(all.flatMap(([, one]) => one.imports))].join("\n")}\n${all.map(([key, one]) => `import { ${one.exportName} as F_${key.replace(/[^A-Za-z0-9]/g, "_")} } from "@/components/forks/${one.folder}/${one.file}";`).join("\n")}\n\nexport const elementTypes: Record<string, ComponentType<Record<string, unknown>>> = {${[...new Set(all.flatMap(([, one]) => one.elementTypes ?? []))].map((type) => `\n  ${JSON.stringify(type)}: T_${type} as unknown as ComponentType<Record<string, unknown>>,`).join("")}\n};\n\nexport const forks: Record<string, { component: ComponentType<Record<string, unknown>>; props: Record<string, unknown> }> = {\n${all.map(([key, one]) => `  ${JSON.stringify(key)}: { component: F_${key.replace(/[^A-Za-z0-9]/g, "_")} as unknown as ComponentType<Record<string, unknown>>, props: ${one.baseline} },`).join("\n")}\n};\n`,
   );
+  ensureOwn(dir);
   writeFileSync(join(dir, "src", "app", "studio-stage", "page.tsx"), STAGE_PAGE);
 }
 
