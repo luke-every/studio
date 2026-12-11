@@ -7,6 +7,7 @@ import { Choice, Field, Glyph, NumberField, PresetMenu, Row, SelectField, Sectio
 import { number, px } from "@/components/prototype/frame-effects";
 import type { TextStyle } from "@/components/prototype/frame-panel";
 import { CloseIcon } from "@/components/shell/nav-icons";
+import { Dropdown } from "@/components/ui/dropdown";
 import type { TypeStyle } from "@/lib/design-system/type-styles";
 
 const NONE = "none";
@@ -14,28 +15,22 @@ const NONE = "none";
 /** The type styles, as a menu behind the four dots at the section's title: what is chosen sets all of it at once and links the text to it. */
 function StylesMenu({ styles, current, onPick }: { styles: TypeStyle[]; current?: string; onPick: (style: TypeStyle | null) => void }) {
   return (
-    <span className="relative grid size-6 place-items-center rounded-[var(--r-sm)] text-foreground-muted transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] hover:bg-surface-inset hover:text-foreground">
+    <Dropdown
+      label="Type styles"
+      title="Type styles"
+      value={current ?? NONE}
+      align="end"
+      onPick={(id) => onPick(styles.find((one) => one.id === id) ?? null)}
+      options={[{ value: NONE, label: "No style" }, ...styles.map((one) => ({ value: one.id, label: one.label, note: `${one.size}/${one.weight}` }))]}
+      className="grid size-6 place-items-center rounded-[var(--r-sm)] text-foreground-muted transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] hover:bg-surface-inset hover:text-foreground"
+    >
       <Glyph>
         <circle cx="5" cy="5" r="1.75" />
         <circle cx="11" cy="5" r="1.75" />
         <circle cx="5" cy="11" r="1.75" />
         <circle cx="11" cy="11" r="1.75" />
       </Glyph>
-      <select
-        aria-label="Type styles"
-        title="Type styles"
-        value={current ?? NONE}
-        onChange={(event) => onPick(styles.find((one) => one.id === event.target.value) ?? null)}
-        className="absolute inset-0 size-full cursor-pointer opacity-0"
-      >
-        <option value={NONE}>No style</option>
-        {styles.map((one) => (
-          <option key={one.id} value={one.id}>
-            {one.label} · {one.size}/{one.weight}
-          </option>
-        ))}
-      </select>
-    </span>
+    </Dropdown>
   );
 }
 

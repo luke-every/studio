@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { MotionModal } from "@/components/motion";
 import { ChevronDownIcon, CloseIcon } from "@/components/shell/nav-icons";
 import { Button, IconButton } from "@/components/ui/button";
+import { Dropdown } from "@/components/ui/dropdown";
 import type { Finding, Kind } from "@/lib/cleanup-scan";
 import { applyCleanupFixes, keepCleanup, scanCleanup, stepWritten } from "@/lib/registry/actions";
 
@@ -169,28 +170,22 @@ export function CleanupModal({ slug, onClose }: { slug: string; onClose: () => v
                         <span aria-hidden className="text-foreground-subtle">
                           →
                         </span>
-                        <label className="relative flex h-10 items-center gap-2 rounded-[var(--r-md)] border border-border bg-surface px-3 text-14 text-foreground">
+                        <Dropdown
+                          label={`What ${value} becomes`}
+                          value={String(at)}
+                          matchWidth
+                          onPick={(next) => setChoice((now) => ({ ...now, [row.group]: Number(next) }))}
+                          options={[
+                            ...row.finding.options.map((to, index) => ({ value: String(index), label: to.label, note: to.note, swatch: to.swatch })),
+                            { value: String(KEEP), label: "Keep as it is", divider: true },
+                          ]}
+                          className="flex h-10 w-full items-center gap-2 rounded-[var(--r-md)] border border-border bg-surface px-3 text-left text-14 text-foreground transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] hover:bg-surface-inset focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-strong"
+                        >
                           {option?.swatch ? <Swatch colour={option.swatch} /> : null}
-                          <select
-                            aria-label={`What ${value} becomes`}
-                            value={at}
-                            onChange={(event) => setChoice((now) => ({ ...now, [row.group]: Number(event.target.value) }))}
-                            className="absolute inset-0 w-full cursor-pointer appearance-none rounded-[var(--r-md)] bg-transparent pl-3 pr-8 text-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-strong"
-                          >
-                            {row.finding.options.map((to, index) => (
-                              <option key={to.replacement} value={index} className="text-foreground">
-                                {to.label}
-                                {to.note ? ` · ${to.note}` : ""}
-                              </option>
-                            ))}
-                            <option value={KEEP} className="text-foreground">
-                              Keep as it is
-                            </option>
-                          </select>
                           <span className="min-w-0 flex-1 truncate">{option ? option.label : "Keep as it is"}</span>
                           {exact ? <span className="shrink-0 rounded-[var(--r-full)] border border-[var(--success)] px-2 text-11 text-foreground">Match</span> : null}
                           <ChevronDownIcon className="size-4 shrink-0 text-foreground-subtle" />
-                        </label>
+                        </Dropdown>
                       </div>
                       {open === row.group ? (
                         <ul className="flex flex-col gap-2 pl-1">

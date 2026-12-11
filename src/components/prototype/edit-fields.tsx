@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
 import { CheckIcon, ChevronDownIcon, PlusIcon } from "@/components/shell/nav-icons";
+import { Dropdown } from "@/components/ui/dropdown";
 import { toHex } from "@/lib/edit-dom";
 
 /**
@@ -277,21 +278,16 @@ export function SizeField({
   modes?: ("fixed" | "fill" | "hug")[];
 }) {
   const menu = modes.length < 2 ? null : (
-    <span className="relative grid size-5 shrink-0 place-items-center text-foreground-subtle">
+    <Dropdown
+      label={`${label} sizing`}
+      value={mode}
+      align="end"
+      onPick={(next) => onMode(next as "fixed" | "fill" | "hug")}
+      options={modes.map((one) => ({ value: one, label: one === "fixed" ? "Fixed" : one === "fill" ? "Fill" : "Hug" }))}
+      className="grid size-5 shrink-0 place-items-center rounded-[var(--r-sm)] text-foreground-subtle transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] hover:text-foreground"
+    >
       <ChevronDownIcon className="size-3.5" />
-      <select
-        aria-label={`${label} sizing`}
-        value={mode}
-        onChange={(event) => onMode(event.target.value as "fixed" | "fill" | "hug")}
-        className="absolute inset-0 size-full cursor-pointer opacity-0"
-      >
-        {modes.map((one) => (
-          <option key={one} value={one}>
-            {one === "fixed" ? "Fixed" : one === "fill" ? "Fill" : "Hug"}
-          </option>
-        ))}
-      </select>
-    </span>
+    </Dropdown>
   );
   // The number is typed in whatever the mode: in hug or fill it shows what the size comes to now, and entering one makes the size fixed (`onCommit` is what sets it),
   // with the mode named beside it until then.
@@ -314,22 +310,15 @@ export function SizeField({
 /** The small chevron at the end of a number field that offers common values to pick: the field itself is still typed in. */
 export function PresetMenu({ label, options, onPick }: { label: string; options: number[]; onPick: (value: number) => void }) {
   return (
-    <span className="relative grid size-5 shrink-0 place-items-center text-foreground-subtle">
+    <Dropdown
+      label={label}
+      align="end"
+      onPick={(next) => onPick(Number(next))}
+      options={options.map((one) => ({ value: String(one), label: String(one) }))}
+      className="grid size-5 shrink-0 place-items-center rounded-[var(--r-sm)] text-foreground-subtle transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] hover:text-foreground"
+    >
       <ChevronDownIcon className="size-3.5" />
-      <select
-        aria-label={label}
-        value=""
-        onChange={(event) => event.target.value && onPick(Number(event.target.value))}
-        className="absolute inset-0 size-full cursor-pointer opacity-0"
-      >
-        <option value="" hidden />
-        {options.map((one) => (
-          <option key={one} value={one}>
-            {one}
-          </option>
-        ))}
-      </select>
-    </span>
+    </Dropdown>
   );
 }
 
@@ -349,23 +338,17 @@ export function SelectField({
 }) {
   return (
     <Field caption={caption}>
-      <select
-        aria-label={label}
+      <Dropdown
+        label={label}
         value={value}
-        onChange={(event) => onChange(event.target.value)}
-        className={`${well} h-7 w-full px-1.5 text-11 text-foreground outline-none focus-visible:ring-1 focus-visible:ring-[var(--selection)]`}
+        matchWidth
+        onPick={onChange}
+        options={options}
+        className={`${well} flex h-7 w-full items-center justify-between gap-1 px-1.5 text-left text-11 text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--selection)]`}
       >
-        {options.some((option) => option.value === value) ? null : (
-          <option value={value} hidden>
-            {value}
-          </option>
-        )}
-        {options.map((option) => (
-          <option key={option.value} value={option.value}>
-            {option.label}
-          </option>
-        ))}
-      </select>
+        <span className="min-w-0 truncate">{options.find((option) => option.value === value)?.label ?? value}</span>
+        <ChevronDownIcon className="size-3.5 shrink-0 text-foreground-subtle" />
+      </Dropdown>
     </Field>
   );
 }
@@ -498,35 +481,31 @@ export function TokenField({
     setTyping(false);
     onPick(option);
   };
-  const menu = (cover: string) => (
-    <select aria-label={`${label}, tokens`} value={selected ?? CUSTOM} onChange={(event) => choose(event.target.value)} className={`absolute cursor-pointer opacity-0 ${cover}`}>
-      {options.map((option) => (
-        <option key={option.key} value={option.key}>
-          {option.label}
-        </option>
-      ))}
-      <option value={CUSTOM}>Custom</option>
-    </select>
-  );
+  const items = [...options.map((option) => ({ value: option.key, label: option.label, swatch: option.hex })), { value: CUSTOM, label: "Custom", divider: true }];
   if (!options.length) return custom(null);
   if (typing || selected === null) {
     return custom(
-      <span className="relative grid size-5 shrink-0 place-items-center text-foreground-subtle">
+      <Dropdown label={`${label}, tokens`} value={CUSTOM} align="end" options={items} onPick={choose} className="grid size-5 shrink-0 place-items-center rounded-[var(--r-sm)] text-foreground-subtle transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] hover:text-foreground">
         {chevron}
-        {menu("inset-0 size-full")}
-      </span>,
+      </Dropdown>,
     );
   }
   const chosen = options.find((option) => option.key === selected);
   return (
-    <div className={`${well} relative flex h-7 items-center gap-1 pl-1.5 pr-1 text-11 focus-within:ring-1 focus-within:ring-[var(--selection)]`}>
+    <Dropdown
+      label={`${label}, tokens`}
+      value={selected}
+      matchWidth
+      options={items}
+      onPick={choose}
+      className={`${well} flex h-7 w-full items-center gap-1 pl-1.5 pr-1 text-left text-11 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--selection)]`}
+    >
       <span className="flex w-5 shrink-0 items-center justify-center text-foreground-subtle">
         {chosen?.hex ? <span style={{ backgroundColor: chosen.hex }} className="size-4 rounded-[var(--r-sm)] border border-border" /> : glyph}
       </span>
       <span className="min-w-0 flex-1 truncate text-foreground">{chosen?.label}</span>
       <span className="grid size-5 shrink-0 place-items-center text-foreground-subtle">{chevron}</span>
-      {menu("inset-0 size-full")}
-    </div>
+    </Dropdown>
   );
 }
 
