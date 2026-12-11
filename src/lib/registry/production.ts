@@ -51,7 +51,7 @@ export type Provenance = { kind: "port" | "extends" | "new"; /** The production 
 export function provenanceOf(source: string): Provenance | null {
   for (const match of source.matchAll(/\/\*\*([\s\S]*?)\*\//g)) {
     const note = match[1].replace(/^\s*\* ?/gm, "").replace(/\s+/g, " ").trim();
-    const named = /(Port of|Extends) every-website `([^`]+)`/.exec(note);
+    const named = /(Port of|Extends)(?: `[^`]+` from)? every-website `([^`]+)`/.exec(note);
     if (named) return { kind: named[1] === "Port of" ? "port" : "extends", production: named[2], note };
     if (/New: nothing in every-website/.test(note)) return { kind: "new", note };
   }

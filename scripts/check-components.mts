@@ -1,7 +1,7 @@
 // Checks what is told about a component from its source alone: `npx tsx scripts/check-components.mts`.
 import assert from "node:assert/strict";
 
-import { diffIsEmpty, diffProps, statesOf, traitsOf, usesOf } from "../src/lib/component-analysis.ts";
+import { diffIsEmpty, diffProps, sameCode, statesOf, traitsOf, usesOf } from "../src/lib/component-analysis.ts";
 
 const badge = `
 import { Icon } from "@/components/shared/Icon";
@@ -43,5 +43,10 @@ assert.deepEqual(diff.added.map((prop) => prop.name), ["bullets"]);
 assert.deepEqual(diff.removed.map((prop) => prop.name), ["wide"]);
 assert.deepEqual(diff.changed.map((change) => [change.name, change.what]), [["tone", ["options"]], ["label", ["optional"]]]);
 assert.ok(diffIsEmpty(diffProps(props, props)));
+
+// Copy edits and whitespace are not changes; a class or a prop is.
+assert.ok(sameCode(`<h1 className="a">Hello</h1>`, `<h1   className="a">Goodbye there</h1>`));
+assert.ok(!sameCode(`<h1 className="a">Hello</h1>`, `<h1 className="b">Hello</h1>`));
+assert.ok(!sameCode(`<A x={1}>t</A>`, `<A x={1}><B /></A>`));
 
 console.log("ok: components");

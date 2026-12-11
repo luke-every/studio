@@ -1,14 +1,16 @@
 import "server-only";
 
+import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 
-import { diffProps, statesOf, traitsOf, usesOf, type ComponentState, type PropsDiff } from "@/lib/component-analysis";
+import { diffProps, sameCode, statesOf, traitsOf, usesOf, type ComponentState, type PropsDiff } from "@/lib/component-analysis";
 import { propsOf, type PropSpec } from "@/lib/design-system/props";
+import { CONVENTIONS } from "@/lib/paths.mjs";
 
 import { files, walk } from "./design-system";
 import { workingFolder } from "./local-prototypes";
-import { PRODUCTION } from "./production";
+import { PRODUCTION, provenanceOf } from "./production";
 
 /**
  * The components a prototype changes, as a handoff wants them: each one that is new (nothing of that name in production) or extended (a copy of production's with
@@ -38,43 +40,66 @@ export type UsedComponent = { name: string; /** Production's file, from producti
 export type Components = { changed: ComponentRecord[]; used: UsedComponent[] };
 
 const text = (path: string) => readFile(path, "utf8").catch(() => "");
-/** Whitespace is not a change. */
-const squash = (source: string) => source.replace(/\s+/g, " ").trim();
+
+/**
+ * The files a prototype started from, in the order they were laid down (the starter, the template's kits, the template itself; a later one wins): what a component is
+ * compared with to say it was changed. A prototype's files that came from them, and ports of the website's components, are not its own work.
+ */
+async function startingPoints(folder: string, rel: string) {
+  const template = await readFile(join(folder, ".studio", "new.json"), "utf8").then((json) => (JSON.parse(json) as { template?: string }).template, () => undefined);
+  const kits = template
+    ? await readFile(join(CONVENTIONS, "templates", template, "template.json"), "utf8").then((json) => (JSON.parse(json) as { kits?: string[] }).kits ?? [], () => [])
+    : [];
+  const roots = [join(CONVENTIONS, "starter"), ...kits.map((kit) => join(CONVENTIONS, "starter", "optional-stubs", kit)), ...(template ? [join(CONVENTIONS, "templates", template)] : [])];
+  let found: string | null = null;
+  for (const root of roots) if (existsSync(join(root, rel))) found = join(root, rel);
+  return found;
+}
 
 export async function componentsOf(slug: string): Promise<Components> {
   const folder = workingFolder(slug);
   const [own, production] = await Promise.all([files(folder), files(PRODUCTION)]);
   const out: ComponentRecord[] = [];
+  const untouched = new Map<string, string>();
   for (const [name, path] of own) {
     // An exported constant (`GREY_BUTTON_CLASS`) is not a component.
     if (/^[A-Z0-9_]+$/.test(name)) continue;
     const source = await text(path);
+    const rel = relative(folder, path);
+    const start = await startingPoints(folder, rel);
     const there = production.get(name);
-    const before = there ? await text(there) : "";
-    if (there && squash(before) === squash(source)) continue;
+    // What it is compared with: its starting file if it came with the prototype, else production's. A port (production's component with plain props where Storyblok
+    // gave it a blok, saying so in its first comment) is not a change either.
+    const against = start ?? there;
+    if (provenanceOf(source)?.kind === "port" || (against && sameCode(await text(against), source))) {
+      untouched.set(name, rel);
+      continue;
+    }
     const props = await propsOf(path, name).catch(() => []);
     const traits = traitsOf(source);
     out.push({
       name,
-      status: there ? "extended" : "new",
+      status: against ? "extended" : "new",
       interactive: traits.interactive,
       data: traits.data,
-      file: relative(folder, path),
-      against: there ? relative(PRODUCTION, there) : undefined,
+      file: rel,
+      against: against ? (against === start ? "what it started from" : relative(PRODUCTION, against)) : undefined,
       props,
-      diff: there ? diffProps(await propsOf(there, name).catch(() => []), props) : undefined,
+      diff: against ? diffProps(await propsOf(against, name).catch(() => []), props) : undefined,
       states: statesOf(props, traits.pseudo),
       uses: traits.uses,
     });
   }
-  // The website's components the prototype draws and left alone: named in its files, and in production, and not in the list above.
+  // The components the prototype draws and left alone: named in its files, and the website's or its own untouched ones.
   const named = new Set<string>();
   for (const path of await walk(join(folder, "src"))) {
     if (/[\\/](?:studio-stage|screens)[\\/]/.test(path)) continue;
     for (const name of usesOf(await text(path))) named.add(name);
   }
   const listed = new Set(out.map((one) => one.name));
-  const used = [...named].filter((name) => production.has(name) && !listed.has(name)).map((name) => ({ name, file: relative(PRODUCTION, production.get(name) as string) }));
+  const used = [...named]
+    .filter((name) => !listed.has(name) && (production.has(name) || untouched.has(name)))
+    .map((name) => ({ name, file: untouched.get(name) ?? relative(PRODUCTION, production.get(name) as string) }));
   const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
   return { changed: out.sort(byName), used: used.sort(byName) };
 }

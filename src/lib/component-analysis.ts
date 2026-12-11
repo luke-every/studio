@@ -74,3 +74,9 @@ export function diffProps(before: PropSpec[], after: PropSpec[]): PropsDiff {
 
 /** Whether a diff says anything. */
 export const diffIsEmpty = (diff: PropsDiff) => !diff.added.length && !diff.removed.length && !diff.changed.length;
+
+/** Whether two copies of a component are the same code: whitespace is not a change, and nor are the words between tags (copy is the designer's to edit, not a component's change). */
+export const sameCode = (a: string, b: string) => {
+  const bare = (source: string) => source.replace(/>([^<>{}]+)</g, "><").replace(/\s+/g, " ").trim();
+  return bare(a) === bare(b);
+};
