@@ -79,6 +79,16 @@ export const setDesignSystem = (names: string[] | null) => {
   designSystem = names;
 };
 export const designSystemNames = () => designSystem;
+/** The names once they are known, or an empty list after `ms`: for a read that should wait for them (a copy read without them has no components in it). */
+export const designSystemReady = (ms = 4000) =>
+  new Promise<string[]>((resolve) => {
+    const began = Date.now();
+    const look = () => {
+      if (designSystem || Date.now() - began > ms) resolve(designSystem ?? []);
+      else setTimeout(look, 50);
+    };
+    look();
+  });
 
 /**
  * A page of the project's own copy of a component (a fork, drawn at `/studio-stage`) is not read as made of the design system's components: what is in it is

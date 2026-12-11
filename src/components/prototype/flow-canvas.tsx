@@ -27,7 +27,7 @@ import { setupOf, type Anchor, type Comment } from "@/lib/comments";
 import { trace } from "@/lib/trace";
 import { copyKey, fitView, followShift, layoutFlow, screenOfCopy, spreadCopies, withParams, type Flow, type FlowScreen } from "@/lib/flow";
 import { type Device, type InApp } from "@/lib/phone";
-import { handoffPartBox, handoffSourceAt, pageOf, selectorBox, type FramePage } from "./frame-page";
+import { designSystemReady, handoffPartBox, handoffSourceAt, pageOf, selectorBox, type FramePage } from "./frame-page";
 import { CanvasPerfHud } from "./canvas-perf-hud";
 import { perfOn, stressed } from "@/lib/canvas-perf";
 import { controlParams, PREVIEW_QUERY, variantControl, type ControlValues, type Controls } from "@/lib/controls";
@@ -2712,6 +2712,8 @@ export function FlowCanvas({
     const late = new Map<string, { src: string; width: number }>();
     const read = async (win: Window, origin: string) => {
       const screens = wanted();
+      // The design system's component names go with each read, and the first waits for them: a copy read without them has no components in it, and is not read again.
+      const components = await designSystemReady();
       win.postMessage({ type: "studio:screens", screens }, "*");
       // Each screen says when it has settled, before it is read; one that never does is drawn from its own page instead.
       for (const one of screens) {
@@ -2727,7 +2729,7 @@ export function FlowCanvas({
             asked.delete(one.id);
             done(found);
           });
-          win.postMessage({ type: "studio:snapshot:ask", id: one.id }, "*");
+          win.postMessage({ type: "studio:snapshot:ask", id: one.id, components: components.length ? components : undefined }, "*");
         });
         oneAppAsked.current.add(askedKey(one));
         if (data.snapshot) seedCopy(one.src, one.width, data.snapshot, { from: origin, to: screensTo(origin) });
