@@ -11,6 +11,7 @@ import { ToolGroup } from "../tool-group";
 import { FRAME_OPTIONS, SHAPE_OPTIONS } from "./tool-options";
 import { CanvasShape } from "@/lib/canvas-saved";
 import { FlowsButton } from "../flow-routes";
+import { CanvasPlayButton } from "../canvas-play-button";
 import type { CommentsUi } from "@/components/prototype/comment-parts";
 import type { CanvasFrame, Piece } from "@/lib/canvas-saved";
 import type { Device } from "@/lib/phone";
@@ -246,8 +247,15 @@ export function CanvasToolbar({ slug, adjustable, adjustableOn, bar, base, bring
                   setViewing({ at: Date.now(), section: one });
                 }}
               />
+              <CanvasPlayButton />
             </>
-          ) : null}
+          ) : (
+            // Where flows can't be recorded (a canvas only looked at), Play still has its place in the bar.
+            <>
+              <span aria-hidden className="h-5 w-px shrink-0 bg-border" />
+              <CanvasPlayButton />
+            </>
+          )}
           {bar ? (
             <>
               <span aria-hidden className="h-5 w-px shrink-0 bg-border" />

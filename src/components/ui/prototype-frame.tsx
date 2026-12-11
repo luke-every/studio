@@ -44,7 +44,6 @@ import { SelectLayer, type Selected } from "@/components/prototype/select-layer"
 import { sendSelection, useTerminal } from "@/lib/terminal";
 import type { ControlValues, Controls } from "@/lib/controls";
 import { CanvasViewMenu } from "@/components/prototype/canvas-view-menu";
-import { CanvasPlayButton } from "@/components/prototype/canvas-play-button";
 import { ALWAYS_ON_SHARE_LINKS, CanvasIntro } from "@/components/prototype/canvas-intro";
 import { EditLayer } from "@/components/prototype/edit-layer";
 import type { SourceEl } from "@/lib/handoff-clip";
@@ -1303,11 +1302,6 @@ export function PrototypeFrame({
                 ) : null}
                 {submit && !barFlow ? <div className="max-sm:hidden">{submit}</div> : null}
                 {minimal && openMenu && !fullscreen && !writing ? <span className="hidden lg:block">{openMenu({})}</span> : null}
-                {barFlow ? (
-                  <span className="max-sm:hidden">
-                    <CanvasPlayButton />
-                  </span>
-                ) : null}
                 {barFlow ? null : terminalToggle()}
                 <span className={`hidden ${barFlow || writing ? "" : "lg:block"}`}>
                   <IconButton
@@ -1520,9 +1514,8 @@ export function PrototypeFrame({
                   fold={fold}
                   onFold={() => setFold((now) => !now)}
                 />
-                <CanvasPlayButton />
-                {terminalToggle("ghost")}
                 {review}
+                {terminalToggle("ghost")}
                 {shareControl}
               </>
             }
