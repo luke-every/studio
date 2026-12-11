@@ -13,20 +13,23 @@ export type ComponentRow = ComponentRecord;
 export type { Components };
 const NONE: Components = { changed: [], used: [] };
 
-/** The components a live version changes. Asked once when Dev view opens; nothing is shown while it loads or if it can't be read. */
-export function useComponents(slug: string | undefined, enabled: boolean) {
+/**
+ * The components a version changes. A pushed version holds its own list (`components.json`, made when it was pushed), so it is read from there; the working copy's is worked
+ * out from its folder. Asked once when Dev view opens; nothing is shown while it loads or if it can't be read (a version pushed before this has none).
+ */
+export function useComponents(slug: string | undefined, enabled: boolean, pushed?: string) {
   const [rows, setRows] = useState<Components>(NONE);
   useEffect(() => {
     if (!slug || !enabled) return undefined;
     let stale = false;
-    fetch(`/api/components?slug=${encodeURIComponent(slug)}`)
+    fetch(pushed ? `${pushed}/components.json` : `/api/components?slug=${encodeURIComponent(slug)}`)
       .then((response) => response.json())
-      .then((body: { ok?: boolean } & Partial<Components>) => !stale && setRows(body.ok ? { changed: body.changed ?? [], used: body.used ?? [] } : NONE))
-      .catch(() => undefined);
+      .then((body: { ok?: boolean } & Partial<Components>) => !stale && setRows(pushed || body.ok ? { changed: body.changed ?? [], used: body.used ?? [] } : NONE))
+      .catch(() => !stale && setRows(NONE));
     return () => {
       stale = true;
     };
-  }, [slug, enabled]);
+  }, [slug, enabled, pushed]);
   return rows;
 }
 
@@ -44,7 +47,7 @@ function detail(row: ComponentRow) {
 }
 
 /** The components of the prototype that are new or extended, one under another, between the flows and the layers. */
-export function ComponentsList({ components, stage, open, onToggle }: { components: Components; /** The prototype, and the address of its dev server, which draws a component alone. */ stage: { slug: string; base?: string }; open: boolean; onToggle: () => void }) {
+export function ComponentsList({ components, stage, open, onToggle }: { components: Components; /** The prototype, and the address of its dev server, which draws a component alone. */ stage: { slug: string; base?: string; built?: boolean }; open: boolean; onToggle: () => void }) {
   const [shown, setShown] = useState<ComponentRow | null>(null);
   const [showUsed, setShowUsed] = useState(false);
   const { changed: rows, used } = components;
@@ -90,7 +93,7 @@ export function ComponentsList({ components, stage, open, onToggle }: { componen
           ) : null}
         </ul>
       ) : null}
-      {shown ? createPortal(<ComponentSheet component={shown} slug={stage.slug} base={stage.base} onClose={() => setShown(null)} />, document.body) : null}
+      {shown ? createPortal(<ComponentSheet component={shown} slug={stage.slug} base={stage.base} built={stage.built} onClose={() => setShown(null)} />, document.body) : null}
     </>
   );
 }

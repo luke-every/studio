@@ -16,14 +16,17 @@ export async function GET(request: NextRequest) {
   }
 }
 
-/** Writes the list the prototype's stage draws a component alone from, before the playground asks it to. */
+/**
+ * Writes the list the prototype's stage draws a component alone from, before the playground asks it to. With `?prepare`, it is a push getting ready: the answer is also the
+ * components the version holds, which the push keeps beside the site (`components.json`) for developers, who open pushed versions and not this machine's folder.
+ */
 export async function POST(request: NextRequest) {
   if (!(await isUnlocked())) return NextResponse.json({ ok: false, error: "The studio is locked." }, { status: 401 });
   const slug = request.nextUrl.searchParams.get("slug") ?? "";
   if (!/^[\w-]+$/.test(slug)) return NextResponse.json({ ok: false, error: "That isn't a prototype." }, { status: 400 });
   try {
     await writeStageList(slug);
-    return NextResponse.json({ ok: true });
+    return NextResponse.json({ ok: true, ...(request.nextUrl.searchParams.has("prepare") ? { components: await componentsOf(slug) } : {}) });
   } catch (error) {
     return NextResponse.json({ ok: false, error: userMessage(error) }, { status: 500 });
   }

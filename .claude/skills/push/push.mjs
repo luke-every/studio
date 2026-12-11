@@ -30,7 +30,7 @@ import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { join, relative, resolve, sep } from "node:path";
+import { basename, join, relative, resolve, sep } from "node:path";
 
 const args = process.argv.slice(2);
 const flag = (name) => {
@@ -259,6 +259,20 @@ if (appMode) {
     const guard = 'if (process.env.NODE_ENV === "production") return copy;';
     if (source.includes(guard)) writeFileSync(copyTags, source.replace(guard, 'if (process.env.NODE_ENV === "production" && !process.env.NEXT_PUBLIC_STUDIO_TAGS) return copy;'));
   }
+  // Getting the version ready for the engineers who open it: the studio on this machine (it has production's code and the template to compare with, which the configured
+  // studio may not) writes the list the built site draws each changed component alone from, and says which are new or extended. That is kept beside the site as
+  // components.json. It is only asked of a working copy the studio itself holds, and nothing here stops a push: without it the version just has no components.
+  let prepared = null;
+  if (basename(root) === start.slug) {
+    try {
+      const local = `http://127.0.0.1:${process.env.STUDIO_PORT ?? 4747}`;
+      const response = await fetch(new URL(`/api/components?slug=${encodeURIComponent(start.slug)}&prepare`, local), { method: "POST", signal: AbortSignal.timeout(30_000) });
+      const body = await response.json().catch(() => null);
+      if (response.ok && body?.ok) prepared = body.components;
+    } catch {
+      // No studio on this machine, or it didn't answer in time.
+    }
+  }
   const config = studioConfig(root);
   config.apply();
   let built;
@@ -280,6 +294,10 @@ if (appMode) {
     process.exit(1);
   }
   lap("build");
+  if (prepared?.changed?.length) {
+    writeFileSync(join(out, "components.json"), JSON.stringify(prepared));
+    console.log(`Components: ${prepared.changed.length} prepared for the engineers`);
+  }
   // Paths that start with "/" ignore the studio's address, so they load from the wrong place. Next's own links and
   // <Image> add it; a plain <img src="/logo.png"> or CSS url(/bg.png) doesn't. Fix the ones that name a file in the
   // site by prefixing them in the uploaded copy only: the source keeps its real paths, which are right in production.
@@ -343,7 +361,7 @@ if (appMode) {
   // The built site is the version; the app's own source rides along in _source/ so engineers can read it all.
   const site = walk(out, new Set()).map((filePath) => ({ filePath, path: relative(out, filePath).split(sep).join("/"), size: statSync(filePath).size }));
   // `src/app/studio-stage/` is the page the studio draws a copy with: not the designer's code, and nothing in the app uses it, so engineers don't need to read it.
-  const source = walk(root, new Set([...SKIP_DIRS, "out"])).filter((filePath) => !relative(root, filePath).split(sep).join("/").startsWith("src/app/studio-stage/")).map((filePath) => ({ filePath, path: `_source/${relative(root, filePath).split(sep).join("/")}`, size: statSync(filePath).size }));
+  const source = walk(root, new Set([...SKIP_DIRS, "out"])).filter((filePath) => !/^src\/(?:app\/studio-stage\/|lib\/studio-own\.ts$)/.test(relative(root, filePath).split(sep).join("/"))).map((filePath) => ({ filePath, path: `_source/${relative(root, filePath).split(sep).join("/")}`, size: statSync(filePath).size }));
   files = [...site, ...source];
 } else {
   files = walk(root).map((filePath) => ({

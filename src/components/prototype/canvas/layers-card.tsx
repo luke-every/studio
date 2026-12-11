@@ -16,7 +16,7 @@ export function LayersCard({ components, stage, flows, onOpenFlow, renameAsk, do
   /** The components the prototype changes, listed between the flows and the layers (Dev view). */
   components?: Components;
   /** The prototype and the address of its dev server, for drawing one of its components alone. */
-  stage?: { slug: string; base?: string };
+  stage?: { slug: string; base?: string; built?: boolean };
   /** The flows of the canvas, listed above the layers (Dev view). */
   flows?: FlowRow[];
   onOpenFlow?: (id: string) => void;

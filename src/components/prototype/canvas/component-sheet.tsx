@@ -45,22 +45,24 @@ const Line = ({ children }: { children: React.ReactNode }) => <p className="text
  * One component the prototype adds or extends, as a playground: the component alone on the left (drawn by the prototype's own dev server, at the width of a phone, a tablet
  * or a desktop), its props to change on the right, and under them what a developer opening it would want: how it differs from where it started, and what its code gives it.
  */
-export function ComponentSheet({ component, slug, base, onClose }: { component: ComponentRecord; slug: string; /** The address of the prototype's dev server. */ base?: string; onClose: () => void }) {
+export function ComponentSheet({ component, slug, base, built = false, onClose }: { component: ComponentRecord; slug: string; /** The address of the prototype's dev server, or of a pushed version. */ base?: string; /** A pushed version draws from its own build, whose list was written when it was pushed. */ built?: boolean; onClose: () => void }) {
   const { diff, props, states, uses } = component;
   const [values, setValues] = useState<Record<string, unknown>>(() => required(props));
   const [width, setWidth] = useState(WIDTHS[2].px);
-  const [ready, setReady] = useState(false);
+  const [prepared, setPrepared] = useState(false);
+  const ready = built || prepared;
 
   // The stage draws only what the prototype's list names, so the list is written (with this component in it) before the first draw.
   useEffect(() => {
+    if (built) return undefined;
     let stale = false;
     fetch(`/api/components?slug=${encodeURIComponent(slug)}`, { method: "POST" })
-      .then(() => !stale && setReady(true))
+      .then(() => !stale && setPrepared(true))
       .catch(() => undefined);
     return () => {
       stale = true;
     };
-  }, [slug]);
+  }, [slug, built]);
 
   const set = (name: string, value: unknown) =>
     setValues((now) => {
