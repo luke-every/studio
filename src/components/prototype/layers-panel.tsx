@@ -112,7 +112,7 @@ const iconOf = (row: LayerRow) => {
   }
   const Icon =
     row.kind === "node"
-      ? (row.component ? ComponentIcon : (byTag[row.name.split(/\s/)[0]] ?? BoxIcon))
+      ? (row.component ? InstanceIcon : (byTag[row.name.split(/\s/)[0]] ?? BoxIcon))
       : row.kind === "frame"
         ? row.shape === "rectangle" ? RectangleIcon : row.shape === "ellipse" ? EllipseIcon : row.shape === "line" ? LineIcon : row.shape === "arrow" ? ArrowIcon : row.shape === "polygon" ? PolygonIcon : row.shape === "star" ? StarIcon : row.shape === "path" ? PenIcon : row.shape === "sticky" ? StickyIcon : FrameIcon
         : row.kind === "text"

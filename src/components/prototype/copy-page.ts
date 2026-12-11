@@ -212,8 +212,18 @@ export function copyPage(snapshot: Snapshot, shadow: ShadowRoot): FramePage {
     return { left, top, width, height, children: inside, ...component };
   };
 
-  /** A design-system component on the page is an instance, picked whole: a pick anywhere in it is the instance, with its props (not the elements of its master). */
-  const wholeOf = (ix: number) => g.components[g.inComponent[ix]]?.root ?? ix;
+  /** A design-system component on the page is an instance, picked whole: a pick anywhere in it is the instance, with its props (not the elements of its master); with ⌘ (deep) a pick goes inside. */
+  const wholeOf = (ix: number) => {
+    // The outermost one: a component drawn inside another is part of it until ⌘ goes in.
+    let top = ix;
+    let at = ix;
+    for (let steps = 0; at >= 0 && steps < 400; steps++) {
+      const one = g.components[g.inComponent[at]];
+      if (one) top = one.root;
+      at = g.parent[at];
+    }
+    return top;
+  };
 
   /** An element described for the panel: a component's root is the component (with its props), and what is inside one is marked as inside it. */
   const partFor = (ix: number) => {
@@ -266,7 +276,7 @@ export function copyPage(snapshot: Snapshot, shadow: ShadowRoot): FramePage {
       const found = elementAt(x, y);
       const beside = reachFrom(found, reach.from ? { selector: reach.from.selector, into: !!reach.from.into } : undefined);
       const element = beside >= 0 ? beside : reach.deep !== false ? found : elementAt(x, y, false);
-      return element >= 0 ? boxOf(beside >= 0 ? element : wholeOf(element), reach.groups) : null;
+      return element >= 0 ? boxOf(beside >= 0 || reach.deep !== false ? element : wholeOf(element), reach.groups) : null;
     },
     // The part a tap at (x, y) picks: what boxAt outlines there, described for the panel. `deep` reaches the bottom; otherwise the page's section.
     partAt: async (x, y, deep = true, from) => {
@@ -274,7 +284,7 @@ export function copyPage(snapshot: Snapshot, shadow: ShadowRoot): FramePage {
       const found = elementAt(x, y);
       const beside = reachFrom(found, from ? { selector: from.selector, into: !!from.into } : undefined);
       const ix = beside >= 0 ? beside : from?.into ? -1 : deep ? found : elementAt(x, y, false);
-      return ix >= 0 ? partFor(beside >= 0 || from?.into ? ix : wholeOf(ix)) : null;
+      return ix >= 0 ? partFor(beside >= 0 || from?.into || deep ? ix : wholeOf(ix)) : null;
     },
     tree: async () => {
       const root = shadow.querySelector("[data-studio-root]");
