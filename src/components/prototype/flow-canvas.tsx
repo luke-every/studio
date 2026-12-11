@@ -2173,6 +2173,8 @@ export function FlowCanvas({
   const openFlow = (id: string) => {
     const section = shapes.find((one) => one.id === id);
     if (!section || !size) return;
+    // The flow's container is selected, as its row in the layers would: what holds it is what is shown as chosen.
+    void selectLayer({ id, kind: "frame" } as Parameters<typeof selectLayer>[0], false);
     // The view goes to it: zoomed so the whole flow fills what the panels leave clear, with a little room round it, and centred there.
     const space = clear(size);
     const scale = Math.min(MAX_ZOOM, space.width / (section.width * 1.1), space.height / (section.height * 1.1));
