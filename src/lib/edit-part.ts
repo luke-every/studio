@@ -184,7 +184,7 @@ export type Part = {
   /** Set when it is an element inside a design-system component (a live version), not the component itself: the component's name. Its look is the component's, so only its words can be changed. */
   inside?: string;
   /** Set when it is the root of a design-system component instance (a live version): what it is, and its props that are plain values. */
-  component?: { name: string; props: Record<string, string | number | boolean>; preview: boolean };
+  component?: { name: string; props: Record<string, string | number | boolean>; preview: boolean; /** Drawn by another design-system component (named here), so its props are set there, not here. */ within?: string };
 };
 
 type Fiber = { type?: unknown; return?: Fiber | null; child?: Fiber | null; sibling?: Fiber | null; stateNode?: unknown; memoizedProps?: Record<string, unknown>; _debugOwner?: Fiber | null };
@@ -288,6 +288,27 @@ function nestedOriginal(element: Element): Element | null {
   let root = element;
   for (let up = element.parentElement; up && outsideForks(up); up = up.parentElement) root = up;
   return root;
+}
+
+/**
+ * The design-system component nearest an element when another design-system component drew it (a Button inside a Hero): `componentOf` keeps the
+ * outermost, so this is how a nested one is told. Null when the element's nearest component is also its outermost.
+ */
+export function innerComponentOf(element: Element, names: Set<string>) {
+  if (!names.size) return null;
+  const chain: Fiber[] = [];
+  for (let owner = fiberOf(element)?._debugOwner ?? null; owner && names.has(nameOf(owner)); owner = owner._debugOwner ?? null) chain.push(owner);
+  if (chain.length < 2) return null;
+  const inner = chain[0];
+  let instance: Fiber | null = fiberOf(element)?.return ?? null;
+  while (instance && instance.type !== inner.type) instance = instance.return ?? null;
+  const root = hostOf(instance ?? inner);
+  if (!root) return null;
+  const props: Record<string, string | number | boolean> = {};
+  for (const [key, value] of Object.entries((instance ?? inner).memoizedProps ?? {})) {
+    if ((key !== "children" || typeof value === "string") && ["string", "number", "boolean"].includes(typeof value)) props[key] = value as string | number | boolean;
+  }
+  return { root, name: nameOf(inner), props };
 }
 
 export function componentOf(element: Element, names: Set<string>) {

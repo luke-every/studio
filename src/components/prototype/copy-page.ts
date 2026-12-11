@@ -231,7 +231,10 @@ export function copyPage(snapshot: Snapshot, shadow: ShadowRoot): FramePage {
     if (!element) return null;
     const part = describePart(element, undefined, snapshot.tokens);
     const one = g.components[g.inComponent[ix]];
-    if (one) return one.root === ix ? { ...part, component: { name: one.name, props: one.props, preview: false } } : { ...part, inside: one.name };
+    const nested = g.components[g.inner[ix]];
+    // One drawn by another is an instance of its own where it starts (its props are set by the one that drew it), and inside it below that.
+    if (nested && nested.root === ix) return { ...part, component: { name: nested.name, props: nested.props, preview: false, within: one?.name } };
+    if (one) return one.root === ix ? { ...part, component: { name: one.name, props: one.props, preview: false } } : { ...part, inside: (nested ?? one).name };
     return part;
   };
 
@@ -295,6 +298,8 @@ export function copyPage(snapshot: Snapshot, shadow: ShadowRoot): FramePage {
       }, (element) => {
         // Named for the component it is the root of, as the copy was read (see `partFor`).
         const ix = Number(element.getAttribute("data-ix"));
+        const nested = g.components[g.inner[ix]];
+        if (nested && nested.root === ix) return nested.name;
         const one = g.components[g.inComponent[ix]];
         return one && one.root === ix ? one.name : null;
       });

@@ -15,7 +15,7 @@ const input = "h-7 w-full rounded-[var(--r-md)] bg-surface-inset px-1.5 text-11 
  * design system's, only its props, which are read from the page and, changed, previewed on it.
  */
 export function ComponentPanel({ part, slug, session }: { part: Part & { component: NonNullable<Part["component"]> }; slug: string; session: EditSession }) {
-  const { name, props, preview } = part.component;
+  const { name, props, preview, within } = part.component;
   const [, bump] = useReducer((n: number) => n + 1, 0);
   const [loaded, setLoaded] = useState<{ name: string; specs: PropSpec[] } | null>(null);
   useEffect(() => {
@@ -42,7 +42,8 @@ export function ComponentPanel({ part, slug, session }: { part: Part & { compone
   return (
     <div className="flex min-h-full flex-col">
       <PanelTitle name={name} component>
-        {preview ? null : <p className="text-11 text-foreground-muted">This prototype can&apos;t preview props yet.</p>}
+        {within ? <p className="text-11 text-foreground-muted">Part of {within}, which sets these.</p> : preview ? null : <p className="text-11 text-foreground-muted">This prototype can&apos;t preview props yet.</p>}
+        <div inert={!!within} className={within ? "flex flex-col gap-3 opacity-60" : "contents"}>
         {typeof props.children === "string" ? (
           <Field caption="Text">
             <input
@@ -95,6 +96,7 @@ export function ComponentPanel({ part, slug, session }: { part: Part & { compone
           }
           return null;
         })}
+        </div>
       </PanelTitle>
       {session.has(part.selector) ? (
         <div className="px-4 pt-3">

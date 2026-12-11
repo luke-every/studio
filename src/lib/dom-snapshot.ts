@@ -1,6 +1,6 @@
 import { pageKey, rootOf } from "@/lib/anchor";
 import { selectorFor } from "@/lib/edit-dom";
-import { componentOf, tokensOf, type Tokens } from "@/lib/edit-part";
+import { componentOf, innerComponentOf, tokensOf, type Tokens } from "@/lib/edit-part";
 
 /**
  * A page as plain DOM: every element carries the styles it was actually drawn with, so the result needs no stylesheet, no
@@ -52,6 +52,8 @@ export type Geometry = {
   components: { name: string; root: number; props: Record<string, string | number | boolean> }[];
   /** For each element, which of `components` it is, or is inside (the page's own elements passed in as children aren't), or -1. */
   inComponent: Int32Array;
+  /** For each element, the nearest of `components` when another one drew it (a Button inside a Hero), or -1: that entry is a component of its own, and `inComponent` keeps the outermost. */
+  inner: Int32Array;
 };
 
 export type Snapshot = {
@@ -476,6 +478,7 @@ function geometryOf(doc: Document, context: Context, names: string[] | null, fro
   const hittable = new Uint8Array(index.length);
   const components: Geometry["components"] = [];
   const inComponent = new Int32Array(index.length).fill(-1);
+  const inner = new Int32Array(index.length).fill(-1);
   const known = names?.length ? new Set(names) : null;
   const instances = new Map<Element, number>();
   index.forEach((element, ix) => {
@@ -501,8 +504,18 @@ function geometryOf(doc: Document, context: Context, names: string[] | null, fro
       }
       inComponent[ix] = which;
     }
+    const nested = found ? innerComponentOf(element, known ?? new Set<string>()) : null;
+    const nestedRoot = nested ? at.get(nested.root) : undefined;
+    if (nested && nestedRoot !== undefined && nestedRoot !== root) {
+      let which = instances.get(nested.root);
+      if (which === undefined) {
+        which = components.push({ name: nested.name, root: nestedRoot, props: nested.props }) - 1;
+        instances.set(nested.root, which);
+      }
+      inner[ix] = which;
+    }
   });
-  return { count: index.length, boxes, parent, drawn, hittable, root: at.get(rootOf(doc, from)) ?? 0, components, inComponent };
+  return { count: index.length, boxes, parent, drawn, hittable, root: at.get(rootOf(doc, from)) ?? 0, components, inComponent, inner };
 }
 
 /** Reads the page that has loaded in `frame`, at the width it is drawn at. With `check`, also measures how faithful the copy is. */
