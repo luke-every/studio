@@ -6,10 +6,13 @@ import { MotionModal } from "@/components/motion";
 import { CloseIcon } from "@/components/shell/nav-icons";
 import { Button, IconButton } from "@/components/ui/button";
 import type { Finding, Kind } from "@/lib/cleanup-scan";
-import { applyCleanupFixes, findCleanupPage, keepCleanup, scanCleanup, stepWritten } from "@/lib/registry/actions";
+import { applyCleanupFixes, keepCleanup, mapCleanup, scanCleanup, stepWritten } from "@/lib/registry/actions";
+import type { Recipe } from "@/lib/registry/explore";
+import { replaySteps, type Step } from "@/lib/state-replay";
 import { useDevice, useFit, useZoom } from "@/lib/use-device";
 
 import { CleanupLayer, showCleanupLoc, useCleanupShown } from "./cleanup-highlight";
+import { playAcross } from "./frame-page";
 import { ViewMenu } from "./view-menu";
 
 const KINDS: { kind: Kind; label: string }[] = [
@@ -71,27 +74,39 @@ export function CleanupModal({ slug, url, onClose }: { slug: string; /** The run
   const selected = order.find((one) => one.id === selectedId) ?? null;
   const sure = order.filter((one) => one.tier === "auto");
 
-  // What is chosen is shown in the prototype: first the page that draws it is found and opened, then the element is rung. Leaving lets it go.
-  const [page, setPage] = useState<{ loc: string; route: string | null } | null>(null);
-  const want = selected?.element ?? null;
+  // Where each element is drawn and what opens it, found once by a browser of its own going through the prototype (a minute or two the first time). Null while it does.
+  const [map, setMap] = useState<Record<string, Recipe> | null>(null);
   useEffect(() => {
-    showCleanupLoc(null);
-    if (!want) return undefined;
     let stale = false;
-    void findCleanupPage(slug, want).then((result) => {
+    void mapCleanup(slug, device.width).then((result) => {
       if (stale) return;
-      setPage({ loc: want, route: result.ok ? result.value : null });
+      if (!result.ok) setProblem(result.error);
+      setMap(result.ok ? result.value : {});
     });
-    // Watched for from the start: on a page it is outlined at once, and in something that opens (a modal) it is outlined when the prototype is used to open it.
-    showCleanupLoc(want);
     return () => {
       stale = true;
     };
-  }, [want, slug]);
+    // The map is made at the width the modal opened at.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [slug]);
+  // What is chosen is shown in the prototype: it is taken to the page and the state that draw it (the presses that open its modal are played), and the element is rung.
+  const want = selected?.element ?? null;
+  const recipe = want && map ? (map[want] ?? null) : null;
+  const wanted = recipe ? JSON.stringify([recipe.route, recipe.steps]) : null;
+  const [target, setTarget] = useState<{ key: string; route: string; steps: Step[] }>({ key: JSON.stringify(["/", []]), route: "/", steps: [] });
+  if (recipe && wanted && target.key !== wanted) setTarget({ key: wanted, route: recipe.route, steps: recipe.steps });
+  useEffect(() => {
+    showCleanupLoc(want);
+  }, [want]);
   useEffect(() => () => showCleanupLoc(null), []);
-  const looking = !!want && page?.loc !== want;
-  const route = page?.route && page.route !== "/" ? page.route : null;
-  const address = route ? `${url}${url.includes("?") ? "&" : "?"}go=${encodeURIComponent(route)}` : url;
+  const address = target.route !== "/" ? `${url}${url.includes("?") ? "&" : "?"}go=${encodeURIComponent(target.route)}` : url;
+  // Each time the page is loaded afresh the presses that open what the element is in are played into it.
+  const play = () => {
+    const element = frame.current;
+    if (!element || !target.steps.length) return;
+    if (element.contentDocument) void replaySteps(element, target.steps);
+    else void playAcross(element, target.steps);
+  };
 
   const run = async (work: () => Promise<string | null>) => {
     setBusy(true);
@@ -207,8 +222,12 @@ export function CleanupModal({ slug, url, onClose }: { slug: string; /** The run
                           <p className="text-12 text-foreground-muted">{selected.why}</p>
                           {!selected.element ? (
                             <p className="text-12 text-foreground-subtle">It is in a class map, not on one element.</p>
-                          ) : !looking && !shown.found ? (
-                            <p className="text-12 text-foreground-subtle">Not showing yet. Open it in the prototype and it is outlined when it appears.</p>
+                          ) : map === null ? (
+                            <p className="text-12 text-foreground-subtle motion-safe:animate-pulse">Looking through the prototype to find where this is. A minute the first time.</p>
+                          ) : !recipe ? (
+                            <p className="text-12 text-foreground-subtle">Nothing in the prototype draws this: it may be code that is not used.</p>
+                          ) : !shown.found ? (
+                            <p className="text-12 text-foreground-subtle motion-safe:animate-pulse">Opening it</p>
                           ) : null}
                           {selected.options.length ? (
                             <div role="radiogroup" aria-label="What it becomes" className="flex flex-col gap-1.5">
@@ -276,8 +295,11 @@ export function CleanupModal({ slug, url, onClose }: { slug: string; /** The run
             {scale ? (
               <div className="relative shrink-0 overflow-hidden rounded-[var(--r-tile)] bg-surface" style={{ width: device.width * scale, height: device.height * scale }}>
                 <iframe
+                  // Another state or page is a fresh load, so nothing from the last is left open.
+                  key={target.key}
                   ref={frame}
                   src={address}
+                  onLoad={play}
                   title="Prototype"
                   className="absolute left-0 top-0 border-0"
                   style={{ width: device.width, height: device.height, transform: `scale(${scale})`, transformOrigin: "top left" }}

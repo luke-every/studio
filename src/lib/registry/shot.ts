@@ -58,7 +58,7 @@ const REPLAY = `(async (steps) => {
 type Message = { id?: number; result?: unknown; error?: { message: string }; method?: string; sessionId?: string; params?: Record<string, unknown> };
 
 /** A Chrome, started on a socket of its own with a profile of its own that is thrown away after. */
-async function launch(chrome: string) {
+export async function launch(chrome: string) {
   const profile = await mkdtemp(join(tmpdir(), "studio-shot-"));
   const child: ChildProcess = spawn(chrome, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run", "--no-default-browser-check", "--hide-scrollbars", "--disable-gpu", "--mute-audio", "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
   const address = await new Promise<string>((resolve, reject) => {
@@ -82,7 +82,7 @@ async function launch(chrome: string) {
 }
 
 /** The little of the debugging protocol a picture needs. */
-function protocol(socket: WebSocket) {
+export function protocol(socket: WebSocket) {
   let next = 0;
   const waiting = new Map<number, { resolve: (value: unknown) => void; reject: (error: Error) => void }>();
   const heard: ((message: Message) => void)[] = [];

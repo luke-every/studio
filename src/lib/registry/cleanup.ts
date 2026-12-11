@@ -11,6 +11,7 @@ import { PROTOTYPE_TYPE_STYLES } from "@/lib/design-system/prototype-type-styles
 
 import { designTokens } from "./design-system";
 import { installTypeStyles } from "./type-styles-install";
+import { explore, type Recipe } from "./explore";
 import { liveOrigin, readStudioFile, updateStudioFile, workingFolder } from "./local-prototypes";
 import { recordWrite } from "./written-history";
 
@@ -135,40 +136,44 @@ export async function applyCleanup(slug: string, chosen: { id: string; option: n
   return { applied, left: chosen.filter((one) => !applied.includes(one.id)).map((one) => one.id) };
 }
 
-const PAGES_FOR_MS = 60_000;
-const pageCache = new Map<string, { at: number; pages: Map<string, Set<string>> }>();
-
 /** The routes the prototype has: a folder of `src/app` with a page in it, route groups and dynamic parts left out (there is no one address for those). */
 async function routesOf(folder: string, at = join(folder, "src", "app"), route = ""): Promise<string[]> {
   const entries = await readdir(at, { withFileTypes: true }).catch(() => []);
   const here = entries.some((one) => one.isFile() && /^page\.(tsx|jsx|ts|js)$/.test(one.name)) ? [route || "/"] : [];
   const below = await Promise.all(
     entries
-      .filter((one) => one.isDirectory() && !/[[@]/.test(one.name) && !one.name.startsWith("_") && one.name !== "api")
+      .filter((one) => one.isDirectory() && !/[[@]/.test(one.name) && !one.name.startsWith("_") && one.name !== "api" && one.name !== "studio-stage" && one.name !== "screens")
       .map((one) => routesOf(folder, join(at, one.name), /^\(.*\)$/.test(one.name) ? route : `${route}/${one.name}`)),
   );
   return [...here, ...below.flat()];
 }
 
-/**
- * The page of the running prototype an element is drawn on, found by asking each of its pages for its markup (every element of the prototype's own files carries where it
- * is written, as `data-studio-loc`): the cleanup opens that page, then rings the element. Null when no page draws it as it first loads (it is in something that opens, or
- * in what no page uses), or when the prototype isn't running. What each page held is kept a minute, so going down the list asks once.
- */
-export async function pageOfElement(slug: string, loc: string): Promise<string | null> {
-  if (!/^src\/[\w./()[\]@-]+\.tsx:\d+:\d+$/.test(loc)) return null;
-  const origin = await liveOrigin(slug);
-  if (!origin) return null;
-  let known = pageCache.get(slug);
-  if (!known || Date.now() - known.at > PAGES_FOR_MS) {
-    const pages = new Map<string, Set<string>>();
-    for (const route of await routesOf(workingFolder(slug))) {
-      const html = await fetch(`${origin}${route}`, { signal: AbortSignal.timeout(30_000), cache: "no-store" }).then((one) => (one.ok ? one.text() : "")).catch(() => "");
-      pages.set(route, new Set([...html.matchAll(/data-studio-loc="([^"]+)"/g)].map((one) => one[1])));
-    }
-    known = { at: Date.now(), pages };
-    pageCache.set(slug, known);
+/** The newest save of any file in the prototype's source: a map made before it is out of date. */
+async function newestSave(folder: string, at = join(folder, "src")): Promise<number> {
+  let newest = 0;
+  for (const entry of await readdir(at, { withFileTypes: true }).catch(() => [])) {
+    const path = join(at, entry.name);
+    newest = Math.max(newest, entry.isDirectory() ? await newestSave(folder, path) : ((await stat(path).catch(() => null))?.mtimeMs ?? 0));
   }
-  const drawn = [...known.pages].filter(([, locs]) => locs.has(loc)).map(([route]) => route);
-  return drawn.sort((a, b) => a.length - b.length)[0] ?? null;
+  return newest;
+}
+
+const maps = new Map<string, { width: number; newest: number; made: Promise<Record<string, Recipe>> }>();
+
+/**
+ * Where each element of the running prototype is drawn, and the way to it (see `explore.ts`): the page, and the presses that open whatever it is in. It takes a minute or
+ * two the first time, so what it found is kept until a file of the prototype is saved. `{}` when the prototype isn't running.
+ */
+export async function mapPrototype(slug: string, width: number): Promise<Record<string, Recipe>> {
+  const origin = await liveOrigin(slug);
+  if (!origin) return {};
+  const folder = workingFolder(slug);
+  const newest = await newestSave(folder);
+  const kept = maps.get(slug);
+  if (kept && kept.width === width && kept.newest === newest) return kept.made;
+  const made = explore(origin, await routesOf(folder), width);
+  maps.set(slug, { width, newest, made });
+  // A map that failed is not kept: the next ask tries again.
+  made.catch(() => maps.delete(slug));
+  return made;
 }
