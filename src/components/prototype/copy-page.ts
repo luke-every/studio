@@ -362,8 +362,8 @@ export function copyPage(snapshot: Snapshot, shadow: ShadowRoot): FramePage {
       ensure();
       const found: Record<string, Spot> = {};
       for (const [key, anchor] of Object.entries(anchors)) {
-        // A comment left on another page of the prototype isn't on this one (the live page says the same by its path).
-        if (snapshot.path !== undefined && anchor.screen !== snapshot.path) continue;
+        // A comment left on another page of the prototype isn't on this one (the live page says the same by its path). One left on a screen of a flow is on that screen, whatever address it was made at.
+        if (snapshot.path !== undefined && !anchor.flowScreen && anchor.screen !== snapshot.path) continue;
         if (!anchor.selector) {
           found[key] = { x: anchor.fx * pageWidth, y: anchor.fy * pageHeight };
           continue;

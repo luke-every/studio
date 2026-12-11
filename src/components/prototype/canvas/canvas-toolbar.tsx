@@ -79,7 +79,9 @@ export function CanvasToolbar({ slug, adjustable, adjustableOn, bar, base, bring
       const query = new URLSearchParams(screen.params).toString();
       const path = (() => {
         try {
-          return new URL(screen.url, "http://studio.local").pathname;
+          const address = new URL(screen.url, "http://studio.local");
+          // A prototype on its own server is reached as `?go=<its path>`.
+          return address.searchParams.get("go") ?? address.pathname;
         } catch {
           return "/";
         }
