@@ -18,6 +18,8 @@ const screen = z.object({
   params: z.record(z.string(), z.string()).default({}),
   /** An address of its own, when it isn't a screen of the prototype (a component placed on the canvas); the parameters are put on it. */
   url: z.string().optional(),
+  /** Being made (a variant the studio is copying the code for): drawn as a placeholder that breathes, and not edited, until it is there. */
+  pending: z.boolean().optional(),
 });
 
 export const flowSchema = z.object({

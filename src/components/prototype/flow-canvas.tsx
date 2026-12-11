@@ -139,6 +139,7 @@ export function FlowCanvas({
   devices = [device],
   comments,
   setups,
+  frameVariants,
   controls,
   prototypeControls,
   zoom = 1,
@@ -241,6 +242,8 @@ export function FlowCanvas({
   comments?: CommentsUi;
   /** When the screens are variants of the prototype rather than steps of a flow: the setup (see `Comment`) each one shows. A comment shows only on the screen of its setup, and is left on it. */
   setups?: Record<string, string>;
+  /** The main frame made into a variant of its own, in code (⌥-drag its name, or copy and paste it), and a variant's name changed. Each answers with what went wrong, or null. */
+  frameVariants?: { onDuplicate: (screenId: string) => Promise<string | null>; onRename: (screenId: string, name: string) => Promise<string | null> } | null;
   /** What the prototype itself offers to adjust (its `studio.json`), as the choices made now and how to change one: shown beside Stop while a screen is being used, apart from the control the screens are variants of. */
   prototypeControls?: { controls: Controls; values: ControlValues; onChange: (id: string, value: string) => void } | null;
   /** How the prototype is looked at (the phone it is shown on), offered above a screen opened to be used. */
@@ -1864,6 +1867,38 @@ export function FlowCanvas({
   };
   const realBox = (key: string) => ({ id: key, x: at(key).x / SCREEN_SCALE, y: at(key).y / SCREEN_SCALE, width: widthOf(key) / SCREEN_SCALE, height: heightOf(key) / SCREEN_SCALE });
   const { notify } = useStudioActions();
+  // The main frame as a variant of its own, in code: ⌥-pressing its name, or copying it and pasting (see `makeVariant`). A variant's name is its layer's, so a rename goes to it.
+  const duplicateFrame = async (screenId: string) => {
+    const error = await frameVariants?.onDuplicate(screenId);
+    if (error) notify(error, true);
+  };
+  const renameFrame = async (screenId: string, name: string) => {
+    const error = await frameVariants?.onRename(screenId, name);
+    if (error) notify(error, true);
+  };
+  const frameName = (id: string, screen: { id: string; pending?: boolean }) => !viewOnly && !isPiece(id) && !!frameVariants && !!setups && screen.id !== "original" && !screen.pending;
+  const copiedFrame = useRef<string | null>(null);
+  const frameKeys = useRef<(event: KeyboardEvent) => void>(() => {});
+  useEffect(() => {
+    frameKeys.current = (event) => {
+      if (!frameVariants || viewOnly || !(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return;
+      const target = event.target as HTMLElement | null;
+      if (target?.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target?.tagName ?? "") || box.current?.closest("[inert]")) return;
+      const screen = selected && !isPiece(selected) ? copyOf.get(selected)?.screen : undefined;
+      if (event.code === "KeyC") copiedFrame.current = screen && !screen.pending ? screen.id : null;
+      else if (event.code === "KeyV" && copiedFrame.current) {
+        // The pasted frame is the one copied, which is not what the other paste (of pieces) holds.
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        void duplicateFrame(copiedFrame.current);
+      }
+    };
+  });
+  useEffect(() => {
+    const on = (event: KeyboardEvent) => frameKeys.current(event);
+    window.addEventListener("keydown", on, true);
+    return () => window.removeEventListener("keydown", on, true);
+  }, []);
   // A link copied for an engineer's agent: made while the tap is still the tap (Safari only lets a page write the clipboard straight from one), so the clipboard is handed a promise of it.
   // The menu stays in view: where it was opened unless that would take it past an edge of what can be seen of the canvas (the window, and the part of it the canvas has), and as tall as the
   // room there is, scrolling when its sections are taller. Placed after it is drawn, and again as its size changes (what is picked arrives a moment later and adds to it).
@@ -3398,6 +3433,7 @@ export function FlowCanvas({
             >
               <ScreenSurface
                 held={!probed || onOneApp(id, screen) || onBridge(id, screen)}
+                pending={!!screen.pending}
                 rank={() => nearView.current(id)}
                 components={pieceComponent(id)}
                 asCopies={asCopies}
@@ -3859,7 +3895,7 @@ export function FlowCanvas({
             if (!labelled() && renaming !== id) return null;
             const spot = toScreen(at(id).x, at(id).y);
             // A kept state's name is a field, right where it is, when it has just been kept or is double-clicked.
-            if (stateScreen && renaming === id)
+            if ((stateScreen || frameName(id, screen)) && renaming === id)
               return (
                 <input
                   key={`${id}-name`}
@@ -3870,7 +3906,10 @@ export function FlowCanvas({
                   onPointerDown={(event) => event.stopPropagation()}
                   onBlur={(event) => {
                     const name = event.target.value.trim();
-                    if (name && name !== screen.name) renameLayer(id, name);
+                    if (name && name !== screen.name) {
+                      if (stateScreen) renameLayer(id, name);
+                      else void renameFrame(screen.id, name);
+                    }
                     setRenaming(null);
                   }}
                   onKeyDown={(event) => {
@@ -3890,8 +3929,17 @@ export function FlowCanvas({
               <span
                 key={`${id}-name`}
                 data-screen-name
-                onDoubleClick={() => stateScreen && !viewOnly && setRenaming(id)}
-                onPointerDown={(event) => grab(event, id)}
+                onDoubleClick={() => (stateScreen || frameName(id, screen)) && !viewOnly && setRenaming(id)}
+                onPointerDown={(event) => {
+                  // ⌥ on the name of the prototype's frame: a copy of it in code, as a variant (⌥ on the page itself pulls an element out).
+                  if (event.altKey && frameVariants && !viewOnly && !isPiece(id) && !screen.pending) {
+                    event.stopPropagation();
+                    event.preventDefault();
+                    void duplicateFrame(screen.id);
+                    return;
+                  }
+                  grab(event, id);
+                }}
                 onContextMenu={(event) => openMenu(event, { copy: id })}
                 // Pointing at the name is pointing at the screen: it is outlined as it is when its row in the layers is pointed at.
                 onPointerEnter={(event) => !event.buttons && setHoverLayer(id)}

@@ -44,7 +44,7 @@ import { SelectionPanel } from "@/components/handoff/part-panel";
 import { useHandoffData } from "@/components/handoff/use-handoff-data";
 import { useHandoffStatus } from "@/components/handoff/use-handoff-status";
 import type { Selection } from "@/lib/handoff-selection";
-import { markHandoffComponent, removePage, reviewToken, unmarkHandoffComponent } from "@/lib/registry/actions";
+import { makeFrameVariant, markHandoffComponent, removePage, renameFrameVariant, reviewToken, unmarkHandoffComponent } from "@/lib/registry/actions";
 import { useUser } from "@/lib/use-user";
 import type { Prototype, PrototypeVersion } from "@/lib/registry/types";
 import { WorkflowButton, WorkflowPanel, WorkflowProvider } from "./ask-menu";
@@ -214,21 +214,53 @@ export function PrototypeDetail({ prototype }: { prototype: Prototype }) {
 
   // The prototype's variants as a canvas of their own: one screen for each option of the control that picks between them,
   // each with the setup (see `Comment`) it is, so a comment left on one belongs to that variant.
+  // A variant of the main frame being made: its code is copied on this machine, which takes a moment, so its screen is there at once as a placeholder (see `makeFrameVariant`).
+  const [making, setMaking] = useState<{ label: string; id?: string } | null>(null);
+  const frameControl = variantControl(offered);
+  const pendingFrame = making && !(making.id && frameControl?.options.some((option) => option.value === making.id)) ? making : null;
   const variantsCanvas = (() => {
-    const control = variantControl(offered);
-    if (!control || !selected.url) return null;
+    const control = frameControl;
+    if (!selected.url || (!control && !pendingFrame)) return null;
     const setups: Record<string, string> = {};
-    const screens = control.options.map((option) => {
-      const query = applyControls(selected.url!, offered, { ...defaultValues(offered), ...mine, [control.id]: option.value }).split("?")[1] ?? "";
+    const options = control?.options ?? [{ value: "original", label: "Original" }];
+    const id = control?.id ?? "frame";
+    const fallback = control?.default ?? "original";
+    const screens = options.map((option) => {
+      const query = applyControls(selected.url!, offered, { ...defaultValues(offered), ...mine, [id]: option.value }).split("?")[1] ?? "";
       setups[option.value] = query;
-      return { id: option.value, name: option.label, params: option.value === control.default ? {} : { [control.param ?? control.id]: option.value } };
+      return { id: option.value, name: option.label, params: option.value === fallback ? {} : { [control?.param ?? id]: option.value } } as Flow["screens"][number];
     });
+    if (pendingFrame) screens.push({ id: pendingFrame.id ?? "making", name: pendingFrame.label, params: {}, pending: true });
     return { flow: { screens, edges: [] } satisfies Flow, setups };
   })();
 
   // The flow, when it has one, is looked at instead of the prototype; like a mode, it takes the side column's room.
   const fetchedFlow = usePrototypeFlow(canvasOnly ? undefined : address?.split("?")[0], selected.live ? { slug: prototype.slug } : undefined);
   const flow = canvasOnly ? EMPTY_FLOW : fetchedFlow;
+  // Offered where the screens are the main frame and its variants, or the main frame alone: not where the prototype has a flow of its own, or other variants.
+  const frameVariants =
+    selected.live && selected.url && !(flow && flow.screens.length > 1) && (!frameControl || frameControl.id === "frame")
+      ? {
+          onDuplicate: async (screenId: string) => {
+            if (pendingFrame) return null;
+            const taken = new Set((frameControl?.options ?? []).map((option) => option.value));
+            let next = 2;
+            while (taken.has(`variant-${next}`)) next++;
+            setMaking({ label: `Variant ${next}` });
+            const result = await makeFrameVariant(prototype.slug, frameControl ? screenId : "original", `Variant ${next}`);
+            if (!result.ok) {
+              setMaking(null);
+              return result.error;
+            }
+            setMaking({ label: result.value.label, id: result.value.id });
+            return null;
+          },
+          onRename: async (screenId: string, name: string) => {
+            const result = await renameFrameVariant(prototype.slug, screenId, name);
+            return result.ok ? null : result.error;
+          },
+        }
+      : null;
   const [flowOpen, setFlowOpen] = useState(canvasOnly);
   const [deletingPage, setDeletingPage] = useState<{ id: string; name: string } | null>(null);
   // A link into the canvas (`?canvas=1&find=…`, as the copy docs carry): it opens the canvas once, zoomed to the section the lines belong to.
@@ -515,6 +547,7 @@ export function PrototypeDetail({ prototype }: { prototype: Prototype }) {
           onPlace={followPlace}
           flow={flow}
           variants={variantsCanvas}
+          frameVariants={frameVariants}
           canvasControls={offered ? { controls: offered, values, onChange: (id, value) => setPicked({ id: selected.id, values: { ...mine, [id]: value } }) } : null}
           readyForDev={!!selected.readyForDev}
           handoffInspect={handoffData ? { elements: handoffData.elements, onSelect: setPickedSection, selection: pickedSection } : undefined}

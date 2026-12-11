@@ -31,6 +31,8 @@ import * as slack from "./slack";
 import * as storyblok from "./storyblok";
 import * as typeStyleInstall from "./type-styles-install";
 import { workingFolder } from "./local-prototypes";
+import { PRODUCTION } from "@/lib/paths.mjs";
+import { makeVariant, renameVariant } from "@/lib/variant-copy";
 import * as registry from "./write";
 import { getRegistrySnapshot } from "./index";
 import { IMAGE_MAX_BYTES } from "@/lib/image";
@@ -488,6 +490,14 @@ export async function keepCleanup(slug: string, ids: string[]) {
 /** Puts the type styles' classes in the prototype's stylesheet (see `type-styles-install.ts`), for a text on the canvas that names one. */
 export async function installTypeStyles(slug: string) {
   return attempt(async () => typeStyleInstall.installTypeStyles(workingFolder(slug)), []);
+}
+/** A new variant of the prototype's main frame, a copy of it (or of another variant) in code, picked with the Variant control (see `variant-copy.ts`). */
+export async function makeFrameVariant(slug: string, from: string, label?: string) {
+  return attempt(() => makeVariant(workingFolder(slug), PRODUCTION, from, label), []);
+}
+/** A variant's name, which is its layer's and the control's option. */
+export async function renameFrameVariant(slug: string, id: string, label: string) {
+  return attempt(() => renameVariant(workingFolder(slug), id, label), []);
 }
 export async function applyCleanupFixes(slug: string, chosen: { id: string; option: number }[]) {
   return attempt(() => cleanup.applyCleanup(slug, chosen), []);

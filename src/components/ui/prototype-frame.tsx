@@ -134,6 +134,7 @@ export function PrototypeFrame({
   comments: givenComments,
   flow,
   variants,
+  frameVariants,
   canvasControls,
   readyForDev,
   handoffInspect,
@@ -231,6 +232,8 @@ export function PrototypeFrame({
   flow: Flow | null;
   /** The prototype's variants as a canvas of their own, with the setup each one shows. It shares the flow's place: looked at instead of the prototype. */
   variants?: { flow: Flow; setups: Record<string, string> } | null;
+  /** The main frame made into a variant of its own, in code (⌥-drag its name, or copy and paste it), and a variant's name changed. Each answers with what went wrong, or null. */
+  frameVariants?: { onDuplicate: (screenId: string) => Promise<string | null>; onRename: (screenId: string, name: string) => Promise<string | null> } | null;
   /** What the prototype offers to adjust, as chosen now and how to change one: the canvas shows it beside Stop while a screen is being used. */
   canvasControls?: { controls: Controls; values: ControlValues; onChange: (id: string, value: string) => void } | null;
   /** The handoff has been signed off for these designs (a design is a variant's id): the canvas marks their screens Ready for dev. Null when it hasn't. */
@@ -1580,6 +1583,7 @@ export function PrototypeFrame({
             key={canvas.setups ? "variants" : "flow"}
             flow={canvas.flow}
             setups={canvas.setups}
+            frameVariants={frameVariants}
             base={addressed.split("?")[0]}
             recordable={!!edit}
             cloud={commentsOf ? { slug: commentsOf.slug, version: commentsOf.version } : undefined}
