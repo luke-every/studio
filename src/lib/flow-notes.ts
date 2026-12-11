@@ -12,6 +12,8 @@ export type NoteDraft = { id: string; screen: string; selector: string | null; k
 /** What Claude is told about a recorded flow: its screens, and each tap that leads from one to the next. */
 export type FlowToNote = {
   name: string;
+  /** The sorts of note wanted. */
+  kinds: NoteKind[];
   screens: { id: string; label: string; url: string; params: Record<string, string>; steps: string[] }[];
   taps: { on: string; selector: string; words: string; to: string }[];
 };

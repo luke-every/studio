@@ -91,7 +91,8 @@ export function CanvasToolbar({ slug, adjustable, adjustableOn, bar, base, bring
         noteText(note),
         { screen: path, state: query ? `?${query}` : "", selector: note.selector, flowScreen, steps: screen.steps.slice(-5).map((step) => ({ selector: step.click })), x: 0.5, y: 0.5, fx: 0.5, fy: 0.5 },
         "",
-        undefined,
+        // On no device in particular: the flow's screens are drawn as pieces of the canvas, which are not any one of them.
+        "",
         true,
       );
     }

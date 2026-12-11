@@ -16,6 +16,13 @@ const MOST_MS = 4 * 60 * 1000;
 const cleanEnv = () =>
   Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(__NEXT_|NEXT_|TURBOPACK|NODE_ENV$|PORT$|INIT_CWD$|npm_)/.test(key))) as NodeJS.ProcessEnv;
 
+const HINT: Record<NoteKind, string> = {
+  interaction: "interaction: motion and timing (a transition, a delay before it moves on, what scales or slides, with the real values from the code: ms, px, easing)",
+  behaviour: "behaviour: a rule or a condition (what has to be chosen before something shows, what a tap does besides moving on, what happens going back)",
+  content: "content: a rule about the words (limits, what is shown when something is missing)",
+  data: "data: what is remembered or tracked, and what it is used for",
+};
+
 function promptFor(flow: FlowToNote) {
   const screens = flow.screens.map((one) => `- ${one.id}: "${one.label}" at ${one.url}${Object.keys(one.params).length ? ` ${JSON.stringify(one.params)}` : ""}${one.steps.length ? `, opened by pressing ${one.steps.join(" then ")}` : ""}`).join("\n");
   const taps = flow.taps.map((one) => `- on ${one.on}, tapping "${one.words}" (selector ${one.selector}) leads to ${one.to}`).join("\n");
@@ -30,17 +37,15 @@ Taps that lead from one screen to the next:
 ${taps || "(none)"}
 
 Read the code that makes each screen and each tap work (the page, its components, the handlers, timers, animations, conditions and anything it records). Then write a note only where the code does something a developer would not see from a picture of the screen:
-- interaction: motion and timing (a transition, a delay before it moves on, what scales or slides, with the real values from the code: ms, px, easing)
-- behaviour: a rule or a condition (what has to be chosen before something shows, what a tap does besides moving on, what happens going back)
-- content: a rule about the words (limits, what is shown when something is missing)
-- data: what is remembered or tracked, and what it is used for
+${flow.kinds.map((kind) => `- ${HINT[kind]}`).join("\n")}
+Write only these sorts of note.
 
 Leave out anything that is only how the design system's components already behave. Each note is one or two plain sentences, concrete, about this prototype, with no filler and no mention of the code's file names. If you are not sure what something is for, say what it does and stop.
 
 Pin a note to a tap when it is about that element: use that tap's "on" screen id and its selector, exactly as written above. For something about the screen as a whole, use that screen's id and a null selector. At most ${MOST_NOTES} notes.
 
 Answer with JSON only, in this shape, and nothing else:
-{"notes":[{"screen":"<screen id>","selector":"<selector or null>","kind":"interaction|behaviour|content|data","text":"<the note>"}]}`;
+{"notes":[{"screen":"<screen id>","selector":"<selector or null>","kind":"${flow.kinds.join("|")}","text":"<the note>"}]}`;
 }
 
 export function parseNotes(printed: string, flow: FlowToNote): NoteDraft[] {
@@ -58,7 +63,8 @@ export function parseNotes(printed: string, flow: FlowToNote): NoteDraft[] {
   const drafts: NoteDraft[] = [];
   for (const one of parsed.notes ?? []) {
     if (typeof one.screen !== "string" || !screens.has(one.screen) || typeof one.text !== "string" || !one.text.trim()) continue;
-    const kind = NOTE_KINDS.includes(one.kind as NoteKind) ? (one.kind as NoteKind) : "behaviour";
+    const kind = NOTE_KINDS.includes(one.kind as NoteKind) ? (one.kind as NoteKind) : flow.kinds[0];
+    if (!flow.kinds.includes(kind)) continue;
     // Only a tap that was recorded can be pinned to: anything else is the screen as a whole.
     const selector = typeof one.selector === "string" && tapped.has(`${one.screen}\n${one.selector}`) ? one.selector : null;
     drafts.push({ id: `note-${drafts.length}-${Math.random().toString(36).slice(2, 6)}`, screen: one.screen, selector, kind, text: one.text.trim().slice(0, 600) });

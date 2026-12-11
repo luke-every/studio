@@ -638,7 +638,7 @@ export function PrototypeFrame({
     setPeeking(!wasPlacing);
     ask(note.id);
   };
-  const addComment = async (text: string, anchor: Anchor, setup?: string, onDevice?: string, note?: boolean, kind?: CommentKind) => !!(await postComment(text, anchor, setup, onDevice ?? device.id, note, kind));
+  const addComment = async (text: string, anchor: Anchor, setup?: string, onDevice?: string, note?: boolean, kind?: CommentKind) => !!(await postComment(text, anchor, setup, (onDevice ?? device.id) || undefined, note, kind));
   // The comment asked for is shown wherever it was left: its own setup may say less than the place it puts back.
   const asked = focus && !comments.some((item) => item.id === focus.id) ? everything.find((item) => item.id === focus.id) : undefined;
   const withAsked = asked ? [...comments, asked] : comments;

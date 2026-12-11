@@ -9,7 +9,7 @@ import { CheckIcon, ChevronDownIcon, CloseIcon } from "@/components/shell/nav-ic
 import { IconButton } from "@/components/ui/button";
 import { menuItem } from "@/components/ui/menu-item";
 import { freezeMotion } from "@/lib/embed";
-import { NOTE_LABEL, type FlowToNote, type NoteDraft } from "@/lib/flow-notes";
+import { NOTE_KINDS, NOTE_LABEL, type FlowToNote, type NoteDraft, type NoteKind } from "@/lib/flow-notes";
 import { draftNotesForFlow } from "@/lib/registry/actions";
 import { withParams } from "@/lib/flow";
 import type { Device } from "@/lib/phone";
@@ -145,6 +145,59 @@ function LiveScreen({ screen, next, device, scale }: { screen: RecordedScreen; n
 }
 
 /** Which breakpoint the flow is made at: one choice, as the canvas's View menu offers them. Not while recording, which is of one size. */
+/** Notes for the developers: the themes wanted are chosen, and then Claude writes them. */
+function NotesMenu({ writing, again, disabled, onWrite }: { writing: boolean; again: boolean; disabled: boolean; onWrite: (kinds: NoteKind[]) => void }) {
+  const [open, setOpen] = useState(false);
+  const [kinds, setKinds] = useState<NoteKind[]>([...NOTE_KINDS]);
+  return (
+    <MotionPopover
+      open={open && !disabled && !writing}
+      onClose={() => setOpen(false)}
+      className="w-56"
+      trigger={
+        <IconButton tooltip={false} label="Write notes" variant="secondary" className="gap-1.5 px-3" disabled={disabled || writing} onClick={() => setOpen((value) => !value)} aria-haspopup="menu" aria-expanded={open}>
+          <span aria-live="polite">{writing ? "Writing notes…" : again ? "Write again" : "Write notes"}</span>
+          {writing ? null : <ChevronDownIcon className="size-3.5 text-foreground-subtle" />}
+        </IconButton>
+      }
+    >
+      <div role="menu" aria-label="Notes to write" className="flex flex-col">
+        {NOTE_KINDS.map((kind) => {
+          const on = kinds.includes(kind);
+          return (
+            <button
+              key={kind}
+              type="button"
+              role="menuitemcheckbox"
+              aria-checked={on}
+              onClick={() => setKinds((now) => (now.includes(kind) ? now.filter((one) => one !== kind) : NOTE_KINDS.filter((one) => one === kind || now.includes(one))))}
+              className={`${menuItem} justify-between text-foreground`}
+            >
+              {NOTE_LABEL[kind]}
+              {on ? <CheckIcon className="text-foreground" /> : null}
+            </button>
+          );
+        })}
+        <div className="p-1 pt-2">
+          <IconButton
+            tooltip={false}
+            label="Write"
+            variant="primary"
+            className="w-full px-3"
+            disabled={!kinds.length}
+            onClick={() => {
+              setOpen(false);
+              onWrite(kinds);
+            }}
+          >
+            <span>Write</span>
+          </IconButton>
+        </div>
+      </div>
+    </MotionPopover>
+  );
+}
+
 function BreakpointMenu({ devices, device, disabled, onChoose }: { devices: readonly Device[]; device: Device; disabled: boolean; onChoose: (device: Device) => void }) {
   const [open, setOpen] = useState(false);
   const Shown = deviceIcons[device.id];
@@ -290,11 +343,12 @@ export function FlowViewer({ open, flow, prototype, slug, device: start, devices
     stop.current?.stop();
     onSave({ id, name: name.trim() || "Untitled flow", screens }, device, notes.filter((note) => screens.some((one) => one.id === note.screen)));
   };
-  const writeNotes = async () => {
-    if (!slug || !screens.length || writing) return;
+  const writeNotes = async (kinds: NoteKind[]) => {
+    if (!slug || !screens.length || writing || !kinds.length) return;
     setWriting(true);
     setNoteError(null);
     const told: FlowToNote = {
+      kinds,
       name: name.trim() || "Untitled flow",
       screens: screens.map((one) => ({ id: one.id, label: one.label, url: one.url, params: one.params, steps: one.steps.map((step) => step.click) })),
       taps: screens.flatMap((one) => (one.via?.from ? [{ on: one.via.from, selector: one.via.selector, words: one.via.words, to: one.id }] : [])),
@@ -363,9 +417,7 @@ export function FlowViewer({ open, flow, prototype, slug, device: start, devices
                     {noteError}
                   </span>
                 ) : null}
-                <IconButton tooltip={false} label="Write notes" variant="secondary" className="px-3" disabled={recording || writing} onClick={() => void writeNotes()}>
-                  <span aria-live="polite">{writing ? "Writing notes…" : notes.length ? "Write again" : "Write notes"}</span>
-                </IconButton>
+                <NotesMenu writing={writing} again={notes.length > 0} disabled={recording} onWrite={(kinds) => void writeNotes(kinds)} />
               </>
             ) : null}
             <IconButton tooltip={false} label="Save" variant="primary" className="px-4" disabled={!screens.length || recording} onClick={save}>
