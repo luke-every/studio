@@ -30,7 +30,7 @@ import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { basename, join, relative, resolve, sep } from "node:path";
+import { join, relative, resolve, sep } from "node:path";
 
 const args = process.argv.slice(2);
 const flag = (name) => {
@@ -259,19 +259,14 @@ if (appMode) {
     const guard = 'if (process.env.NODE_ENV === "production") return copy;';
     if (source.includes(guard)) writeFileSync(copyTags, source.replace(guard, 'if (process.env.NODE_ENV === "production" && !process.env.NEXT_PUBLIC_STUDIO_TAGS) return copy;'));
   }
-  // Getting the version ready for the engineers who open it: the studio on this machine (it has production's code and the template to compare with, which the configured
-  // studio may not) writes the list the built site draws each changed component alone from, and says which are new or extended. That is kept beside the site as
-  // components.json. It is only asked of a working copy the studio itself holds, and nothing here stops a push: without it the version just has no components.
+  // What Prepare for dev (in the studio's workflow) made of this working copy, when it was run: the components it changes, kept beside the site as components.json for the
+  // engineers who open the version. A push doesn't make it and doesn't wait for it: without it the version just has no components.
   let prepared = null;
-  if (basename(root) === start.slug) {
-    try {
-      const local = `http://127.0.0.1:${process.env.STUDIO_PORT ?? 4747}`;
-      const response = await fetch(new URL(`/api/components?slug=${encodeURIComponent(start.slug)}&prepare`, local), { method: "POST", signal: AbortSignal.timeout(30_000) });
-      const body = await response.json().catch(() => null);
-      if (response.ok && body?.ok) prepared = body.components;
-    } catch {
-      // No studio on this machine, or it didn't answer in time.
-    }
+  try {
+    const kept = JSON.parse(readFileSync(join(root, ".studio", "components.json"), "utf8"));
+    if (kept?.changed?.length) prepared = kept;
+  } catch {
+    // Not prepared, or not a working copy the studio holds.
   }
   const config = studioConfig(root);
   config.apply();
@@ -296,7 +291,7 @@ if (appMode) {
   lap("build");
   if (prepared?.changed?.length) {
     writeFileSync(join(out, "components.json"), JSON.stringify(prepared));
-    console.log(`Components: ${prepared.changed.length} prepared for the engineers`);
+    console.log(`Components: ${prepared.changed.length} prepared ${prepared.at ? `on ${prepared.at.slice(0, 10)}` : "earlier"}`);
   }
   // Paths that start with "/" ignore the studio's address, so they load from the wrong place. Next's own links and
   // <Image> add it; a plain <img src="/logo.png"> or CSS url(/bg.png) doesn't. Fix the ones that name a file in the
