@@ -89,6 +89,8 @@ export function measureCopy(shadow: ShadowRoot): { width: number; height: number
 export function copyPage(snapshot: Snapshot, shadow: ShadowRoot): FramePage {
   // A styled copy's boxes are its own (see `measureCopy`), read when first needed; the recorded ones were for the width it was read at.
   const g: typeof snapshot.geometry = snapshot.css ? { ...snapshot.geometry, boxes: new Float32Array(snapshot.geometry.boxes), drawn: new Uint8Array(snapshot.geometry.drawn), hittable: new Uint8Array(snapshot.geometry.hittable) } : snapshot.geometry;
+  // A copy read before nested components were told has none.
+  g.inner ??= new Int32Array(g.count).fill(-1);
   let fresh = !snapshot.css;
   let pageWidth = snapshot.width;
   let pageHeight = snapshot.height;
