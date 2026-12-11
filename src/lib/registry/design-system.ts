@@ -30,7 +30,7 @@ async function walk(folder: string): Promise<string[]> {
   return out;
 }
 
-async function files(folder: string) {
+export async function files(folder: string) {
   const found = new Map<string, string>();
   for (const dir of DIRS) {
     for (const file of await readdir(join(folder, dir)).catch(() => [] as string[])) {
