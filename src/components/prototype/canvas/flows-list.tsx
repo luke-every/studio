@@ -1,6 +1,7 @@
 "use client";
 
 import { LivePreview } from "@/components/home/live-preview";
+import { ChevronDownIcon } from "@/components/shell/nav-icons";
 
 /** A flow made on the canvas, as the list in Dev view shows it: the first screen, its name and when it was last saved. */
 export type FlowRow = { id: string; name: string; /** When it was last saved, if it was kept since this was written down. */ edited?: string; /** The address of its first screen. */ src: string };
@@ -18,11 +19,35 @@ function editedAgo(iso: string) {
   return `Edited ${weeks} weeks ago`;
 }
 
+/** A section's title in the left panel: it folds the section away and opens it again. */
+export function SectionTitle({ title, open, onToggle, rule = false }: { title: string; open: boolean; onToggle: () => void; rule?: boolean }) {
+  return (
+    <button
+      type="button"
+      aria-expanded={open}
+      onClick={onToggle}
+      className={`flex h-8 w-full shrink-0 cursor-default items-center gap-1 px-3 text-left text-12 font-medium text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--focus-ring)] ${rule ? "border-t border-divider" : ""}`}
+    >
+      <ChevronDownIcon className={`size-3.5 text-foreground-subtle transition-transform duration-[var(--dur-fast)] ease-[var(--curve-standard)] ${open ? "" : "-rotate-90"}`} />
+      {title}
+    </button>
+  );
+}
+
 /** The flows of the canvas, one under another, above the layers: each opens the canvas on it. */
-export function FlowsList({ rows, onOpen }: { rows: FlowRow[]; onOpen: (id: string) => void }) {
+export function FlowsList({ rows, onOpen, open, onToggle }: { rows: FlowRow[]; onOpen: (id: string) => void; open: boolean; onToggle: () => void }) {
   if (!rows.length) return null;
   return (
-    <ul aria-label="Flows" className="flex max-h-64 shrink-0 flex-col gap-1 overflow-y-auto border-t border-divider p-2">
+    <>
+      <SectionTitle title="Flows" open={open} onToggle={onToggle} />
+      {open ? <FlowItems rows={rows} onOpen={onOpen} /> : null}
+    </>
+  );
+}
+
+function FlowItems({ rows, onOpen }: { rows: FlowRow[]; onOpen: (id: string) => void }) {
+  return (
+    <ul aria-label="Flows" className="flex max-h-64 shrink-0 flex-col gap-1 overflow-y-auto px-2 pb-2">
       {rows.map((row) => (
         <li key={row.id}>
           <button

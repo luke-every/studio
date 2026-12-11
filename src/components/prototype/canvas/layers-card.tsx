@@ -2,7 +2,9 @@
 
 import { LAYERS_MIN, LAYERS_MAX, LAYERS_KEY } from "./constants";
 import { LayersPanel } from "../layers-panel";
-import { FlowsList, type FlowRow } from "./flows-list";
+import { useState } from "react";
+
+import { FlowsList, SectionTitle, type FlowRow } from "./flows-list";
 import { childrenIn } from "@/lib/page-tree";
 import type { HoverStore } from "@/lib/hover-store";
 import type { LayerRow } from "@/components/prototype/layers-panel";
@@ -34,6 +36,10 @@ export function LayersCard({ flows, onOpenFlow, renameAsk, docked, hover, hoverR
   uiHidden: boolean;
   viewOnly: boolean;
 }) {
+  // With flows above them, the layers have a title of their own, and either section folds away.
+  const [flowsOpen, setFlowsOpen] = useState(true);
+  const [layersFolded, setLayersFolded] = useState(false);
+  const titled = !!flows?.length && !!onOpenFlow;
   return (
     <>
       <div data-ui="" className={`pointer-events-none absolute z-[var(--z-raised)] hidden cursor-default flex-col items-start transition-[top,left,bottom] duration-[var(--dur-standard)] ease-[var(--curve-standard)] sm:flex ${docked ? "inset-y-0 left-0" : "bottom-16 left-4 top-4"} ${!topLeft && !layersOpen ? "!hidden" : ""}`}>
@@ -79,9 +85,10 @@ export function LayersCard({ flows, onOpenFlow, renameAsk, docked, hover, hoverR
               {typeof topLeft === "function" ? topLeft(docked) : topLeft}
             </div>
           ) : null}
-          {layersOpen && flows?.length && onOpenFlow ? <FlowsList rows={flows} onOpen={onOpenFlow} /> : null}
-          {layersOpen ? (
-            <div className="min-h-0 flex-1 overflow-hidden border-t border-divider">
+          {layersOpen && flows?.length && onOpenFlow ? <FlowsList rows={flows} onOpen={onOpenFlow} open={flowsOpen} onToggle={() => setFlowsOpen((now) => !now)} /> : null}
+          {layersOpen && titled ? <SectionTitle title="Layers" open={!layersFolded} onToggle={() => setLayersFolded((now) => !now)} rule /> : null}
+          {layersOpen && !(titled && layersFolded) ? (
+            <div className={`min-h-0 flex-1 overflow-hidden ${titled ? "" : "border-t border-divider"}`}>
           <LayersPanel
             renameAsk={renameAsk}
             rows={layerRows()}
