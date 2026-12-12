@@ -357,6 +357,11 @@ export function PrototypeDetail({ prototype }: { prototype: Prototype }) {
     document.documentElement.toggleAttribute("data-fullscreen", focus);
     return () => document.documentElement.removeAttribute("data-fullscreen");
   }, [focus]);
+  // The canvas is the window's own: the shell's body drops its room, corners and line for it, and takes them back when it closes.
+  useEffect(() => {
+    document.documentElement.toggleAttribute("data-canvas", showingFlow);
+    return () => document.documentElement.removeAttribute("data-canvas");
+  }, [showingFlow]);
 
   // Asked every few seconds on a running prototype (see the hook).
   const handoffStatus = useHandoffStatus(prototype.slug, selected.key, false);
