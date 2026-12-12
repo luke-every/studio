@@ -62,6 +62,8 @@ export function LiveScreen({ screen, next, device, scale, src }: { screen: Recor
   const leaving = next?.via && next.via.from === screen.id ? next.via : null;
   const selector = leaving?.selector;
   const words = leaving?.words;
+  // By what they say, not by identity: a screen drawn again (a canvas zoomed) is not looked at afresh.
+  const stepsKey = JSON.stringify(screen.steps);
 
   // Held still: a screen is looked at as it settles, not as it comes in.
   useEffect(() => {
@@ -149,7 +151,7 @@ export function LiveScreen({ screen, next, device, scale, src }: { screen: Recor
       timers.forEach(window.clearTimeout);
       later.forEach(window.clearTimeout);
     };
-  }, [loaded, screen.steps, selector, words, leaving?.scroll]);
+  }, [loaded, stepsKey, selector, words, leaving?.scroll]);
 
   return (
     <div className="absolute inset-0 overflow-hidden rounded-[calc(var(--r-device)*0.5)] border border-border bg-surface">
