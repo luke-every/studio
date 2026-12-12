@@ -338,9 +338,9 @@ export function EditPanel({ part: element, session, slug }: { part: Part | null;
               ) : null}
               {flex && !grid ? (
                 <>
-                  <div className="flex gap-2">
+                  <div className="grid grid-cols-2 gap-2">
                     <AlignGrid column={column} justify={read("justify-content")} align={read("align-items")} onChange={(justify, align) => set(["justify-content", justify], ["align-items", align])} />
-                    <div className="flex min-w-0 flex-1 flex-col gap-2">
+                    <div className="flex min-w-0 flex-col gap-2">
                       {sized("space", <Glyph><rect x="2" y="5" width="3.5" height="6" rx="0.75" /><rect x="10.5" y="5" width="3.5" height="6" rx="0.75" /></Glyph>, "Gap", ["column-gap", "row-gap"], read(column ? "row-gap" : "column-gap"))}
                       <Choice
                         label="Wrap"
