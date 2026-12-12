@@ -37,11 +37,14 @@ async function take(slug: string) {
   if (!origin) throw new Error("Start the server first.");
   if (!chromeHere()) throw new Error("Chrome isn't installed on this Mac.");
   // The page is asked for until it answers, which also has a dev server compile it: a picture of a page that is still coming up is Chrome's error page.
+  const say = (step: string) => console.info("[thumbnail]", slug, step);
+  say(`asking ${origin}`);
   const until = Date.now() + GIVE_UP_MS / 2;
   while (!(await fetch(`${origin}/`, { cache: "no-store", signal: AbortSignal.timeout(Math.max(1000, Math.min(30_000, until - Date.now()))) }).then((response) => response.status < 400, () => false))) {
     if (Date.now() > until) throw new Error("The page didn't load.");
     await new Promise((resolve) => setTimeout(resolve, 1000));
   }
+  say("page answered, shooting");
   const scratch = await mkdtemp(join(tmpdir(), "studio-preview-"));
   try {
     const png = join(scratch, "shot.png");
@@ -51,6 +54,7 @@ async function take(slug: string) {
     // Written beside it and moved into place, so a tile never reads half a picture.
     await run("sips", ["-s", "format", "jpeg", "-s", "formatOptions", "80", "--resampleWidth", String(OUTPUT_WIDTH), png, "--out", `${out}.part`], { timeout: GIVE_UP_MS });
     await rename(`${out}.part`, out);
+    say("saved");
   } finally {
     await rm(scratch, { recursive: true, force: true });
   }

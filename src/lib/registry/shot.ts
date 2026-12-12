@@ -218,7 +218,10 @@ async function photographFramed({ url, width, height, most = 20_000 }: { url: st
     let frame: string | null = null;
     listen((message) => {
       const info = message.params?.targetInfo as { type?: string } | undefined;
-      if (message.method === "Target.attachedToTarget" && info?.type === "iframe") frame = (message.params?.sessionId as string) ?? null;
+      if (message.method === "Target.attachedToTarget" && info?.type === "iframe") {
+        frame = (message.params?.sessionId as string) ?? null;
+        console.info("[thumbnail] frame attached", (info as { url?: string }).url);
+      }
     });
     await to("Target.setAutoAttach", { autoAttach: true, waitForDebuggerOnStart: false, flatten: true });
     await to("Page.enable");
@@ -238,6 +241,7 @@ async function photographFramed({ url, width, height, most = 20_000 }: { url: st
     const until = Date.now() + most;
     let drawn = false;
     while (Date.now() < until && !(drawn = (await inFrame<boolean>(DRAWN)) === true)) await pause(400);
+    console.info("[thumbnail] drawn:", drawn, "frame:", !!frame, "at:", await inFrame<string>("location.href"));
     if (!drawn) throw new Error("Nothing was drawn on the page in time.");
     await inFrame(SETTLED);
     await pause(300);
