@@ -108,3 +108,10 @@ assert.match(linkedText, /className="[^"]*\bheading-h2\b[^"]*\bitalic\b/, linked
 assert.doesNotMatch(linkedText, /text-\[|font-book|font-normal|leading-|tracking-/, linkedText);
 assert.match(styled({ typeStyle: "not-a-style", size: 28 }), /text-\[28px\]/, "a name the system doesn't have keeps its values");
 console.log("type styles: ok");
+
+// A value the studio can't write must not take the rest of the element's classes with it: a translucent lab() fill and an off-token stroke, with the layout kept.
+const odd = frameMarkup({ ...card, fill: "lab(100 0 0 / 0.4)", stroke: "rgb(189, 179, 169)", strokeWidth: 1 } as CanvasFrame, { frames: [], pieces: [], boxOf: () => undefined, scale, ctx: { colours: [] } });
+assert.match(odd, /\bflex\b[^"]*\bflex-col\b/, odd);
+assert.match(odd, /bg-\[#ffffff66\]/, odd);
+assert.match(odd, /\bp-6\b/, odd);
+console.log("unwritable values: ok");

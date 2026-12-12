@@ -70,8 +70,43 @@ function spaced(prefix: string, value: string, family: RegExp, { negative = fals
   return { drop, add: [at !== null ? `${sign}${prefix}-${at}` : `${sign}${prefix}-[${clean(Math.abs(length.px))}px]`] };
 }
 
+const toByte = (linear: number) => {
+  const c = Math.min(1, Math.max(0, linear));
+  return Math.round((c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055) * 255);
+};
+
+/** The colour spaces a browser reports a computed colour in (`lab()`, `oklab()`, `oklch()`, `color(srgb …)`), as sRGB. */
+function parseModern(value: string): { r: number; g: number; b: number; a: number } | null {
+  const match = /^(lab|oklab|oklch|color)\(\s*(?:srgb\s+)?([^)]*)\)$/.exec(value);
+  if (!match) return null;
+  const [body, slash] = match[2].split("/");
+  const n = body.trim().split(/[\s,]+/).map((part) => (part.endsWith("%") ? parseFloat(part) / 100 : parseFloat(part)));
+  if (n.length !== 3 || n.some((part) => !Number.isFinite(part))) return null;
+  const a = slash === undefined ? 1 : slash.trim().endsWith("%") ? parseFloat(slash) / 100 : parseFloat(slash);
+  if (!Number.isFinite(a)) return null;
+  const [p, q, s] = n;
+  if (match[1] === "color") return { r: Math.round(p * 255), g: Math.round(q * 255), b: Math.round(s * 255), a };
+  let linear: number[];
+  if (match[1] === "lab") {
+    // CIE Lab (D50) to XYZ, adapted to D65, then to linear sRGB.
+    const fy = (p + 16) / 116;
+    const [fx, fz] = [fy + q / 500, fy - s / 200];
+    const inv = (t: number) => (t ** 3 > 216 / 24389 ? t ** 3 : (116 * t - 16) / (24389 / 27));
+    const [x, y, z] = [inv(fx) * 0.3457 / 0.3585, inv(fy), inv(fz) * (1 - 0.3457 - 0.3585) / 0.3585];
+    const [X, Y, Z] = [0.9554734527042182 * x - 0.0230985368742614 * y + 0.0632593086610217 * z, -0.0283697069632081 * x + 1.0099954580058226 * y + 0.0210413989190003 * z, 0.0123140016883199 * x - 0.0205076964334779 * y + 1.3303659366080753 * z];
+    linear = [3.2409699419045226 * X - 1.537383177570094 * Y - 0.4986107602930034 * Z, -0.9692436362808796 * X + 1.8759675015077202 * Y + 0.0415550574071756 * Z, 0.0556300796969936 * X - 0.2039769588889765 * Y + 1.0569715142428786 * Z];
+  } else {
+    const [L, A, B] = match[1] === "oklch" ? [p, q * Math.cos((s * Math.PI) / 180), q * Math.sin((s * Math.PI) / 180)] : [p, q, s];
+    const [l, m, k] = [(L + 0.3963377774 * A + 0.2158037573 * B) ** 3, (L - 0.1055613458 * A - 0.0638541728 * B) ** 3, (L - 0.0894841775 * A - 1.291485548 * B) ** 3];
+    linear = [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * k, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * k, -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * k];
+  }
+  return { r: toByte(linear[0]), g: toByte(linear[1]), b: toByte(linear[2]), a };
+}
+
 function parseColour(text: string): { r: number; g: number; b: number; a: number } | null {
   const value = text.trim().toLowerCase();
+  const modern = parseModern(value);
+  if (modern) return modern;
   const hex = /^#([\da-f]{3,8})$/.exec(value);
   if (hex) {
     const h = hex[1].length === 3 || hex[1].length === 4 ? [...hex[1]].map((c) => c + c).join("") : hex[1];

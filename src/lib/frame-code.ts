@@ -25,8 +25,13 @@ type Node = { box: Box; frame?: CanvasFrame; piece?: Piece };
 const px = (value: number) => `${Math.round(value)}px`;
 
 function classesOf(css: Record<string, string>, ctx: Context) {
-  const made = restyle([""], css, { ...ctx, loose: true, at: undefined });
-  return "why" in made ? "" : paired(made.pieces.join(" ").trim().split(/\s+/)).join(" ");
+  // One value the studio can't write as a class is left out on its own: it must not take the rest of the element's classes with it.
+  let pieces = [""];
+  for (const [property, value] of Object.entries(css)) {
+    const made = restyle(pieces, { [property]: value }, { ...ctx, loose: true, at: undefined });
+    if (!("why" in made)) pieces = made.pieces;
+  }
+  return paired(pieces.join(" ").trim().split(/\s+/).filter(Boolean)).join(" ");
 }
 
 /** Two sides alike as one class, as they are written by hand: `pl-6 pr-6` is `px-6`. */
