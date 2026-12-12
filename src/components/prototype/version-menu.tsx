@@ -28,7 +28,11 @@ export function runServer(slug: string, action: "start" | "restart" | "stop", se
   if (action === "stop") {
     setServer("stopping");
     return fetch(`/api/dev-server?slug=${encodeURIComponent(slug)}`, { method: "DELETE" }).then(
-      () => setServer("stopped"),
+      () => {
+        setServer("stopped");
+        // The page reads the list again, so the version the server was serving is gone from it and the page moves on.
+        refresh();
+      },
       () => setServer("running"),
     );
   }

@@ -117,6 +117,8 @@ export async function stopDevServer(slug: string) {
   const server = (await lookup()).get(slug);
   if (!server) return false;
   process.kill(server.pid, "SIGTERM");
+  // The signal returns before the port is let go of: answered once it is gone, so what reads the list next does not see it still running.
+  await waitFor(slug, false, 10);
   lookups.seen = null;
   forgetRegistry();
   return true;

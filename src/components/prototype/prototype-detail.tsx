@@ -170,10 +170,14 @@ export function PrototypeDetail({ prototype }: { prototype: Prototype }) {
   useEffect(() => {
     goTo.current = choose;
   });
+  // And one that goes away while it is what is on screen leaves the latest push to look at (a built working copy would otherwise stay, as a version nobody is serving).
+  const latestPush = prototype.versions.find((version) => !version.live && !version.blank && version.version !== "v0.0") ?? null;
+  const onWorkingCopy = selected.version === "v0.0";
   useEffect(() => {
     if (devVersion && !hadLive.current) goTo.current(devVersion);
+    else if (!devVersion && hadLive.current && onWorkingCopy && latestPush) goTo.current(latestPush);
     hadLive.current = !!devVersion;
-  }, [devVersion]);
+  }, [devVersion, onWorkingCopy, latestPush]);
 
   // Where the prototype has put itself, in its own address, beyond what its controls say: a quiz's step, say. Like the
   // choices, it belongs to the version on screen.
