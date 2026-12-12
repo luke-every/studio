@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { MotionModal } from "@/components/motion";
 import { CloseIcon } from "@/components/shell/nav-icons";
@@ -25,16 +25,13 @@ function facts(one: ComponentRecord) {
 }
 
 /**
- * Handoff to dev, on the version running here: works out the components the prototype adds or extends, writes what the pushed site needs to draw each one alone, and keeps the answer in the prototype's
+ * Handoff to dev: asks which variants go, works out the components the prototype adds or extends, writes what the pushed site needs to draw each one alone, and keeps the answer in the prototype's
  * folder. It is the designer's to run, once the components are as they should be; a push takes what it made along when it is there, and does nothing about it when it isn't.
  */
-export function PrepareModal({ slug, onClose, onDone }: { slug: string; onClose: () => void; /** Called once each time the components have been worked out. */ onDone?: () => void }) {
+export function PrepareModal({ slug, version, onClose, onConfirm }: { slug: string; /** The pushed version it was opened from, null on Live. */ version: string | null; onClose: () => void; /** The designer confirmed what was read: the step is marked. */ onConfirm: () => Promise<void> }) {
   const [done, setDone] = useState<Done | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  const finished = useRef(onDone);
-  useEffect(() => {
-    finished.current = onDone;
-  });
+  const [confirming, setConfirming] = useState(false);
 
   // The variants it can be limited to, and which are chosen: null while asking, none when the prototype has no variants (it goes straight on).
   const [options, setOptions] = useState<VariantOption[] | null>(null);
@@ -45,7 +42,7 @@ export function PrepareModal({ slug, onClose, onDone }: { slug: string; onClose:
     setStarted(true);
     fetch(`/api/components?slug=${encodeURIComponent(slug)}&prepare${only.length ? `&only=${encodeURIComponent(only.join(","))}` : ""}`, { method: "POST" })
       .then((response) => response.json())
-      .then((body: { ok?: boolean; error?: string; components?: Done }) => (body.ok && body.components ? (setDone(body.components), finished.current?.()) : setProblem(body.error ?? "It didn't work. Try again.")))
+      .then((body: { ok?: boolean; error?: string; components?: Done }) => (body.ok && body.components ? setDone(body.components) : setProblem(body.error ?? "It didn't work. Try again.")))
       .catch(() => setProblem("The studio didn't answer. Try again."));
   }, [slug]);
 
@@ -117,9 +114,24 @@ export function PrepareModal({ slug, onClose, onDone }: { slug: string; onClose:
         ) : (
           <p className="text-12 text-foreground-muted">No new or extended components.</p>
         )}
+        {done && version ? <p className="text-12 text-foreground-muted">Read from the version running on this machine, not {version}.</p> : null}
         {done?.scope && !done.scope.resolved ? <p className="text-12 text-foreground-muted">Couldn&apos;t tell which components belong to which variant, so all of them are listed.</p> : null}
         {done?.scope?.left.length ? <p className="text-12 text-foreground-subtle">Left out, only in the other variants: {done.scope.left.join(", ")}</p> : null}
       </div>
+      {done ? (
+        <footer className="flex h-16 shrink-0 items-center justify-end border-t border-border px-6">
+          <Button
+            variant="primary"
+            loading={confirming}
+            onClick={() => {
+              setConfirming(true);
+              onConfirm().finally(() => setConfirming(false));
+            }}
+          >
+            Confirm handoff
+          </Button>
+        </footer>
+      ) : null}
     </MotionModal>
   );
 }

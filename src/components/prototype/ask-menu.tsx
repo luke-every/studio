@@ -91,7 +91,7 @@ export function WorkflowProvider({ prototype, version, open, children }: { proto
   const [storyblok, setStoryblok] = useState(false);
   // Cleanup: the prototype's own files read for what has a name in its design system.
   const [cleaning, setCleaning] = useState(false);
-  // Handoff to dev, on the version running here: the components it changes worked out and kept for the next push to take along, and the step marked in the trail.
+  // Handoff to dev: the components of the version running here worked out and kept for the next push to take along, then the step marked in the trail once the designer confirms.
   const [preparing, setPreparing] = useState(false);
   const [adding, setAdding] = useState(false);
   const [translating, setTranslating] = useState(false);
@@ -157,7 +157,7 @@ export function WorkflowProvider({ prototype, version, open, children }: { proto
   const pick = (id: (typeof ADD)[number]["id"]) => {
     // It works on the files here, so nothing has to be pushed first.
     if (id === "cleanup") return setCleaning(true);
-    if (id === "handoff" && version === "") return setPreparing(true);
+    if (id === "handoff") return setPreparing(true);
     if (!pushed.some((one) => one.url)) return setNeedsPush(true);
     if (id === "copy" || id === "review") return setDialog(id);
     if (id === "storyblok") return setStoryblok(true);
@@ -206,7 +206,7 @@ export function WorkflowProvider({ prototype, version, open, children }: { proto
       {translating ? createPortal(<SendCopyDialog slug={prototype.slug} name={prototype.name} translations onDone={() => undefined} onClose={() => setTranslating(false)} />, document.body) : null}
       {dialog === "copy" ? createPortal(<SendCopyDialog slug={prototype.slug} name={prototype.name} onDone={() => undefined} onClose={() => setDialog(null)} />, document.body) : null}
       {cleaning ? createPortal(<CleanupModal slug={prototype.slug} onClose={() => setCleaning(false)} />, document.body) : null}
-      {preparing ? createPortal(<PrepareModal slug={prototype.slug} onDone={() => (steps?.some((one) => one.kind === "handoff") ? undefined : void add("handoff", "Handoff to dev"))} onClose={() => setPreparing(false)} />, document.body) : null}
+      {preparing ? createPortal(<PrepareModal slug={prototype.slug} version={version === "" ? null : version} onConfirm={async () => { await add("handoff", "Handoff to dev"); setPreparing(false); }} onClose={() => setPreparing(false)} />, document.body) : null}
       {storyblok ? createPortal(<StoryblokDialog slug={prototype.slug} onClose={() => setStoryblok(false)} />, document.body) : null}
       {reading ? createPortal(<CopyReviewModal slug={prototype.slug} version={reading.version} languages={reading.languages} onClose={() => setReading(null)} />, document.body) : null}
       {focusedTarget ? createPortal(<StepModal key={`${focusedTarget.kind}:${focused?.id}`} slug={prototype.slug} target={focusedTarget} onClose={() => setFocused(null)} onChanged={() => void Promise.all([reloadReviews(), reloadCopies(), loadSteps()])} onReadWords={focusedTarget.kind === "copy" ? () => (setFocused(null), setReading({ version: focusedTarget.request.version, languages: focusedTarget.request.languages ?? [] })) : undefined} />, document.body) : null}
