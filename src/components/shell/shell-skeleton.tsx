@@ -5,7 +5,8 @@ import { usePathname } from "next/navigation";
 
 import { Logo } from "./logo";
 import { PageSkeleton } from "./page-skeletons";
-import { hasSidebar, Sidebar } from "./sidebar";
+import { ShellFrame } from "./shell-frame";
+import { Sidebar } from "./sidebar";
 import { TabBar } from "./tab-bar";
 
 const nothing = () => {};
@@ -18,27 +19,23 @@ const noActions = { search: nothing, setup: nothing, settings: nothing, profile:
  */
 export function ShellSkeleton() {
   const pathname = usePathname();
-  const side = hasSidebar(pathname);
   const bare = /^\/prototypes\/[^/]+\/?$/.test(pathname);
 
   return (
-    <div className="flex min-h-dvh">
-      {side ? <Sidebar teams={null} unread={0} actions={noActions} /> : null}
-      <div className="flex min-w-0 flex-1 flex-col">
-        {bare ? null : (
-          <header className={`${side ? "lg:hidden " : ""}sticky top-0 z-[var(--z-sticky)] bg-background`}>
-            <div className="flex h-[var(--nav-height)] items-center px-4 sm:px-6">
-              <Link href="/" aria-label="Studio home" className="shrink-0">
-                <Logo />
-              </Link>
-            </div>
-          </header>
-        )}
-        <main aria-busy className={`min-w-0 flex-1 ${side ? "lg:pt-6" : ""}`}>
-          <PageSkeleton path={pathname} />
-        </main>
-        <TabBar />
-      </div>
-    </div>
+    <ShellFrame side={<Sidebar teams={null} unread={0} actions={noActions} away={bare} />} bare={bare}>
+      {bare ? null : (
+        <header className="sticky top-0 z-[var(--z-sticky)] bg-background lg:hidden">
+          <div className="flex h-[var(--nav-height)] items-center px-4 sm:px-6">
+            <Link href="/" aria-label="Studio home" className="shrink-0">
+              <Logo />
+            </Link>
+          </div>
+        </header>
+      )}
+      <main aria-busy className={`min-w-0 flex-1 ${bare ? "" : "lg:pt-6"}`}>
+        <PageSkeleton path={pathname} />
+      </main>
+      <TabBar />
+    </ShellFrame>
   );
 }

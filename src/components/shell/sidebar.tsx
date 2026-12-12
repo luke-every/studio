@@ -19,25 +19,6 @@ import { UserAvatar } from "./user-avatar";
 import { UserMenu } from "./user-menu";
 import { SIDEBAR_STORAGE_KEY } from "@/lib/theme";
 
-/** Pages that get the side nav; the rest (a prototype, the canvas) keep the whole window and the top bar. */
-export function hasSidebar(pathname: string) {
-  return (
-    pathname === "/" ||
-    pathname === "/archive" ||
-    pathname === "/notifications" ||
-    pathname === "/feedback" ||
-    pathname === "/collaborate" ||
-    pathname === "/search" ||
-    pathname === "/me" ||
-    pathname === "/settings" ||
-    pathname === "/pulse" ||
-    pathname === "/design-system" ||
-    pathname === "/storybook" ||
-    pathname.startsWith("/design-qa") ||
-    pathname.startsWith("/teams/")
-  );
-}
-
 /** Local only: design QA works on the every-website checkout on this machine. */
 const DESIGN_QA = process.env.NODE_ENV === "development";
 
@@ -166,11 +147,14 @@ export function Sidebar({
   teams,
   unread,
   actions,
+  away = false,
 }: {
   /** Null until the studio's data has arrived: the frame is on screen before it, with the teams' places held. */
   teams: { slug: string; name: string; archived?: boolean }[] | null;
   unread: number;
   actions: ShellActions;
+  /** Slid off the left edge, for a page that wants the whole window (a prototype). */
+  away?: boolean;
 }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -186,7 +170,8 @@ export function Sidebar({
   return (
     <Collapsed.Provider value={collapsed}>
       <aside
-        className="group/side sticky top-0 z-[var(--z-sticky)] hidden h-dvh w-[var(--sidebar-width)] shrink-0 flex-col gap-3 border-r border-border bg-background px-2 py-3 transition-[width] duration-[var(--dur-standard)] ease-[var(--curve-standard)] side-collapsed:w-[var(--sidebar-rail)] motion-reduce:transition-none lg:flex"
+        className={`group/side sticky top-0 z-[var(--z-sticky)] hidden h-dvh w-[var(--sidebar-width)] shrink-0 flex-col gap-3 px-2 py-3 transition-[width,margin] duration-[var(--dur-standard)] ease-[var(--curve-standard)] side-collapsed:w-[var(--sidebar-rail)] motion-reduce:transition-none lg:flex ${away ? "pointer-events-none -ml-[var(--sidebar-width)] side-collapsed:-ml-[var(--sidebar-rail)]" : ""}`}
+        inert={away}
       >
         <nav aria-label="Studio" className="flex min-h-0 flex-1 flex-col gap-3">
           {/* The mark on the left, the collapse control on the right. Collapsed, the rail has room for one: the control stays and the mark fades away. */}

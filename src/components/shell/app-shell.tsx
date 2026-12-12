@@ -14,15 +14,16 @@ import { useUser } from "@/lib/use-user";
 
 import { PageSkeleton } from "./page-skeletons";
 import { useShellDialogs } from "./shell-dialogs";
-import { hasSidebar, Sidebar } from "./sidebar";
+import { ShellFrame } from "./shell-frame";
+import { Sidebar } from "./sidebar";
 import { TabBar } from "./tab-bar";
 import { TopNav } from "./top-nav";
 import { UserPicker } from "./user-picker";
 
 /**
- * The studio frame. From a laptop up, Home and the teams get a side nav on the left; everywhere else (and on a
- * phone) a sticky bar across the top. Either persists across navigation, so the content area is the only thing
- * that changes.
+ * The studio frame. From a laptop up, every page has the side nav on the left, with the page in a lighter box set into the dark
+ * ground beside it (`ShellFrame`); a prototype's own page slides the nav away and takes the whole window. On a phone there is a bar
+ * across the top and the tab bar. Either persists across navigation, so the content area is the only thing that changes.
  */
 export function AppShell({ children }: { children: ReactNode }) {
   const { teams } = useStudioData();
@@ -42,7 +43,6 @@ export function AppShell({ children }: { children: ReactNode }) {
   // Where a click is going, from the click on: the frame is already that page's, with its skeleton, until the page is there.
   const pending = usePendingPath();
   const shown = pending ?? pathname;
-  const side = hasSidebar(shown);
   // A prototype's own page has no top bar: it wants the whole window, and its bar carries the way back.
   const bare = /^\/prototypes\/[^/]+\/?$/.test(shown);
   const { actions, dialogs } = useShellDialogs();
@@ -60,11 +60,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <div className="flex min-h-dvh">
-      {side ? <Sidebar teams={teams} unread={feed.unread} actions={actions} /> : null}
-
-      <div className="flex min-w-0 flex-1 flex-col">
-        {bare ? null : <TopNav feed={feed} actions={actions} hiddenOnDesktop={side} />}
+    <>
+      <ShellFrame side={<Sidebar teams={teams} unread={feed.unread} actions={actions} away={bare} />} bare={bare}>
+        {bare ? null : <TopNav feed={feed} actions={actions} />}
 
         {error ? (
           <button
@@ -76,7 +74,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </button>
         ) : null}
 
-        <main className={`min-w-0 flex-1 ${side ? "lg:pt-6" : ""}`}>
+        <main className={`min-w-0 flex-1 ${bare ? "" : "lg:pt-6"}`}>
           {pending ? <PageSkeleton path={pending} /> : null}
           {/* Kept while a click is on its way, only hidden: a move that doesn't happen leaves the page as it was. */}
           <div className={pending ? "hidden" : "contents"}>
@@ -85,11 +83,11 @@ export function AppShell({ children }: { children: ReactNode }) {
         </main>
 
         <TabBar unread={feed.unread} />
-      </div>
+      </ShellFrame>
 
       {dialogs}
       {/* Only where nobody is signed in and nothing says who they are: a studio run without a GitHub sign-in. */}
       <UserPicker open={ready && account === null && current === null} onClose={() => undefined} />
-    </div>
+    </>
   );
 }
