@@ -36,6 +36,12 @@ async function take(slug: string) {
   const origin = await liveOrigin(slug);
   if (!origin) throw new Error("Start the server first.");
   if (!chromeHere()) throw new Error("Chrome isn't installed on this Mac.");
+  // The page is asked for until it answers, which also has a dev server compile it: a picture of a page that is still coming up is Chrome's error page.
+  const until = Date.now() + GIVE_UP_MS / 2;
+  while (!(await fetch(`${origin}/`, { cache: "no-store", signal: AbortSignal.timeout(30_000) }).then((response) => response.status < 400, () => false))) {
+    if (Date.now() > until) throw new Error("The page didn't load.");
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+  }
   const scratch = await mkdtemp(join(tmpdir(), "studio-preview-"));
   try {
     const png = join(scratch, "shot.png");

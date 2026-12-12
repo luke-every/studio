@@ -167,7 +167,7 @@ async function photograph({ url, width, loc, steps }: Shot): Promise<Buffer> {
 }
 
 /** In the framed page: whether anything is drawn yet (words or a picture), for a page that starts empty and fills in. */
-const DRAWN = `(() => document.readyState !== "loading" && !!document.body && (document.body.innerText.trim().length > 0 || document.images.length > 0))()`;
+const DRAWN = `(() => location.protocol !== "chrome-error:" && !document.querySelector("nextjs-portal, #__next_error__") && document.readyState !== "loading" && !!document.body && (document.body.innerText.trim().length > 0 || document.images.length > 0))()`;
 /** In the framed page: until nothing has changed for a moment, then until its pictures have loaded, each with a limit. */
 const SETTLED = `new Promise((done) => {
   let t; const o = new MutationObserver(() => { clearTimeout(t); t = setTimeout(quiet, 800); });
