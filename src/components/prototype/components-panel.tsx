@@ -80,7 +80,7 @@ export function ComponentsPanel({ open, slug }: { open: boolean; slug?: string }
             ))}
           </ul>
         ) : !catalogue.items.length ? (
-          <p className="text-11 text-foreground-muted">{catalogue.stopped ? "The stage isn't built. Run npm run studio in ~/Claude/prototypes/stage." : "No components yet."}</p>
+          <p className="text-11 text-foreground-muted">{catalogue.stopped ? "The stage isn't built. Run npm run studio in the stage prototype's folder." : "No components yet."}</p>
         ) : !shown.length ? (
           <p className="text-11 text-foreground-muted">No component matches &ldquo;{query.trim()}&rdquo;. Try a shorter word.</p>
         ) : rowsOnly ? (

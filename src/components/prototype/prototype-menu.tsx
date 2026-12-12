@@ -241,7 +241,7 @@ export function DeletePrototypeDialog({ prototype, onClose }: { prototype: Proto
   const onDisk = prototype.versions.some((item) => item.version === WORKING_COPY);
   const goes = [
     pushed ? `${pushed === 1 ? "Its version" : `All ${pushed} versions`} on GitHub, with their files and comments, are deleted. This can't be undone.` : "",
-    onDisk ? `Its folder, ~/Claude/prototypes/${prototype.slug}, moves to the Trash.` : "",
+    onDisk ? "Its folder on this Mac moves to the Trash." : "",
   ].filter(Boolean);
 
   return (

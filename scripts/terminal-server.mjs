@@ -226,7 +226,7 @@ function checkNew(params) {
   if (params.get("kind") === "page") {
     const slug = params.get("slug") ?? "";
     // Said to the page instead of refused, so it can tell the person what is wrong.
-    if (!SLUG.test(slug) || !existsSync(join(ROOT, slug, "package.json"))) return { page: true, problem: `${slug || "That prototype"} isn't a prototype in ~/Claude/prototypes, so a page can't be added to it.` };
+    if (!SLUG.test(slug) || !existsSync(join(ROOT, slug, "package.json"))) return { page: true, problem: `${slug || "That prototype"} isn't a prototype here, so a page can't be added to it.` };
     if (!templates().templates.some((item) => item.name === template && item.name !== "blank")) return { page: true, problem: `There is no template called ${template || "that"}.` };
     return { page: true, slug, template };
   }
@@ -279,7 +279,7 @@ function restoreFonts() {
 }
 
 /**
- * Runs the /newprototype script for a new folder in ~/Claude/prototypes, telling the dialog which step it is on (read off
+ * Runs the /newprototype script for a new folder in ~/Library/Studio/workspace/prototypes, telling the dialog which step it is on (read off
  * what is on disk, not guessed) and, at the end, the folder's name. The studio's name and team for it are kept in
  * `.studio/new.json`. Closing the dialog doesn't stop it: the prototype just turns up.
  */
@@ -311,7 +311,7 @@ async function createPrototype(ws, { name, template, team, base, project, existi
       mkdirSync(join(dir, ".studio"), { recursive: true });
       writeFileSync(join(dir, ".studio", "new.json"), JSON.stringify({ name, team: team || undefined, blank: true }, null, 2));
     } catch {
-      return say({ error: "Couldn't make the folder in ~/Claude/prototypes." });
+      return say({ error: "Couldn't make the prototype's folder." });
     }
     return say({ done: { slug } });
   }
@@ -355,7 +355,7 @@ async function createPrototype(ws, { name, template, team, base, project, existi
     const fonts = found("FONTS MISSING");
     if (code !== 0 || fonts) {
       const reason = fonts
-        ? `Fonts are missing. Add the .woff2 files to ~/Claude/team-conventions/starter/public/fonts and try again.`
+        ? `Fonts are missing. Add the .woff2 files to ~/Library/Studio/workspace/team-conventions/starter/public/fonts and try again.`
         : (found("ERROR:") ?? "The setup stopped before it finished.");
       return say({ error: reason });
     }
@@ -374,7 +374,7 @@ async function createPrototype(ws, { name, template, team, base, project, existi
   });
 }
 
-/** Adds a template's page to a prototype in ~/Claude/prototypes as a route of its own (add-page.mjs), and says when it is there: `{ done: { route } }`. */
+/** Adds a template's page to a prototype in ~/Library/Studio/workspace/prototypes as a route of its own (add-page.mjs), and says when it is there: `{ done: { route } }`. */
 function addPage(ws, { slug, template }) {
   const say = (message) => {
     if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(message));
@@ -662,7 +662,7 @@ async function forkComponent(ws, { slug, id }) {
   try {
     entry = JSON.parse(readFileSync(join(ROOT, "stage", "out", "components.json"), "utf8")).find((one) => one.id === id);
   } catch {
-    return say({ error: "The components stage isn't built. Run npm run studio in ~/Claude/prototypes/stage." });
+    return say({ error: "The components stage isn't built. Run npm run studio in the stage prototype's folder." });
   }
   const from = entry?.fork ? sourceFile(entry.fork.source) : null;
   if (!entry?.fork || !from) return say({ error: "That component can't be copied." });

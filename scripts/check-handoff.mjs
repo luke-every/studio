@@ -3,7 +3,7 @@
 // read. Nothing is written into the prototype and nothing is sent to the studio. Run from the studio's folder:
 //   node scripts/check-handoff.mjs [path to bundle-comparison]
 import assert from "node:assert/strict";
-import { homedir } from "node:os";
+import { PROTOTYPES } from "../src/lib/paths.mjs";
 import { join } from "node:path";
 
 import { deltaE, exactFixes, parseColour, parseTokens, printSummary, scan, toHex } from "../.claude/skills/handoff/scan.mjs";
@@ -36,7 +36,7 @@ assert.deepEqual(fixes.fixes.map((fix) => `${fix.line} ${fix.from} -> ${fix.to}`
 assert.deepEqual(fixes.left.map((item) => `${item.file}:${item.line} ${item.why}`), ["copy.tsx:4 in a file copied from production", "own.tsx:9 not written as a colour class"]);
 
 // The worked example, read-only.
-const dir = process.argv[2] ?? join(homedir(), "Claude", "prototypes", "bundle-comparison");
+const dir = process.argv[2] ?? join(PROTOTYPES, "bundle-comparison");
 const site = "src/components/website";
 const comparison = `${site}/comparison`;
 const chrome = [`${site}/HeaderV2.tsx`, `${site}/Footer.tsx`];

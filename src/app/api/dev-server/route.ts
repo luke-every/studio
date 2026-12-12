@@ -28,7 +28,7 @@ async function qaServer(id: string, action: "start" | "stop" | "restart"): Promi
   }
 }
 
-/** Stops the dev server of a prototype in ~/Claude/prototypes. Only on this machine, and only from the studio's own page. */
+/** Stops the dev server of a prototype in ~/Library/Studio/workspace/prototypes. Only on this machine, and only from the studio's own page. */
 export async function DELETE(request: NextRequest) {
   if (!localRequest(request)) {
     return new NextResponse("Not found.", { status: 404 });

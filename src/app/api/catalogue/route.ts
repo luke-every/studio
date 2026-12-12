@@ -5,7 +5,7 @@ import { workingFile } from "@/lib/registry/local-prototypes";
 import { localRequest } from "@/lib/local";
 
 /**
- * The components panel's list: what the stage (the prototype at ~/Claude/prototypes/stage) can draw, read from its build, so what is listed is exactly
+ * The components panel's list: what the stage (the prototype at ~/Library/Studio/workspace/prototypes/stage) can draw, read from its build, so what is listed is exactly
  * what a drop will show. Only on this machine.
  */
 export async function GET(request: NextRequest) {

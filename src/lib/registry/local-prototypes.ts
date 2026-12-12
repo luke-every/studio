@@ -20,7 +20,7 @@ const run = promisify(execFile);
  * Working copies, for working on a prototype on this machine.
  *
  * On this machine only (never in production), every folder in
- * `~/Claude/prototypes` shows up as a prototype of its own, or as one more
+ * `~/Library/Studio/workspace/prototypes` shows up as a prototype of its own, or as one more
  * version of the pushed prototype of that name. With a content repository
  * connected only a running dev server counts; the rest is read from the repository:
  *
@@ -207,7 +207,7 @@ async function waitFor(slug: string, running: boolean, seconds: number) {
 }
 
 /**
- * Starts the dev server of a prototype in ~/Claude/prototypes, as `pnpm dev` run in its folder and left running on its own (its output is kept in
+ * Starts the dev server of a prototype in ~/Library/Studio/workspace/prototypes, as `pnpm dev` run in its folder and left running on its own (its output is kept in
  * `.studio/dev.log` there). Next takes the first free port. Where one is running already, that is the answer.
  */
 export async function startDevServer(slug: string): Promise<{ ok: true; /** The prototype whose server was stopped to make room. */ stopped?: string } | { ok: false; error: string }> {

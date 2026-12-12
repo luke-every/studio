@@ -74,7 +74,7 @@ export function SetupGuide() {
               Use the path to wherever your prototype lives; this one is just an example.
             </p>
           </div>
-          <CodeField code={"cd ~/Claude/my-prototype\nclaude"} />
+          <CodeField code={"cd ~/Library/Studio/workspace/prototypes/my-prototype\nclaude"} />
         </li>
 
         <li className="flex flex-col gap-2">

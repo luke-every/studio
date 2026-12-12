@@ -4,10 +4,10 @@
 import { readFileSync, writeFileSync, existsSync, readdirSync, statSync } from "node:fs";
 import { join, dirname } from "node:path";
 import ts from "typescript";
+import { CONVENTIONS, PRODUCTION } from "../src/lib/paths.mjs";
 import { buildSnapshot } from "../src/lib/storyblok.ts";
 
-const WEBSITE = "/Users/luke/Claude/every-website-main/src";
-const CONVENTIONS = "/Users/luke/Claude/team-conventions";
+const WEBSITE = join(PRODUCTION, "src");
 const flag = (name) => (process.argv.includes(`--${name}`) ? process.argv[process.argv.indexOf(`--${name}`) + 1] : null);
 const out = flag("out");
 

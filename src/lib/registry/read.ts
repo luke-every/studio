@@ -107,7 +107,7 @@ async function madeHere(slug: string) {
   return { name: typeof made.name === "string" ? made.name : undefined, team: typeof made.team === "string" ? made.team : undefined, archived: kept.archived === true, notion, summary: summary?.trim() || undefined };
 }
 
-/** On this machine, the built folders in ~/Claude/prototypes, as prototypes of their own (see `local-prototypes.ts`). A prototype the registry already has gets the working copy as one more version, `v0.0`, which opens by default while its dev server is running. */
+/** On this machine, the built folders in ~/Library/Studio/workspace/prototypes, as prototypes of their own (see `local-prototypes.ts`). A prototype the registry already has gets the working copy as one more version, `v0.0`, which opens by default while its dev server is running. */
 async function addWorkingCopies(document: RegistryDocument) {
   const team = document.teams.find((item) => !item.archived);
   if (!team) return;
@@ -137,8 +137,8 @@ async function addWorkingCopies(document: RegistryDocument) {
           : blank
           ? "A canvas, with no prototype in it yet."
           : live
-          ? `Running from ~/Claude/prototypes/${slug}, so a change shows as soon as you save it.`
-          : `Served from ~/Claude/prototypes/${slug}/out, so a rebuild is all it takes to see a change.`),
+          ? "Running on this Mac, so a change shows as soon as you save it."
+          : "Built on this Mac, so a rebuild is all it takes to see a change."),
         ...(made.notion ? { notionUrl: made.notion } : {}),
         owner: home.lead,
         preview: { caption: slug },

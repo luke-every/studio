@@ -95,7 +95,7 @@ const browser = await chromium.launch().catch(async () => {
   const cache = join(homedir(), "Library", "Caches", "ms-playwright");
   const installed = existsSync(cache) ? readdirSync(cache).filter((name) => name.startsWith("chromium_headless_shell-")).sort().reverse() : [];
   const executablePath = installed.map((name) => join(cache, name, "chrome-headless-shell-mac-arm64", "chrome-headless-shell")).find((path) => existsSync(path));
-  if (!executablePath) throw new Error("No browser for Playwright: run `npx playwright install chromium` in ~/Claude/every-website-main.");
+  if (!executablePath) throw new Error("No browser for Playwright: run `npx playwright install chromium` in ~/Library/Studio/workspace/every-website-main.");
   return chromium.launch({ executablePath });
 });
 const context = await browser.newContext({ viewport: VIEWPORT, deviceScaleFactor: SCALE });

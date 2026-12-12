@@ -1,11 +1,11 @@
 import "server-only";
 
 import { readdir, readFile } from "node:fs/promises";
-import { homedir } from "node:os";
 import { join } from "node:path";
 
 import { buildSnapshot, fingerprint, humanise, linkSchema, tidy, writeField, matchCopy, parseStoryAddress, schemaChanges, scopeSections, settledMappings, snapshotSchema, storyFields, tally, type FieldFlag, type SectionScope, type Snapshot, type StoryLink } from "@/lib/storyblok";
 
+import { CONVENTIONS } from "@/lib/paths.mjs";
 import { checkPairing, pageTags, storyBlocks, type ComponentMap, type PairingReport } from "@/lib/storyblok-pairing";
 
 import { pushedVersion, readCopyFile } from "./content";
@@ -111,7 +111,7 @@ async function pageSources(folder: string): Promise<string[]> {
 
 /** The component map the team keeps (`component-map.json` in team-conventions), when it is on this machine. */
 async function componentMap(): Promise<ComponentMap | null> {
-  const dir = process.env.TEAM_CONVENTIONS_DIR ?? join(homedir(), "Claude", "team-conventions");
+  const dir = process.env.TEAM_CONVENTIONS_DIR ?? CONVENTIONS;
   const text = await readFile(join(dir, "component-map.json"), "utf8").catch(() => null);
   return text ? (JSON.parse(text) as ComponentMap) : null;
 }

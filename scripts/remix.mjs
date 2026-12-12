@@ -14,6 +14,8 @@
 import { spawn, spawnSync } from "node:child_process";
 import { createReadStream, existsSync, mkdirSync, openSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
+
+import { PROTOTYPES } from "../src/lib/paths.mjs";
 import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 
@@ -65,7 +67,7 @@ async function ask(question) {
 
 let dir;
 // In the prototypes workspace (see /newprototype) it shares one install of the dependencies; anywhere else it installs its own.
-const suggestion = join(homedir(), "Claude", "prototypes", `${slug}-remix`);
+const suggestion = join(PROTOTYPES, `${slug}-remix`);
 while (!dir) {
   const typed = await ask(`Where should it go? [${suggestion.replace(homedir(), "~")}] `);
   const chosen = resolve(typed ? typed.replace(/^~(?=$|\/)/, homedir()) : suggestion);

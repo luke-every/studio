@@ -16,7 +16,7 @@ const run = promisify(execFile);
  * Design QA, on this machine only.
  *
  * A developer's branch of the website is pulled into a folder of its own (a git worktree of the website's checkout, under
- * `~/Claude/design-qa/<name>`), with this machine's `.env.local` copied in, its dependencies installed and its dev server
+ * `~/Library/Studio/workspace/design-qa/<name>`), with this machine's `.env.local` copied in, its dependencies installed and its dev server
  * running on a port of its own. Nothing here ever switches a branch in the website's checkout or in the clone the prototypes
  * read, so a branch that is broken, or half way through a change, can't reach a prototype.
  *
