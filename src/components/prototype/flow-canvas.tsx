@@ -1415,7 +1415,7 @@ export function FlowCanvas({
     const keys = (many ? together.copies : selectedNow.current ? [selectedNow.current] : []).filter((key) => copyOf.has(key) && !inside.has(key) && !stateOfKey(key, "locked") && !isFlowScreen(key));
     if (!keys.length && !top.length) return false;
     // One layer in an auto layout row or column is not moved by pixels: an arrow along the layout steps it past its neighbour, in the order it is laid out in (across it does nothing).
-    // The layout orders by centre, so it is put just past the neighbour's centre and the layout sets it down. One that is out of the layout (absolute) moves as any other.
+    // The layout orders by centre, so it is put past the neighbour's centre and the layout sets it down. One that is out of the layout (absolute) moves as any other.
     if (keys.length + top.length === 1) {
       const id = keys[0] ?? `frame:${top[0]}`;
       const parentId = keys[0] ? pieceByKey(keys[0])?.parent : shapes.find((one) => one.id === top[0])?.parent;
@@ -1435,7 +1435,8 @@ export function FlowCanvas({
         const at0 = ordered.findIndex((one) => one.id === id);
         const next = ordered[at0 + Math.sign(step)];
         if (at0 < 0 || !next) return true;
-        const delta = centre(next) + Math.sign(step) * 0.5 - centre(ordered[at0]);
+        // Past the neighbour by more than the layout counts as a tie (see `TIE` in canvas-layout.ts), or the order it remembers would win.
+        const delta = centre(next) + Math.sign(step) * 2.5 - centre(ordered[at0]);
         moveBy({ [id]: row ? { dx: delta, dy: 0 } : { dx: 0, dy: delta } });
         return true;
       }
