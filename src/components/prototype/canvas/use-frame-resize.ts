@@ -128,6 +128,11 @@ export function useFrameResize({ at, camera, clearGuides, cloud, copyOf, copyPag
     if (!width || !height) return;
     setPieces((all) => all.map((piece) => (copyKey("stage", piece.id) === id && (piece.width !== width || piece.height !== height) ? { ...piece, width, height } : piece)));
   };
+  // The words are first measured in whatever face is there before the page's own has loaded (narrower), and what that came to is kept: when fonts finish loading every text that
+  // hugs its words is measured again, and a width that was only the fallback is put right.
+  const refitHugs = () => {
+    for (const piece of pieces) if (piece.kind === "text" && !piece.props.w) fitHug(copyKey("stage", piece.id));
+  };
   const applyFixed = (id: string) => {
     const piece = pieceByKey(id);
     if (piece?.kind === "text") {
@@ -261,5 +266,5 @@ export function useFrameResize({ at, camera, clearGuides, cloud, copyOf, copyPag
     const within = new Set([frameId, ...framesIn(frameId)]);
     return pieces.filter((piece) => piece.parent && within.has(piece.parent)).map((piece) => copyKey("stage", piece.id));
   };
-  return { applyFixed, childrenOf, endResize, fitComponent, fitFrame, fitText, fitWords, framesIn, hugComponent, measureDirect, moveResize, popping, resizeDraft, startResize };
+  return { applyFixed, childrenOf, endResize, fitComponent, fitFrame, fitText, fitWords, framesIn, hugComponent, measureDirect, moveResize, popping, refitHugs, resizeDraft, startResize };
 }

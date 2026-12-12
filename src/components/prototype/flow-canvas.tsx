@@ -1153,7 +1153,7 @@ export function FlowCanvas({
   // Resizing from the eight handles on a selected frame or image, as in Figma: a corner keeps its opposite one still, an edge moves only itself, Shift keeps
   // the proportions (from a corner) and Alt grows it from the middle. A frame follows the pointer; an image shows its new box and takes it on letting go.
   const resizeFrom = useRef<{ id: string; image: boolean; handle: [number, number]; px: number; py: number; start: Area; base: number } | null>(null);
-  const { applyFixed, childrenOf, endResize, fitComponent, fitFrame, fitText, fitWords, framesIn, hugComponent, measureDirect, moveResize, popping, resizeDraft, startResize } = useFrameResize({ at, camera, clearGuides, cloud, copyOf, copyPages, everythingBut, frames, framesByParent, heightOf, pieceByKey, pieces, placed, refit, resizeFrom, setGuides, setOffsets, setPieces, setShapes, shapes, textEls, view, widthOf });
+  const { applyFixed, childrenOf, endResize, fitComponent, fitFrame, fitText, fitWords, framesIn, hugComponent, measureDirect, moveResize, popping, refitHugs, resizeDraft, startResize } = useFrameResize({ at, camera, clearGuides, cloud, copyOf, copyPages, everythingBut, frames, framesByParent, heightOf, pieceByKey, pieces, placed, refit, resizeFrom, setGuides, setOffsets, setPieces, setShapes, shapes, textEls, view, widthOf });
   // A note written (or taken away): kept on the screen, and its section has the room for it, or has it back.
   const keepNote = (id: string, text: string) => {
     const note = text.trim();
@@ -1890,6 +1890,17 @@ export function FlowCanvas({
   };
   const realBox = (key: string) => ({ id: key, x: at(key).x / SCREEN_SCALE, y: at(key).y / SCREEN_SCALE, width: widthOf(key) / SCREEN_SCALE, height: heightOf(key) / SCREEN_SCALE });
   const { notify } = useStudioActions();
+  // Words that hug are measured again when fonts finish loading, so a width taken in the fallback face (narrower) is not kept.
+  const refitNow = useRef(refitHugs);
+  useEffect(() => {
+    refitNow.current = refitHugs;
+  });
+  useEffect(() => {
+    const again = () => requestAnimationFrame(() => refitNow.current());
+    document.fonts.addEventListener("loadingdone", again);
+    void document.fonts.ready.then(again);
+    return () => document.fonts.removeEventListener("loadingdone", again);
+  }, []);
   // The trace (see `canvas-trace.ts`): ⌥⇧T starts it and ⌥⇧T again stops it and copies what changed on the canvas in between, what was selected and which keys were pressed.
   useEffect(() => {
     traceState({ frames: shapes, pieces, offsets });
