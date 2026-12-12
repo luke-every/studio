@@ -160,7 +160,11 @@ export async function startDevServer(slug: string): Promise<{ ok: true } | { ok:
     });
   });
   if (failed) return { ok: false, error: failed };
-  return (await waitFor(slug, true, 40)) ? { ok: true } : { ok: false, error: "It didn't come up in time. Its output is in .studio/dev.log in the prototype's folder." };
+  if (!(await waitFor(slug, true, 40))) return { ok: false, error: "It didn't come up in time. Its output is in .studio/dev.log in the prototype's folder." };
+  // The registry may have been read while it was still coming up, without it: read again, so the page that asked is given a Live version to go to.
+  seen = null;
+  forgetRegistry();
+  return { ok: true };
 }
 
 /** Stops the dev server and starts it again: the way to have it read its config, or to get it out of a state. */
