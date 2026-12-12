@@ -409,10 +409,10 @@ export function snapshotSection({ dir, loc, name, markup, records = {}, commits 
   const fn = folder.replace(/-(\d+)$/, "$1");
   const target = join(dir, "src", "components", "forks", folder);
   const existed = existsSync(target);
-  mkdirSync(target, { recursive: true });
   const header = loc ? `// Markup taken out of ${place ?? "the page"} as it was drawn (a snapshot) for this project. It stands on its own and doesn't run. The original is not touched: what is changed here is what is proposed.` : "// Drawn on the studio's canvas and written as code. The canvas draws what is here: change it there, here, or with Claude.";
   const made = loc ? null : canvasMarkup(markup, records);
   if (made?.error) return { error: made.error };
+  mkdirSync(target, { recursive: true });
   const body = made
     ? `${header}\n${made.imports.length ? `\n${made.imports.join("\n")}\n` : ""}\nexport function ${fn}({ className = "" }: { className?: string }) {\n  return (\n${made.markup.split("\n").map((row) => `    ${row}`).join("\n")}\n  );\n}\n`
     : `${header}\n\nexport function ${fn}() {\n  return (\n${markup.split("\n").map((row) => `    ${row}`).join("\n")}\n  );\n}\n`;

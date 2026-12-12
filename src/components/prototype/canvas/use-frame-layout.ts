@@ -69,6 +69,9 @@ export function useFrameLayout({ at, byId, childrenOf, copyOf, fitComponent, fit
     const shifts: Record<string, { dx: number; dy: number }> = {};
     const frames: Record<string, Partial<Area>> = {};
     const sized: Record<string, { width?: number; height?: number }> = {};
+    // What each pinned layer was sent to is remembered once it is committed: a pass that a render cancels before then did not send anything.
+    const sent: [string, NonNullable<ReturnType<typeof pinMemoRef.current.get>>][] = [];
+    const remember = () => sent.forEach(([id, memo]) => pinMemoRef.current.set(id, memo));
     // What is laid out in a frame is its pieces and the frames directly in it. A frame is looked at after the one it is in: if that moved or sized
     // anything this time, what is inside waits for the next, when it is where it will stay.
     // This runs after every render, the camera's steps too, so what is in each frame is found by lookup and not by reading every layer for every frame.
@@ -92,6 +95,8 @@ export function useFrameLayout({ at, byId, childrenOf, copyOf, fitComponent, fit
       const mine = piecesIn.get(frame.id) ?? [];
       const inside = framesByParent.get(frame.id) ?? [];
       if (!mine.length && !inside.length && !standIns.has(frame.id)) continue;
+      // Everything in it is out of its flow (absolute, or hidden): there is nothing to lay out, and it keeps its size instead of shrinking to its padding.
+      if (frame.layout && !standIns.has(frame.id) && !mine.some((piece) => !piece.absolute && !piece.hidden) && !inside.some((one) => !one.absolute && !one.hidden)) continue;
       let patch: Partial<Area> = {};
       if (frame.layout) {
         const layout = frame.layout;
@@ -206,7 +211,7 @@ export function useFrameLayout({ at, byId, childrenOf, copyOf, fitComponent, fit
               stretch.height = next.height;
             }
           }
-          pinMemoRef.current.set(child.id, { ...memo, parent: parentBox, sent: { ...next, at: performance.now() } });
+          sent.push([child.id, { ...memo, parent: parentBox, sent: { ...next, at: performance.now() } }]);
           const [dx, dy] = [next.x - child.box.x, next.y - child.box.y];
           if (child.frame) {
             if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) shifts[child.frame.id] = { dx, dy };
@@ -220,9 +225,13 @@ export function useFrameLayout({ at, byId, childrenOf, copyOf, fitComponent, fit
       }
       if (Object.keys(patch).length) frames[frame.id] = { ...frames[frame.id], ...patch };
     }
-    if (!Object.keys(moves).length && !Object.keys(frames).length && !Object.keys(sized).length && !Object.keys(shifts).length) return undefined;
+    if (!Object.keys(moves).length && !Object.keys(frames).length && !Object.keys(sized).length && !Object.keys(shifts).length) {
+      remember();
+      return undefined;
+    }
     // On the next frame, so a render never sets what it is drawn from.
     const frame = requestAnimationFrame(() => {
+      remember();
       // What the layout did by itself, apart from what a person did (the state's own changes are recorded as they land).
       trace("layout", { moves, shifts, frames, sized });
       // A frame carried along carries what is in it, however deep.

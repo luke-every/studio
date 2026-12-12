@@ -91,6 +91,10 @@ export function detectLayout(boxes: Box[], force?: "row" | "column"): Layout & {
   return { direction, gap: snapSpacing(middle), align: fitting?.[0] ?? "start", padding: 0 };
 }
 
+/** A box that is wholly inside the frame (a pixel either way); one that hangs out of it is not part of what the frame lays out. */
+export const insideFrame = (one: Box, frame: { x: number; y: number; width: number; height: number }, near = 1) =>
+  one.x >= frame.x - near && one.y >= frame.y - near && one.x + one.width <= frame.x + frame.width + near && one.y + one.height <= frame.y + frame.height + near;
+
 /**
  * Turning auto layout on for a frame that already has things in it must change nothing: what is in it stays where it is, in the order it is in, at the size it is.
  * So the values are read off what is there, not chosen: the padding and the gap exactly as they are (Cleanup brings them to the scale later), and of the ways it could be
@@ -104,7 +108,7 @@ export function fitLayout(
   frame: { x: number; y: number; width: number; height: number },
 ): { layout: Layout; fixed: { x: boolean; y: boolean }; absolute: string[]; off: number } {
   const near = 1;
-  const inFrame = (one: Box) => one.x >= frame.x - near && one.y >= frame.y - near && one.x + one.width <= frame.x + frame.width + near && one.y + one.height <= frame.y + frame.height + near;
+  const inFrame = (one: Box) => insideFrame(one, frame);
   const absolute = boxes.filter((one) => !inFrame(one)).map((one) => one.id);
   const local = boxes.filter(inFrame).map((one) => ({ ...one, x: one.x - frame.x, y: one.y - frame.y }));
   if (!local.length) return { layout, fixed: { x: false, y: false }, absolute, off: 0 };
@@ -121,7 +125,8 @@ export function fitLayout(
   const gap = gaps.length ? Math.round([...gaps].sort((a, b) => a - b)[Math.floor(gaps.length / 2)]) : layout.gap;
   const clean = (value: number) => Math.max(0, Math.round(value));
   let best: { layout: Layout; off: number } | null = null;
-  for (const align of ["start", "center", "end"] as const) {
+  // The alignment already detected is tried first, so where more than one reproduces the positions (a lone centred child fits start too) it is the one kept.
+  for (const align of [layout.align, ...(["start", "center", "end"] as const).filter((one) => one !== layout.align)]) {
     for (const justify of ["start", "center", "end", "between"] as const) {
       const padMain = justify === "end" ? mainAfter : justify === "start" ? mainBefore : Math.min(mainBefore, mainAfter);
       const padCross = align === "end" ? crossAfter : align === "start" ? crossBefore : (crossBefore + crossAfter) / 2;

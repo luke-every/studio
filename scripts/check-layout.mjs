@@ -87,6 +87,14 @@ check("keeps a gap far from the scale", snapSpacing(150) === 150 || snapSpacing(
   check("a chain of near middles keeps the given order", order === "cba", order);
 }
 
+// A lone child in the middle of its frame fits start as well as centre: the centre it was detected as is the one kept, so resizing the frame keeps it in the middle.
+{
+  const frame = { x: 0, y: 0, width: 100, height: 100 };
+  const lone = [box("a", 30, 40, 40, 20)];
+  const fit = fitLayout({ direction: "column", gap: 0, align: "center", padding: 0 }, lone, frame);
+  check("a centred lone child stays centre", fit.layout.align === "center" && fit.off <= 0.5, `${fit.layout.align} off ${fit.off}`);
+}
+
 if (failures.length) {
   console.log(failures.map((failure) => `FAIL ${failure}`).join("\n"));
   process.exit(1);

@@ -2021,6 +2021,11 @@ export function FlowCanvas({
   const newId = () => `piece-${Math.random().toString(36).slice(2, 8)}`;
   // Make component: what is drawn in the frame is written into the project as a component of its own (JSX and the team's classes, see `frame-code.ts`), and the component,
   // drawn from that code, takes the drawing's place, as a component made in Figma does. From then on it is code: what the panel changes on it, and what Claude does to it, is written there.
+  // What is on the canvas now, for what is done after waiting on the helper: the frame may have been changed while its code was written.
+  const canvasNow = useRef({ shapes, pieces });
+  useEffect(() => {
+    canvasNow.current = { shapes, pieces };
+  });
   const makeComponent = async (frame: CanvasFrame) => {
     if (!editComponent || editComponent.busy) return;
     const colours = cloud?.slug ? await designColours(cloud.slug) : [];
@@ -2036,21 +2041,28 @@ export function FlowCanvas({
     const made = await editComponent.extract({ markup, name: frame.name });
     setPulling(null);
     if (!made) return;
-    const [width, height] = [Math.round(frame.width / SCREEN_SCALE), Math.round(frame.height / SCREEN_SCALE)];
+    // The frame as it is now (gone if it was deleted while its code was written: nothing is replaced then).
+    const current = canvasNow.current.shapes.find((one) => one.id === frame.id);
+    if (!current) return;
+    const [width, height] = [Math.round(current.width / SCREEN_SCALE), Math.round(current.height / SCREEN_SCALE)];
+    // Where it sits in its frame carries over: out of the flow (absolute), pinned, hugging or fixed. Fill is not carried: a component's size is its code's.
+    const sizing = current.sizing ? Object.fromEntries(Object.entries(current.sizing).filter(([, mode]) => mode !== "fill")) : undefined;
     // Not into another component's set (only its own variants are in one): beside it, in what holds the set.
     const inSet = shapes.find((one) => one.id === frame.parent && one.set);
     const home = inSet ? inSet.parent : frame.parent;
-    const piece: Piece = { id: newId(), story: made.id, label: made.label, component: made.label, fork: made.label, made: true, props: {}, width, height, dropped: { width, height }, ...(home ? { parent: home } : {}) };
+    const piece: Piece = { id: newId(), story: made.id, label: made.label, component: made.label, fork: made.label, made: true, props: {}, width, height, dropped: { width, height }, ...(home ? { parent: home } : {}), ...(current.absolute ? { absolute: true } : {}), ...(current.pin ? { pin: current.pin } : {}), ...(sizing && Object.keys(sizing).length ? { sizing } : {}) };
     // What was in the frame is in the code now: the frame goes, and everything in it, however deep.
     const gone = new Set([frame.id]);
     for (let grew = true; grew; ) {
       grew = false;
-      for (const one of shapes) if (one.parent && gone.has(one.parent) && !gone.has(one.id)) grew = !!gone.add(one.id);
+      for (const one of canvasNow.current.shapes) if (one.parent && gone.has(one.parent) && !gone.has(one.id)) grew = !!gone.add(one.id);
     }
+    // Its pieces go with it, and so do the places they were put.
+    const goneKeys = new Set(canvasNow.current.pieces.filter((one) => one.parent && gone.has(one.parent)).map((one) => copyKey("stage", one.id)));
     const key = copyKey("stage", piece.id);
     setShapes((was) => was.filter((one) => !gone.has(one.id)));
     setPieces((was) => [...was.filter((one) => !one.parent || !gone.has(one.parent)), piece]);
-    setOffsets((was) => ({ ...was, [key]: { x: frame.x, y: frame.y - LABEL_HEIGHT } }));
+    setOffsets((was) => ({ ...Object.fromEntries(Object.entries(was).filter(([one]) => !goneKeys.has(one))), [key]: { x: current.x, y: current.y - LABEL_HEIGHT } }));
     setShape(null);
     setSelected(key);
   };
@@ -3043,7 +3055,7 @@ export function FlowCanvas({
           { label: "Ungroup", keys: "⇧⌘G", run: unwrap, off: !ungroupable().length },
           ...(one?.layout ? [{ label: "Remove auto layout", run: removeLayout }] : [{ label: "Add auto layout", keys: "⇧A", run: autoLayout, off: !anySelected }]),
         ],
-        editComponent && one && !one.shape && !one.section ? [{ label: "Make component", run: () => void makeComponent(one), off: editComponent.busy }] : [],
+        editComponent && one && !one.shape && !one.section && !one.set ? [{ label: "Make component", run: () => void makeComponent(one), off: editComponent.busy }] : [],
         // The piece is taken now, as the menu is drawn: by the time the item is pressed the selection may have moved on.
         (() => {
           const key = selectedNow.current;

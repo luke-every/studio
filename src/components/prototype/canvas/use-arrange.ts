@@ -1,5 +1,5 @@
 import { isPiece } from "./helpers";
-import { detectLayout, fitLayout, Layout } from "@/lib/canvas-layout";
+import { detectLayout, fitLayout, insideFrame, Layout } from "@/lib/canvas-layout";
 import { trace } from "@/lib/canvas-trace";
 import { SCREEN_SCALE } from "./constants";
 import { copyKey } from "@/lib/flow";
@@ -91,6 +91,7 @@ export function useArrange({ at, box: boxRef, bunchNow: bunchNowRef, childrenOf,
     if (viewOnly) return;
     const { keys, frames: held } = layersSelected();
     const one = !keys.length && held.length === 1 ? shapes.find((item) => item.id === held[0]) : undefined;
+    if (one && (one.set || one.section)) return;
     if (!one || one.shape) return wrap(true);
     if (one.layout) return setMenu(null);
     const inside = [
@@ -98,7 +99,9 @@ export function useArrange({ at, box: boxRef, bunchNow: bunchNowRef, childrenOf,
       ...shapes.filter((item) => item.parent === one.id).map((item) => ({ id: `frame:${item.id}`, x: item.x, y: item.y, width: item.width, height: item.height })),
     ].map((box) => ({ ...box, x: box.x / SCREEN_SCALE, y: box.y / SCREEN_SCALE, width: box.width / SCREEN_SCALE, height: box.height / SCREEN_SCALE }));
     // The padding and the gap are what is already there, so turning it on moves nothing; a side that is not the same as the other keeps the frame the size it is.
-    const fit = inside.length ? fitLayout(detectLayout(inside), inside, { x: one.x / SCREEN_SCALE, y: one.y / SCREEN_SCALE, width: one.width / SCREEN_SCALE, height: one.height / SCREEN_SCALE }) : null;
+    const room = { x: one.x / SCREEN_SCALE, y: one.y / SCREEN_SCALE, width: one.width / SCREEN_SCALE, height: one.height / SCREEN_SCALE };
+    // What hangs out of the frame does not say which way it runs.
+    const fit = inside.length ? fitLayout(detectLayout(inside.filter((box) => insideFrame(box, room))), inside, room) : null;
     const layout: Layout = fit?.layout ?? { direction: "column", gap: 0, align: "start", padding: 0 };
     const sizing = fit && (fit.fixed.x || fit.fixed.y) ? { ...one.sizing, ...(fit.fixed.x ? { width: "fixed" as const } : {}), ...(fit.fixed.y ? { height: "fixed" as const } : {}) } : one.sizing;
     trace("auto layout on", { frame: one.id, name: one.name, frameBox: { x: one.x / SCREEN_SCALE, y: one.y / SCREEN_SCALE, width: one.width / SCREEN_SCALE, height: one.height / SCREEN_SCALE }, inside, layout, fixed: fit?.fixed, absolute: fit?.absolute, off: fit?.off, sizing });
@@ -115,7 +118,7 @@ export function useArrange({ at, box: boxRef, bunchNow: bunchNowRef, childrenOf,
     const many = now.copies.length || now.frames.length;
     return (many ? now.frames : shapeNowRef.current ? [shapeNowRef.current] : []).filter((id) => {
       const found = shapes.find((one) => one.id === id);
-      return !!found && !found.shape;
+      return !!found && !found.shape && !found.set && !found.section;
     });
   };
   const unwrap = () => {
