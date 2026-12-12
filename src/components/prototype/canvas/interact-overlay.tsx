@@ -118,7 +118,7 @@ export function InteractOverlay({ base, closeInteract, controls, copyOf, copyToC
                         ) : null}
                       </div>
                       {/* Picking a phone makes no sense on a phone. */}
-                      <div className="pointer-events-auto hidden [grid-column:2] sm:block">{controls?.({ scale, device })}</div>
+                      <div className="pointer-events-auto hidden items-center gap-1 [grid-column:2] sm:flex">{controls?.({ scale, device })}</div>
                       <IconButton className="pointer-events-auto [grid-column:3] justify-self-end" onClick={closeInteract}>
                         Done
                       </IconButton>

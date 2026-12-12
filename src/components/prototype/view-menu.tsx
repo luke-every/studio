@@ -84,7 +84,8 @@ export function ViewMenu({
               "View"
             ) : (
               <>
-                {device.name}
+                {/* A component is drawn at the size it has, not on a device: its size is what to say. */}
+                {device.id === "stage" ? `${Math.round(device.width)} × ${Math.round(device.height)}` : device.name}
                 {device.kind === "phone" && inApp && inApp.id !== "none" ? ` · ${inApp.name}` : ""} · {percent(now)}
               </>
             )}
