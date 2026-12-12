@@ -112,6 +112,17 @@ export function PrepareModal({ slug, version, base, update = false, onClose, onC
     setConfirming(true);
     onConfirm(variants.current).finally(() => setConfirming(false));
   };
+  // A handoff made before the components were kept has nothing to compare with: what is here now is taken as what was handed off, and the list is read again against it.
+  const [baselining, setBaselining] = useState(false);
+  const baseline = async () => {
+    setBaselining(true);
+    await fetch(`/api/components?slug=${encodeURIComponent(slug)}&save${variants.current.length ? `&only=${encodeURIComponent(variants.current.join(","))}` : ""}`, { method: "POST" }).catch(() => undefined);
+    setBaselining(false);
+    setDone(null);
+    setLoaded(0);
+    setAt(0);
+    ask(variants.current);
+  };
   const retry = () => {
     setProblem(null);
     setDone(null);
@@ -201,6 +212,7 @@ export function PrepareModal({ slug, version, base, update = false, onClose, onC
         <footer className="flex h-16 shrink-0 items-center justify-between gap-4 border-t border-border px-6">
           <p title={notes.join(" ")} className="min-w-0 truncate text-11 text-foreground-subtle">{reviewing ? notes[0] : ""}</p>
           <div className="flex shrink-0 items-center gap-2">
+            {update && !done.since ? <Button variant="secondary" loading={baselining} onClick={() => void baseline()}>Nothing changed since</Button> : null}
             {reviewing && at > 0 ? <Button variant="secondary" onClick={() => setAt(at - 1)}>Back</Button> : null}
             {!reviewing && update ? (
               <Button variant="primary" onClick={onClose}>Close</Button>
