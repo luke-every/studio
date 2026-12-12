@@ -110,6 +110,7 @@ const NO_CANVAS_DEVICES = ["iphone-14", "desktop"];
  */
 export function PrototypeFrame({
   url: addressed,
+  preparing = false,
   reload = 0,
   openUrl,
   title,
@@ -172,6 +173,8 @@ export function PrototypeFrame({
   onPlace,
 }: {
   url?: string;
+  /** The prototype's dev server is on its way up: the frame says so, and loads the page once it is there. */
+  preparing?: boolean;
   /** Counts the times the frame is to load again at the same address (what the page offers changed under it). */
   reload?: number;
   /** The address to open the prototype at on its own (new tab, QR), when the frame's own differs: it carries the studio's flag and, with live controls, stops changing. */
@@ -1350,7 +1353,11 @@ export function PrototypeFrame({
             fill ? "" : device.kind === "phone" ? "rounded-[var(--r-device)] [clip-path:inset(0_round_var(--r-device))]" : "rounded-[var(--r-lg)] [clip-path:inset(0_round_var(--r-lg))]"
           }`}
         >
-          {url ? (
+          {url && preparing ? (
+            <div role="status" className="absolute inset-0 grid place-items-center text-12 text-foreground-muted">
+              <span className="pulse-soft">Preparing</span>
+            </div>
+          ) : url ? (
             <FrameBody
               // Keyed by path, not query: a changed setup reloads the frame in place under the picture already there, rather than starting over at the skeleton.
               key={`${url.split("?")[0]}#${restarts}.${reload}`}

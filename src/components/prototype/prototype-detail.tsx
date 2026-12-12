@@ -292,6 +292,16 @@ export function PrototypeDetail({ prototype }: { prototype: Prototype }) {
   const server = usePrototypeServer(prototype.slug, prototype.versions, notify);
   const noticed = useRef<string | null>(null);
   const { folder: hasApp, server: serverState, start: startServer } = server;
+  // Never pushed, and not running: opening it starts its server, and the frame says it is preparing until the page can be loaded.
+  const unpushed = !prototype.versions.some((version) => !version.live && !version.blank && version.version !== "v0.0") && !!selected.url?.endsWith("/v0-0");
+  const [autoStarted, setAutoStarted] = useState<string | null>(null);
+  const autoStarting = useRef<string | null>(null);
+  useEffect(() => {
+    if (!unpushed || !hasApp || serverState !== "stopped" || autoStarting.current === prototype.slug) return;
+    autoStarting.current = prototype.slug;
+    void startServer().then(() => setAutoStarted(prototype.slug));
+  }, [unpushed, hasApp, serverState, prototype.slug, startServer]);
+  const preparing = unpushed && hasApp && (serverState === "starting" || (serverState === "stopped" && autoStarted !== prototype.slug));
   useEffect(() => {
     if (!flowOpen || !hasApp || serverState !== "stopped" || noticed.current === prototype.slug) return;
     noticed.current = prototype.slug;
@@ -557,6 +567,7 @@ export function PrototypeDetail({ prototype }: { prototype: Prototype }) {
             </div>
           }
           url={frameUrl}
+          preparing={preparing}
           reload={reload}
           openUrl={address}
           content={contentUi}
