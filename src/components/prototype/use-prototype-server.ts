@@ -31,21 +31,6 @@ export function usePrototypeServer(slug: string, versions: PrototypeVersion[], s
     };
   }, [slug]);
 
-  // While this page has the prototype open and in view, the studio is told every half minute, so its server is not stopped for being unused.
-  useEffect(() => {
-    if (server !== "running") return;
-    const beat = () => {
-      if (document.visibilityState === "visible") void fetch(`/api/dev-server?slug=${encodeURIComponent(slug)}&action=touch`, { method: "POST" }).catch(() => {});
-    };
-    beat();
-    const timer = window.setInterval(beat, 30_000);
-    document.addEventListener("visibilitychange", beat);
-    return () => {
-      window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", beat);
-    };
-  }, [slug, server]);
-
   const run = (action: "start" | "stop") => runServer(slug, action, setServer, say, () => router.refresh());
   return { server, setServer, folder, start: () => run("start"), stop: () => run("stop") };
 }

@@ -1,7 +1,6 @@
 // Checks what is told about a component from its source alone: `npx tsx scripts/check-components.mts`.
 import assert from "node:assert/strict";
 
-import { fromEarlierDay } from "../src/lib/dev-server-care.ts";
 import { splitByVariants, variantUses } from "../src/lib/variant-scope.ts";
 import { diffIsEmpty, diffProps, offSystemOf, sameCode, statesOf, stringsOf, traitsOf, usageOf, usesOf, lineDiff } from "../src/lib/component-analysis.ts";
 
@@ -139,14 +138,6 @@ function Other({ x }: { x: string }) {
   assert.deepEqual([...split.leave].sort(), ["Never", "OnlyA", "Pdp", "Stacked"]);
   assert.equal(await variantUses(`export const A = () => <B />;`, "variant", ["a", "b"]), null);
   console.log("variants: ok");
-}
-
-// The end of the day: a server from an earlier day is let go, one from today is not.
-{
-  const noon = new Date(2026, 11, 12, 12).getTime();
-  assert.equal(fromEarlierDay(noon, new Date(2026, 11, 12, 23, 59).getTime()), false);
-  assert.equal(fromEarlierDay(noon, new Date(2026, 11, 13, 0, 1).getTime()), true);
-  console.log("end of day: ok");
 }
 
 // A comparison keeps each change with a little around it, and leaves a gap between far apart ones.

@@ -23,7 +23,7 @@ const REFRESH_MS = 5 * 60_000;
  * The most a picture may take; half of it may go on waiting for the page to draw something. A template built on the website's own code (BYOB, the
  * account) opens on a page that goes on to its real one, which a dev server compiles on its first visit: that can take most of a minute.
  */
-const GIVE_UP_MS = 120_000;
+const GIVE_UP_MS = 60_000;
 
 const run = promisify(execFile);
 const pictureOf = (slug: string) => join(workingFolder(slug), ".studio", "preview.jpg");
@@ -70,9 +70,11 @@ export async function refreshLocalPicture(slug: string) {
   await rm(chosenOf(slug), { force: true });
   const run = queue.then(() => take(slug));
   queue = run.catch(() => {});
-  return run.then(
+  // Said after a while whatever Chrome is doing, so the menu never stays on "Refreshing".
+  const late = new Promise<never>((_, reject) => setTimeout(() => reject(new Error("late")), 2 * GIVE_UP_MS).unref());
+  return Promise.race([run, late]).then(
     () => null,
-    (error: unknown) => (error instanceof Error && /^(Start|Chrome)/.test(error.message) ? error.message : "The picture couldn't be taken. Try again once the page has loaded."),
+    (error: unknown) => (console.error("[thumbnail]", slug, error), error instanceof Error && /^(Start|Chrome)/.test(error.message) ? error.message : "The picture couldn't be taken. Try again once the page has loaded."),
   );
 }
 

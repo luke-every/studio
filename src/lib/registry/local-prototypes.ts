@@ -9,7 +9,6 @@ import { promisify } from "node:util";
 
 import { DESIGN_QA, PROTOTYPES } from "@/lib/paths.mjs";
 import { workingCopiesOn } from "@/lib/local";
-import { fromEarlierDay } from "@/lib/dev-server-care";
 import { STUDIO_PORT, TERMINAL_PORT } from "@/lib/ports.mjs";
 
 import { forgetRegistry } from "./registry-cache";
@@ -103,17 +102,10 @@ export function forgetServers() {
 }
 
 /**
- * Dev servers are kept for the day. One this studio started (it leaves its process group and the time in `.studio/server.json`) is stopped once the day it was started on is over, unless something is
- * using it: a page
- * that has the prototype open says so every half minute (`touchDevServer`), and a terminal session in its folder counts as using it. At most MOST_RUNNING of them run at once: starting
- * another stops the one unused longest. A server somebody started in their own terminal is never stopped from here, only by a press of Stop.
+ * A dev server runs until Stop is pressed: nothing here stops one for being unused or to make room for another. One this studio started leaves its
+ * process group in `.studio/server.json`, which is what lets Stop end it with Next's workers; a server somebody started in their own terminal is never stopped from here.
  */
-/** A page that has said so this recently, or a session in the folder, is using it. */
-const IN_USE_MS = 2 * 60_000;
-const use = ((globalThis as { __devServerUse?: { touched: Map<string, number>; boot: number; sweeping: boolean } }).__devServerUse ??= { touched: new Map(), boot: Date.now(), sweeping: false });
 const markerFile = (slug: string) => join(ROOT, slug, ".studio", "server.json");
-// After the studio itself restarts nothing is known of who was using what, so every server gets a whole idle time from then.
-const lastUsed = (slug: string) => use.touched.get(slug) ?? use.boot;
 
 async function pgidOf(pid: number) {
   const { stdout } = await run("ps", ["-o", "pgid=", "-p", String(pid)]).catch(() => ({ stdout: "" }));
@@ -124,38 +116,6 @@ async function pgidOf(pid: number) {
 async function ownGroup(slug: string, pid: number) {
   const marker = JSON.parse((await readFile(markerFile(slug), "utf8").catch(() => "{}")) || "{}") as { pgid?: number };
   return marker.pgid && (await pgidOf(pid)) === marker.pgid ? marker.pgid : null;
-}
-
-/** The prototypes with a Claude session in their folder: stopping a server under one would pull the floor from work in progress. Best effort: the helper may not be running. */
-async function withTerminal() {
-  const list = await fetch(`http://127.0.0.1:${TERMINAL_PORT}/sessions`, { headers: { Origin: `http://localhost:${STUDIO_PORT}` }, signal: AbortSignal.timeout(2000) })
-    .then((response) => response.json() as Promise<string[]>)
-    .catch(() => [] as string[]);
-  return new Set(list);
-}
-
-/** Whether this studio started the server on an earlier day than today. */
-async function startedBeforeToday(slug: string, pid: number) {
-  if ((await ownGroup(slug, pid)) === null) return false;
-  const marker = JSON.parse((await readFile(markerFile(slug), "utf8").catch(() => "{}")) || "{}") as { at?: number };
-  return !!marker.at && fromEarlierDay(marker.at, Date.now());
-}
-
-async function sweep() {
-  const [servers, terminals] = await Promise.all([lookup(), withTerminal()]);
-  for (const [slug, server] of servers) {
-    if (slug.startsWith(QA_PREFIX)) continue;
-    if (terminals.has(slug)) use.touched.set(slug, Date.now());
-    else if (Date.now() - lastUsed(slug) >= IN_USE_MS && (await startedBeforeToday(slug, server.pid))) await stopDevServer(slug);
-  }
-}
-
-/** A page has this prototype open: its server is in use. The first one starts the minute-by-minute look for servers that are not. */
-export function touchDevServer(slug: string) {
-  use.touched.set(slug, Date.now());
-  if (use.sweeping || !workingCopiesOn()) return;
-  use.sweeping = true;
-  setInterval(() => void sweep().catch(() => {}), 60_000).unref();
 }
 
 /** Which prototypes have a dev server running, and on which port. */
@@ -185,7 +145,6 @@ export async function stopDevServer(slug: string) {
     end("SIGKILL");
     await waitFor(slug, false, 5);
   }
-  use.touched.delete(slug);
   lookups.seen = null;
   forgetRegistry();
   return true;
@@ -218,7 +177,6 @@ export async function startDevServer(slug: string): Promise<{ ok: true } | { ok:
     return { ok: true };
   }
   await mkdir(join(folder, ".studio"), { recursive: true });
-  touchDevServer(slug);
   const log = openSync(join(folder, ".studio", "dev.log"), "a");
   const failed = await new Promise<string | null>((resolve) => {
     // Not the studio's own environment as it is: it carries the studio's port (`PORT`), which the prototype would try to take, and Next's private settings.
