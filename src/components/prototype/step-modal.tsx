@@ -28,7 +28,7 @@ type Event = { at: string; lead: string; detail?: string; done?: boolean };
  * A single step of a prototype's process, on its own: where it stands, who it is with, what happened and when, and the ways to change it: edit what was
  * said, put it away or take it back, or take it out. Taking it out can't be undone, so it asks once more.
  */
-export function StepModal({ slug, target, onClose, onChanged, onReadWords }: { slug: string; target: StepTarget; onClose: () => void; onChanged: () => void; onReadWords?: () => void }) {
+export function StepModal({ slug, target, onClose, onChanged, onReadWords, onUpdate }: { slug: string; target: StepTarget; onClose: () => void; onChanged: () => void; onReadWords?: () => void; /** A handoff: goes through what changed since it was made. */ onUpdate?: () => void }) {
   const [editing, setEditing] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -176,6 +176,11 @@ export function StepModal({ slug, target, onClose, onChanged, onReadWords }: { s
           <Button loading={busy && !editing && !confirming} onClick={() => void toggleClosed()}>
             {details.closed ? "Reopen" : target.kind === "step" ? "Mark done" : "Close"}
           </Button>
+          {target.kind === "step" && target.step.kind === "handoff" && onUpdate ? (
+            <Button variant="primary" onClick={onUpdate}>
+              Update changes
+            </Button>
+          ) : null}
           {target.kind === "copy" && target.request.waiting && onReadWords ? (
             <Button variant="primary" onClick={onReadWords}>
               Review {target.request.waiting} {target.request.waiting === 1 ? "line" : "lines"}
@@ -205,6 +210,7 @@ function describe(target: StepTarget) {
   if (target.kind === "step") {
     const step = target.step;
     events.push({ at: step.at, lead: "Added", detail: step.by, done: true });
+    for (const update of step.updates ?? []) events.push({ at: update.at, lead: "Updated", detail: update.by, done: true });
     if (step.closedAt) events.push({ at: step.closedAt, lead: "Done", done: true });
     status = step.closedAt ? { label: "Done", tone: "match" } : { label: "Open", tone: "existing" };
     return { title: step.name, by: step.by, at: step.at, meta: "", text: step.name, closed: !!step.closedAt, status, people, events };

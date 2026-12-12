@@ -752,6 +752,11 @@ export async function addStep(slug: string, kind: "handoff" | "other", name: str
   return attempt(() => processSteps.addStep(slug, kind, name, by), []);
 }
 
+/** Notes that a handoff was updated. */
+export async function updateHandoffStep(slug: string, id: string, by?: string) {
+  return attempt(() => processSteps.updateStep(slug, id, by), []);
+}
+
 /** Finishes a step, or takes that back. */
 export async function setStepClosed(slug: string, id: string, closed: boolean) {
   return attempt(() => processSteps.setStepClosed(slug, id, closed), []);

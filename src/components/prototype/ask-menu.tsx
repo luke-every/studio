@@ -14,7 +14,7 @@ import { DialogForm } from "@/components/ui/dialog-form";
 import { Stamp } from "@/components/ui/stamp";
 import { languageName } from "@/lib/languages";
 import type { ProcessStep } from "@/lib/process";
-import { addStep, listSteps, setStepClosed } from "@/lib/registry/actions";
+import { addStep, listSteps, setStepClosed, updateHandoffStep } from "@/lib/registry/actions";
 import { useUser } from "@/lib/use-user";
 import type { Prototype } from "@/lib/registry/types";
 import { dueLabel, pastDue } from "@/lib/reviews";
@@ -88,6 +88,8 @@ export function WorkflowProvider({ prototype, version, open, children }: { proto
   const [storyblok, setStoryblok] = useState(false);
   // Handoff to dev: the components of the version running here worked out and kept for the next push to take along, then the step marked in the trail once the designer confirms.
   const [preparing, setPreparing] = useState(false);
+  // A handoff already made, being updated: the step it is noted on.
+  const [updating, setUpdating] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [translating, setTranslating] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -199,10 +201,28 @@ export function WorkflowProvider({ prototype, version, open, children }: { proto
       {dialog === "review" ? createPortal(<RequestReviewDialog prototype={prototype} version={version} onDone={() => undefined} onClose={() => setDialog(null)} />, document.body) : null}
       {translating ? createPortal(<SendCopyDialog slug={prototype.slug} name={prototype.name} translations onDone={() => undefined} onClose={() => setTranslating(false)} />, document.body) : null}
       {dialog === "copy" ? createPortal(<SendCopyDialog slug={prototype.slug} name={prototype.name} onDone={() => undefined} onClose={() => setDialog(null)} />, document.body) : null}
-      {preparing ? createPortal(<PrepareModal slug={prototype.slug} version={version === "" ? null : version} base={prototype.versions.find((one) => one.live)?.liveUrl} onConfirm={async () => { await add("handoff", "Handoff to dev"); setPreparing(false); }} onClose={() => setPreparing(false)} />, document.body) : null}
+      {preparing || updating ? createPortal(
+        <PrepareModal
+          slug={prototype.slug}
+          version={version === "" ? null : version}
+          base={prototype.versions.find((one) => one.live)?.liveUrl}
+          update={!!updating}
+          onConfirm={async (variants) => {
+            await fetch(`/api/components?slug=${encodeURIComponent(prototype.slug)}&save&by=${encodeURIComponent(me ?? "")}${variants.length ? `&only=${encodeURIComponent(variants.join(","))}` : ""}`, { method: "POST" });
+            if (updating) {
+              await updateHandoffStep(prototype.slug, updating, me ?? undefined);
+              await loadSteps();
+            } else await add("handoff", "Handoff to dev");
+            setPreparing(false);
+            setUpdating(null);
+          }}
+          onClose={() => (setPreparing(false), setUpdating(null))}
+        />,
+        document.body,
+      ) : null}
       {storyblok ? createPortal(<StoryblokDialog slug={prototype.slug} onClose={() => setStoryblok(false)} />, document.body) : null}
       {reading ? createPortal(<CopyReviewModal slug={prototype.slug} version={reading.version} languages={reading.languages} onClose={() => setReading(null)} />, document.body) : null}
-      {focusedTarget ? createPortal(<StepModal key={`${focusedTarget.kind}:${focused?.id}`} slug={prototype.slug} target={focusedTarget} onClose={() => setFocused(null)} onChanged={() => void Promise.all([reloadReviews(), reloadCopies(), loadSteps()])} onReadWords={focusedTarget.kind === "copy" ? () => (setFocused(null), setReading({ version: focusedTarget.request.version, languages: focusedTarget.request.languages ?? [] })) : undefined} />, document.body) : null}
+      {focusedTarget ? createPortal(<StepModal key={`${focusedTarget.kind}:${focused?.id}`} slug={prototype.slug} target={focusedTarget} onClose={() => setFocused(null)} onChanged={() => void Promise.all([reloadReviews(), reloadCopies(), loadSteps()])} onUpdate={focusedTarget.kind === "step" && focusedTarget.step.kind === "handoff" ? () => (setFocused(null), setUpdating(focusedTarget.step.id)) : undefined} onReadWords={focusedTarget.kind === "copy" ? () => (setFocused(null), setReading({ version: focusedTarget.request.version, languages: focusedTarget.request.languages ?? [] })) : undefined} />, document.body) : null}
     </Flow.Provider>
   );
 }

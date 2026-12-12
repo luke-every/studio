@@ -41,6 +41,17 @@ export async function setStepClosed(slug: string, id: string, closed: boolean) {
   });
 }
 
+/** Notes that a handoff was updated: the date and who did it. */
+export async function updateStep(slug: string, id: string, by?: string) {
+  if (!isStoreConfigured()) throw new Error("No content repository is connected, so nothing can be saved.");
+  await updateStoreFile(pathFor(slug), (text) => {
+    const all = text ? stepsFileSchema.parse(JSON.parse(text)) : [];
+    if (!all.some((item) => item.id === id)) throw new Error("That step isn't here any more.");
+    const update = { at: new Date().toISOString(), by: named(by).name };
+    return { content: JSON.stringify(all.map((item) => (item.id === id ? { ...item, updates: [...(item.updates ?? []), update] } : item))), message: `Process of ${slug}: updated the handoff` };
+  });
+}
+
 /** Renames a step. */
 export async function renameStep(slug: string, id: string, name: string) {
   if (!isStoreConfigured()) throw new Error("No content repository is connected, so nothing can be saved.");

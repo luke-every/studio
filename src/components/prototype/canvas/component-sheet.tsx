@@ -169,6 +169,25 @@ export function ComponentPlayground({ component, slug, base, built = false, onLo
           </div>
         </div>
         <div className="flex w-80 shrink-0 flex-col gap-6 overflow-y-auto border-l border-border p-4">
+          {component.since?.status === "changed" ? (
+            <Section title={`Changed since the handoff · +${component.since.lines.filter((line) => line.kind === "add").length} −${component.since.lines.filter((line) => line.kind === "del").length}`}>
+              <div className="overflow-x-auto rounded-[var(--r-control)] border border-border bg-surface-inset py-1 text-11 leading-4">
+                {component.since.lines.map((line, index) =>
+                  line.kind === "gap" ? (
+                    <p key={index} className="px-2 text-foreground-subtle">…</p>
+                  ) : (
+                    <p
+                      key={index}
+                      className={`whitespace-pre px-2 ${line.kind === "add" ? "bg-[color-mix(in_srgb,var(--success)_16%,transparent)] text-foreground" : line.kind === "del" ? "bg-[color-mix(in_srgb,var(--destructive)_14%,transparent)] text-foreground-muted" : "text-foreground-subtle"}`}
+                    >
+                      {line.kind === "add" ? "+ " : line.kind === "del" ? "− " : "  "}
+                      {line.text || " "}
+                    </p>
+                  ),
+                )}
+              </div>
+            </Section>
+          ) : null}
           {props.length ? (
             <Section title="Props">
               <div className="flex flex-col gap-3">

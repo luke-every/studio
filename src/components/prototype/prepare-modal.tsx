@@ -22,7 +22,7 @@ const rowClass = "flex h-10 cursor-default items-center gap-3 rounded-[var(--r-c
  * folder. The designer then goes through the components one at a time, each drawn alone as a developer will see it (breakpoints, props, states), and confirms at the last. A push takes what it made along
  * when it is there, and does nothing about it when it isn't.
  */
-export function PrepareModal({ slug, version, base, onClose, onConfirm }: { slug: string; /** The pushed version it was opened from, null on Live. */ version: string | null; /** The address of the prototype's dev server, when it is running: what draws each component. */ base?: string; onClose: () => void; /** The designer confirmed what was read: the step is marked. */ onConfirm: () => Promise<void> }) {
+export function PrepareModal({ slug, version, base, update = false, onClose, onConfirm }: { slug: string; /** The pushed version it was opened from, null on Live. */ version: string | null; /** The address of the prototype's dev server, when it is running: what draws each component. */ base?: string; onClose: () => void; /** The designer confirmed what was read: the step is marked. */ onConfirm: (variants: string[]) => Promise<void>; /** A handoff was made before: only what is new or changed since is gone through, with the change shown. */ update?: boolean }) {
   const router = useRouter();
   const { notify } = useStudioActions();
   const [at, setAt] = useState(0);
@@ -45,7 +45,7 @@ export function PrepareModal({ slug, version, base, onClose, onConfirm }: { slug
   const ask = useCallback((only: string[]) => {
     setStarted(true);
     variants.current = only;
-    fetch(`/api/components?slug=${encodeURIComponent(slug)}&prepare${only.length ? `&only=${encodeURIComponent(only.join(","))}` : ""}`, { method: "POST" })
+    fetch(`/api/components?slug=${encodeURIComponent(slug)}&prepare${update ? "&since=1" : ""}${only.length ? `&only=${encodeURIComponent(only.join(","))}` : ""}`, { method: "POST" })
       .then((response) => response.json())
       .then(async (body: { ok?: boolean; error?: string; components?: Done }) => {
         if (!(body.ok && body.components)) return setProblem(body.error ?? "It didn't work. Try again.");
@@ -54,7 +54,7 @@ export function PrepareModal({ slug, version, base, onClose, onConfirm }: { slug
         if (found?.ok && found.value.findings.length) setCleaning(true);
       })
       .catch(() => setProblem("The studio didn't answer. Try again."));
-  }, [slug]);
+  }, [slug, update]);
   // The prototype's server compiles the stage on its first request, which is the slow part: ask for it as soon as the dialog opens, behind the first step.
   useEffect(() => {
     if (!base) return;
@@ -72,8 +72,15 @@ export function PrepareModal({ slug, version, base, onClose, onConfirm }: { slug
     ask(variants.current);
   };
 
-  // Which variants there are is asked first; with none to choose between it goes straight on.
+  // Which variants there are is asked first; with none to choose between it goes straight on. An update goes on with the ones the handoff was made for.
   useEffect(() => {
+    if (update) {
+      fetch(`/api/components?slug=${encodeURIComponent(slug)}&handoff`)
+        .then((response) => response.json())
+        .then((body: { handoff?: { variants: string[] } | null }) => ask(body.handoff?.variants ?? []))
+        .catch(() => setProblem("The studio didn't answer. Try again."));
+      return;
+    }
     fetch(`/api/components?slug=${encodeURIComponent(slug)}&variants`)
       .then((response) => response.json())
       .then((body: { variants?: VariantOption[] }) => {
@@ -83,7 +90,7 @@ export function PrepareModal({ slug, version, base, onClose, onConfirm }: { slug
         if (!list.length) ask([]);
       })
       .catch(() => setProblem("The studio didn't answer. Try again."));
-  }, [slug, ask]);
+  }, [slug, ask, update]);
   useEffect(() => {
     if (!done || loaded >= done.changed.length - 1) return undefined;
     const timer = window.setTimeout(() => setLoaded((now) => now + 1), 10_000);
@@ -97,11 +104,13 @@ export function PrepareModal({ slug, version, base, onClose, onConfirm }: { slug
   const notes = [
     done && version ? `Read from the version running on this machine, not ${version}.` : "",
     done?.scope && !done.scope.resolved ? "Couldn't tell which components belong to which variant, so all of them are listed." : "",
+    update && done && !done.since ? "This handoff was made before changes were kept, so everything is listed." : "",
+    done?.since ? `${done.since.unchanged} unchanged since the handoff${done.since.gone.length ? ` · no longer changed: ${done.since.gone.join(", ")}` : ""}` : "",
     done?.scope?.left.length ? `Left out, only in the other variants: ${done.scope.left.join(", ")}` : "",
   ].filter(Boolean);
   const confirm = () => {
     setConfirming(true);
-    onConfirm().finally(() => setConfirming(false));
+    onConfirm(variants.current).finally(() => setConfirming(false));
   };
   const retry = () => {
     setProblem(null);
@@ -113,11 +122,11 @@ export function PrepareModal({ slug, version, base, onClose, onConfirm }: { slug
   const toggle = (value: string) => setChosen((now) => (now.includes(value) ? now.filter((one) => one !== value) : [...now, value]));
 
   return (
-    <MotionModal open onClose={onClose} label="Handoff to dev" className={`!flex !flex-col !overflow-hidden !p-0 ${reviewing ? "!h-[44rem] !max-w-[64rem]" : cleaning ? "!h-[44rem] !max-w-[38rem]" : "!h-[28rem] !max-w-[28rem]"}`}>
+    <MotionModal open onClose={onClose} label={update ? "Update handoff" : "Handoff to dev"} className={`!flex !flex-col !overflow-hidden !p-0 ${reviewing ? "!h-[44rem] !max-w-[64rem]" : cleaning ? "!h-[44rem] !max-w-[38rem]" : "!h-[28rem] !max-w-[28rem]"}`}>
       <header className="flex h-14 shrink-0 items-center justify-between border-b border-border pl-6 pr-3">
         <h2 className="flex items-center gap-2 text-14 font-medium text-foreground">
-          {one ? one.label ?? one.name : cleaning ? "Cleanup" : "Handoff to dev"}
-          {one ? <span className="rounded-[var(--r-sm)] border border-border px-1 text-11 font-normal text-foreground-subtle">{one.status === "new" ? "New" : "Extended"}</span> : null}
+          {one ? one.label ?? one.name : cleaning ? "Cleanup" : update ? "Update handoff" : "Handoff to dev"}
+          {one ? <span className="rounded-[var(--r-sm)] border border-border px-1 text-11 font-normal text-foreground-subtle">{one.since ? (one.since.status === "new" ? "New since handoff" : "Changed since handoff") : one.status === "new" ? "New" : "Extended"}</span> : null}
         </h2>
         <div className="flex items-center gap-2">
           {reviewing ? <span className="text-12 text-foreground-subtle">{at + 1} of {done.changed.length}</span> : null}
@@ -183,7 +192,7 @@ export function PrepareModal({ slug, version, base, onClose, onConfirm }: { slug
               </span>
             </span>
           ) : (
-            <p className="text-12 text-foreground-muted">No new or extended components.</p>
+            <p className="text-12 text-foreground-muted">{update && done.since ? `Nothing has changed since ${new Date(done.since.at).toLocaleDateString(undefined, { day: "numeric", month: "short" })}.` : "No new or extended components."}</p>
           )}
           {!reviewing ? notes.map((note) => <p key={note} className="text-12 text-foreground-subtle">{note}</p>) : null}
         </div>
@@ -193,8 +202,10 @@ export function PrepareModal({ slug, version, base, onClose, onConfirm }: { slug
           <p title={notes.join(" ")} className="min-w-0 truncate text-11 text-foreground-subtle">{reviewing ? notes[0] : ""}</p>
           <div className="flex shrink-0 items-center gap-2">
             {reviewing && at > 0 ? <Button variant="secondary" onClick={() => setAt(at - 1)}>Back</Button> : null}
-            {last ? (
-              <Button variant="primary" loading={confirming} onClick={confirm}>Confirm handoff</Button>
+            {!reviewing && update ? (
+              <Button variant="primary" onClick={onClose}>Close</Button>
+            ) : last ? (
+              <Button variant="primary" loading={confirming} onClick={confirm}>{update ? "Confirm update" : "Confirm handoff"}</Button>
             ) : (
               <Button variant="primary" onClick={() => setAt(at + 1)}>Next</Button>
             )}

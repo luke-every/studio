@@ -182,3 +182,38 @@ export function usageOf(source: string, name: string): Usage[] {
   });
   return found;
 }
+
+/** One line of a comparison between two versions of a file: added, removed, or kept for context; a gap stands for lines left out between changes. */
+export type DiffLine = { kind: "add" | "del" | "same" | "gap"; text: string; /** The line's number in the newer file. */ line?: number };
+
+/** The lines that differ between two texts, each change with a little around it. Too long to compare line by line, it says so in one gap. */
+export function lineDiff(before: string, after: string, context = 2): DiffLine[] {
+  const a = before.split("\n");
+  const b = after.split("\n");
+  if (a.length > 1500 || b.length > 1500) return [{ kind: "gap", text: "Too long to compare line by line" }];
+  const longest: number[][] = Array.from({ length: a.length + 1 }, () => new Array<number>(b.length + 1).fill(0));
+  for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--) longest[i][j] = a[i] === b[j] ? longest[i + 1][j + 1] + 1 : Math.max(longest[i + 1][j], longest[i][j + 1]);
+  const all: DiffLine[] = [];
+  let i = 0;
+  let j = 0;
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) all.push({ kind: "same", text: a[i++], line: ++j });
+    else if (longest[i + 1][j] >= longest[i][j + 1]) all.push({ kind: "del", text: a[i++] });
+    else all.push({ kind: "add", text: b[j], line: ++j });
+  }
+  while (i < a.length) all.push({ kind: "del", text: a[i++] });
+  while (j < b.length) all.push({ kind: "add", text: b[j], line: ++j });
+  const near = all.map((one, at) => one.kind !== "same" || all.slice(Math.max(0, at - context), at + context + 1).some((other) => other.kind !== "same"));
+  const out: DiffLine[] = [];
+  let skipped = false;
+  all.forEach((one, at) => {
+    if (!near[at]) {
+      skipped = true;
+      return;
+    }
+    if (skipped && out.length) out.push({ kind: "gap", text: "" });
+    skipped = false;
+    out.push(one);
+  });
+  return out;
+}

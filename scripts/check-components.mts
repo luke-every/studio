@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 
 import { pickToStop } from "../src/lib/dev-server-care.ts";
 import { splitByVariants, variantUses } from "../src/lib/variant-scope.ts";
-import { diffIsEmpty, diffProps, offSystemOf, sameCode, statesOf, stringsOf, traitsOf, usageOf, usesOf } from "../src/lib/component-analysis.ts";
+import { diffIsEmpty, diffProps, offSystemOf, sameCode, statesOf, stringsOf, traitsOf, usageOf, usesOf, lineDiff } from "../src/lib/component-analysis.ts";
 
 const badge = `
 import { Icon } from "@/components/shared/Icon";
@@ -150,3 +150,13 @@ function Other({ x }: { x: string }) {
   assert.equal(pickToStop(own, new Set(["a", "b", "c"]), 3), undefined);
   console.log("making room: ok");
 }
+
+// A comparison keeps each change with a little around it, and leaves a gap between far apart ones.
+const lineBefore = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"].join("\n");
+const lineAfter = ["a", "b", "X", "d", "e", "f", "g", "h", "i", "j", "k"].join("\n");
+const changes = lineDiff(lineBefore, lineAfter, 1);
+assert.deepEqual(changes.filter((one) => one.kind === "del").map((one) => one.text), ["c"]);
+assert.deepEqual(changes.filter((one) => one.kind === "add").map((one) => one.text), ["X", "k"]);
+assert.ok(changes.some((one) => one.kind === "gap"), "far apart changes have a gap between them");
+assert.equal(lineDiff("same", "same").length, 0, "nothing changed, nothing shown");
+console.log("since: ok");

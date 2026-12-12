@@ -4,7 +4,7 @@ import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { basename, dirname, join, relative } from "node:path";
 
-import { diffProps, offSystemOf, sameCode, statesOf, stringsOf, traitsOf, usageOf, usesOf, type ComponentState, type OffSystem, type PropsDiff, type Strings, type Usage } from "@/lib/component-analysis";
+import { diffProps, lineDiff, offSystemOf, sameCode, statesOf, stringsOf, traitsOf, usageOf, usesOf, type ComponentState, type DiffLine, type OffSystem, type PropsDiff, type Strings, type Usage } from "@/lib/component-analysis";
 import { propsOf, type PropSpec } from "@/lib/design-system/props";
 import { variantControl, controlsSchema } from "@/lib/controls";
 import { CONVENTIONS } from "@/lib/paths.mjs";
@@ -41,6 +41,8 @@ export type ComponentRecord = {
   uses: string[];
   /** Where it is drawn: each file and line, and the element it comes after there. */
   usedIn?: (Usage & { file: string })[];
+  /** Against the last handoff: new since, or changed (with the lines that differ). */
+  since?: { status: "new" | "changed"; lines: DiffLine[] };
   /** The words it puts in front of people: written in it, and read from the copy files (with the line in each language that has it). */
   strings?: { words: string[]; copy: CopyLine[] };
   /** Colours that are not tokens and sizes that are not on the scale. */
@@ -51,7 +53,50 @@ export type ComponentRecord = {
 export type UsedComponent = { name: string; /** Production's file, from production's folder. */ file: string };
 /** What a handoff was limited to: the variants chosen, and the components left out because only the others draw them. `resolved` is false when the switching file's branches could not be told apart, so nothing was left out. */
 export type Scope = { chosen: string[]; resolved: boolean; left: string[] };
-export type Components = { changed: ComponentRecord[]; used: UsedComponent[]; scope?: Scope };
+/** Against the last handoff: how many components are as they were, and which it covered that no longer change anything. */
+export type Since = { at: string; by: string; unchanged: number; gone: string[] };
+export type Components = { changed: ComponentRecord[]; used: UsedComponent[]; scope?: Scope; since?: Since };
+
+/** What a handoff covered, kept in the prototype's folder: each component's file as it was, so a later update can say what changed in it. */
+export type Handoff = { at: string; by: string; variants: string[]; components: Record<string, { file: string; source: string }> };
+const handoffFile = (slug: string) => join(workingFolder(slug), ".studio", "handoff.json");
+
+export async function readHandoff(slug: string): Promise<Handoff | null> {
+  try {
+    return JSON.parse(await readFile(handoffFile(slug), "utf8")) as Handoff;
+  } catch {
+    return null;
+  }
+}
+
+/** Keeps the components as they are now as what has been handed off. */
+export async function saveHandoff(slug: string, by: string, variants: string[]) {
+  const folder = workingFolder(slug);
+  const whole = await componentsOf(slug, variants.length ? variants : undefined);
+  const components = Object.fromEntries(await Promise.all(whole.changed.map(async (one) => [one.name, { file: one.file, source: await text(join(folder, one.file)) }] as const)));
+  const next: Handoff = { at: new Date().toISOString(), by, variants, components };
+  await mkdir(dirname(handoffFile(slug)), { recursive: true });
+  await writeFile(handoffFile(slug), JSON.stringify(next));
+  return next;
+}
+
+/** Only what is new or changed since the last handoff, each changed one with its lines compared; the rest is counted. Without a handoff, everything. */
+export async function sinceHandoff(slug: string, whole: Components): Promise<Components> {
+  const last = await readHandoff(slug);
+  if (!last) return whole;
+  const folder = workingFolder(slug);
+  const changed: ComponentRecord[] = [];
+  let unchanged = 0;
+  for (const one of whole.changed) {
+    const was = last.components[one.name];
+    const source = await text(join(folder, one.file));
+    if (!was) changed.push({ ...one, since: { status: "new", lines: [] } });
+    else if (was.source === source) unchanged++;
+    else changed.push({ ...one, since: { status: "changed", lines: lineDiff(was.source, source) } });
+  }
+  const now = new Set(whole.changed.map((one) => one.name));
+  return { ...whole, changed, since: { at: last.at, by: last.by, unchanged, gone: Object.keys(last.components).filter((name) => !now.has(name)).sort() } };
+}
 /** The prototype's variants, from its control marked as such. */
 export type VariantOption = { value: string; label: string };
 

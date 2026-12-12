@@ -12,6 +12,8 @@ export const stepSchema = z.object({
   by: z.string().min(1),
   at: z.string(),
   closedAt: z.string().optional(),
+  /** A handoff updated after it was made: each time, and by whom. */
+  updates: z.array(z.object({ at: z.string(), by: z.string() })).max(200).optional(),
 });
 export const stepsFileSchema = z.array(stepSchema).max(200);
 export type ProcessStep = z.infer<typeof stepSchema>;
