@@ -55,6 +55,13 @@ export function PrepareModal({ slug, version, base, onClose, onConfirm }: { slug
       })
       .catch(() => setProblem("The studio didn't answer. Try again."));
   }, [slug]);
+  // The prototype's server compiles the stage on its first request, which is the slow part: ask for it as soon as the dialog opens, behind the first step.
+  useEffect(() => {
+    if (!base) return;
+    fetch(`/api/components?slug=${encodeURIComponent(slug)}`, { method: "POST" })
+      .then(() => fetch(`${base.replace(/\/$/, "")}/studio-stage?warm=1`, { mode: "no-cors" }))
+      .catch(() => undefined);
+  }, [base, slug]);
   // Cleanup wrote into the files, so what was read of them is read again before the walk-through.
   const afterCleanup = () => {
     cleaned.current = true;
@@ -121,10 +128,10 @@ export function PrepareModal({ slug, version, base, onClose, onConfirm }: { slug
       </header>
       {/* The previews load as soon as the components are known (while cleanup is open, if it is), one after another, and stay up: Back and Next show one that is already drawn. */}
       {done && base && done.changed.length ? (
-        <div className={reviewing ? "flex min-h-0 flex-1" : "hidden"}>
+        <div className={reviewing ? "relative flex min-h-0 flex-1" : "pointer-events-none invisible fixed left-0 top-0 -z-10 h-[40rem] w-[60rem]"} aria-hidden={!reviewing}>
           {done.changed.map((changed, index) =>
             index <= loaded || index === at ? (
-              <div key={changed.name} className={index === at ? "flex min-h-0 flex-1" : "hidden"}>
+              <div key={changed.name} className={index === at ? "flex min-h-0 flex-1" : "pointer-events-none invisible absolute inset-0 flex"}>
                 <ComponentPlayground
                   component={changed}
                   slug={slug}

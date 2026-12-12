@@ -584,34 +584,42 @@ function FromPage({ name, seed, over }: { name: string; seed: Record<string, unk
 // A component that keeps itself out of sight until something happens (a bar that slides up after a scroll, a modal that fades in when it is opened) is drawn as it looks once shown, so
 // it can be looked at: what is moved away by its own size is put back, and what is faded or hidden inside a fixed layer is made visible. A component that is open by a prop is drawn open.
 const OPENERS = /^(open|isOpen|opened|isOpened|visible|isVisible|show|shown|showing|expanded|isExpanded)$/;
-const away = (value: string, size: number) =>
+// Moved away by its own size, or (when it is set to ease between two places, which is what a hidden state does) by a good part of it. Only inside a fixed layer: a bar, a modal, a drawer.
+const away = (value: string, size: number, eased: boolean) =>
   value
     .split(" ")
     .filter((part) => part && part !== "none")
-    .some((part) => (part.endsWith("%") ? Math.abs(parseFloat(part)) >= 99 : part.endsWith("px") ? size > 0 && Math.abs(parseFloat(part)) >= size - 1 : false));
+    .some((part) => {
+      const amount = Math.abs(parseFloat(part));
+      if (part.endsWith("%")) return amount >= 99 || (eased && amount >= 25);
+      return part.endsWith("px") && size > 0 && (amount >= size - 1 || (eased && amount >= 16));
+    });
 function revealHidden() {
   const fixedAbove = (from: Element) => {
     for (let at: Element | null = from; at && at !== document.documentElement; at = at.parentElement) if (getComputedStyle(at).position === "fixed") return true;
     return false;
   };
   for (const element of Array.from(document.body.querySelectorAll<HTMLElement>("*"))) {
+    if (!fixedAbove(element)) continue;
     const style = getComputedStyle(element);
+    const eased = style.transitionDuration.split(",").some((one) => parseFloat(one) > 0) && /transform|translate|all/.test(style.transitionProperty);
     const wide = element.offsetWidth;
     const tall = element.offsetHeight;
     const [across = "", down = ""] = style.translate && style.translate !== "none" ? style.translate.split(" ") : [];
     let changed = false;
-    if ((across && away(across, wide)) || (down && away(down, tall))) {
+    if ((across && away(across, wide, eased)) || (down && away(down, tall, eased))) {
       element.style.setProperty("translate", "none");
       changed = true;
     }
     if (style.transform !== "none") {
       const matrix = new DOMMatrixReadOnly(style.transform);
-      if ((wide && Math.abs(matrix.m41) >= wide - 1 && Math.abs(matrix.m41) > 4) || (tall && Math.abs(matrix.m42) >= tall - 1 && Math.abs(matrix.m42) > 4)) {
+      const slide = (move: number, size: number) => Math.abs(move) > 4 && size > 0 && (Math.abs(move) >= size - 1 || (eased && Math.abs(move) >= 16));
+      if (slide(matrix.m41, wide) || slide(matrix.m42, tall)) {
         element.style.setProperty("transform", "none");
         changed = true;
       }
     }
-    if ((style.opacity === "0" || style.visibility === "hidden") && fixedAbove(element)) {
+    if (style.opacity === "0" || style.visibility === "hidden") {
       element.style.setProperty(style.opacity === "0" ? "opacity" : "visibility", style.opacity === "0" ? "1" : "visible");
       changed = true;
     }
