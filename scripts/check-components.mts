@@ -1,6 +1,7 @@
 // Checks what is told about a component from its source alone: `npx tsx scripts/check-components.mts`.
 import assert from "node:assert/strict";
 
+import { splitByVariants, variantUses } from "../src/lib/variant-scope.ts";
 import { diffIsEmpty, diffProps, offSystemOf, sameCode, statesOf, stringsOf, traitsOf, usageOf, usesOf } from "../src/lib/component-analysis.ts";
 
 const badge = `
@@ -97,4 +98,44 @@ export function Page() {
 }`;
   assert.deepEqual(usageOf(page, "Guarantee"), [{ line: 6, after: "PricingSummary" }, { line: 8 }]);
   console.log("usage: ok");
+}
+
+// Which components a switching file draws for which variant.
+{
+  const switcher = `
+import { useControl } from "@/lib/studio-controls";
+export function Switch() {
+  const variant = useControl("variant");
+  const wide = variant === "b";
+  if (variant === "pdp") return <Pdp />;
+  return (
+    <main>
+      <Header />
+      {variant === "b" ? <Swipe /> : <Stacked />}
+      {wide && <Nav />}
+      {variant !== "a" && <Extra />}
+    </main>
+  );
+}
+function Other({ x }: { x: string }) {
+  switch (variant) {
+    case "a": return <OnlyA />;
+    case "b":
+    case "pdp": return <BorPdp />;
+    default: return <Never />;
+  }
+}`;
+  const uses = await variantUses(switcher, "variant", ["a", "b", "pdp"]);
+  const by = Object.fromEntries((uses ?? []).map((one) => [one.name, one.only]));
+  assert.deepEqual(by.Pdp, ["pdp"]);
+  assert.deepEqual(by.Header, ["a", "b"]);
+  assert.deepEqual(by.Swipe, ["b"]);
+  assert.deepEqual(by.Stacked, ["a"]);
+  assert.deepEqual(by.Nav, ["b"]);
+  assert.deepEqual(by.Extra, ["b"]);
+  const split = splitByVariants(uses ?? [], ["b"]);
+  assert.deepEqual([...split.keep].sort(), ["BorPdp", "Extra", "Header", "Nav", "Swipe"]);
+  assert.deepEqual([...split.leave].sort(), ["Never", "OnlyA", "Pdp", "Stacked"]);
+  assert.equal(await variantUses(`export const A = () => <B />;`, "variant", ["a", "b"]), null);
+  console.log("variants: ok");
 }

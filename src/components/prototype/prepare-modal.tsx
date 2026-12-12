@@ -5,9 +5,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { MotionModal } from "@/components/motion";
 import { CloseIcon } from "@/components/shell/nav-icons";
 import { Button, IconButton } from "@/components/ui/button";
-import type { ComponentRecord, Components } from "@/lib/registry/components";
+import type { ComponentRecord, Components, VariantOption } from "@/lib/registry/components";
 
 type Done = Components & { at: string };
+
+const rowClass = "flex h-10 cursor-default items-center gap-3 rounded-[var(--r-control)] px-3 text-14 text-foreground hover:bg-surface-inset";
 
 /** What was found about a component, in a few words: where it is used, its words, and what is off the system. */
 function facts(one: ComponentRecord) {
@@ -34,22 +36,39 @@ export function PrepareModal({ slug, onClose, onDone }: { slug: string; onClose:
     finished.current = onDone;
   });
 
-  const ask = useCallback(() => {
-    fetch(`/api/components?slug=${encodeURIComponent(slug)}&prepare`, { method: "POST" })
+  // The variants it can be limited to, and which are chosen: null while asking, none when the prototype has no variants (it goes straight on).
+  const [options, setOptions] = useState<VariantOption[] | null>(null);
+  const [chosen, setChosen] = useState<string[]>([]);
+  const [started, setStarted] = useState(false);
+
+  const ask = useCallback((only: string[]) => {
+    setStarted(true);
+    fetch(`/api/components?slug=${encodeURIComponent(slug)}&prepare${only.length ? `&only=${encodeURIComponent(only.join(","))}` : ""}`, { method: "POST" })
       .then((response) => response.json())
       .then((body: { ok?: boolean; error?: string; components?: Done }) => (body.ok && body.components ? (setDone(body.components), finished.current?.()) : setProblem(body.error ?? "It didn't work. Try again.")))
       .catch(() => setProblem("The studio didn't answer. Try again."));
   }, [slug]);
 
-  // Run once when it opens; a retry starts again from nothing.
+  // Which variants there are is asked first; with none to choose between it goes straight on.
   useEffect(() => {
-    ask();
-  }, [ask]);
+    fetch(`/api/components?slug=${encodeURIComponent(slug)}&variants`)
+      .then((response) => response.json())
+      .then((body: { variants?: VariantOption[] }) => {
+        const list = body.variants ?? [];
+        setOptions(list);
+        setChosen(list.map((one) => one.value));
+        if (!list.length) ask([]);
+      })
+      .catch(() => setProblem("The studio didn't answer. Try again."));
+  }, [slug, ask]);
   const retry = () => {
     setProblem(null);
     setDone(null);
-    ask();
+    setStarted(false);
+    if (options?.length) return;
+    ask([]);
   };
+  const toggle = (value: string) => setChosen((now) => (now.includes(value) ? now.filter((one) => one !== value) : [...now, value]));
 
   return (
     <MotionModal open onClose={onClose} label="Handoff to dev" className="!flex !h-[28rem] !max-w-[28rem] !flex-col !overflow-hidden !p-0">
@@ -64,6 +83,19 @@ export function PrepareModal({ slug, onClose, onDone }: { slug: string; onClose:
           <>
             <p role="alert" className="text-12 text-destructive">{problem}</p>
             <Button variant="secondary" onClick={retry} className="self-start">Try again</Button>
+          </>
+        ) : options?.length && !started ? (
+          <>
+            <p className="text-12 font-medium text-foreground">Which variants go to dev?</p>
+            <div role="group" aria-label="Variants" className="flex flex-col">
+              {options.map((one) => (
+                <label key={one.value} className={rowClass}>
+                  <input type="checkbox" checked={chosen.includes(one.value)} onChange={() => toggle(one.value)} className="size-4 accent-[var(--accent)]" />
+                  {one.label}
+                </label>
+              ))}
+            </div>
+            <Button variant="primary" disabled={!chosen.length} onClick={() => ask(chosen.length === options.length ? [] : chosen)} className="self-start">Continue</Button>
           </>
         ) : !done ? (
           <p role="status" className="text-12 text-foreground-muted">Reading components</p>
@@ -85,6 +117,8 @@ export function PrepareModal({ slug, onClose, onDone }: { slug: string; onClose:
         ) : (
           <p className="text-12 text-foreground-muted">No new or extended components.</p>
         )}
+        {done?.scope && !done.scope.resolved ? <p className="text-12 text-foreground-muted">Couldn&apos;t tell which components belong to which variant, so all of them are listed.</p> : null}
+        {done?.scope?.left.length ? <p className="text-12 text-foreground-subtle">Left out, only in the other variants: {done.scope.left.join(", ")}</p> : null}
       </div>
     </MotionModal>
   );

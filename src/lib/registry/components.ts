@@ -6,7 +6,9 @@ import { basename, dirname, join, relative } from "node:path";
 
 import { diffProps, offSystemOf, sameCode, statesOf, stringsOf, traitsOf, usageOf, usesOf, type ComponentState, type OffSystem, type PropsDiff, type Usage } from "@/lib/component-analysis";
 import { propsOf, type PropSpec } from "@/lib/design-system/props";
+import { variantControl, controlsSchema } from "@/lib/controls";
 import { CONVENTIONS } from "@/lib/paths.mjs";
+import { splitByVariants, variantUses, type VariantUse } from "@/lib/variant-scope";
 
 import { copyLines, type CopyLine } from "./copy-lines";
 import { files, walk } from "./design-system";
@@ -46,7 +48,23 @@ export type ComponentRecord = {
 
 /** A website component the prototype uses as it is: nothing of it was changed. */
 export type UsedComponent = { name: string; /** Production's file, from production's folder. */ file: string };
-export type Components = { changed: ComponentRecord[]; used: UsedComponent[] };
+/** What a handoff was limited to: the variants chosen, and the components left out because only the others draw them. `resolved` is false when the switching file's branches could not be told apart, so nothing was left out. */
+export type Scope = { chosen: string[]; resolved: boolean; left: string[] };
+export type Components = { changed: ComponentRecord[]; used: UsedComponent[]; scope?: Scope };
+/** The prototype's variants, from its control marked as such. */
+export type VariantOption = { value: string; label: string };
+
+/** The variants a prototype offers to hand off: none when it has no such control, or one option. */
+export async function variantsOf(slug: string): Promise<VariantOption[]> {
+  const control = await variantsControl(workingFolder(slug));
+  return control && control.options.length > 1 ? control.options.map((option) => ({ value: option.value, label: option.label })) : [];
+}
+
+async function variantsControl(folder: string) {
+  const parsed = controlsSchema.safeParse(JSON.parse((await readFile(join(folder, "public", "studio.json"), "utf8").catch(() => "{}")) || "{}"));
+  const control = parsed.success ? variantControl(parsed.data) : undefined;
+  return control && control.type === "choice" ? control : undefined;
+}
 
 const text = (path: string) => readFile(path, "utf8").catch(() => "");
 
@@ -94,7 +112,7 @@ async function madeHere(folder: string) {
   return byPath;
 }
 
-export async function componentsOf(slug: string): Promise<Components> {
+export async function componentsOf(slug: string, chosen?: string[]): Promise<Components> {
   const folder = workingFolder(slug);
   const [own, production, kept] = await Promise.all([ownFiles(folder), files(PRODUCTION), madeHere(folder)]);
   // Which files use which component, so a made one that nothing draws or uses is left out.
@@ -154,7 +172,38 @@ export async function componentsOf(slug: string): Promise<Components> {
     .filter((name) => !listed.has(name) && (production.has(name) || untouched.has(name)))
     .map((name) => ({ name, file: untouched.get(name) ?? relative(PRODUCTION, production.get(name) as string) }));
   const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
-  return { changed: out.sort(byName), used: used.sort(byName) };
+  const whole = { changed: out.sort(byName), used: used.sort(byName) };
+  const control = chosen?.length ? await variantsControl(folder) : undefined;
+  if (!chosen?.length || !control || chosen.length >= control.options.length) return whole;
+
+  // The switching file says what each variant draws; what only the others draw, with what only they use, is left out.
+  const uses: VariantUse[] = [];
+  const switchers = imports.filter((one) => new RegExp(`useControl\\(\\s*["']${control.id}["']`).test(one.code));
+  for (const one of switchers) uses.push(...((await variantUses(one.code, control.id, control.options.map((option) => option.value))) ?? []));
+  if (!uses.length) return { ...whole, scope: { chosen, resolved: false, left: [] } };
+  const { keep, leave } = splitByVariants(uses, chosen);
+  const switchFiles = new Set(switchers.map((one) => one.path));
+  const reach = async (seeds: Iterable<string>) => {
+    const seen = new Set<string>();
+    const queue = [...seeds];
+    for (let name = queue.pop(); name; name = queue.pop()) {
+      if (seen.has(name)) continue;
+      seen.add(name);
+      const path = own.get(name);
+      if (path) queue.push(...usesOf(await text(path)));
+    }
+    return seen;
+  };
+  const [stays, other] = await Promise.all([reach(keep), reach(leave)]);
+  const dropped = new Set([...other].filter((name) => !stays.has(name)));
+  // Something a file outside the left-out components draws is not only theirs.
+  const leftOutFiles = new Set([...dropped].flatMap((name) => (own.get(name) ? [own.get(name) as string] : [])));
+  for (const name of [...dropped]) if ([...(usedBy.get(name) ?? [])].some((path) => !leftOutFiles.has(path) && !switchFiles.has(path))) dropped.delete(name);
+  return {
+    changed: whole.changed.filter((one) => !dropped.has(one.name)),
+    used: whole.used.filter((one) => !dropped.has(one.name)),
+    scope: { chosen, resolved: true, left: [...dropped].sort() },
+  };
 }
 
 /**
