@@ -1,5 +1,6 @@
 "use client";
 
+import { Loading } from "@/components/prototype/canvas/component-sheet";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
@@ -173,7 +174,7 @@ export function PrototypeFrame({
   onPlace,
 }: {
   url?: string;
-  /** The prototype's dev server is on its way up: the frame says so, and loads the page once it is there. */
+  /** The prototype's dev server is on its way up: the frame shows a spinner, and loads the page once it is there. */
   preparing?: boolean;
   /** Counts the times the frame is to load again at the same address (what the page offers changed under it). */
   reload?: number;
@@ -1354,9 +1355,7 @@ export function PrototypeFrame({
           }`}
         >
           {url && preparing ? (
-            <div role="status" className="absolute inset-0 grid place-items-center text-12 text-foreground-muted">
-              <span className="pulse-soft">Preparing</span>
-            </div>
+            <Loading />
           ) : url ? (
             <FrameBody
               // Keyed by path, not query: a changed setup reloads the frame in place under the picture already there, rather than starting over at the skeleton.
