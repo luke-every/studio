@@ -3,6 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { listItems, startItem, stopItem } from "@/lib/registry/design-qa";
 import { forgetServers, QA_PREFIX, restartDevServer, startDevServer, stopDevServer, touchDevServer } from "@/lib/registry/local-prototypes";
 import { localRequest } from "@/lib/local";
+import { localPicture } from "@/lib/registry/local-preview";
 
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -58,5 +59,8 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ ok: true });
   }
   if (slug.startsWith(QA_PREFIX)) return NextResponse.json(await qaServer(slug.slice(QA_PREFIX.length), action));
-  return NextResponse.json(action === "start" ? await startDevServer(slug) : await restartDevServer(slug));
+  const result = action === "start" ? await startDevServer(slug) : await restartDevServer(slug);
+  // Up now and compiled on the first visit: the tile's picture is taken in the background, so it is there when the feed is next opened.
+  if (result.ok) void localPicture(slug);
+  return NextResponse.json(result);
 }

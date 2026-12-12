@@ -117,6 +117,14 @@ export function PrototypeDetail({ prototype }: { prototype: Prototype }) {
     prototype.versions.find((version) => version.version === fromUrl) ??
     prototype.current;
 
+  // The server coming up is the prototype coming up: its live version is shown, without a refresh of the page.
+  const liveId = prototype.versions.find((version) => version.live && version.liveUrl)?.id ?? null;
+  const [seenLive, setSeenLive] = useState(liveId);
+  if (liveId !== seenLive) {
+    setSeenLive(liveId);
+    if (liveId) setChosenId(liveId);
+  }
+
   const showInAddressBar = (version: PrototypeVersion) => {
     const url = new URL(window.location.href);
     if (version.id === prototype.current.id) url.searchParams.delete("v");

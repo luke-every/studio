@@ -21,6 +21,7 @@ const absent = new Set<string>();
  */
 export function TilePicture({ url, title, priority = false }: { url: string; title: string; priority?: boolean }) {
   const image = useRef<HTMLImageElement>(null);
+  const working = /\/v0-0$/.test(url);
   // One that has been seen already this visit is ready at once: coming back to the feed it is there, not faded in again.
   const [state, setState] = useState<"loading" | "ready" | "missing">(seen.has(url) ? "ready" : absent.has(url) ? "missing" : "loading");
 
@@ -33,7 +34,8 @@ export function TilePicture({ url, title, priority = false }: { url: string; tit
     setState(element.naturalWidth > 0 ? "ready" : "missing");
   }, [url]);
 
-  if (state === "missing") return <LivePreview src={url} title={title} />;
+  // A working copy is never run in the feed (its dev server may be stopped, and a stopped one draws an error page): its picture, or a quiet place for it.
+  if (state === "missing") return working ? <div className="absolute inset-0 bg-surface" /> : <LivePreview src={url} title={title} />;
 
   return (
     <>
