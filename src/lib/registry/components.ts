@@ -56,9 +56,22 @@ async function startingPoints(folder: string, rel: string) {
   return found;
 }
 
+/**
+ * The component files of a prototype: those laid out as the website's are, and what the prototype made itself (on the canvas, or by forking one), which are kept together in
+ * `src/components/forks` and so are in none of the website's folders.
+ */
+async function ownFiles(folder: string) {
+  const found = await files(folder);
+  for (const path of await walk(join(folder, "src", "components", "forks"))) {
+    const name = path.match(/(\w+)\.tsx$/)?.[1];
+    if (name && !found.has(name)) found.set(name, path);
+  }
+  return found;
+}
+
 export async function componentsOf(slug: string): Promise<Components> {
   const folder = workingFolder(slug);
-  const [own, production] = await Promise.all([files(folder), files(PRODUCTION)]);
+  const [own, production] = await Promise.all([ownFiles(folder), files(PRODUCTION)]);
   const out: ComponentRecord[] = [];
   const untouched = new Map<string, string>();
   for (const [name, path] of own) {
