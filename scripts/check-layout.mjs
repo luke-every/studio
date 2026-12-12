@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /** Checks the auto layout maths without a browser: node --no-warnings scripts/check-layout.mjs. Prints nothing when everything holds. */
-import { detectLayout, flow, snapSpacing } from "../src/lib/canvas-layout.ts";
+import { detectLayout, fitLayout, flow, snapSpacing } from "../src/lib/canvas-layout.ts";
 
 const failures = [];
 const check = (name, ok, detail = "") => {
@@ -53,6 +53,22 @@ check("keeps a gap far from the scale", snapSpacing(150) === 150 || snapSpacing(
   check("ended along", ended.positions.a.y === 4 + 60 && ended.positions.b.y === 4 + 60 + 20 && ended.height === 108, JSON.stringify(ended));
   const hugging = flow(kids, { direction: "row", gap: 10, align: "start", padding: 0, justify: "center" });
   check("no room, no offset", hugging.positions.a.x === 0 && hugging.width === 90, JSON.stringify(hugging));
+}
+
+// Turning auto layout on changes nothing: the card is 109 x 123 with 12, MEALS and a price centred in it, and a badge hanging over the top edge.
+{
+  const card = { x: 0, y: 0, width: 109, height: 123 };
+  const kids = [box("12", 46, 32, 17, 20), box("meals", 34.5, 54, 40, 16), box("price", 22, 72, 65, 18), box("badge", 15, -10, 38, 21)];
+  const fit = fitLayout(detectLayout(kids.filter((one) => one.id !== "badge")), kids, card);
+  check("an overhang is left out of the flow", fit.absolute.join() === "badge", fit.absolute.join());
+  check("it is a column, centred, and reproduces where they are", fit.layout.direction === "column" && fit.layout.align === "center" && fit.off <= 0.5, JSON.stringify(fit));
+  check("the frame is not changed in size", !fit.fixed.x && !fit.fixed.y, JSON.stringify(fit.fixed));
+  const placed = flow(kids.filter((one) => one.id !== "badge"), fit.layout, { main: 123 - 2 * fit.layout.paddingY, cross: 109 - 2 * fit.layout.paddingX });
+  check("nothing moves, in the same order", kids.slice(0, 3).every((one) => Math.abs(placed.positions[one.id].x - one.x) <= 0.5 && Math.abs(placed.positions[one.id].y - one.y) <= 0.5), JSON.stringify(placed.positions));
+  // Room that is not the same on both sides keeps the frame its size and packs to the nearer side.
+  const top = [box("a", 10, 24, 80, 20), box("b", 10, 52, 80, 20)];
+  const uneven = fitLayout(detectLayout(top), top, { x: 0, y: 0, width: 100, height: 245 });
+  check("uneven room keeps the height and packs to the top", uneven.fixed.y && uneven.layout.justify === "start" && uneven.layout.paddingY === 24 && uneven.layout.gap === 8 && uneven.off <= 0.5, JSON.stringify(uneven));
 }
 
 if (failures.length) {

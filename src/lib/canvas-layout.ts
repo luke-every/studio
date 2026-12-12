@@ -72,24 +72,51 @@ export function detectLayout(boxes: Box[], force?: "row" | "column"): Layout & {
 }
 
 /**
- * Turning auto layout on for a frame that already has things in it: the padding is what is already round them, so nothing moves. Each side is measured from the frame to
- * what is in it. The same on both sides of an axis is the padding there and the frame goes on hugging; different, the smaller is the padding, the frame keeps the size it has
- * on that axis (`fixed`), and along the direction what is in it is packed to the side it was nearer (`justify`). The padding is the nearest step on the spacing scale.
+ * Turning auto layout on for a frame that already has things in it must change nothing: what is in it stays where it is, in the order it is in, at the size it is.
+ * So the values are read off what is there, not chosen: the padding and the gap exactly as they are (Cleanup brings them to the scale later), and of the ways it could be
+ * packed (each alignment across, start / centre / end / between along) the one that puts everything back where it was. A frame that hugging would change keeps the size it has
+ * (`fixed`), and what hangs out of the frame (a badge over its edge) is left out of the flow (`absolute`) and stays where it is. `off` is how far the best way still leaves
+ * anything from its place (0 when it is exact).
  */
-export function fitLayout(layout: Layout & { direction: "row" | "column" }, boxes: Box[], frame: { x: number; y: number; width: number; height: number }): { layout: Layout; fixed: { x: boolean; y: boolean } } {
-  if (!boxes.length) return { layout, fixed: { x: false, y: false } };
-  const gap = (value: number) => Math.max(0, value);
-  const left = gap(Math.min(...boxes.map((one) => one.x)) - frame.x);
-  const top = gap(Math.min(...boxes.map((one) => one.y)) - frame.y);
-  const right = gap(frame.x + frame.width - Math.max(...boxes.map((one) => one.x + one.width)));
-  const bottom = gap(frame.y + frame.height - Math.max(...boxes.map((one) => one.y + one.height)));
-  const axis = (before: number, after: number) => {
-    const even = Math.abs(before - after) <= 2;
-    return { pad: snapSpacing(even ? (before + after) / 2 : Math.min(before, after)), fixed: !even, nearer: before <= after ? ("start" as const) : ("end" as const) };
-  };
-  const [x, y] = [axis(left, right), axis(top, bottom)];
-  const main = layout.direction === "row" ? x : y;
-  return { layout: { ...layout, paddingX: x.pad, paddingY: y.pad, ...(main.fixed ? { justify: main.nearer } : {}) }, fixed: { x: x.fixed, y: y.fixed } };
+export function fitLayout(
+  layout: Layout & { direction: "row" | "column" },
+  boxes: Box[],
+  frame: { x: number; y: number; width: number; height: number },
+): { layout: Layout; fixed: { x: boolean; y: boolean }; absolute: string[]; off: number } {
+  const near = 1;
+  const inFrame = (one: Box) => one.x >= frame.x - near && one.y >= frame.y - near && one.x + one.width <= frame.x + frame.width + near && one.y + one.height <= frame.y + frame.height + near;
+  const absolute = boxes.filter((one) => !inFrame(one)).map((one) => one.id);
+  const local = boxes.filter(inFrame).map((one) => ({ ...one, x: one.x - frame.x, y: one.y - frame.y }));
+  if (!local.length) return { layout, fixed: { x: false, y: false }, absolute, off: 0 };
+  const row = layout.direction === "row";
+  const [mainStart, mainSize, crossStart, crossSize] = row ? (["x", "width", "y", "height"] as const) : (["y", "height", "x", "width"] as const);
+  const [mainRoom, crossRoom] = row ? [frame.width, frame.height] : [frame.height, frame.width];
+  const lead = (key: "x" | "y") => Math.min(...local.map((one) => one[key]));
+  const trail = (key: "x" | "y", size: "width" | "height", room: number) => room - Math.max(...local.map((one) => one[key] + one[size]));
+  const [mainBefore, mainAfter] = [lead(mainStart), trail(mainStart, mainSize, mainRoom)];
+  const [crossBefore, crossAfter] = [lead(crossStart), trail(crossStart, crossSize, crossRoom)];
+  // The gap as it is: between neighbours in the order they sit in.
+  const ordered = [...local].sort((a, b) => a[mainStart] + a[mainSize] / 2 - (b[mainStart] + b[mainSize] / 2));
+  const gaps = ordered.slice(1).map((one, i) => Math.max(0, one[mainStart] - (ordered[i][mainStart] + ordered[i][mainSize])));
+  const gap = gaps.length ? Math.round([...gaps].sort((a, b) => a - b)[Math.floor(gaps.length / 2)]) : layout.gap;
+  const clean = (value: number) => Math.max(0, Math.round(value));
+  let best: { layout: Layout; off: number } | null = null;
+  for (const align of ["start", "center", "end"] as const) {
+    for (const justify of ["start", "center", "end", "between"] as const) {
+      const padMain = justify === "end" ? mainAfter : justify === "start" ? mainBefore : Math.min(mainBefore, mainAfter);
+      const padCross = align === "end" ? crossAfter : align === "start" ? crossBefore : (crossBefore + crossAfter) / 2;
+      const [padX, padY] = row ? [clean(padMain), clean(padCross)] : [clean(padCross), clean(padMain)];
+      const candidate: Layout = { ...layout, gap, align, justify, padding: 0, paddingX: padX, paddingY: padY };
+      const placed = flow(local, candidate, { main: mainRoom - 2 * (row ? padX : padY), cross: crossRoom - 2 * (row ? padY : padX) });
+      const off = Math.max(...local.map((one) => Math.max(Math.abs(placed.positions[one.id].x - one.x), Math.abs(placed.positions[one.id].y - one.y))));
+      if (!best || off < best.off - 0.01) best = { layout: candidate, off };
+    }
+  }
+  const chosen = best!.layout;
+  // Hugging is only kept where it gives the size the frame already is.
+  const hugged = flow(local, chosen);
+  const fixed = { x: Math.abs(hugged.width - frame.width) > near, y: Math.abs(hugged.height - frame.height) > near };
+  return { layout: chosen, fixed, absolute, off: Math.round(best!.off * 10) / 10 };
 }
 
 /**

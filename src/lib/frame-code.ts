@@ -61,7 +61,16 @@ export function frameMarkup(root: CanvasFrame, given: FrameCode): string {
     ];
     const layout = frame.layout;
     // In a layout, what comes first is what is first along it (a grid reads in rows); placed freely, what is below is drawn first.
-    return nodes.sort((a, b) => (layout?.direction === "row" ? a.box.x - b.box.x : layout?.direction === "grid" ? a.box.y - b.box.y || a.box.x - b.box.x : a.box.y - b.box.y || a.box.x - b.box.x));
+    // The layout orders by where the middle of each is along its direction, so that is the order written; what is out of the layout (absolute) is not in it and goes first.
+    const centre = (one: Node) => (layout?.direction === "row" ? one.box.x + one.box.width / 2 : one.box.y + one.box.height / 2);
+    const out = (one: Node) => !!layout && layout.direction !== "grid" && !!(one.frame?.absolute ?? one.piece?.absolute);
+    return nodes.sort((a, b) =>
+      layout && layout.direction !== "grid"
+        ? Number(out(b)) - Number(out(a)) || centre(a) - centre(b)
+        : layout?.direction === "grid"
+          ? a.box.y - b.box.y || a.box.x - b.box.x
+          : a.box.y - b.box.y || a.box.x - b.box.x,
+    );
   };
 
   const write = (node: Node, parent: CanvasFrame | null, depth: number): string[] => {

@@ -64,14 +64,18 @@ export function useArrange({ at, box: boxRef, bunchNow: bunchNowRef, childrenOf,
     const right = Math.max(...boxes.map((box) => box.x + box.width));
     const bottom = Math.max(...boxes.map((box) => box.y + box.height));
     const id = `frame-${Math.random().toString(36).slice(2, 8)}`;
-    const layout = withLayout ? detectLayout(boxes.map((box) => ({ ...box, x: box.x / SCREEN_SCALE, y: box.y / SCREEN_SCALE, width: box.width / SCREEN_SCALE, height: box.height / SCREEN_SCALE }))) : undefined;
+    // A new frame round them is exactly as big as they are, so the layout is what reproduces where they are, and the frame keeps its size where hugging would change it.
+    const real = boxes.map((box) => ({ ...box, x: box.x / SCREEN_SCALE, y: box.y / SCREEN_SCALE, width: box.width / SCREEN_SCALE, height: box.height / SCREEN_SCALE }));
+    const fit = withLayout ? fitLayout(detectLayout(real), real, { x: left / SCREEN_SCALE, y: top / SCREEN_SCALE, width: (right - left) / SCREEN_SCALE, height: (bottom - top) / SCREEN_SCALE }) : null;
+    const layout = fit?.layout;
+    const wrapSizing = fit && (fit.fixed.x || fit.fixed.y) ? { ...(fit.fixed.x ? { width: "fixed" as const } : {}), ...(fit.fixed.y ? { height: "fixed" as const } : {}) } : undefined;
     // The new frame goes where they were: in the frame they all share, when they do.
     const homes = new Set([...keys.map((key) => pieceByKey(key)?.parent), ...framed.map((one) => one.parent)]);
     const parent = homes.size === 1 ? [...homes][0] : undefined;
     const carried = new Set(held.flatMap((one) => [one, ...framesIn(one)]));
     setShapes((was) => [
       ...was.filter((one) => !carried.has(one.id)),
-      { id, parent, name: withLayout ? "Auto layout" : "Group", x: left, y: top, width: right - left, height: bottom - top, fill: "transparent", layout },
+      { id, parent, name: withLayout ? "Auto layout" : "Group", x: left, y: top, width: right - left, height: bottom - top, fill: "transparent", layout, ...(wrapSizing ? { sizing: wrapSizing } : {}) },
       // What went in is drawn above it.
       ...was.filter((one) => carried.has(one.id)).map((one) => (held.includes(one.id) ? { ...one, parent: id } : one)),
     ]);
@@ -97,8 +101,11 @@ export function useArrange({ at, box: boxRef, bunchNow: bunchNowRef, childrenOf,
     const fit = inside.length ? fitLayout(detectLayout(inside), inside, { x: one.x / SCREEN_SCALE, y: one.y / SCREEN_SCALE, width: one.width / SCREEN_SCALE, height: one.height / SCREEN_SCALE }) : null;
     const layout: Layout = fit?.layout ?? { direction: "column", gap: 0, align: "start", padding: 0 };
     const sizing = fit && (fit.fixed.x || fit.fixed.y) ? { ...one.sizing, ...(fit.fixed.x ? { width: "fixed" as const } : {}), ...(fit.fixed.y ? { height: "fixed" as const } : {}) } : one.sizing;
-    trace("auto layout on", { frame: one.id, name: one.name, frameBox: { x: one.x / SCREEN_SCALE, y: one.y / SCREEN_SCALE, width: one.width / SCREEN_SCALE, height: one.height / SCREEN_SCALE }, inside, layout, fixed: fit?.fixed, sizing });
-    setShapes((was) => was.map((item) => (item.id === one.id ? { ...item, layout, ...(sizing ? { sizing } : {}) } : item)));
+    trace("auto layout on", { frame: one.id, name: one.name, frameBox: { x: one.x / SCREEN_SCALE, y: one.y / SCREEN_SCALE, width: one.width / SCREEN_SCALE, height: one.height / SCREEN_SCALE }, inside, layout, fixed: fit?.fixed, absolute: fit?.absolute, off: fit?.off, sizing });
+    // What hangs out of the frame stays where it is, out of the flow.
+    const out = new Set(fit?.absolute ?? []);
+    setShapes((was) => was.map((item) => (item.id === one.id ? { ...item, layout, ...(sizing ? { sizing } : {}) } : out.has(`frame:${item.id}`) ? { ...item, absolute: true } : item)));
+    if (out.size) setPieces((was) => was.map((piece) => (out.has(piece.id) ? { ...piece, absolute: true } : piece)));
     setSettle((now) => now + 1);
     setMenu(null);
   };
