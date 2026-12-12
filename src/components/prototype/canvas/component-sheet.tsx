@@ -48,7 +48,7 @@ const Line = ({ children }: { children: React.ReactNode }) => <p className="text
 export function ComponentPlayground({ component, slug, base, built = false }: { component: ComponentRecord; slug: string; /** The address of the prototype's dev server, or of a pushed version. */ base?: string; /** A pushed version draws from its own build, whose list was written when it was pushed. */ built?: boolean }) {
   const { diff, props, states, uses } = component;
   const [values, setValues] = useState<Record<string, unknown>>(() => required(props));
-  const [width, setWidth] = useState(WIDTHS[2].px);
+  const [width, setWidth] = useState(WIDTHS[0].px);
   const [prepared, setPrepared] = useState(false);
   // The room the preview has, so the device can be scaled to fit it.
   const pane = useRef<HTMLDivElement>(null);

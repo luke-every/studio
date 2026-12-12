@@ -8,6 +8,7 @@ import { diffProps, offSystemOf, sameCode, statesOf, stringsOf, traitsOf, usageO
 import { propsOf, type PropSpec } from "@/lib/design-system/props";
 import { variantControl, controlsSchema } from "@/lib/controls";
 import { CONVENTIONS } from "@/lib/paths.mjs";
+import { STUDIO_PORT, TERMINAL_PORT } from "@/lib/ports.mjs";
 import { splitByVariants, variantUses, type VariantUse } from "@/lib/variant-scope";
 
 import { copyLines, type CopyLine } from "./copy-lines";
@@ -222,6 +223,8 @@ export async function componentsOf(slug: string, chosen?: string[]): Promise<Com
  * nothing in the prototype's own code changes. Left as it is when it already says the same, so the dev server doesn't reload for nothing.
  */
 export async function writeStageList(slug: string) {
+  // The page that draws a component alone, and the registry it reads, are made by the helper when the project doesn't have them yet.
+  await fetch(`http://127.0.0.1:${TERMINAL_PORT}/stage?slug=${slug}`, { method: "POST", headers: { Origin: `http://localhost:${STUDIO_PORT}` }, signal: AbortSignal.timeout(5000) }).catch(() => {});
   const { changed } = await componentsOf(slug);
   const rows = changed.map((one) => `  ${JSON.stringify(one.name)}: () => import(${JSON.stringify("@/" + one.file.replace(/^src\//, "").replace(/\.tsx$/, ""))}),`);
   const next = `// Written by the studio: the components this prototype changes, so the stage can draw one alone.\nexport const own: Record<string, () => Promise<Record<string, unknown>>> = {\n${rows.join("\n")}\n};\n`;

@@ -1066,6 +1066,20 @@ const server = createServer(async (request, response) => {
     response.writeHead(200, { "Content-Type": "application/json", "Access-Control-Allow-Origin": origin }).end(JSON.stringify([...sessions.keys()]));
     return;
   }
+  // A POST to /stage has a project able to draw one of its own components alone (the playground asks before its first draw): the stage page and the registry it reads, which a project
+  // that only extends components has never been given, since nothing was forked or made on its canvas.
+  if (ours && request.method === "POST" && url.pathname === "/stage" && SLUG.test(slug) && existsSync(folderOf(slug))) {
+    try {
+      const dir = folderOf(slug);
+      const recordFile = join(dir, ".studio", "forks.json");
+      if (existsSync(join(dir, "src", "app", "studio-stage", "page.tsx")) && existsSync(join(dir, "src", "lib", "studio-forks.ts"))) refreshStage(dir);
+      else writeRegistry(dir, existsSync(recordFile) ? JSON.parse(readFileSync(recordFile, "utf8")) : {});
+      response.writeHead(204, { "Access-Control-Allow-Origin": origin }).end();
+    } catch {
+      response.writeHead(500, { "Access-Control-Allow-Origin": origin }).end();
+    }
+    return;
+  }
   // A POST to /end stops a prototype's session: the panel's Stop button, and deleting the prototype.
   if (ours && request.method === "POST" && url.pathname === "/end" && SLUG.test(slug)) {
     sessions.get(slug)?.pty.kill();
