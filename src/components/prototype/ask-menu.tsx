@@ -4,8 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useState, type React
 import dynamic from "next/dynamic";
 import { createPortal } from "react-dom";
 
-import { CheckIcon, ComponentIcon, GlobeIcon, ImportIcon, PencilIcon, PlusIcon, ReviewIcon, SparkleIcon, UndoIcon } from "@/components/shell/nav-icons";
-import { CleanupModal } from "@/components/prototype/cleanup-modal";
+import { CheckIcon, GlobeIcon, ImportIcon, PencilIcon, PlusIcon, ReviewIcon, UndoIcon } from "@/components/shell/nav-icons";
 import { PrepareModal } from "@/components/prototype/prepare-modal";
 import { UnreadBadge } from "@/components/shell/notifications-menu";
 import { UserAvatar } from "@/components/shell/user-avatar";
@@ -46,8 +45,6 @@ const ADD = [
   { id: "review", label: "Review", icon: ReviewIcon },
   { id: "storyblok", label: "Storyblok", icon: ImportIcon },
   { id: "handoff", label: "Handoff to dev", icon: CheckIcon },
-  /** Only for the version running on this machine, where the files are. */
-  { id: "cleanup", label: "Cleanup", icon: SparkleIcon },
 ] as const;
 
 type Review = NonNullable<ReturnType<typeof useReviews>["reviews"]>[number];
@@ -89,8 +86,6 @@ export function WorkflowProvider({ prototype, version, open, children }: { proto
   // A copy request with words handed in opens on those words, to read.
   const [reading, setReading] = useState<{ version: string; languages: string[] } | null>(null);
   const [storyblok, setStoryblok] = useState(false);
-  // Cleanup: the prototype's own files read for what has a name in its design system.
-  const [cleaning, setCleaning] = useState(false);
   // Handoff to dev: the components of the version running here worked out and kept for the next push to take along, then the step marked in the trail once the designer confirms.
   const [preparing, setPreparing] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -156,7 +151,6 @@ export function WorkflowProvider({ prototype, version, open, children }: { proto
   };
   const pick = (id: (typeof ADD)[number]["id"]) => {
     // It works on the files here, so nothing has to be pushed first.
-    if (id === "cleanup") return setCleaning(true);
     if (id === "handoff") return setPreparing(true);
     if (!pushed.some((one) => one.url)) return setNeedsPush(true);
     if (id === "copy" || id === "review") return setDialog(id);
@@ -205,7 +199,6 @@ export function WorkflowProvider({ prototype, version, open, children }: { proto
       {dialog === "review" ? createPortal(<RequestReviewDialog prototype={prototype} version={version} onDone={() => undefined} onClose={() => setDialog(null)} />, document.body) : null}
       {translating ? createPortal(<SendCopyDialog slug={prototype.slug} name={prototype.name} translations onDone={() => undefined} onClose={() => setTranslating(false)} />, document.body) : null}
       {dialog === "copy" ? createPortal(<SendCopyDialog slug={prototype.slug} name={prototype.name} onDone={() => undefined} onClose={() => setDialog(null)} />, document.body) : null}
-      {cleaning ? createPortal(<CleanupModal slug={prototype.slug} onClose={() => setCleaning(false)} />, document.body) : null}
       {preparing ? createPortal(<PrepareModal slug={prototype.slug} version={version === "" ? null : version} base={prototype.versions.find((one) => one.live)?.liveUrl} onConfirm={async () => { await add("handoff", "Handoff to dev"); setPreparing(false); }} onClose={() => setPreparing(false)} />, document.body) : null}
       {storyblok ? createPortal(<StoryblokDialog slug={prototype.slug} onClose={() => setStoryblok(false)} />, document.body) : null}
       {reading ? createPortal(<CopyReviewModal slug={prototype.slug} version={reading.version} languages={reading.languages} onClose={() => setReading(null)} />, document.body) : null}
@@ -327,7 +320,7 @@ export function WorkflowPanel() {
             <div role="separator" className="my-1 h-px bg-border" />
           ) : null}
           {adding ? (
-            ADD.filter((option) => option.id !== "cleanup" || live).map((option) => (
+            ADD.map((option) => (
               <button key={option.id} type="button" onClick={() => pick(option.id)} className={rowClass}>
                 <option.icon />
                 {option.label}

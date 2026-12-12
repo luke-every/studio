@@ -2,9 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-import { MotionModal } from "@/components/motion";
-import { ChevronDownIcon, CloseIcon } from "@/components/shell/nav-icons";
-import { Button, IconButton } from "@/components/ui/button";
+import { ChevronDownIcon } from "@/components/shell/nav-icons";
+import { Button } from "@/components/ui/button";
 import { Dropdown } from "@/components/ui/dropdown";
 import type { Finding, Kind } from "@/lib/cleanup-scan";
 import { applyCleanupFixes, keepCleanup, scanCleanup, stepWritten } from "@/lib/registry/actions";
@@ -29,10 +28,10 @@ function Swatch({ colour }: { colour: string }) {
 }
 
 /**
- * Cleanup as Figma's Check designs is: what in the prototype's own files has a name in its design system, as rows of the value that is there, an arrow, and what it
+ * Cleanup, the first step of a handoff, as Figma's Check designs is: what in the prototype's own files has a name in its design system, as rows of the value that is there, an arrow, and what it
  * would be. A row is every place that value is written, so one choice is made for all of them; one that is exactly a token's is marked Match. Apply writes them all.
  */
-export function CleanupModal({ slug, onClose }: { slug: string; onClose: () => void }) {
+export function CleanupPanel({ slug, only, onContinue }: { slug: string; /** The files to look at: with none given, all of the prototype's own. */ only?: string[]; /** Moves on, whether or not anything was changed. */ onContinue: () => void }) {
   const [findings, setFindings] = useState<Finding[] | null>(null);
   const [kept, setKept] = useState(0);
   const [problem, setProblem] = useState<string | null>(null);
@@ -45,11 +44,11 @@ export function CleanupModal({ slug, onClose }: { slug: string; onClose: () => v
   const [steps, setSteps] = useState<number[]>([]);
 
   const load = useCallback(async () => {
-    const result = await scanCleanup(slug);
+    const result = await scanCleanup(slug, only);
     if (!result.ok) return setProblem(result.error);
     setFindings(result.value.findings);
     setKept(result.value.kept);
-  }, [slug]);
+  }, [slug, only]);
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the files are read once, when it opens
     void load();
@@ -73,7 +72,7 @@ export function CleanupModal({ slug, onClose }: { slug: string; onClose: () => v
     setProblem(null);
     const fixes = updating.flatMap((row) => row.places.map((one) => ({ id: one.id, option: chosenOf(row) })));
     const keeps = rows.filter((row) => chosenOf(row) === KEEP && choice[row.group] === KEEP).flatMap((row) => row.places.map((one) => one.id));
-    const done = fixes.length ? await applyCleanupFixes(slug, fixes) : null;
+    const done = fixes.length ? await applyCleanupFixes(slug, fixes, only) : null;
     if (done && !done.ok) setProblem(done.error);
     if (done?.ok && done.value.applied.length) setSteps((now) => [...now, done.value.applied.length]);
     if (done?.ok && done.value.left.length) setProblem("A file changed while this was open, so some weren't written. They're listed again.");
@@ -97,14 +96,7 @@ export function CleanupModal({ slug, onClose }: { slug: string; onClose: () => v
   };
 
   return (
-    <MotionModal open onClose={onClose} label="Cleanup" className="!flex !h-[44rem] !max-w-[38rem] !flex-col !overflow-hidden !p-0">
-      <header className="flex h-14 shrink-0 items-center justify-between border-b border-border pl-6 pr-3">
-        <h2 className="text-14 font-medium text-foreground">Cleanup</h2>
-        <IconButton variant="ghost" label="Close" tooltipAlign="end" onClick={onClose}>
-          <CloseIcon />
-        </IconButton>
-      </header>
-
+    <>
       <div role="tablist" aria-label="What to clean up" className="flex shrink-0 items-center gap-1 border-b border-border px-4 py-2">
         {TABS.map((one) => {
           const count = rows.filter((row) => row.kind === one.kind).length;
@@ -220,11 +212,14 @@ export function CleanupModal({ slug, onClose }: { slug: string; onClose: () => v
               Undo
             </Button>
           ) : null}
-          <Button variant="primary" loading={busy} disabled={!updating.length && !Object.values(choice).includes(KEEP)} onClick={() => void apply()}>
+          <Button variant={updating.length ? "primary" : "secondary"} loading={busy} disabled={!updating.length && !Object.values(choice).includes(KEEP)} onClick={() => void apply()}>
             Apply {updating.length || ""}
+          </Button>
+          <Button variant={updating.length ? "secondary" : "primary"} disabled={busy} onClick={onContinue}>
+            Continue
           </Button>
         </div>
       </footer>
-    </MotionModal>
+    </>
   );
 }

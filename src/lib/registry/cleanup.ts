@@ -65,15 +65,19 @@ const keptOf = async (slug: string): Promise<Set<string>> => {
   }
 };
 
-/** Every finding in the prototype's own files, but what was kept: and how many were. */
-export async function scanPrototype(slug: string): Promise<{ findings: Finding[]; kept: number }> {
+/** The files to look at: all of the prototype's own, or only `only` (a handoff looks at what it hands over, and leaves what is already in the code to be settled with the developers). */
+const within = (files: string[], only?: string[]) => (only ? files.filter((file) => only.includes(file)) : files);
+
+/** Every finding in the prototype's own files (or only those in `only`), but what was kept: and how many were. */
+export async function scanPrototype(slug: string, only?: string[]): Promise<{ findings: Finding[]; kept: number }> {
   const folder = workingFolder(slug);
   const colours = await designTokens(slug);
   const kept = await keptOf(slug);
   const findings: Finding[] = [];
-  const files = await filesOf(join(folder, "src"), folder);
-  const copied = await copiedAt(folder, files);
-  for (const file of files) {
+  const all = await filesOf(join(folder, "src"), folder);
+  // The time the folder was copied from is read from every file, so a few saved since do not move it.
+  const copied = await copiedAt(folder, all);
+  for (const file of within(all, only)) {
     const source = await readFile(join(folder, file), "utf8").catch(() => "");
     if (source.length > BIGGEST) continue;
     findings.push(...(await ownFindings(folder, copied, file, source, scanSource(source, file, colours))));
@@ -102,14 +106,14 @@ export async function keepFindings(slug: string, ids: string[]) {
  * Writes the fixes chosen, each as `option` of the finding `id` (0 is the first it offers). The files are read again and scanned again, so what is written is what is there
  * now and what the scan offers: nothing the browser sends is put into a file. A finding that is no longer there, or whose text has changed, is left and said.
  */
-export async function applyCleanup(slug: string, chosen: { id: string; option: number }[]) {
+export async function applyCleanup(slug: string, chosen: { id: string; option: number }[], only?: string[]) {
   const folder = workingFolder(slug);
   const colours = await designTokens(slug);
   const wanted = new Map(chosen.map((one) => [one.id, one.option]));
   const byFile = new Map<string, { finding: Finding; fix: Fix }[]>();
   const names = await filesOf(join(folder, "src"), folder);
   const copied = await copiedAt(folder, names);
-  for (const file of names) {
+  for (const file of within(names, only)) {
     const source = await readFile(join(folder, file), "utf8").catch(() => "");
     for (const finding of await ownFindings(folder, copied, file, source, scanSource(source, file, colours))) {
       const option = wanted.get(finding.id);

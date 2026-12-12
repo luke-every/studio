@@ -486,8 +486,8 @@ export async function draftNotesForFlow(slug: string, flow: import("@/lib/flow-n
   return attempt(() => flowNotes.draftFlowNotes(slug, flow), []);
 }
 /** Cleanup (see `cleanup.ts`): what in the prototype's own files has a name in its design system, what to keep as it is, and the fixes chosen. Only on this machine, where the files are. */
-export async function scanCleanup(slug: string) {
-  return attempt(() => cleanup.scanPrototype(slug), []);
+export async function scanCleanup(slug: string, only?: string[]) {
+  return attempt(() => cleanup.scanPrototype(slug, only), []);
 }
 export async function keepCleanup(slug: string, ids: string[]) {
   return attempt(() => cleanup.keepFindings(slug, ids), []);
@@ -504,8 +504,8 @@ export async function makeFrameVariant(slug: string, from: string, label?: strin
 export async function renameFrameVariant(slug: string, id: string, label: string) {
   return attempt(() => renameVariant(workingFolder(slug), id, label), []);
 }
-export async function applyCleanupFixes(slug: string, chosen: { id: string; option: number }[]) {
-  return attempt(() => cleanup.applyCleanup(slug, chosen), []);
+export async function applyCleanupFixes(slug: string, chosen: { id: string; option: number }[], only?: string[]) {
+  return attempt(() => cleanup.applyCleanup(slug, chosen, only), []);
 }
 
 /** Puts back the last thing the studio wrote into this live version's files, or writes it again (see `written-history.ts`). */

@@ -1,14 +1,16 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { MotionModal } from "@/components/motion";
 import { ComponentPlayground } from "@/components/prototype/canvas/component-sheet";
+import { CleanupPanel } from "@/components/prototype/cleanup-modal";
 import { runServer, type Server } from "@/components/prototype/version-menu";
 import { CloseIcon } from "@/components/shell/nav-icons";
 import { Button, IconButton } from "@/components/ui/button";
 import { useStudioActions } from "@/lib/data/studio-store";
+import { scanCleanup } from "@/lib/registry/actions";
 import type { Components, VariantOption } from "@/lib/registry/components";
 
 type Done = Components & { at: string };
@@ -34,13 +36,30 @@ export function PrepareModal({ slug, version, base, onClose, onConfirm }: { slug
   const [chosen, setChosen] = useState<string[]>([]);
   const [started, setStarted] = useState(false);
 
+  // Cleanup comes after the scan, so it looks only at what the handoff covers (new and extended components, in the variants chosen); what is already in the code is left for the developers.
+  const [cleaning, setCleaning] = useState(false);
+  const cleaned = useRef(false);
+  const variants = useRef<string[]>([]);
   const ask = useCallback((only: string[]) => {
     setStarted(true);
+    variants.current = only;
     fetch(`/api/components?slug=${encodeURIComponent(slug)}&prepare${only.length ? `&only=${encodeURIComponent(only.join(","))}` : ""}`, { method: "POST" })
       .then((response) => response.json())
-      .then((body: { ok?: boolean; error?: string; components?: Done }) => (body.ok && body.components ? setDone(body.components) : setProblem(body.error ?? "It didn't work. Try again.")))
+      .then(async (body: { ok?: boolean; error?: string; components?: Done }) => {
+        if (!(body.ok && body.components)) return setProblem(body.error ?? "It didn't work. Try again.");
+        const found = body.components.changed.length && !cleaned.current ? await scanCleanup(slug, body.components.changed.map((one) => one.file)) : null;
+        setDone(body.components);
+        if (found?.ok && found.value.findings.length) setCleaning(true);
+      })
       .catch(() => setProblem("The studio didn't answer. Try again."));
   }, [slug]);
+  // Cleanup wrote into the files, so what was read of them is read again before the walk-through.
+  const afterCleanup = () => {
+    cleaned.current = true;
+    setCleaning(false);
+    setDone(null);
+    ask(variants.current);
+  };
 
   // Which variants there are is asked first; with none to choose between it goes straight on.
   useEffect(() => {
@@ -54,7 +73,9 @@ export function PrepareModal({ slug, version, base, onClose, onConfirm }: { slug
       })
       .catch(() => setProblem("The studio didn't answer. Try again."));
   }, [slug, ask]);
-  const reviewing = !!done && done.changed.length > 0;
+  // The same list while it is open: cleanup reads its files again whenever it changes.
+  const files = useMemo(() => done?.changed.map((changed) => changed.file) ?? [], [done]);
+  const reviewing = !!done && !cleaning && done.changed.length > 0;
   const one = reviewing ? done.changed[Math.min(at, done.changed.length - 1)] : null;
   const last = !done || at >= done.changed.length - 1;
   const notes = [
@@ -76,10 +97,10 @@ export function PrepareModal({ slug, version, base, onClose, onConfirm }: { slug
   const toggle = (value: string) => setChosen((now) => (now.includes(value) ? now.filter((one) => one !== value) : [...now, value]));
 
   return (
-    <MotionModal open onClose={onClose} label="Handoff to dev" className={`!flex !flex-col !overflow-hidden !p-0 ${reviewing ? "!h-[44rem] !max-w-[64rem]" : "!h-[28rem] !max-w-[28rem]"}`}>
+    <MotionModal open onClose={onClose} label="Handoff to dev" className={`!flex !flex-col !overflow-hidden !p-0 ${reviewing ? "!h-[44rem] !max-w-[64rem]" : cleaning ? "!h-[44rem] !max-w-[38rem]" : "!h-[28rem] !max-w-[28rem]"}`}>
       <header className="flex h-14 shrink-0 items-center justify-between border-b border-border pl-6 pr-3">
         <h2 className="flex items-center gap-2 text-14 font-medium text-foreground">
-          {one ? one.label ?? one.name : "Handoff to dev"}
+          {one ? one.label ?? one.name : cleaning ? "Cleanup" : "Handoff to dev"}
           {one ? <span className="rounded-[var(--r-sm)] border border-border px-1 text-11 font-normal text-foreground-subtle">{one.status === "new" ? "New" : "Extended"}</span> : null}
         </h2>
         <div className="flex items-center gap-2">
@@ -89,7 +110,9 @@ export function PrepareModal({ slug, version, base, onClose, onConfirm }: { slug
           </IconButton>
         </div>
       </header>
-      {one ? (
+      {cleaning && done ? (
+        <CleanupPanel slug={slug} only={files} onContinue={afterCleanup} />
+      ) : one ? (
         base ? (
           <ComponentPlayground key={one.name} component={one} slug={slug} base={base} />
         ) : (
@@ -126,7 +149,7 @@ export function PrepareModal({ slug, version, base, onClose, onConfirm }: { slug
           {!reviewing ? notes.map((note) => <p key={note} className="text-12 text-foreground-subtle">{note}</p>) : null}
         </div>
       )}
-      {done ? (
+      {done && !cleaning ? (
         <footer className="flex h-16 shrink-0 items-center justify-between gap-4 border-t border-border px-6">
           <p title={notes.join(" ")} className="min-w-0 truncate text-11 text-foreground-subtle">{reviewing ? notes[0] : ""}</p>
           <div className="flex shrink-0 items-center gap-2">
