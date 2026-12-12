@@ -17,6 +17,7 @@ import { UnreadBadge } from "./notifications-menu";
 import type { ShellActions } from "./shell-dialogs";
 import { UserAvatar } from "./user-avatar";
 import { UserMenu } from "./user-menu";
+import { useDesktopApp } from "@/lib/desktop-app";
 import { SIDEBAR_STORAGE_KEY } from "@/lib/theme";
 
 /** Local only: design QA works on the every-website checkout on this machine. */
@@ -161,6 +162,8 @@ export function Sidebar({
   const { name } = useUser();
   const starts = useStarts();
   const { collapsed, toggle } = useCollapsed();
+  // In the Mac app the toggle is in the strip above the studio, which presses this one: kept, out of sight.
+  const inStrip = !!useDesktopApp()?.stripControls;
   // Requests with something handed in that is not put away: what is waiting on this person.
   const { rows } = useCollaborate();
   const needYou = rows ? groupRows(rows).ready.length : 0;
@@ -187,6 +190,7 @@ export function Sidebar({
             <button
               type="button"
               onClick={toggle}
+              hidden={inStrip}
               aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
               className="peer grid size-8 place-items-center rounded-[var(--r-control)] text-foreground-muted transition-colors duration-[var(--dur-instant)] hover:bg-surface-hover hover:text-foreground"
             >

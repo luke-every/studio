@@ -3,6 +3,8 @@
 const { contextBridge, ipcRenderer } = require("electron");
 
 contextBridge.exposeInMainWorld("studioApp", {
+  // The strip above the studio has the sidebar toggle and back and forward (an app built before it lacks this).
+  stripControls: true,
   version: () => ipcRenderer.invoke("studio-app:version"),
   update: () => ipcRenderer.invoke("studio-app:update"),
   conventions: () => ipcRenderer.invoke("studio-app:conventions"),

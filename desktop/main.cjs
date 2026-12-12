@@ -340,10 +340,33 @@ const STRIP = 32;
 const startColour = () => (nativeTheme.shouldUseDarkColors ? "#121212" : "#ffffff");
 
 /** The strip: nothing but a drag region, in the page's colour. */
-const STRIP_PAGE = `<!doctype html><style>html { height: 100%; } body { margin: 0; height: ${STRIP}px; -webkit-app-region: drag; user-select: none; }</style>`;
+const icon = (path) => `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round">${path}</svg>`;
+const STRIP_PAGE = `<!doctype html><meta charset="utf-8"><style>
+html { height: 100%; }
+body { margin: 0; height: ${STRIP}px; -webkit-app-region: drag; user-select: none; display: flex; align-items: center; gap: 4px; padding-left: 84px; color: rgba(128, 128, 128, 0.9); }
+button { -webkit-app-region: no-drag; all: unset; box-sizing: border-box; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 6px; cursor: default; }
+button:hover:not(:disabled) { background: rgba(128, 128, 128, 0.18); }
+button:disabled { opacity: 0.3; }
+button { -webkit-app-region: no-drag; }
+</style>
+<button id="sidebar" aria-label="Toggle sidebar">${icon('<rect x="2" y="3" width="12" height="10" rx="2.5"/><path d="M6 3v10"/>')}</button>
+<button id="back" aria-label="Back" disabled>${icon('<path d="M10 3 5 8l5 5"/>')}</button>
+<button id="forward" aria-label="Forward" disabled>${icon('<path d="m6 3 5 5-5 5"/>')}</button>
+<script>
+for (const id of ["sidebar", "back", "forward"]) document.getElementById(id).addEventListener("click", () => window.strip.act(id));
+window.strip.onState((state) => {
+  document.getElementById("back").disabled = !state.back;
+  document.getElementById("forward").disabled = !state.forward;
+});
+</script>`;
+/** Icons in the strip take the page's tone: light on a dark page, dark on a light one. */
+const toneOf = (colour) => {
+  const [r, g, b] = (colour.match(/[\d.]+/g) ?? []).map(Number);
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b < 128 ? "rgba(255, 255, 255, 0.6)" : "rgba(0, 0, 0, 0.5)";
+};
 const paintStrip = (window, colour) => {
   window.setBackgroundColor(colour);
-  void window.webContents.executeJavaScript(`document.documentElement.style.background = ${JSON.stringify(colour)}`).catch(() => {});
+  void window.webContents.executeJavaScript(`document.documentElement.style.background = ${JSON.stringify(colour)}; document.body.style.color = ${JSON.stringify(toneOf(colour))}`).catch(() => {});
 };
 
 /** page -> what is shown in it, by its web contents' id. */
@@ -360,7 +383,7 @@ function makeWindow() {
     titleBarStyle: "hidden",
     trafficLightPosition: { x: 16, y: 10 },
     backgroundColor: startColour(),
-    webPreferences: { contextIsolation: true, sandbox: true },
+    webPreferences: { contextIsolation: true, sandbox: true, preload: join(__dirname, "strip-preload.cjs") },
   });
   void window.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(STRIP_PAGE)}`).then(() => paintStrip(window, startColour()));
   const view = new WebContentsView({ webPreferences: { contextIsolation: true, sandbox: true, preload: join(__dirname, "preload.cjs") } });
@@ -376,6 +399,21 @@ function makeWindow() {
   window.on("focus", () => view.webContents.focus());
 
   const { webContents } = view;
+  // Back and forward are the strip's, and Command-[ and Command-]: the buttons say when there is nowhere to go.
+  const history = () => webContents.navigationHistory;
+  const canGo = () => ({ back: history()?.canGoBack() ?? webContents.canGoBack(), forward: history()?.canGoForward() ?? webContents.canGoForward() });
+  const tellStrip = () => {
+    if (!window.isDestroyed() && !window.webContents.isDestroyed()) window.webContents.send("strip:state", canGo());
+  };
+  for (const change of ["did-navigate", "did-navigate-in-page"]) webContents.on(change, tellStrip);
+  window.webContents.on("did-finish-load", tellStrip);
+  webContents.on("before-input-event", (event, input) => {
+    if (input.type !== "keyDown" || !input.meta || input.alt || input.control || input.shift) return;
+    if (input.key === "[" && canGo().back) (history() ?? webContents).goBack();
+    else if (input.key === "]" && canGo().forward) (history() ?? webContents).goForward();
+    else return;
+    event.preventDefault();
+  });
   const page = { window, webContents, loadURL: (url) => webContents.loadURL(url), isDestroyed: () => window.isDestroyed() || webContents.isDestroyed() };
   pages.set(webContents.id, page);
   window.on("closed", () => {
@@ -432,6 +470,16 @@ ipcMain.handle("studio-app:conventions", async (event) => (fromStudio(event) ? s
 ipcMain.handle("studio-app:update-conventions", async (event) =>
   fromStudio(event) ? setup.updateConventions(env) : { status: "failed", message: "Not from the studio." },
 );
+// The strip's buttons. Only the window's own strip is heard.
+ipcMain.on("strip:act", (event, action) => {
+  const page = [...pages.values()].find((one) => !one.window.isDestroyed() && one.window.webContents.id === event.sender.id);
+  if (!page) return;
+  const history = page.webContents.navigationHistory;
+  if (action === "back" && (history ? history.canGoBack() : page.webContents.canGoBack())) (history ?? page.webContents).goBack();
+  else if (action === "forward" && (history ? history.canGoForward() : page.webContents.canGoForward())) (history ?? page.webContents).goForward();
+  // The sidebar's own control, so what it keeps (open or collapsed, in this browser) is kept the same way.
+  else if (action === "sidebar") void page.webContents.executeJavaScript(`document.querySelector('button[aria-label$="sidebar"]')?.click()`).catch(() => {});
+});
 // The page's background, so the strip above it is the same colour. Only a colour is taken.
 ipcMain.on("studio-app:background", (event, colour) => {
   const page = pages.get(event.sender.id);

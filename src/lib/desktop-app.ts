@@ -5,6 +5,8 @@ export type UpdateResult = { status: "current" | "updated"; commit: string } | {
 
 /** What the desktop app offers the studio's page (desktop/preload.cjs). Absent in a browser. */
 export type StudioApp = {
+  /** The app's strip above the studio carries the sidebar toggle and back and forward. Missing in an app built before it. */
+  stripControls?: boolean;
   /** The commit the studio is on, short. */
   version: () => Promise<string | null>;
   /** Moves the studio to the newest main, fetching and rewriting only what changed. */
