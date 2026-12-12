@@ -126,7 +126,7 @@ export function PrepareModal({ slug, version, base, update = false, onClose, onC
       <header className="flex h-14 shrink-0 items-center justify-between border-b border-border pl-6 pr-3">
         <h2 className="flex items-center gap-2 text-14 font-medium text-foreground">
           {one ? one.label ?? one.name : cleaning ? "Cleanup" : update ? "Update handoff" : "Handoff to dev"}
-          {one ? <span className="rounded-[var(--r-sm)] border border-border px-1 text-11 font-normal text-foreground-subtle">{one.since ? (one.since.status === "new" ? "New since handoff" : "Changed since handoff") : one.status === "new" ? "New" : "Extended"}</span> : null}
+          {one ? <span className="rounded-[var(--r-sm)] border border-border px-1 text-11 font-normal text-foreground-subtle">{one.since ? (one.since.status === "new" ? (one.status === "new" ? "New since handoff" : "Extended since handoff") : "Changed since handoff") : one.status === "new" ? "New" : "Extended"}</span> : null}
         </h2>
         <div className="flex items-center gap-2">
           {reviewing ? <span className="text-12 text-foreground-subtle">{at + 1} of {done.changed.length}</span> : null}
