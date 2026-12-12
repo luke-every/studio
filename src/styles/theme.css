@@ -48,8 +48,8 @@
   --surface-pressed: var(--alpha-ink-08);
 
   /* A feed tile. */
-  --tile: var(--paper-300);
-  --tile-hover: color-mix(in oklab, var(--paper-300) 94%, var(--ink-900));
+  --tile: color-mix(in oklab, var(--paper-200) 50%, var(--paper-100));
+  --tile-hover: var(--paper-200);
 
   /* A QR code is dark on light in every theme, so any phone camera reads it. */
   --qr-bg: var(--paper-50);
@@ -168,8 +168,8 @@
     --menu-hover: var(--ink-650);
     --surface-pressed: var(--alpha-paper-10);
 
-    --tile: var(--ink-800);
-    --tile-hover: var(--ink-700);
+    --tile: color-mix(in oklab, var(--ink-800) 50%, var(--ink-900));
+    --tile-hover: var(--ink-800);
 
     --border: var(--alpha-paper-10);
     --border-strong: var(--alpha-paper-16);
@@ -232,8 +232,8 @@
   --menu-hover: var(--ink-650);
   --surface-pressed: var(--alpha-paper-10);
 
-  --tile: var(--ink-800);
-  --tile-hover: var(--ink-700);
+  --tile: color-mix(in oklab, var(--ink-800) 50%, var(--ink-900));
+  --tile-hover: var(--ink-800);
 
   --border: var(--alpha-paper-10);
   --border-strong: var(--alpha-paper-16);
