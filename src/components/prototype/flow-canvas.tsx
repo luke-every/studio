@@ -4002,7 +4002,7 @@ export function FlowCanvas({
                           onPointerEnter={(event) => !event.buttons && setHoverLayer(id)}
                           onPointerLeave={() => setHoverLayer((now) => (now === id ? null : now))}
                           style={{ left, top: spot.y - 6 - size, height: size, maxWidth: Math.max(60, widthOf(id) * view.scale - (left - spot.x)) }}
-                          className={`absolute flex select-none items-center truncate text-11 font-medium ${placing || piece.locked ? "pointer-events-none" : "pointer-events-auto cursor-grab"} ${selected === id ? "text-foreground" : "text-foreground-muted"}`}
+                          className={`absolute flex select-none items-center truncate text-11 font-medium ${placing || piece.locked ? "pointer-events-none" : "pointer-events-auto cursor-grab"} ${piece.fork && !piece.made ? "text-[var(--fork)]" : "text-[var(--component)]"}`}
                         >
                           <span className="truncate">{piece.label}</span>
                         </span>
