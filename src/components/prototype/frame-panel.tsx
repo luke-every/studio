@@ -5,7 +5,7 @@ import { useRef, useState } from "react";
 import { IconButton } from "@/components/ui/button";
 import { PlusIcon, LinkIcon, ImageIcon, AlignBottomIcon, EyeIcon, EyeOffIcon, AlignCenterXIcon, AlignLeftIcon, AlignMiddleIcon, AlignRightIcon, AlignTopIcon, DistributeXIcon, DistributeYIcon } from "@/components/shell/nav-icons";
 import { TokenColourField } from "@/components/prototype/colour-picker";
-import { Check, Choice, ColorField, Field, FLOW_OPTIONS, Glyph, NumberField, PanelButton, PanelTitle, Row, SelectField, Section, SizeField } from "@/components/prototype/edit-fields";
+import { AlignGrid, Check, Choice, ColorField, Field, FieldMenu, FLOW_OPTIONS, Glyph, NumberField, PanelButton, PanelTitle, Row, SelectField, Section, SizeField } from "@/components/prototype/edit-fields";
 import { SPACING } from "@/lib/canvas-layout";
 import { copiedFill } from "@/lib/canvas-clipboard";
 import { toHex } from "@/lib/edit-dom";
@@ -691,51 +691,51 @@ export function FramePanel({ origin, exporting, frame, unit, surface, inLayout, 
                 </Row>
               </>
             ) : (
-            <Row>
-              <SelectField
-                label="Gap"
-                caption="Gap"
-                value={`${frame.layout.gap}`}
-                options={SPACING.map((step) => ({ value: `${step}`, label: `${step}px` }))}
-                onChange={(gap) => onChange({ layout: { ...frame.layout!, gap: Number(gap) } })}
-              />
-              <SelectField
-                label="Distribution"
-                caption="Distribute"
-                value={frame.layout.justify ?? "start"}
-                options={[
-                  { value: "start", label: "Packed" },
-                  { value: "between", label: "Space between" },
-                ]}
-                onChange={(justify) => onChange({ layout: { ...frame.layout!, justify: justify as "start" | "between" } })}
-              />
-            </Row>
+              <Row>
+                <Field caption="Alignment">
+                  <AlignGrid
+                    column={frame.layout.direction === "column"}
+                    justify={frame.layout.justify ?? "start"}
+                    align={frame.layout.align}
+                    onChange={(justify, align) => {
+                      const side = (value: string) => (value === "center" ? "center" : value === "flex-end" ? "end" : "start") as "start" | "center" | "end";
+                      // Spread between (Auto gap), the place along the direction is the gap's: only across it changes.
+                      onChange({ layout: { ...frame.layout!, align: side(align), ...(frame.layout!.justify === "between" ? {} : { justify: side(justify) }) } });
+                    }}
+                  />
+                </Field>
+                <NumberField
+                  caption="Gap"
+                  glyph={<Glyph>{frame.layout.direction === "column" ? <path d="M3 5h10M3 11h10" /> : <path d="M5 3v10M11 3v10" />}</Glyph>}
+                  label="Gap"
+                  unit="number"
+                  value={String(frame.layout.gap)}
+                  text={frame.layout.justify === "between" ? "Auto" : undefined}
+                  onCommit={(css) => onChange({ layout: { ...frame.layout!, gap: Math.max(0, number(css)), ...(frame.layout!.justify === "between" ? { justify: "start" as const } : {}) } })}
+                  trailing={
+                    <FieldMenu
+                      label="Gap"
+                      value={frame.layout.justify === "between" ? "auto" : String(frame.layout.gap)}
+                      options={[{ value: "auto", label: "Auto" }, ...SPACING.map((step) => ({ value: String(step), label: String(step) }))]}
+                      onPick={(next) => onChange({ layout: next === "auto" ? { ...frame.layout!, justify: "between" } : { ...frame.layout!, gap: Number(next), ...(frame.layout!.justify === "between" ? { justify: "start" as const } : {}) } })}
+                    />
+                  }
+                />
+              </Row>
             )}
-            <Choice
-              label="Alignment"
-              caption="Alignment"
-              value={frame.layout.align}
-              options={
-                frame.layout.direction === "grid"
-                  ? [
-                      { value: "start", title: "Start of each cell", icon: <span className="text-11">Start</span> },
-                      { value: "center", title: "Middle of each cell", icon: <span className="text-11">Centre</span> },
-                      { value: "end", title: "End of each cell", icon: <span className="text-11">End</span> },
-                    ]
-                  : frame.layout.direction === "column"
-                  ? [
-                      { value: "start", title: "Align left", icon: <AlignLeftIcon /> },
-                      { value: "center", title: "Align centre", icon: <AlignCenterXIcon /> },
-                      { value: "end", title: "Align right", icon: <AlignRightIcon /> },
-                    ]
-                  : [
-                      { value: "start", title: "Align top", icon: <AlignTopIcon /> },
-                      { value: "center", title: "Align middle", icon: <AlignMiddleIcon /> },
-                      { value: "end", title: "Align bottom", icon: <AlignBottomIcon /> },
-                    ]
-              }
-              onChange={(align) => onChange({ layout: { ...frame.layout!, align: align as "start" | "center" | "end" } })}
-            />
+            {frame.layout.direction === "grid" ? (
+              <Choice
+                label="Alignment"
+                caption="Alignment"
+                value={frame.layout.align}
+                options={[
+                  { value: "start", title: "Start of each cell", icon: <span className="text-11">Start</span> },
+                  { value: "center", title: "Middle of each cell", icon: <span className="text-11">Centre</span> },
+                  { value: "end", title: "End of each cell", icon: <span className="text-11">End</span> },
+                ]}
+                onChange={(align) => onChange({ layout: { ...frame.layout!, align: align as "start" | "center" | "end" } })}
+              />
+            ) : null}
             <Field caption="Padding">
               <Row>
                 <NumberField

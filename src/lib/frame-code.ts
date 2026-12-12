@@ -147,7 +147,7 @@ export function frameMarkup(root: CanvasFrame, given: FrameCode): string {
         if (y) css["padding-top"] = css["padding-bottom"] = px(y);
       }
       if (own.align !== "start") css["align-items"] = own.align === "center" ? "center" : "flex-end";
-      if (own.justify === "between") css["justify-content"] = "space-between";
+      if (own.justify && own.justify !== "start") css["justify-content"] = own.justify === "between" ? "space-between" : own.justify === "center" ? "center" : "flex-end";
     }
     const children = childrenOf(frame);
     if (!own && children.length) extra.push("relative");

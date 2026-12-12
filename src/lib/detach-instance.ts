@@ -113,7 +113,7 @@ export function layoutFrom(facts: FlexFacts, frame: { width: number; height: num
     padding: 0,
     paddingX: left,
     paddingY: top,
-    ...(facts.justify === "space-between" ? { justify: "between" as const } : {}),
+    ...(facts.justify === "space-between" ? { justify: "between" as const } : facts.justify === "center" ? { justify: "center" as const } : /^(flex-end|end)$/.test(facts.justify) ? { justify: "end" as const } : {}),
   };
   // Hugging a side is when what is in it, laid out, is that size; otherwise the frame has its own size and they are laid out in it.
   const hug = flow(kids, layout);

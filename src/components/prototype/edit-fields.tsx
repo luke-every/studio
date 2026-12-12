@@ -78,7 +78,8 @@ export function AlignGrid({ column, justify, align, onChange }: { column: boolea
       {Array.from({ length: 9 }, (_, index) => {
         const [x, y] = [index % 3, Math.floor(index / 3)];
         const [j, a] = column ? [y, x] : [x, y];
-        const on = along === j && across === a;
+        // Spread between (no place along the direction), it is the line across that is lit.
+        const on = (along === -1 || along === j) && across === a;
         return (
           <button
             key={index}
@@ -172,6 +173,8 @@ export function NumberField({
   caption,
   trailing,
   mixed = false,
+  muted = false,
+  text,
 }: {
   glyph: ReactNode;
   label: string;
@@ -184,8 +187,12 @@ export function NumberField({
   trailing?: ReactNode;
   /** The things selected have different values: it says "Mixed" until a value is typed, which is then set on all of them. */
   mixed?: boolean;
+  /** The value is worked out, not set (a size that follows its content): it is drawn quieter, and typing one makes it set. */
+  muted?: boolean;
+  /** Shown in place of the number (Auto): typing a number still replaces it. */
+  text?: string;
 }) {
-  const shown = mixed ? "Mixed" : unit === "opacity" ? String(Math.round(parseFloat(value || "1") * 100)) : unit === "number" ? value : pixels(value);
+  const shown = text !== undefined ? text : mixed ? "Mixed" : unit === "opacity" ? String(Math.round(parseFloat(value || "1") * 100)) : unit === "number" ? value : pixels(value);
   const [draft, setDraft] = useState<string | null>(null);
   const scrub = useRef<{ x: number; from: number } | null>(null);
   // Whether the press now under way is the one that put the cursor in the field.
@@ -203,7 +210,7 @@ export function NumberField({
 
   return (
     <Field caption={caption}>
-    <label className={`${well} flex h-7 min-w-0 items-center gap-1 pl-1.5 pr-1 text-11 focus-within:ring-1 focus-within:ring-[var(--selection)]`}>
+    <label className={`${well} group/field flex h-7 min-w-0 items-center gap-1 pl-1.5 pr-1 text-11 focus-within:ring-1 focus-within:ring-[var(--selection)]`}>
       <span
         title={`${label} — drag to change`}
         onPointerDown={(event) => {
@@ -247,7 +254,7 @@ export function NumberField({
             setDraft(null);
           }
         }}
-        className={`h-full min-w-0 flex-1 bg-transparent outline-none ${mixed && draft === null ? "text-foreground-muted" : "text-foreground"}`}
+        className={`h-full min-w-0 flex-1 bg-transparent outline-none ${(mixed || muted) && draft === null ? "text-foreground-muted" : "text-foreground"}`}
       />
       {trailing}
     </label>
@@ -277,49 +284,55 @@ export function SizeField({
   /** The ways it can be sized; with only one there is nothing to choose, so no menu. */
   modes?: ("fixed" | "fill" | "hug")[];
 }) {
-  const menu = modes.length < 2 ? null : (
-    <Dropdown
-      label={`${label} sizing`}
-      value={mode}
-      align="end"
-      onPick={(next) => onMode(next as "fixed" | "fill" | "hug")}
-      options={modes.map((one) => ({ value: one, label: one === "fixed" ? "Fixed" : one === "fill" ? "Fill" : "Hug" }))}
-      className="grid size-5 shrink-0 place-items-center rounded-[var(--r-sm)] text-foreground-subtle transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] hover:text-foreground"
-    >
-      <ChevronDownIcon className="size-3.5" />
-    </Dropdown>
-  );
-  // The number is typed in whatever the mode: in hug or fill it shows what the size comes to now, and entering one makes the size fixed (`onCommit` is what sets it),
-  // with the mode named beside it until then.
+  const named = { fixed: "", fill: "Fill", hug: "Hug" };
+  // The number is typed in whatever the mode: in hug or fill it shows what the size comes to now (quieter, as it is worked out), and entering one makes the size fixed
+  // (`onCommit` is what sets it). The mode is named at the end, and the end opens the list.
   return (
     <NumberField
       glyph={glyph}
       label={label}
       value={value}
       onCommit={onCommit}
+      muted={mode !== "fixed"}
       trailing={
-        <>
-          {mode === "fixed" ? null : <span className="shrink-0 text-foreground">{mode === "fill" ? "Fill" : "Hug"}</span>}
-          {menu}
-        </>
+        modes.length < 2 ? null : (
+          <FieldMenu
+            label={`${label} sizing`}
+            value={mode}
+            shown={named[mode]}
+            options={modes.map((one) => ({ value: one, label: one === "fixed" ? "Fixed" : one === "fill" ? "Fill" : "Hug" }))}
+            onPick={(next) => onMode(next as "fixed" | "fill" | "hug")}
+          />
+        )
       }
     />
   );
 }
 
-/** The small chevron at the end of a number field that offers common values to pick: the field itself is still typed in. */
-export function PresetMenu({ label, options, onPick }: { label: string; options: number[]; onPick: (value: number) => void }) {
+/**
+ * The end of a number field that offers a short list (Fill or Hug, Auto, a size to pick): what is chosen is named in white, nothing when it is the plain number, and the
+ * chevron shows when the pointer is over the field. The name and the chevron are one button that opens the list; the number beside it is typed in. Goes inside a
+ * `NumberField`, which is what the hover is read from.
+ */
+export function FieldMenu({ label, value, shown, options, onPick }: { label: string; value?: string; /** What is chosen, named. */ shown?: string; options: { value: string; label: string }[]; onPick: (value: string) => void }) {
   return (
     <Dropdown
       label={label}
+      value={value}
       align="end"
-      onPick={(next) => onPick(Number(next))}
-      options={options.map((one) => ({ value: String(one), label: String(one) }))}
-      className="grid size-5 shrink-0 place-items-center rounded-[var(--r-sm)] text-foreground-subtle transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] hover:text-foreground"
+      onPick={onPick}
+      options={options}
+      className="group/menu flex h-5 shrink-0 items-center gap-0.5 rounded-[var(--r-sm)] pl-1 text-foreground-subtle transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] hover:text-foreground"
     >
-      <ChevronDownIcon className="size-3.5" />
+      {shown ? <span className="text-foreground">{shown}</span> : null}
+      <ChevronDownIcon className="size-3.5 opacity-0 transition-opacity duration-[var(--dur-fast)] ease-[var(--curve-standard)] group-hover/field:opacity-100 group-focus-within/field:opacity-100 group-aria-expanded/menu:opacity-100" />
     </Dropdown>
   );
+}
+
+/** The chevron at the end of a number field that offers common values to pick: the field itself is still typed in. */
+export function PresetMenu({ label, options, onPick }: { label: string; options: number[]; onPick: (value: number) => void }) {
+  return <FieldMenu label={label} options={options.map((one) => ({ value: String(one), label: String(one) }))} onPick={(next) => onPick(Number(next))} />;
 }
 
 /** A short list to choose from, for options too many or too wordy for icons. */

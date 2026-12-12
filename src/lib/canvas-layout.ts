@@ -17,8 +17,8 @@ export type Layout = {
   /** Padding for just the sides (left and right) or the ends (top and bottom) when it differs from `padding`. */
   paddingX?: number;
   paddingY?: number;
-  /** `between` spreads what is in it to the ends of the room along the direction (the gap is then the least); otherwise it is packed from the start. */
-  justify?: "start" | "between";
+  /** Along the direction: packed to the `start`, the `center` or the `end` of the room the frame gives them, or `between` spreads them to the ends (the gap is then the least). */
+  justify?: "start" | "center" | "end" | "between";
 };
 /** The padding along x and along y. */
 export const paddingOf = (layout: Layout) => ({ x: layout.paddingX ?? layout.padding, y: layout.paddingY ?? layout.padding });
@@ -85,7 +85,10 @@ export function flow(boxes: Box[], layout: Layout, inner?: { cross?: number; mai
   const used = boxes.reduce((sum, one) => sum + (row ? one.width : one.height), 0);
   const gap = layout.justify === "between" && inner?.main !== undefined && sorted.length > 1 ? Math.max(layout.gap, (inner.main - used) / (sorted.length - 1)) : layout.gap;
   const positions: Record<string, { x: number; y: number }> = {};
-  let cursor = padMain;
+  // Packed to the centre or the end, what is in it sits that far along the room the frame gives it (none when the frame has no size of its own: it hugs them).
+  const free = layout.justify === "center" || layout.justify === "end" ? Math.max(0, (inner?.main ?? 0) - (used + gap * Math.max(0, sorted.length - 1))) : 0;
+  const lead = layout.justify === "center" ? free / 2 : free;
+  let cursor = padMain + lead;
   for (const one of sorted) {
     const own = row ? one.height : one.width;
     const room = crossSize - own;
@@ -93,7 +96,7 @@ export function flow(boxes: Box[], layout: Layout, inner?: { cross?: number; mai
     positions[one.id] = row ? { x: cursor, y: offset } : { x: offset, y: cursor };
     cursor += (row ? one.width : one.height) + gap;
   }
-  const main = sorted.length ? cursor - gap + padMain : padMain * 2;
+  const main = sorted.length ? cursor - gap + padMain + (free - lead) : padMain * 2;
   const cross = crossSize + padCross * 2;
   return { positions, width: row ? main : cross, height: row ? cross : main };
 }

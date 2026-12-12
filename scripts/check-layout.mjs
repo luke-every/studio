@@ -44,6 +44,17 @@ check("keeps a gap far from the scale", snapSpacing(150) === 150 || snapSpacing(
   check("spreads to the ends", out.positions.b.x === 10 + 40 + (200 - 80) , JSON.stringify(out.positions));
 }
 
+// Packed to the centre or the end of the room along the direction, the frame's size holds.
+{
+  const kids = [box("a", 0, 0, 40, 20), box("b", 50, 0, 40, 20)];
+  const centred = flow(kids, { direction: "row", gap: 10, align: "start", padding: 0, justify: "center" }, { main: 200 });
+  check("centred along", centred.positions.a.x === 55 && centred.positions.b.x === 105 && centred.width === 200, JSON.stringify(centred));
+  const ended = flow(kids, { direction: "column", gap: 0, align: "start", padding: 4, justify: "end" }, { main: 100 });
+  check("ended along", ended.positions.a.y === 4 + 60 && ended.positions.b.y === 4 + 60 + 20 && ended.height === 108, JSON.stringify(ended));
+  const hugging = flow(kids, { direction: "row", gap: 10, align: "start", padding: 0, justify: "center" });
+  check("no room, no offset", hugging.positions.a.x === 0 && hugging.width === 90, JSON.stringify(hugging));
+}
+
 if (failures.length) {
   console.log(failures.map((failure) => `FAIL ${failure}`).join("\n"));
   process.exit(1);
