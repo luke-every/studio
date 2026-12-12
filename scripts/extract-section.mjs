@@ -20,7 +20,11 @@ const EXTENSIONS = [".tsx", ".ts", "/index.tsx", "/index.ts"];
 
 /** The id a component is known by (in the records, the registry and the address of its preview): `GlobalUspGridV2` is `global-usp-grid-v2`. */
 const idOf = (name) => name.replace(/^./, (c) => c.toLowerCase()).replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`).replace(/^-/, "");
-const pascal = (text) => text.split(/[^A-Za-z0-9]+/).filter(Boolean).map((word) => word[0].toUpperCase() + word.slice(1)).join("");
+// A component is a name in code, and a name cannot start with a digit: a frame called 3Up is Section3Up.
+const pascal = (text) => {
+  const name = text.split(/[^A-Za-z0-9]+/).filter(Boolean).map((word) => word[0].toUpperCase() + word.slice(1)).join("");
+  return /^\d/.test(name) ? `Section${name}` : name;
+};
 
 /** The file an `@/…` import means: the project's own, else production's (the project imports those through the path overlay). */
 export function resolveAlias(dir, specifier) {

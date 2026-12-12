@@ -745,7 +745,8 @@ async function extractElement(ws, { slug, loc, name, exact, top, owners, markup 
     // still there: it is taken as that. The reason it couldn't be code is only said if the snapshot can't be made either.
     if (markup && (made.error || made.level === "C")) {
       const snapshot = snapshotSection({ dir, loc, name, markup, records, commits });
-      if (!snapshot.error) made = snapshot;
+      // Drawn on the canvas there is no code to take it from, so why the markup could not be written is the reason that matters.
+      if (!snapshot.error || !loc) made = snapshot;
     }
     if (made.error) return say({ error: made.error });
     if (made.level === "C") return say({ error: `${made.reason} Ask Claude to make it stand on its own first.` });

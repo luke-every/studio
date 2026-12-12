@@ -1404,7 +1404,7 @@ export function FlowCanvas({
     }
     moveBy(by);
   };
-  // The arrow keys move what is selected (a frame takes what is in it): by a pixel, or by eight with Shift held. Not what is locked.
+  // The arrow keys move what is selected (a frame takes what is in it): by a pixel, or by eight with Shift held; in an auto layout, one step along it. Not what is locked.
   const nudge = (dx: number, dy: number) => {
     const together = bunchNow.current;
     const many = together.copies.length + together.frames.length > 0;
@@ -1413,6 +1413,32 @@ export function FlowCanvas({
     const inside = new Set(top.flatMap((id) => childrenOf(id)));
     const keys = (many ? together.copies : selectedNow.current ? [selectedNow.current] : []).filter((key) => copyOf.has(key) && !inside.has(key) && !stateOfKey(key, "locked") && !isFlowScreen(key));
     if (!keys.length && !top.length) return false;
+    // One layer in an auto layout row or column is not moved by pixels: an arrow along the layout steps it past its neighbour, in the order it is laid out in (across it does nothing).
+    // The layout orders by centre, so it is put just past the neighbour's centre and the layout sets it down. One that is out of the layout (absolute) moves as any other.
+    if (keys.length + top.length === 1) {
+      const id = keys[0] ?? `frame:${top[0]}`;
+      const parentId = keys[0] ? pieceByKey(keys[0])?.parent : shapes.find((one) => one.id === top[0])?.parent;
+      const parent = shapes.find((one) => one.id === parentId);
+      const mine = keys[0] ? pieceByKey(keys[0]) : shapes.find((one) => one.id === top[0]);
+      if (parent?.layout && (parent.layout.direction === "row" || parent.layout.direction === "column") && !mine?.absolute) {
+        const row = parent.layout.direction === "row";
+        const step = row ? dx : dy;
+        if (!step) return true;
+        const boxOf = (key: string, frame?: CanvasFrame) => (frame ? { id: key, x: frame.x, y: frame.y, width: frame.width, height: frame.height } : { id: key, ...at(key), width: widthOf(key), height: heightOf(key) });
+        const siblings = [
+          ...pieces.filter((piece) => piece.parent === parent.id && !piece.absolute && !piece.hidden && copyOf.has(copyKey("stage", piece.id))).map((piece) => boxOf(copyKey("stage", piece.id))),
+          ...shapes.filter((one) => one.parent === parent.id && !one.absolute && !one.hidden).map((one) => boxOf(`frame:${one.id}`, one)),
+        ];
+        const centre = (one: { x: number; y: number; width: number; height: number }) => (row ? one.x + one.width / 2 : one.y + one.height / 2);
+        const ordered = siblings.sort((a, b) => centre(a) - centre(b));
+        const at0 = ordered.findIndex((one) => one.id === id);
+        const next = ordered[at0 + Math.sign(step)];
+        if (at0 < 0 || !next) return true;
+        const delta = centre(next) + Math.sign(step) * 0.5 - centre(ordered[at0]);
+        moveBy({ [id]: row ? { dx: delta, dy: 0 } : { dx: 0, dy: delta } });
+        return true;
+      }
+    }
     moveBy({ ...Object.fromEntries(keys.map((key) => [key, { dx, dy }])), ...Object.fromEntries(top.map((id) => [`frame:${id}`, { dx, dy }])) });
     return true;
   };
