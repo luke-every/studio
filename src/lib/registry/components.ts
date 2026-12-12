@@ -19,6 +19,8 @@ import { PRODUCTION, provenanceOf } from "./production";
  */
 export type ComponentRecord = {
   name: string;
+  /** What it is called on the canvas, when that is not its code's name (it was renamed there). */
+  label?: string;
   status: "new" | "extended";
   /** It has states to show (clicks, inputs, hover and focus styles). */
   interactive: boolean;
@@ -75,12 +77,12 @@ async function ownFiles(folder: string) {
  */
 async function madeHere(folder: string) {
   const records = await readFile(join(folder, ".studio", "forks.json"), "utf8").then((json) => JSON.parse(json) as Record<string, { folder: string; file: string; exportName: string; from?: { source?: string } }>, () => ({}));
-  const canvas = await readFile(join(folder, ".studio", "canvas.json"), "utf8").then((json) => (JSON.parse(json) as { canvas?: { pieces?: { story?: string; kind?: string }[] } }).canvas?.pieces ?? [], () => []);
-  const drawn = new Set(canvas.filter((piece) => !piece.kind && piece.story).map((piece) => piece.story as string));
-  const byPath = new Map<string, { name: string; here: boolean; drawn: boolean }>();
+  const canvas = await readFile(join(folder, ".studio", "canvas.json"), "utf8").then((json) => (JSON.parse(json) as { canvas?: { pieces?: { story?: string; kind?: string; label?: string }[] } }).canvas?.pieces ?? [], () => []);
+  const drawn = new Map(canvas.filter((piece) => !piece.kind && piece.story).map((piece) => [piece.story as string, piece.label ?? ""] as const));
+  const byPath = new Map<string, { name: string; here: boolean; drawn: boolean; label: string }>();
   for (const [id, record] of Object.entries(records)) {
     const source = record.from?.source ?? "";
-    byPath.set(join(folder, "src", "components", "forks", record.folder, `${record.file}.tsx`), { name: record.exportName, here: source === "canvas" || source === "snapshot", drawn: drawn.has(id) });
+    byPath.set(join(folder, "src", "components", "forks", record.folder, `${record.file}.tsx`), { name: record.exportName, here: source === "canvas" || source === "snapshot", drawn: drawn.has(id), label: drawn.get(id) ?? "" });
   }
   return byPath;
 }
@@ -123,6 +125,7 @@ export async function componentsOf(slug: string): Promise<Components> {
     const traits = traitsOf(source);
     out.push({
       name,
+      ...(made?.label && made.label !== name ? { label: made.label } : {}),
       status: against ? "extended" : "new",
       interactive: traits.interactive,
       data: traits.data,

@@ -553,12 +553,14 @@ function Stage() {
     return (
       <>
         <style>{"html,body{background:transparent!important;margin:0}"}</style>
-        <div data-stage ref={box} style={{ display: "block" }}>
-          <Boundary>
-            <Suspense>
-              <Own {...over} />
-            </Suspense>
-          </Boundary>
+        <div style={{ display: "flex", minHeight: "100vh", alignItems: "center", justifyContent: "center", boxSizing: "border-box", padding: 24 }}>
+          <div data-stage ref={box} style={{ display: "block", maxWidth: "100%" }}>
+            <Boundary>
+              <Suspense>
+                <Own {...over} />
+              </Suspense>
+            </Boundary>
+          </div>
         </div>
       </>
     );

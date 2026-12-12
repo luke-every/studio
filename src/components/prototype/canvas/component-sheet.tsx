@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { MotionModal } from "@/components/motion";
 import { Check, Field, SelectField } from "@/components/prototype/edit-fields";
@@ -50,6 +50,18 @@ export function ComponentSheet({ component, slug, base, built = false, onClose }
   const [values, setValues] = useState<Record<string, unknown>>(() => required(props));
   const [width, setWidth] = useState(WIDTHS[2].px);
   const [prepared, setPrepared] = useState(false);
+  // The room the preview has, so the device can be scaled to fit it.
+  const pane = useRef<HTMLDivElement>(null);
+  const [space, setSpace] = useState({ width: 0, height: 0 });
+  useEffect(() => {
+    const node = pane.current;
+    if (!node) return undefined;
+    const watch = new ResizeObserver(() => setSpace({ width: node.clientWidth, height: node.clientHeight }));
+    watch.observe(node);
+    return () => watch.disconnect();
+  }, []);
+  const room = { width: Math.max(0, space.width - 48), height: Math.max(0, space.height - 48) };
+  const fit = room.width > 0 ? Math.min(1, room.width / width) : 1;
   const ready = built || prepared;
 
   // The stage draws only what the prototype's list names, so the list is written (with this component in it) before the first draw.
@@ -75,10 +87,10 @@ export function ComponentSheet({ component, slug, base, built = false, onClose }
   const presets = states.filter((state) => !state.pseudo);
 
   return (
-    <MotionModal open onClose={onClose} label={component.name} className="!flex !h-[44rem] !max-w-[64rem] !flex-col !overflow-hidden !p-0">
+    <MotionModal open onClose={onClose} label={component.label ?? component.name} className="!flex !h-[44rem] !max-w-[64rem] !flex-col !overflow-hidden !p-0">
       <header className="flex h-14 shrink-0 items-center justify-between border-b border-border pl-6 pr-3">
         <h2 className="flex items-center gap-2 text-14 font-medium text-foreground">
-          {component.name}
+          {component.label ?? component.name}
           <span className="rounded-[var(--r-sm)] border border-border px-1 text-11 font-normal text-foreground-subtle">{component.status === "new" ? "New" : "Extended"}</span>
         </h2>
         <IconButton variant="ghost" label="Close" tooltipAlign="end" onClick={onClose}>
@@ -87,8 +99,20 @@ export function ComponentSheet({ component, slug, base, built = false, onClose }
       </header>
       <div className="flex min-h-0 flex-1">
         <div className="relative flex min-w-0 flex-1 flex-col bg-surface-inset">
-          <div className="flex min-h-0 flex-1 justify-center overflow-auto p-6">
-            {src ? <iframe key={width} title={component.name} src={src} style={{ width }} className="h-full max-w-none shrink-0 border-0 bg-transparent" /> : <p className="self-center text-12 text-foreground-subtle">{base ? "Getting it ready" : "Open the working copy to see it"}</p>}
+          <div ref={pane} className="flex min-h-0 flex-1 overflow-hidden p-6">
+            {src ? (
+              // The device: as wide as the breakpoint, scaled down to fit the room (so its breakpoints are the real ones), and resized between them rather than swapped.
+              <div className="mx-auto overflow-hidden transition-[width] duration-[var(--dur-standard)] ease-[var(--curve-standard)] motion-reduce:transition-none" style={{ width: width * fit, height: room.height }}>
+                <iframe
+                  title={component.label ?? component.name}
+                  src={src}
+                  style={{ width, height: room.height / fit, transform: `scale(${fit})` }}
+                  className="max-w-none origin-top-left border-0 bg-transparent transition-[width,transform] duration-[var(--dur-standard)] ease-[var(--curve-standard)] motion-reduce:transition-none"
+                />
+              </div>
+            ) : (
+              <p className="m-auto text-12 text-foreground-subtle">{base ? "Getting it ready" : "Open the working copy to see it"}</p>
+            )}
           </div>
           <div role="group" aria-label="Width" className="absolute bottom-4 left-4 flex items-center gap-1 rounded-[var(--r-md)] border border-border bg-surface-elevated p-1 shadow-floating">
             {WIDTHS.map((one) => (

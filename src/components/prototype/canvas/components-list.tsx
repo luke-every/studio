@@ -65,7 +65,7 @@ export function ComponentsList({ components, stage, open, onToggle }: { componen
                 className="flex w-full cursor-default flex-col gap-0.5 rounded-[var(--r-md)] px-1 py-1.5 text-left transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] hover:bg-surface-inset focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--focus-ring)]"
               >
               <span className="flex items-center gap-2">
-                <span className="truncate text-12 font-medium text-foreground">{row.name}</span>
+                <span className="truncate text-12 font-medium text-foreground">{row.label ?? row.name}</span>
                 <span className="shrink-0 rounded-[var(--r-sm)] border border-border px-1 text-11 text-foreground-subtle">{row.status === "new" ? "New" : "Extended"}</span>
               </span>
               <span className="truncate text-11 text-foreground-subtle">{detail(row)}</span>
