@@ -139,7 +139,7 @@ export function Check({ label, checked, onChange }: { label: string; checked: bo
 /** Two fields side by side. A 24px slot at the end is always kept, filled by `end` (a lock, a toggle) or empty, so a pair is the same width in every row of every panel. */
 export function Row({ children, end }: { children: ReactNode; end?: ReactNode }) {
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex items-center">
       <div className="grid min-w-0 flex-1 grid-cols-2 gap-2">{children}</div>
       <div className="grid size-6 shrink-0 place-items-center">{end}</div>
     </div>
