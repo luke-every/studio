@@ -2,18 +2,22 @@ import type { CanvasFrame, Offsets, Piece } from "@/lib/canvas-saved";
 
 /**
  * A recorder for the canvas: what changed on every frame and layer, which of it the layout did by itself, what was selected and which keys were pressed, in order.
- * It is kept in memory (the last `LIMIT` entries) and copied out as text when something goes wrong, to be read afterwards. Nothing is sent anywhere.
+ * It records only between a start and a stop (⌥⇧T twice), so what is copied out is just the thing being looked at, with the state at the start to read it against.
+ * Kept in memory and copied out as text; nothing is sent anywhere.
  */
-const LIMIT = 600;
+const LIMIT = 2000;
 type Entry = { at: number; kind: string; data: unknown };
 const entries: Entry[] = [];
-const start = Date.now();
+let start = Date.now();
+let recording = false;
+let begun: ReturnType<typeof snapshot> | null = null;
 let last: { frames: Map<string, CanvasFrame>; pieces: Map<string, Piece>; offsets: Offsets } | null = null;
 
 const round = (value: unknown): unknown => (typeof value === "number" ? Math.round(value * 10) / 10 : value);
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 export function trace(kind: string, data: unknown) {
+  if (!recording) return;
   entries.push({ at: Date.now() - start, kind, data });
   if (entries.length > LIMIT) entries.splice(0, entries.length - LIMIT);
 }
@@ -70,6 +74,18 @@ function snapshot(next: { frames: CanvasFrame[]; pieces: Piece[]; offsets: Offse
   };
 }
 
-export function traceDump(next: { frames: CanvasFrame[]; pieces: Piece[]; offsets: Offsets }) {
-  return JSON.stringify({ at: new Date().toISOString(), now: snapshot(next), trace: entries }, null, 1);
+export const tracing = () => recording;
+
+/** Starts a recording from nothing, with how things are now as its first page. */
+export function traceStart(next: { frames: CanvasFrame[]; pieces: Piece[]; offsets: Offsets }) {
+  entries.length = 0;
+  start = Date.now();
+  begun = snapshot(next);
+  recording = true;
+}
+
+/** Stops it and gives what happened as text: how it began, each change in order, how it ended. */
+export function traceStop(next: { frames: CanvasFrame[]; pieces: Piece[]; offsets: Offsets }) {
+  recording = false;
+  return JSON.stringify({ at: new Date().toISOString(), begun, trace: entries, ended: snapshot(next) }, null, 1);
 }

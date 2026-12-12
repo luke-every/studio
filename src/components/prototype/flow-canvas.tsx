@@ -54,7 +54,7 @@ import { useStudioActions } from "@/lib/data/studio-store";
 import { snapResize, type Guide, type Rect } from "@/lib/canvas-geometry";
 import { addVariant, deleteMade, exposeWords } from "@/lib/made-components";
 import type { Layout } from "@/lib/canvas-layout";
-import { trace, traceDump, traceState } from "@/lib/canvas-trace";
+import { trace, traceStart, traceState, traceStop, tracing } from "@/lib/canvas-trace";
 import { DialogForm } from "@/components/ui/dialog-form";
 import { ComponentProperties } from "./canvas/component-properties";
 import { AgentLink } from "@/components/prototype/dev-properties";
@@ -1890,7 +1890,7 @@ export function FlowCanvas({
   };
   const realBox = (key: string) => ({ id: key, x: at(key).x / SCREEN_SCALE, y: at(key).y / SCREEN_SCALE, width: widthOf(key) / SCREEN_SCALE, height: heightOf(key) / SCREEN_SCALE });
   const { notify } = useStudioActions();
-  // The trace (see `canvas-trace.ts`): what changes on the canvas, what is selected and which keys are pressed, kept to be copied out with ⌥⇧T when something goes wrong.
+  // The trace (see `canvas-trace.ts`): ⌥⇧T starts it and ⌥⇧T again stops it and copies what changed on the canvas in between, what was selected and which keys were pressed.
   useEffect(() => {
     traceState({ frames: shapes, pieces, offsets });
   }, [shapes, pieces, offsets]);
@@ -1906,8 +1906,13 @@ export function FlowCanvas({
       const target = event.target as HTMLElement | null;
       if (event.altKey && event.shiftKey && event.code === "KeyT") {
         event.preventDefault();
-        const now = traceNow.current;
-        navigator.clipboard.writeText(traceDump({ frames: now.shapes, pieces: now.pieces, offsets: now.offsets })).then(() => notify("Trace copied"), () => notify("The trace could not be copied", true));
+        const now = { frames: traceNow.current.shapes, pieces: traceNow.current.pieces, offsets: traceNow.current.offsets };
+        if (!tracing()) {
+          traceStart(now);
+          notify("Tracing: press ⌥⇧T again to stop and copy");
+        } else {
+          navigator.clipboard.writeText(traceStop(now)).then(() => notify("Trace copied"), () => notify("The trace could not be copied", true));
+        }
         return;
       }
       if (["INPUT", "TEXTAREA", "SELECT"].includes(target?.tagName ?? "") || target?.isContentEditable) return;
