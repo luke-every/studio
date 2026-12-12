@@ -90,7 +90,7 @@ export function InteractOverlay({ base, closeInteract, controls, copyOf, copyToC
                   <>
                     <div onClick={closeInteract} style={fade} className="absolute inset-0 bg-[var(--scrim)] backdrop-blur-sm" />
                     <div style={{ height: INTERACT.top, ...fade }} // Above the screen beneath it, so a menu opened from here hangs over the screen and not behind it.
-                      className="pointer-events-none absolute inset-x-0 top-0 z-[var(--z-raised)] grid grid-cols-[1fr_auto_1fr] items-center px-4">
+                      className="pointer-events-none absolute inset-x-0 top-0 z-[var(--z-raised)] grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center px-4">
                       {/* The prototype's options, and the page as it is with them put on the canvas. */}
                       <div className="pointer-events-auto flex items-center gap-1 [grid-column:1] justify-self-start">
                         {previewControls ? (
@@ -118,7 +118,7 @@ export function InteractOverlay({ base, closeInteract, controls, copyOf, copyToC
                         ) : null}
                       </div>
                       {/* Picking a phone makes no sense on a phone. */}
-                      <div className="pointer-events-auto hidden items-center gap-1 [grid-column:2] sm:flex">{controls?.({ scale, device })}</div>
+                      <div className="pointer-events-auto hidden flex-nowrap items-center justify-center gap-2 whitespace-nowrap [grid-column:2] sm:flex [&>*]:shrink-0">{controls?.({ scale, device })}</div>
                       <IconButton className="pointer-events-auto [grid-column:3] justify-self-end" onClick={closeInteract}>
                         Done
                       </IconButton>
