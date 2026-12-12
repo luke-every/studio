@@ -7,7 +7,7 @@ import { restyle } from "../src/lib/tailwind-classes.ts";
 const scale = 2;
 const card: CanvasFrame = {
   id: "card", name: "Card", x: 0, y: 0, width: 640, height: 400, fill: "#ffffff", radius: 32, hidden: false, locked: false,
-  sizing: { height: "hug" },
+  sizing: { width: "fixed", height: "hug" },
   layout: { direction: "column", gap: 16, align: "start", padding: 24 },
 } as CanvasFrame;
 const button: CanvasFrame = {
