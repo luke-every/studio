@@ -1,7 +1,7 @@
 import "server-only";
 
 import { execFile, spawn, type ChildProcess } from "node:child_process";
-import { existsSync, openSync } from "node:fs";
+import { closeSync, existsSync, openSync } from "node:fs";
 import { mkdir, readdir, readFile, rename, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -185,6 +185,7 @@ export async function startDevServer(slug: string): Promise<{ ok: true } | { ok:
     child.once("error", () => resolve("pnpm isn't available to the studio. Start it in a terminal in the prototype's folder: pnpm dev"));
     child.once("spawn", () => {
       child.unref();
+      closeSync(log);
       // Started in a group of its own, which is what says it is the studio's to stop.
       void writeFile(markerFile(slug), JSON.stringify({ pgid: child.pid, at: Date.now() })).catch(() => {});
       resolve(null);

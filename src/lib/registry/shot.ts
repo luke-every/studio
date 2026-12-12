@@ -63,7 +63,7 @@ async function launch(chrome: string) {
   const child: ChildProcess = spawn(chrome, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run", "--no-default-browser-check", "--hide-scrollbars", "--disable-gpu", "--mute-audio", "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
   const address = await new Promise<string>((resolve, reject) => {
     let seen = "";
-    const timer = setTimeout(() => reject(new Error("Chrome didn't start.")), 15_000);
+    const timer = setTimeout(() => (child.kill(), reject(new Error("Chrome didn't start."))), 15_000);
     child.stderr?.on("data", (chunk) => {
       seen += String(chunk);
       const found = /DevTools listening on (ws:\/\/\S+)/.exec(seen);
@@ -95,6 +95,13 @@ function protocol(socket: WebSocket) {
       else asked.resolve(message.result);
     } else for (const listen of heard) listen(message);
   });
+  // Chrome going away (or being let go of after too long) ends every question still waiting, so nothing waits for ever.
+  const gone = () => {
+    for (const asked of waiting.values()) asked.reject(new Error("Chrome stopped."));
+    waiting.clear();
+  };
+  socket.addEventListener("close", gone);
+  socket.addEventListener("error", gone);
   const send = <T = Record<string, unknown>>(method: string, params: Record<string, unknown> = {}, sessionId?: string) =>
     new Promise<T>((resolve, reject) => {
       const id = ++next;
@@ -106,12 +113,13 @@ function protocol(socket: WebSocket) {
 
 export type Shot = { url: string; width: number; /** What to photograph: an element, by its `data-studio-loc`. The whole page when absent. */ loc?: string; /** Played before the picture is taken. */ steps?: Step[] };
 
-let queue: Promise<unknown> = Promise.resolve();
+const held = globalThis as { __shotQueue?: { queue: Promise<unknown> } };
+const shots = (held.__shotQueue ??= { queue: Promise.resolve() });
 
 /** One picture at a time: a Chrome each is plenty on a laptop that is also running the prototype. */
 export function takeShot(shot: Shot): Promise<Buffer> {
-  const run = queue.then(() => photograph(shot));
-  queue = run.catch(() => {});
+  const run = shots.queue.then(() => photograph(shot));
+  shots.queue = run.catch(() => {});
   return run;
 }
 
@@ -167,7 +175,7 @@ async function photograph({ url, width, loc, steps }: Shot): Promise<Buffer> {
 }
 
 /** In the framed page: whether anything is drawn yet (words or a picture), for a page that starts empty and fills in. */
-const DRAWN = `(() => location.protocol !== "chrome-error:" && !document.querySelector("nextjs-portal, #__next_error__") && document.readyState !== "loading" && !!document.body && (document.body.innerText.trim().length > 0 || document.images.length > 0))()`;
+const DRAWN = `(() => location.protocol !== "chrome-error:" && !document.querySelector("#__next_error__") && !document.querySelector("nextjs-portal")?.shadowRoot?.querySelector("[data-nextjs-dialog-overlay], [data-nextjs-dialog]") && document.readyState !== "loading" && !!document.body && (document.body.innerText.trim().length > 0 || document.images.length > 0))()`;
 /** In the framed page: until nothing has changed for a moment, then until its pictures have loaded, each with a limit. */
 const SETTLED = `new Promise((done) => {
   let t; const o = new MutationObserver(() => { clearTimeout(t); t = setTimeout(quiet, 800); });
@@ -183,8 +191,8 @@ const SETTLED = `new Promise((done) => {
  * compiled) is worse than none, which is asked for again. Once something is drawn, it waits for the page to settle and takes what is there.
  */
 export function takeFramedShot(shot: { url: string; width: number; height: number; most?: number }): Promise<Buffer> {
-  const run = queue.then(() => photographFramed(shot));
-  queue = run.catch(() => {});
+  const run = shots.queue.then(() => photographFramed(shot));
+  shots.queue = run.catch(() => {});
   return run;
 }
 
@@ -192,12 +200,16 @@ async function photographFramed({ url, width, height, most = 20_000 }: { url: st
   const chrome = chromeHere();
   if (!chrome) throw new Error("No Chrome on this machine to take the picture with.");
   const browser = await launch(chrome);
+  let stopBail = () => {};
   try {
     const socket = new WebSocket(browser.address);
     await new Promise<void>((resolve, reject) => {
       socket.addEventListener("open", () => resolve());
       socket.addEventListener("error", () => reject(new Error("Couldn't reach Chrome.")));
     });
+    // However long Chrome takes, the picture is let go of after a while: closing the socket ends what is waiting, and Chrome is ended below.
+    const bail = setTimeout(() => socket.close(), most + 30_000);
+    stopBail = () => clearTimeout(bail);
     const { send, listen } = protocol(socket);
     const { targetId } = await send<{ targetId: string }>("Target.createTarget", { url: "about:blank" });
     const { sessionId } = await send<{ sessionId: string }>("Target.attachToTarget", { targetId, flatten: true });
@@ -234,6 +246,7 @@ async function photographFramed({ url, width, height, most = 20_000 }: { url: st
     socket.close();
     return Buffer.from(data, "base64");
   } finally {
+    stopBail();
     await browser.done();
   }
 }

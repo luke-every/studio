@@ -29,8 +29,8 @@ const run = promisify(execFile);
 const pictureOf = (slug: string) => join(workingFolder(slug), ".studio", "preview.jpg");
 
 /** One picture at a time: each loads a whole app on a dev server that is also being worked in. */
-let queue = Promise.resolve();
-const waiting = new Set<string>();
+const held = globalThis as { __previewQueue?: { queue: Promise<unknown>; waiting: Set<string> } };
+const previews = (held.__previewQueue ??= { queue: Promise.resolve(), waiting: new Set<string>() });
 
 async function take(slug: string) {
   const origin = await liveOrigin(slug);
@@ -38,7 +38,7 @@ async function take(slug: string) {
   if (!chromeHere()) throw new Error("Chrome isn't installed on this Mac.");
   // The page is asked for until it answers, which also has a dev server compile it: a picture of a page that is still coming up is Chrome's error page.
   const until = Date.now() + GIVE_UP_MS / 2;
-  while (!(await fetch(`${origin}/`, { cache: "no-store", signal: AbortSignal.timeout(30_000) }).then((response) => response.status < 400, () => false))) {
+  while (!(await fetch(`${origin}/`, { cache: "no-store", signal: AbortSignal.timeout(Math.max(1000, Math.min(30_000, until - Date.now()))) }).then((response) => response.status < 400, () => false))) {
     if (Date.now() > until) throw new Error("The page didn't load.");
     await new Promise((resolve) => setTimeout(resolve, 1000));
   }
@@ -57,19 +57,18 @@ async function take(slug: string) {
 }
 
 function retake(slug: string) {
-  if (waiting.has(slug)) return;
-  waiting.add(slug);
-  queue = queue
+  if (previews.waiting.has(slug)) return;
+  previews.waiting.add(slug);
+  previews.queue = previews.queue
     .then(() => take(slug))
-    .catch(() => {})
-    .finally(() => waiting.delete(slug));
+    .catch((error: unknown) => console.error("[thumbnail]", slug, error))
+    .finally(() => previews.waiting.delete(slug));
 }
 
 /** Takes the picture now, of the working copy as it is running, replacing the one kept (even one chosen by hand). Resolves to a problem to say, or null. */
 export async function refreshLocalPicture(slug: string) {
-  await rm(chosenOf(slug), { force: true });
-  const run = queue.then(() => take(slug));
-  queue = run.catch(() => {});
+  const run = previews.queue.then(() => take(slug)).then(() => rm(chosenOf(slug), { force: true }));
+  previews.queue = run.catch(() => {});
   // Said after a while whatever Chrome is doing, so the menu never stays on "Refreshing".
   const late = new Promise<never>((_, reject) => setTimeout(() => reject(new Error("late")), 2 * GIVE_UP_MS).unref());
   return Promise.race([run, late]).then(
