@@ -463,9 +463,9 @@ export function recordAcross(frame: HTMLIFrameElement, emit: (state: Captured) =
 }
 
 /** Plays a state's presses in a page on another address, from inside it through its bridge. Says whether they were all played. */
-export async function playAcross(frame: HTMLIFrameElement, steps: { click: string; words?: string }[]) {
+export async function playAcross(frame: HTMLIFrameElement, steps: { click: string; words?: string; scroll?: number }[], scroll?: number) {
   if (!(await bridgeOf(frame.contentWindow, 4000))) return false;
-  const answer = await askOf<{ reached: boolean } | null>(frame.contentWindow, { what: "play", steps }, 40000, null);
+  const answer = await askOf<{ reached: boolean } | null>(frame.contentWindow, { what: "play", steps, ...(scroll ? { scroll } : {}) }, 40000, null);
   return !!answer?.reached;
 }
 

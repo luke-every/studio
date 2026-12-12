@@ -203,7 +203,10 @@ export function ScreenFrame({
         await replaying.current;
       }
       // Shown from where the press was made that led on from it; a dialog's page behind it was scrolled by the steps.
-      if (!stale && scroll && !replay?.length) element.contentDocument?.scrollingElement?.scrollTo(0, scroll);
+      if (!stale && scroll && !replay?.length) {
+        if (element.contentDocument) element.contentDocument.scrollingElement?.scrollTo(0, scroll);
+        else await playAcross(element, [], scroll);
+      }
       if (!stale && frame.current) donate?.(frame.current);
     }, settled.current ? 0 : READY_AFTER_LOAD_MS + 100);
     return () => {

@@ -257,7 +257,23 @@ const ANYWAY_MS = 1000;
             .finally(() => window.setTimeout(() => readingPage--, 0));
         }
         // The presses of a state played in this page, for a studio that can't play them from outside (see `playAcross`).
-        if (data.what === "play") return void playSteps(() => document, Array.isArray(data.steps) ? (data.steps as Step[]) : []).then((reached) => answer({ reached }), () => answer(null));
+        if (data.what === "play") {
+          // A screen shown from partway down its page (where the press that leads on from it was made): scrolled there as the page fills in, since it can't go further than it is long yet.
+          const down = typeof data.scroll === "number" ? data.scroll : 0;
+          const scrollDown = () => {
+            for (const ms of [0, 250, 600, 1200, 2500]) window.setTimeout(() => {
+              const where = document.scrollingElement;
+              if (where && where.scrollTop < down - 2) where.scrollTo(0, down);
+            }, ms);
+          };
+          return void playSteps(() => document, Array.isArray(data.steps) ? (data.steps as Step[]) : []).then(
+            (reached) => {
+              if (down > 0) scrollDown();
+              answer({ reached });
+            },
+            () => answer(null),
+          );
+        }
         if (data.what === "detach") {
           const element = typeof data.selector === "string" && document.body ? partIn(document, data.selector) : null;
           return void (element instanceof HTMLElement ? readInstance(element).then(answer, () => answer(null)) : answer(null));
