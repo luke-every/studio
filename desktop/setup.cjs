@@ -286,7 +286,12 @@ function makeSetup({ ROOT, STUDIO, WORKSPACE, SETTINGS, NODE, LOGS }) {
       if (token) {
         try {
           const response = await github("/user", token);
-          if (response.ok) login = (await response.json()).login;
+          if (response.ok) {
+            login = (await response.json()).login;
+            // When GitHub says the sign-in runs out, and when: the log tells why it was asked for again later.
+            const expires = response.headers.get("github-authentication-token-expiration");
+            note(expires ? `the saved sign-in is good until ${expires}` : "the saved sign-in has no expiry");
+          }
           else if (response.status === 401) {
             // Only GitHub saying the sign-in is no longer good (revoked, or the app's access removed) asks for it again.
             note("GitHub says the saved sign-in is no longer good (401); asking again");
@@ -484,7 +489,10 @@ function makeSetup({ ROOT, STUDIO, WORKSPACE, SETTINGS, NODE, LOGS }) {
             device_code: code.device_code,
             grant_type: "urn:ietf:params:oauth:grant-type:device_code",
           }).catch(() => ({ error: "authorization_pending" }));
-          if (answer.access_token) return answer.access_token;
+          if (answer.access_token) {
+            note(answer.expires_in ? `GitHub gave a sign-in that runs out in ${answer.expires_in}s${answer.refresh_token ? " (with a refresh token)" : ""}` : "GitHub gave a sign-in with no expiry");
+            return answer.access_token;
+          }
           if (answer.error === "slow_down") interval += 5000;
           else if (answer.error === "access_denied") throw new Error("The sign-in was cancelled on GitHub.");
           else if (answer.error && answer.error !== "authorization_pending") throw new Error(answer.error_description || answer.error);
@@ -539,8 +547,8 @@ function makeSetup({ ROOT, STUDIO, WORKSPACE, SETTINGS, NODE, LOGS }) {
       if (changed.length) {
         return { status: "failed", message: `You've changed ${changed.slice(0, 3).join(", ")}${changed.length > 3 ? "…" : ""} in team-conventions. Push or undo that first.` };
       }
-      await git("fetch", "--quiet", "origin", "main").catch(() => {
-        throw new Error("Couldn't reach GitHub. Check you're online, then try again.");
+      await git("fetch", "--quiet", "origin", "main").catch((error) => {
+        throw new Error(/authentication|denied|credentials|40[13]/i.test(String(error?.message ?? error)) ? "GitHub didn't accept the sign-in. Quit and reopen the app to sign in again." : "Couldn't reach GitHub. Check you're online, then try again.");
       });
       if (await git("merge-base", "--is-ancestor", "FETCH_HEAD", "HEAD").then(() => true, () => false)) {
         return { status: "current", commit: await git("rev-parse", "--short", "HEAD") };

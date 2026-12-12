@@ -259,8 +259,8 @@ async function update(win) {
   updating = true;
   const was = await git("rev-parse", "HEAD").catch(() => null);
   try {
-    await git("fetch", "--quiet", "origin", BRANCH).catch(() => {
-      throw new Error("Couldn't reach GitHub. Check you're online, then try again.");
+    await git("fetch", "--quiet", "origin", BRANCH).catch((error) => {
+      throw new Error(/authentication|denied|credentials|40[13]/i.test(String(error?.message ?? error)) ? "GitHub didn't accept the sign-in. Quit and reopen the app to sign in again." : "Couldn't reach GitHub. Check you're online, then try again.");
     });
     const next = await git("rev-parse", "FETCH_HEAD");
     if (next === was) return { status: "current", commit: was.slice(0, 7) };
