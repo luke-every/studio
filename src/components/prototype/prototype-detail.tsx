@@ -587,7 +587,8 @@ export function PrototypeDetail({ prototype }: { prototype: Prototype }) {
           // The tile's picture is of the default phone and setup, so it is only
           // the placeholder while the prototype is shown that way.
           poster={
-            selected.url && address === selected.url && device.id === DEFAULT_DEVICE.id
+            // A running working copy has no picture to wait behind: its page is there, and the one the studio took may be old or broken.
+            selected.url && !selected.live && address === selected.url && device.id === DEFAULT_DEVICE.id
               ? `${selected.url}/studio-preview.jpg`
               : undefined
           }
