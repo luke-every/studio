@@ -183,6 +183,25 @@ export function MultiPanel({ targets, onAlign, onChange }: { targets: MultiTarge
 }
 
 /** Keeps a layer's shape when one side of it is resized: an icon beside the width and height. */
+/** In an auto layout, a layer can step out of it: it stays where it is, the others do not make room for it or move for it, and it can be put anywhere. */
+function IgnoreLayout({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <button
+      type="button"
+      aria-label="Ignore auto layout"
+      aria-pressed={on}
+      title="Ignore auto layout"
+      onClick={() => onChange(!on)}
+      className={`grid size-6 shrink-0 place-items-center rounded-[var(--r-md)] transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] ${on ? "bg-[var(--selection)] text-[var(--selection-foreground)]" : "text-foreground-muted hover:bg-surface-inset hover:text-foreground"}`}
+    >
+      <Glyph>
+        <path d="M2.5 5.5v-3h3M10.5 2.5h3v3M13.5 10.5v3h-3M5.5 13.5h-3v-3" />
+        <rect x="6" y="6" width="4" height="4" rx="1" />
+      </Glyph>
+    </button>
+  );
+}
+
 function RatioLock({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
   return (
     <button
@@ -600,7 +619,7 @@ export function FramePanel({ origin, exporting, frame, unit, surface, inLayout, 
   return (
     <div className="flex min-h-full flex-col">
       <PanelTitle name={frame.shape ? { rectangle: "Rectangle", ellipse: "Ellipse", line: "Line", arrow: "Arrow", polygon: "Polygon", star: "Star", path: "Path", sticky: "Sticky note" }[frame.shape] : "Frame"} />
-      <Section title="Position">
+      <Section title="Position" action={inLayout ? <IgnoreLayout on={!!frame.absolute} onChange={(absolute) => onChange({ absolute })} /> : undefined}>
         {onAlign ? (
           <Field caption="Alignment">
             <AlignFields onAlign={onAlign} />
@@ -608,8 +627,8 @@ export function FramePanel({ origin, exporting, frame, unit, surface, inLayout, 
         ) : null}
         <Field caption="Position">
           <Row>
-            <NumberField glyph={<span className="text-11">X</span>} label="X" value={px((frame.x - (origin?.x ?? 0)) * unit)} muted={inLayout} onCommit={(css) => onChange({ x: (origin?.x ?? 0) + number(css) / unit })} />
-            <NumberField glyph={<span className="text-11">Y</span>} label="Y" value={px((frame.y - (origin?.y ?? 0)) * unit)} muted={inLayout} onCommit={(css) => onChange({ y: (origin?.y ?? 0) + number(css) / unit })} />
+            <NumberField glyph={<span className="text-11">X</span>} label="X" value={px((frame.x - (origin?.x ?? 0)) * unit)} muted={inLayout && !frame.absolute} onCommit={(css) => onChange({ x: (origin?.x ?? 0) + number(css) / unit })} />
+            <NumberField glyph={<span className="text-11">Y</span>} label="Y" value={px((frame.y - (origin?.y ?? 0)) * unit)} muted={inLayout && !frame.absolute} onCommit={(css) => onChange({ y: (origin?.y ?? 0) + number(css) / unit })} />
           </Row>
         </Field>
         {pin ? (
@@ -638,7 +657,7 @@ export function FramePanel({ origin, exporting, frame, unit, surface, inLayout, 
               glyph={<span className="text-11">W</span>}
               label="Width"
               mode={frame.shape ? "fixed" : (frame.sizing?.width ?? (frame.layout ? "hug" : "fixed"))}
-              modes={frame.shape ? ["fixed"] : inLayout ? ["fixed", "hug", "fill"] : ["fixed", "hug"]}
+              modes={frame.shape ? ["fixed"] : inLayout && !frame.absolute ? ["fixed", "hug", "fill"] : ["fixed", "hug"]}
               value={px(frame.width * unit)}
               onCommit={(css) => {
                 const width = Math.max(8, number(css)) / unit;
@@ -650,7 +669,7 @@ export function FramePanel({ origin, exporting, frame, unit, surface, inLayout, 
               glyph={<span className="text-11">H</span>}
               label="Height"
               mode={frame.shape ? "fixed" : (frame.sizing?.height ?? (frame.layout ? "hug" : "fixed"))}
-              modes={frame.shape ? ["fixed"] : inLayout ? ["fixed", "hug", "fill"] : ["fixed", "hug"]}
+              modes={frame.shape ? ["fixed"] : inLayout && !frame.absolute ? ["fixed", "hug", "fill"] : ["fixed", "hug"]}
               value={px(frame.height * unit)}
               onCommit={(css) => {
                 const height = Math.max(8, number(css)) / unit;
@@ -797,6 +816,9 @@ export function PiecePanel({
   height,
   resize,
   inFrame,
+  inLayout,
+  absolute,
+  onAbsolute,
   unit,
   onMove,
   onSize,
@@ -829,6 +851,10 @@ export function PiecePanel({
   resize?: "both" | "width";
   /** The frame it is in, by name: its position is counted from the frame's corner. */
   inFrame?: string;
+  /** It is in a frame with an auto layout; `absolute` is it being out of it (`onAbsolute` changes that). */
+  inLayout?: boolean;
+  absolute?: boolean;
+  onAbsolute?: (absolute: boolean) => void;
   unit: number;
   onMove: (x: number, y: number) => void;
   /** `only` is the side that was typed, the one that becomes fixed. */
@@ -918,7 +944,7 @@ export function PiecePanel({
           </>
         ) : null}
       </PanelTitle>
-      <Section title="Position">
+      <Section title="Position" action={inLayout && onAbsolute ? <IgnoreLayout on={!!absolute} onChange={onAbsolute} /> : undefined}>
         {onAlign ? (
           <Field caption="Alignment">
             <AlignFields onAlign={onAlign} />
@@ -926,8 +952,8 @@ export function PiecePanel({
         ) : null}
         <Field caption="Position">
           <Row>
-            <NumberField glyph={<span className="text-11">X</span>} label="X" value={px(x * unit)} onCommit={(css) => onMove(number(css) / unit, y)} />
-            <NumberField glyph={<span className="text-11">Y</span>} label="Y" value={px(y * unit)} onCommit={(css) => onMove(x, number(css) / unit)} />
+            <NumberField glyph={<span className="text-11">X</span>} label="X" value={px(x * unit)} muted={inLayout && !absolute} onCommit={(css) => onMove(number(css) / unit, y)} />
+            <NumberField glyph={<span className="text-11">Y</span>} label="Y" value={px(y * unit)} muted={inLayout && !absolute} onCommit={(css) => onMove(x, number(css) / unit)} />
           </Row>
         </Field>
         {pin ? (

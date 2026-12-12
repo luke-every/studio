@@ -131,7 +131,7 @@ export function PropertiesCard({ componentProps, alignSelected, at, bunch, cardW
               resize={piece.kind === "text" ? "width" : "both"}
               onSize={(width, height, only) => sizePiece(selected, width, height, only)}
               sizing={(() => {
-                const filling = !!frame?.layout;
+                const filling = !!frame?.layout && !piece.absolute;
                 const fill = (side: "width" | "height") => piece.sizing?.[side] === "fill";
                 if (piece.kind === "state") return { width: "fixed", height: "fixed", widthModes: ["fixed"], heightModes: ["fixed"] } as const;
                 if (piece.kind === "text") return { width: fill("width") ? "fill" : piece.props.w ? "fixed" : "hug", height: "hug", widthModes: filling ? ["fixed", "hug", "fill"] : ["fixed", "hug"], heightModes: ["hug"] } as const;
@@ -146,6 +146,9 @@ export function PropertiesCard({ componentProps, alignSelected, at, bunch, cardW
                 onChange: (exports) => setPieces((all) => all.map((one) => (copyKey("stage", one.id) === selected ? { ...one, exports } : one))),
                 onExport: (settings) => exportBox({ x: spot.x, y: spot.y, width: piece.width * SCREEN_SCALE, height: piece.height * SCREEN_SCALE }, piece.kind === "text" ? "Text" : piece.kind === "image" ? "Image" : piece.label, settings),
               }}
+              inLayout={!!frame?.layout}
+              absolute={!!piece.absolute}
+              onAbsolute={(absolute) => setPieces((all) => all.map((one) => (copyKey("stage", one.id) === selected ? { ...one, absolute } : one)))}
               onAlign={frame ? alignSelected : undefined}
               pin={frame && !frame.layout ? { x: piece.pin?.x ?? "none", y: piece.pin?.y ?? "none", onChange: (axis, value) => pinLayer(selected, axis, value) } : undefined}
               look={{ radius: piece.radius, opacity: piece.opacity, fill: piece.fill, stroke: piece.stroke, strokeWidth: piece.strokeWidth, lockRatio: piece.lockRatio }}

@@ -53,6 +53,8 @@ export function useFrameLayout({ at, byId, childrenOf, copyOf, fitComponent, fit
         const frame = id.startsWith("frame:") ? byId.get(id.slice(6)) : undefined;
         if (id.startsWith("frame:") && !frame) continue;
         if (!frame && !copyOf.has(id)) continue;
+        // One that is out of the layout makes no room for itself where it is put down.
+        if (frame ? frame.absolute : pieceByKey(id)?.absolute) continue;
         const box = frame ? { id, x: frame.x / SCREEN_SCALE, y: frame.y / SCREEN_SCALE, width: frame.width / SCREEN_SCALE, height: frame.height / SCREEN_SCALE } : realBox(id);
         const [cx, cy] = [(box.x + box.width / 2) * SCREEN_SCALE, (box.y + box.height / 2) * SCREEN_SCALE];
         const over = targets.filter((one) => cx >= one.x && cx <= one.x + one.width && cy >= one.y && cy <= one.y + one.height).sort((a, b) => depthOf(b) - depthOf(a))[0];
@@ -98,11 +100,11 @@ export function useFrameLayout({ at, byId, childrenOf, copyOf, fitComponent, fit
         const [along, across] = row ? (["width", "height"] as const) : (["height", "width"] as const);
         type Item = { id: string; box: { id: string; x: number; y: number; width: number; height: number }; fill: { width: boolean; height: boolean }; sizable: "both" | "width" | "none"; frame?: CanvasFrame; /** What is dragged over it: room is made for it, and it is not moved. */ standIn?: boolean };
         const items: Item[] = [
-          ...mine.filter((piece) => !held?.has(copyKey("stage", piece.id))).map((piece): Item => {
+          ...mine.filter((piece) => !piece.absolute && !held?.has(copyKey("stage", piece.id))).map((piece): Item => {
             const key = copyKey("stage", piece.id);
             return { id: key, box: realBox(key), fill: { width: piece.sizing?.width === "fill", height: piece.sizing?.height === "fill" }, sizable: piece.kind === "text" ? "width" : "both" };
           }),
-          ...inside.filter((one) => !held?.has(`frame:${one.id}`)).map((one): Item => ({ id: `frame:${one.id}`, box: { id: `frame:${one.id}`, x: one.x / SCREEN_SCALE, y: one.y / SCREEN_SCALE, width: one.width / SCREEN_SCALE, height: one.height / SCREEN_SCALE }, fill: { width: one.sizing?.width === "fill", height: one.sizing?.height === "fill" }, sizable: "both", frame: one })),
+          ...inside.filter((one) => !one.absolute && !held?.has(`frame:${one.id}`)).map((one): Item => ({ id: `frame:${one.id}`, box: { id: `frame:${one.id}`, x: one.x / SCREEN_SCALE, y: one.y / SCREEN_SCALE, width: one.width / SCREEN_SCALE, height: one.height / SCREEN_SCALE }, fill: { width: one.sizing?.width === "fill", height: one.sizing?.height === "fill" }, sizable: "both", frame: one })),
           ...(standIns.get(frame.id) ?? []).map((box): Item => ({ id: box.id, box: { ...box }, fill: { width: false, height: false }, sizable: "none", standIn: true })),
         ];
         const innerMain = (row ? frame.width : frame.height) / SCREEN_SCALE - padMain * 2;

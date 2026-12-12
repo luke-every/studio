@@ -63,7 +63,9 @@ export function frameMarkup(root: CanvasFrame, given: FrameCode): string {
     const pad = "  ".repeat(depth);
     const css: Record<string, string> = {};
     const extra: string[] = [];
-    const layout = parent?.layout;
+    // Out of its frame's auto layout: written as free in it.
+    const out = !!(node.frame?.absolute ?? node.piece?.absolute);
+    const layout = out ? undefined : parent?.layout;
     const along = layout?.direction === "row" ? "width" : "height";
     const across = along === "width" ? "height" : "width";
     // Free in its frame: where it is, from the frame's top left.
@@ -150,7 +152,7 @@ export function frameMarkup(root: CanvasFrame, given: FrameCode): string {
       if (own.justify && own.justify !== "start") css["justify-content"] = own.justify === "between" ? "space-between" : own.justify === "center" ? "center" : "flex-end";
     }
     const children = childrenOf(frame);
-    if (!own && children.length) extra.push("relative");
+    if ((!own || children.some((one) => one.frame?.absolute || one.piece?.absolute)) && children.length) extra.push("relative");
     const classes = [...extra, classesOf(css, ctx)].filter(Boolean).join(" ");
     const open = `${pad}<div${classes ? ` className="${classes}"` : ""}`;
     if (!children.length) return [`${open} />`];
