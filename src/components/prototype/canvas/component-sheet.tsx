@@ -193,6 +193,40 @@ export function ComponentSheet({ component, slug, base, built = false, onClose }
               </ul>
             </Section>
           ) : null}
+          {component.usedIn?.length ? (
+            <Section title="Used in">
+              <ul className="flex flex-col gap-1 text-12 text-foreground-muted">
+                {component.usedIn.map((use) => (
+                  <li key={`${use.file}:${use.line}`} className="break-words">
+                    {use.file}:{use.line}
+                    {use.after ? <> · after <span className="text-foreground">{use.after}</span></> : null}
+                  </li>
+                ))}
+              </ul>
+            </Section>
+          ) : null}
+          {component.strings?.words.length || component.strings?.copy.length ? (
+            <Section title="Words">
+              <ul className="flex flex-col gap-2 text-12 text-foreground-muted">
+                {component.strings.words.map((words) => <li key={words} className="break-words text-foreground">{words}</li>)}
+                {component.strings.copy.map((line) => (
+                  <li key={line.key} className="flex flex-col gap-0.5 break-words">
+                    {line.text ? <span className="text-foreground">{line.text}</span> : null}
+                    {Object.entries(line.languages ?? {}).map(([code, text]) => <span key={code}><span className="uppercase text-foreground-subtle">{code}</span> {text}</span>)}
+                    <span className="text-11 text-foreground-subtle">{line.key}</span>
+                  </li>
+                ))}
+              </ul>
+            </Section>
+          ) : null}
+          {component.offSystem?.colours.length || component.offSystem?.sizes.length ? (
+            <Section title="Off the system">
+              <ul className="flex flex-col gap-1 text-12 text-foreground-muted">
+                {component.offSystem.colours.map((one) => <li key={one} className="break-words">{one}</li>)}
+                {component.offSystem.sizes.map((one) => <li key={one} className="break-words">{one}</li>)}
+              </ul>
+            </Section>
+          ) : null}
           {component.data ? (
             <Section title="Loads data">
               <Line>Its data is faked in the prototype and has to be wired up.</Line>

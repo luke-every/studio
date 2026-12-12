@@ -1,7 +1,7 @@
 // Checks what is told about a component from its source alone: `npx tsx scripts/check-components.mts`.
 import assert from "node:assert/strict";
 
-import { diffIsEmpty, diffProps, sameCode, statesOf, traitsOf, usesOf } from "../src/lib/component-analysis.ts";
+import { diffIsEmpty, diffProps, offSystemOf, sameCode, statesOf, stringsOf, traitsOf, usageOf, usesOf } from "../src/lib/component-analysis.ts";
 
 const badge = `
 import { Icon } from "@/components/shared/Icon";
@@ -50,3 +50,51 @@ assert.ok(!sameCode(`<h1 className="a">Hello</h1>`, `<h1 className="b">Hello</h1
 assert.ok(!sameCode(`<A x={1}>t</A>`, `<A x={1}><B /></A>`));
 
 console.log("ok: components");
+
+// The words a component renders, read from its syntax: a type between angle brackets is not words, and copy keys are read as far as they are written out.
+{
+  const card = `
+import { COPY } from "@/lib/copy";
+export function Guarantee({ tone }: { tone: Record<string, number>, more: Map<string, X> }) {
+  return (
+    <section aria-label="Money back">
+      <h2>{COPY.guarantee.title}</h2>
+      <p>30-day money back{" "}guarantee</p>
+      <img alt="Seal" src="/s.png" />
+      {"Terms {apply}"}
+      <p>{COPY.guarantee.points[1].text}</p>
+      <p>{COPY[dynamic].x}</p>
+    </section>
+  );
+}`;
+  const read = await stringsOf(card);
+  assert.deepEqual(read.words, ["Money back", "30-day money back", "guarantee", "Seal", "Terms {apply}"], JSON.stringify(read.words));
+  assert.deepEqual(read.keys, ["guarantee.title", "guarantee.points[1].text"], JSON.stringify(read.keys));
+  console.log("strings: ok");
+}
+
+// What is off the system: colours that are not tokens, sizes that are not on the scale; tokens and scale steps are not listed.
+{
+  const off = offSystemOf(`const a = <div className="bg-dark w-[109px] p-6 border-[#bdb3a9] hover:text-[rgb(1,2,3)] top-[-12px]" style={{ color: "#f2c94c" }} />;`);
+  assert.deepEqual(off.colours.sort(), ["#f2c94c", "border-[#bdb3a9]", "hover:text-[rgb(1,2,3)]"].sort());
+  assert.deepEqual(off.sizes.sort(), ["top-[-12px]", "w-[109px]"]);
+  console.log("off the system: ok");
+}
+
+// Where a component is drawn, and what it comes after.
+{
+  const page = `
+export function Page() {
+  return (
+    <main>
+      <PricingSummary />
+      <Guarantee tone="a" />
+      <div>
+        <Guarantee />
+      </div>
+    </main>
+  );
+}`;
+  assert.deepEqual(usageOf(page, "Guarantee"), [{ line: 6, after: "PricingSummary" }, { line: 8 }]);
+  console.log("usage: ok");
+}

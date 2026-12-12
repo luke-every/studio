@@ -80,3 +80,104 @@ export const sameCode = (a: string, b: string) => {
   const bare = (source: string) => source.replace(/>([^<>{}]+)</g, "><").replace(/\s+/g, " ").trim();
   return bare(a) === bare(b);
 };
+
+/** The words a component puts in front of people: those written in it, and the lines of `copy.ts` it reads (by key, as `product_hero_v2.cta[0].title`). */
+export type Strings = { words: string[]; keys: string[] };
+
+const INVISIBLE = /[\u200b-\u200f\u2060-\u2064\ufeff]/g;
+
+/**
+ * Read from the code's own syntax, so a type that happens to sit between two angle brackets is not taken for words: text between tags, a string written as an element's content,
+ * the attributes people read or hear (`alt`, `title`, `placeholder`, `aria-label`, `label`), and each `COPY.…` it reads, as far as the key is written out (a key made at run time stops there).
+ */
+export async function stringsOf(source: string): Promise<Strings> {
+  const mod = await import("typescript");
+  const ts = (mod as unknown as { default?: typeof mod }).default ?? mod;
+  const file = ts.createSourceFile("component.tsx", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const words: string[] = [];
+  const keys: string[] = [];
+  const add = (text: string) => {
+    const clean = text.replace(INVISIBLE, "").replace(/\s+/g, " ").trim();
+    if (clean && /[\p{L}\p{N}]/u.test(clean) && !words.includes(clean)) words.push(clean);
+  };
+  const READ = new Set(["alt", "title", "placeholder", "aria-label", "label"]);
+  // `a.b[0].c` read from the outside in, down to the name it starts at.
+  const pathOf = (node: import("typescript").Expression): string | null => {
+    const parts: string[] = [];
+    let at: import("typescript").Expression = node;
+    for (;;) {
+      if (ts.isPropertyAccessExpression(at)) {
+        parts.unshift(`.${at.name.text}`);
+        at = at.expression;
+      } else if (ts.isElementAccessExpression(at)) {
+        const arg = at.argumentExpression;
+        // Made at run time: what is written after it can't be told, so the key is what comes before.
+        if (ts.isNumericLiteral(arg)) parts.unshift(`[${arg.text}]`);
+        else if (ts.isStringLiteralLike(arg)) parts.unshift(`.${arg.text}`);
+        else parts.length = 0;
+        at = at.expression;
+      } else break;
+    }
+    return ts.isIdentifier(at) && at.text === "COPY" ? parts.join("").replace(/^\./, "") : null;
+  };
+  const visit = (node: import("typescript").Node) => {
+    if (ts.isJsxText(node)) add(node.text);
+    else if (ts.isJsxAttribute(node) && READ.has(node.name.getText(file)) && node.initializer && ts.isStringLiteral(node.initializer)) add(node.initializer.text);
+    else if (ts.isJsxExpression(node) && node.expression && ts.isStringLiteralLike(node.expression)) add(node.expression.text);
+    if (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) {
+      const key = pathOf(node);
+      if (key !== null) {
+        if (key && !keys.includes(key)) keys.push(key);
+        return;
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  return { words, keys };
+}
+
+/** Values written outside the system's scale: a colour that is not a token, and a size that is not a step of the scale. */
+export type OffSystem = { colours: string[]; sizes: string[] };
+
+export function offSystemOf(source: string): OffSystem {
+  const code = withoutComments(source);
+  const unique = (list: string[]) => [...new Set(list)].slice(0, 40);
+  return {
+    colours: unique([
+      ...[...code.matchAll(/[\w:/-]*-\[(?:#[0-9a-fA-F]{3,8}|(?:rgba?|hsla?|lab|oklab|oklch)\([^\]]*\))\]/g)].map((match) => match[0]),
+      ...[...code.matchAll(/["'`](#[0-9a-fA-F]{6,8})["'`]/g)].map((match) => match[1]),
+    ]),
+    sizes: unique([...code.matchAll(/[\w:/-]*-\[-?[\d.]+(?:px|rem)\]/g)].map((match) => match[0])),
+  };
+}
+
+/** Where a component is drawn: the file and line, and the element it comes after, as the code is written (each element opening on a line of its own, indented by depth). */
+export type Usage = { line: number; after?: string };
+
+export function usageOf(source: string, name: string): Usage[] {
+  // Comments blanked, not removed, so lines stay where they are.
+  const lines = source.replace(/\/\*[\s\S]*?\*\//g, (comment) => comment.replace(/[^\n]/g, " ")).split("\n");
+  const indent = (line: string) => line.length - line.trimStart().length;
+  const found: Usage[] = [];
+  lines.forEach((line, at) => {
+    if (!new RegExp(`^\\s*<${name}[\\s/>]`).test(line)) return;
+    const depth = indent(line);
+    let after: string | undefined;
+    for (let up = at - 1; up >= 0; up--) {
+      const text = lines[up];
+      if (!text.trim()) continue;
+      // A line less deep than this one is what holds it: nothing came before it here.
+      if (indent(text) < depth) break;
+      if (indent(text) === depth) {
+        const opening = /^\s*<([A-Za-z][\w.]*)[\s/>]/.exec(text);
+        if (opening) {
+          after = opening[1];
+          break;
+        }
+      }
+    }
+    found.push({ line: at + 1, ...(after ? { after } : {}) });
+  });
+  return found;
+}

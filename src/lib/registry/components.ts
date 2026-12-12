@@ -4,10 +4,11 @@ import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { basename, dirname, join, relative } from "node:path";
 
-import { diffProps, sameCode, statesOf, traitsOf, usesOf, type ComponentState, type PropsDiff } from "@/lib/component-analysis";
+import { diffProps, offSystemOf, sameCode, statesOf, stringsOf, traitsOf, usageOf, usesOf, type ComponentState, type OffSystem, type PropsDiff, type Usage } from "@/lib/component-analysis";
 import { propsOf, type PropSpec } from "@/lib/design-system/props";
 import { CONVENTIONS } from "@/lib/paths.mjs";
 
+import { copyLines, type CopyLine } from "./copy-lines";
 import { files, walk } from "./design-system";
 import { workingFolder } from "./local-prototypes";
 import { PRODUCTION, provenanceOf } from "./production";
@@ -35,6 +36,12 @@ export type ComponentRecord = {
   diff?: PropsDiff;
   states: ComponentState[];
   uses: string[];
+  /** Where it is drawn: each file and line, and the element it comes after there. */
+  usedIn?: (Usage & { file: string })[];
+  /** The words it puts in front of people: written in it, and read from the copy files (with the line in each language that has it). */
+  strings?: { words: string[]; copy: CopyLine[] };
+  /** Colours that are not tokens and sizes that are not on the scale. */
+  offSystem?: OffSystem;
 };
 
 /** A website component the prototype uses as it is: nothing of it was changed. */
@@ -135,6 +142,9 @@ export async function componentsOf(slug: string): Promise<Components> {
       diff: against ? diffProps(await propsOf(against, name).catch(() => []), props) : undefined,
       states: statesOf(props, traits.pseudo),
       uses: traits.uses,
+      usedIn: imports.filter((one) => one.path !== path).flatMap((one) => usageOf(one.code, name).map((use) => ({ file: relative(folder, one.path), ...use }))).slice(0, 20),
+      strings: await stringsOf(source).then(async (read) => ({ words: read.words, copy: await copyLines(folder, read.keys) })),
+      offSystem: offSystemOf(source),
     });
   }
   // The components the prototype draws and left alone: named in its files, and the website's or its own untouched ones.
