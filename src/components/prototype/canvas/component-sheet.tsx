@@ -52,6 +52,8 @@ export function ComponentPlayground({ component, slug, base, built = false }: { 
   const seed = useMemo(() => required(props), [props]);
   const [captured, setCaptured] = useState<Record<string, string | number | boolean>>({});
   const frame = useRef<HTMLIFrameElement>(null);
+  // Fields are typed in and send as they go, so they are not drawn again for it; they are when something else sets what they hold (Reset, a state, what the page gave).
+  const [fresh, setFresh] = useState(0);
   const [width, setWidth] = useState(WIDTHS[0].px);
   const [prepared, setPrepared] = useState(false);
   // The room the preview has, so the device can be scaled to fit it.
@@ -80,6 +82,8 @@ export function ComponentPlayground({ component, slug, base, built = false }: { 
     };
   }, [slug, built]);
 
+  // A typed value is kept as it is, empty too: an empty text is what was asked for, not the page's own.
+  const type = (name: string, value: unknown) => setValues((now) => ({ ...now, [name]: value }));
   const set = (name: string, value: unknown) =>
     setValues((now) => {
       const next = { ...now };
@@ -92,7 +96,10 @@ export function ComponentPlayground({ component, slug, base, built = false }: { 
   useEffect(() => {
     const take = (event: MessageEvent) => {
       const data = event.data as { type?: string; name?: string; props?: Record<string, string | number | boolean> } | null;
-      if (data?.type === "studio:stage-props" && data.name === component.name && data.props && event.source === frame.current?.contentWindow) setCaptured(data.props);
+      if (data?.type === "studio:stage-props" && data.name === component.name && data.props && event.source === frame.current?.contentWindow) {
+        setCaptured(data.props);
+        setFresh((now) => now + 1);
+      }
     };
     window.addEventListener("message", take);
     return () => window.removeEventListener("message", take);
@@ -150,27 +157,28 @@ export function ComponentPlayground({ component, slug, base, built = false }: { 
                     const shown = String(value ?? "");
                     return (
                       <Field key={prop.name} caption={prop.name}>
-                        <input
-                          key={shown}
-                          aria-label={prop.name}
-                          defaultValue={shown}
-                          inputMode={prop.kind === "number" ? "decimal" : undefined}
-                          onBlur={(event) => {
-                            const text = event.target.value;
-                            if (text === shown) return;
-                            if (prop.kind === "string") return set(prop.name, text);
-                            const number = parseFloat(text);
-                            if (!Number.isNaN(number)) set(prop.name, number);
-                          }}
-                          className={input}
-                        />
+                        {prop.kind === "string" ? (
+                          <textarea key={fresh} aria-label={prop.name} defaultValue={shown} rows={2} onChange={(event) => type(prop.name, event.target.value)} className={`${input} h-auto min-h-14 resize-y py-1.5`} />
+                        ) : (
+                          <input
+                            key={fresh}
+                            aria-label={prop.name}
+                            defaultValue={shown}
+                            inputMode="decimal"
+                            onChange={(event) => {
+                              const number = parseFloat(event.target.value);
+                              if (!Number.isNaN(number)) type(prop.name, number);
+                            }}
+                            className={input}
+                          />
+                        )}
                       </Field>
                     );
                   }
                   return null;
                 })}
               </div>
-              <button type="button" onClick={() => setValues({})} className="cursor-default self-start text-11 text-foreground-subtle transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] hover:text-foreground">
+              <button type="button" onClick={() => (setValues({}), setFresh((now) => now + 1))} className="cursor-default self-start text-11 text-foreground-subtle transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] hover:text-foreground">
                 Reset
               </button>
             </Section>
@@ -182,7 +190,7 @@ export function ComponentPlayground({ component, slug, base, built = false }: { 
                   <button
                     key={state.label}
                     type="button"
-                    onClick={() => setValues({ ...state.props })}
+                    onClick={() => (setValues({ ...state.props }), setFresh((now) => now + 1))}
                     className="h-6 cursor-default rounded-[var(--r-sm)] border border-border px-2 text-11 text-foreground-muted transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] hover:bg-surface-inset hover:text-foreground"
                   >
                     {state.label}
