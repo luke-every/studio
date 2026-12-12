@@ -48,7 +48,7 @@ async function take(slug: string) {
   const scratch = await mkdtemp(join(tmpdir(), "studio-preview-"));
   try {
     const png = join(scratch, "shot.png");
-    await writeFile(png, await takeFramedShot({ url: `${origin}/`, width: WIDTH, height: HEIGHT, most: GIVE_UP_MS / 2 }));
+    await writeFile(png, await takeFramedShot({ url: `${origin}/?preview=1`, width: WIDTH, height: HEIGHT, most: GIVE_UP_MS / 2 }));
     const out = pictureOf(slug);
     await mkdir(join(out, ".."), { recursive: true });
     // Written beside it and moved into place, so a tile never reads half a picture.

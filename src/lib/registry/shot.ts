@@ -214,34 +214,23 @@ async function photographFramed({ url, width, height, most = 20_000 }: { url: st
     const { targetId } = await send<{ targetId: string }>("Target.createTarget", { url: "about:blank" });
     const { sessionId } = await send<{ sessionId: string }>("Target.attachToTarget", { targetId, flatten: true });
     const to = <T = Record<string, unknown>>(method: string, params: Record<string, unknown> = {}) => send<T>(method, params, sessionId);
-    // The frame's page runs in a process of its own (another origin): it is reached through its own session, attached as it appears.
-    let frame: string | null = null;
-    listen((message) => {
-      const info = message.params?.targetInfo as { type?: string } | undefined;
-      if (message.method === "Target.attachedToTarget" && info?.type === "iframe") {
-        frame = (message.params?.sessionId as string) ?? null;
-        console.info("[thumbnail] frame attached", (info as { url?: string }).url);
-      }
-    });
-    await to("Target.setAutoAttach", { autoAttach: true, waitForDebuggerOnStart: false, flatten: true });
     await to("Page.enable");
     await to("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 2, mobile: true });
-    const host = `<!doctype html><body style="margin:0;background:#fff"><iframe src="${url.replace(/"/g, "&quot;")}" style="display:block;border:0;width:${width}px;height:${height}px"></iframe></body>`;
-    await to("Page.navigate", { url: `data:text/html;charset=utf-8,${encodeURIComponent(host)}` });
+    // The page itself, at a phone's size, not framed: a frame inside a page of no address of its own (a `data:` one) is refused by Chrome as it loads a local server, and what was photographed was its error page.
+    await to("Page.navigate", { url });
 
     const inFrame = async <T>(expression: string) => {
-      if (!frame) return null;
       try {
-        return ((await send<{ result: { value: T } }>("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }, frame)).result?.value ?? null) as T | null;
+        return ((await to<{ result: { value: T } }>("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true })).result?.value ?? null) as T | null;
       } catch {
-        // The frame's page went on to another while it was asked: ask again.
+        // The page went on to another while it was asked (a redirect): ask again.
         return null;
       }
     };
     const until = Date.now() + most;
     let drawn = false;
     while (Date.now() < until && !(drawn = (await inFrame<boolean>(DRAWN)) === true)) await pause(400);
-    console.info("[thumbnail] drawn:", drawn, "frame:", !!frame, "at:", await inFrame<string>("location.href"));
+    console.info("[thumbnail] drawn:", drawn, "at:", await inFrame<string>("location.href"));
     if (!drawn) throw new Error("Nothing was drawn on the page in time.");
     await inFrame(SETTLED);
     await pause(300);
