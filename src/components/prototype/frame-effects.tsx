@@ -77,7 +77,7 @@ export function GradientEditor({ layer, onChange }: { layer: Gradient; onChange:
               const middle = (sorted[best].at + sorted[best + 1].at) / 2;
               onChange({ ...layer, stops: [...layer.stops, { color: sorted[best].color, at: Math.round(middle) }].sort((a, b) => a.at - b.at) });
             }}
-            className="h-7 rounded-[var(--r-control)] border border-border px-3 text-11 text-foreground transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] hover:bg-surface-inset"
+            className="h-6 rounded-[var(--r-control)] border border-border px-3 text-11 text-foreground transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] hover:bg-surface-inset"
           >
             Add stop
           </button>
@@ -123,6 +123,7 @@ export function EffectsSection({ extras, unit, onExtras }: { extras?: FrameExtra
   return (
     <Section
       title="Effects"
+      spaced
       applied={applied}
       onAdd={() => onExtras({ shadows: [DEFAULT_SHADOW(unit), ...shadows] })}
       action={
@@ -167,7 +168,7 @@ export function EffectsSection({ extras, unit, onExtras }: { extras?: FrameExtra
         <NumberField glyph={<Glyph><circle cx="8" cy="8" r="5.5" strokeDasharray="1.5 2" /></Glyph>} label="Layer blur" caption="Layer blur" value={px((extras?.filter?.blur ?? 0) * unit)} onCommit={(css) => onExtras({ filter: put(extras?.filter, "blur", Math.max(0, number(css)) / unit, 0) })} />
         <NumberField glyph={<Glyph><rect x="2.5" y="2.5" width="11" height="11" rx="2" strokeDasharray="1.5 2" /></Glyph>} label="Background blur" caption="Background blur" value={px((extras?.backdrop?.blur ?? 0) * unit)} onCommit={(css) => onExtras({ backdrop: put(extras?.backdrop, "blur", Math.max(0, number(css)) / unit, 0) })} />
       </Row>
-      <button type="button" aria-expanded={more} onClick={() => setMore((now) => !now)} className="h-7 self-start text-11 text-foreground-muted transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] hover:text-foreground">
+      <button type="button" aria-expanded={more} onClick={() => setMore((now) => !now)} className="h-6 self-start text-11 text-foreground-muted transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] hover:text-foreground">
         {more ? "Fewer adjustments" : "More adjustments"}
       </button>
       {more ? (

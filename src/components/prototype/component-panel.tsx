@@ -8,7 +8,7 @@ import type { Part } from "@/lib/edit-part";
 import { designSystemOf } from "@/lib/registry/actions";
 import type { PropSpec } from "@/lib/registry/design-system";
 
-const input = "h-7 w-full rounded-[var(--r-md)] bg-surface-inset px-1.5 text-11 text-foreground outline-none focus-visible:ring-1 focus-visible:ring-[var(--focus-ring)]";
+const input = "h-6 w-full rounded-[var(--r-md)] bg-surface-inset px-1.5 text-11 text-foreground outline-none focus-visible:ring-1 focus-visible:ring-[var(--focus-ring)]";
 
 /**
  * Edit mode's panel for a design-system component instance on a live version: no style fields, since its look is the

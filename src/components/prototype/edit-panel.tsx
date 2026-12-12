@@ -643,7 +643,7 @@ function ImageRow({ shown, onPick }: { shown: string | null; onPick: (file: File
           <img src={shown} alt="" draggable={false} className="size-full object-cover" />
         ) : null}
       </span>
-      <label className="inline-flex h-7 cursor-pointer items-center justify-center rounded-[var(--r-md)] bg-surface-inset px-3 text-11 text-foreground-muted hover:text-foreground">
+      <label className="inline-flex h-6 cursor-pointer items-center justify-center rounded-[var(--r-md)] bg-surface-inset px-3 text-11 text-foreground-muted hover:text-foreground">
         Replace…
         <input
           type="file"

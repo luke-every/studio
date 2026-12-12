@@ -43,7 +43,7 @@ export function AlignRow({ onAlign, spread }: { onAlign: (mode: AlignMode) => vo
       aria-label={label}
       title={label}
       onClick={() => onAlign(mode)}
-      className="grid size-7 place-items-center rounded-[var(--r-control)] text-foreground-muted transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] hover:bg-surface-inset hover:text-foreground"
+      className="grid size-6 place-items-center rounded-[var(--r-control)] text-foreground-muted transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] hover:bg-surface-inset hover:text-foreground"
     >
       {icon}
     </button>
@@ -63,8 +63,8 @@ export function AlignRow({ onAlign, spread }: { onAlign: (mode: AlignMode) => vo
 
 /** Alignment as Figma lays it out: the three horizontal ones in a group and the three vertical ones in another, side by side. */
 export function AlignFields({ onAlign, spread = false }: { onAlign: (mode: AlignMode) => void; spread?: boolean }) {
-  const group = (items: { mode: AlignMode; label: string; icon: React.ReactNode }[], label: string) => (
-    <div role="group" aria-label={label} className="flex gap-0.5 rounded-[var(--r-md)] bg-surface-inset p-0.5">
+  const group = (items: { mode: AlignMode; label: string; icon: React.ReactNode }[], label: string, fixed = false) => (
+    <div role="group" aria-label={label} className={`flex rounded-[var(--r-md)] bg-surface-inset p-px ${fixed ? "shrink-0" : "min-w-0 flex-1"}`}>
       {items.map(({ mode, label: title, icon }) => (
         <button
           key={mode}
@@ -72,7 +72,7 @@ export function AlignFields({ onAlign, spread = false }: { onAlign: (mode: Align
           aria-label={title}
           title={title}
           onClick={() => onAlign(mode)}
-          className="grid size-6 place-items-center rounded-[var(--r-sm)] text-foreground-muted transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] hover:bg-surface hover:text-foreground"
+          className={`grid h-5.5 place-items-center rounded-[calc(var(--r-md)-1px)] text-foreground-muted transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] hover:bg-surface-hover hover:text-foreground ${fixed ? "w-6" : "flex-1"}`}
         >
           {icon}
         </button>
@@ -83,7 +83,7 @@ export function AlignFields({ onAlign, spread = false }: { onAlign: (mode: Align
     <div className="flex items-center gap-2">
       {group(ALIGNS.slice(0, 3), "Align horizontally")}
       {group(ALIGNS.slice(3), "Align vertically")}
-      {spread ? group(SPREADS, "Distribute") : null}
+      {spread ? group(SPREADS, "Distribute", true) : null}
     </div>
   );
 }
@@ -191,7 +191,7 @@ function RatioLock({ on, onChange }: { on: boolean; onChange: (on: boolean) => v
       aria-pressed={on}
       title="Keep proportions"
       onClick={() => onChange(!on)}
-      className={`grid size-7 shrink-0 place-items-center rounded-[var(--r-md)] transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] ${on ? "bg-[var(--selection)] text-[var(--selection-foreground)]" : "text-foreground-muted hover:bg-surface-inset hover:text-foreground"}`}
+      className={`grid size-6 shrink-0 place-items-center rounded-[var(--r-md)] transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] ${on ? "bg-[var(--selection)] text-[var(--selection-foreground)]" : "text-foreground-muted hover:bg-surface-inset hover:text-foreground"}`}
     >
       <LinkIcon className="size-4" />
     </button>
@@ -258,6 +258,7 @@ function FillsSection({ frame, surface, pictures, onChange, onPick }: { frame: C
   return (
     <Section
       title="Fill"
+      spaced
       action={
         <button
           type="button"
@@ -302,7 +303,7 @@ function FillsSection({ frame, surface, pictures, onChange, onPick }: { frame: C
               className={`-mx-2 rounded-[var(--r-md)] px-2 py-1 outline-none focus:bg-[var(--selection-muted)] ${layer.hidden ? "opacity-50" : ""}`}
             >
               {layer.kind === "gradient" ? (
-                <div className="flex h-7 items-center gap-2 rounded-[var(--r-md)] bg-surface-inset pl-1.5 pr-1 text-11">
+                <div className="flex h-6 items-center gap-2 rounded-[var(--r-md)] bg-surface-inset pl-1.5 pr-1 text-11">
                   <button
                     type="button"
                     aria-label="Fill, gradient"
@@ -314,7 +315,7 @@ function FillsSection({ frame, surface, pictures, onChange, onPick }: { frame: C
                   {trailing}
                 </div>
               ) : layer.kind === "image" ? (
-                <div className="flex h-7 items-center gap-2 rounded-[var(--r-md)] bg-surface-inset pl-1.5 pr-1 text-11">
+                <div className="flex h-6 items-center gap-2 rounded-[var(--r-md)] bg-surface-inset pl-1.5 pr-1 text-11">
                   <button
                     type="button"
                     aria-label="Fill, picture"
@@ -393,7 +394,7 @@ function FillsSection({ frame, surface, pictures, onChange, onPick }: { frame: C
                         picking.current = at;
                         input.current?.click();
                       }}
-                      className="h-7 rounded-[var(--r-control)] border border-border px-3 text-11 text-foreground transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] hover:bg-surface-inset"
+                      className="h-6 rounded-[var(--r-control)] border border-border px-3 text-11 text-foreground transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] hover:bg-surface-inset"
                     >
                       Choose image
                     </button>
@@ -551,6 +552,7 @@ function StrokeSection({ stroke, width, always, unit, onChange, sides }: { strok
   return (
     <Section
       title="Stroke"
+      spaced
       applied={!!stroke || !!always || !!sides?.border}
       onAdd={() => onChange("#000000", 1 / unit)}
       action={always ? undefined : <PanelButton label="Remove stroke" onClick={() => (sides ? sides.onChange(undefined) : onChange(undefined, undefined))}>−</PanelButton>}
@@ -606,8 +608,8 @@ export function FramePanel({ origin, exporting, frame, unit, surface, inLayout, 
         ) : null}
         <Field caption="Position">
           <Row>
-            <NumberField glyph={<span className="text-11">X</span>} label="X" value={px((frame.x - (origin?.x ?? 0)) * unit)} onCommit={(css) => onChange({ x: (origin?.x ?? 0) + number(css) / unit })} />
-            <NumberField glyph={<span className="text-11">Y</span>} label="Y" value={px((frame.y - (origin?.y ?? 0)) * unit)} onCommit={(css) => onChange({ y: (origin?.y ?? 0) + number(css) / unit })} />
+            <NumberField glyph={<span className="text-11">X</span>} label="X" value={px((frame.x - (origin?.x ?? 0)) * unit)} muted={inLayout} onCommit={(css) => onChange({ x: (origin?.x ?? 0) + number(css) / unit })} />
+            <NumberField glyph={<span className="text-11">Y</span>} label="Y" value={px((frame.y - (origin?.y ?? 0)) * unit)} muted={inLayout} onCommit={(css) => onChange({ y: (origin?.y ?? 0) + number(css) / unit })} />
           </Row>
         </Field>
         {pin ? (
@@ -630,7 +632,7 @@ export function FramePanel({ origin, exporting, frame, unit, surface, inLayout, 
             }}
           />
         ) : null}
-        <Field caption="Resizing">
+        <Field caption="Dimensions">
           <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-center gap-2">
             <SizeField
               glyph={<span className="text-11">W</span>}
@@ -900,7 +902,7 @@ export function PiecePanel({
                     if (next !== prop.value && !(typeof next === "number" && Number.isNaN(next))) component.onProp(prop.key, next);
                   }}
                   onKeyDown={(event) => event.key === "Enter" && event.currentTarget.blur()}
-                  className={`h-7 w-full rounded-[var(--r-control)] bg-surface-inset px-2 text-11 outline-none focus:ring-1 focus:ring-[var(--focus-ring)] ${prop.changed ? "text-foreground" : "text-foreground-muted"}`}
+                  className={`h-6 w-full rounded-[var(--r-control)] bg-surface-inset px-2 text-11 outline-none focus:ring-1 focus:ring-[var(--focus-ring)] ${prop.changed ? "text-foreground" : "text-foreground-muted"}`}
                 />
               </Field>
             ),
@@ -909,7 +911,7 @@ export function PiecePanel({
             <button
               type="button"
               onClick={component.onReset}
-              className="h-7 rounded-[var(--r-control)] border border-border px-3 text-11 text-foreground transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] hover:bg-surface-inset"
+              className="h-6 rounded-[var(--r-control)] border border-border px-3 text-11 text-foreground transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] hover:bg-surface-inset"
             >
               Reset to original
             </button>
@@ -989,7 +991,7 @@ export function PiecePanel({
           <button
             type="button"
             onClick={() => replace.current?.click()}
-            className="h-7 rounded-[var(--r-control)] border border-border px-3 text-11 text-foreground transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] hover:bg-surface-inset"
+            className="h-6 rounded-[var(--r-control)] border border-border px-3 text-11 text-foreground transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] hover:bg-surface-inset"
           >
             Replace image
           </button>

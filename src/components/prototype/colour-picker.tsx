@@ -194,7 +194,7 @@ export function TokenColourField({ label, caption, value, onCommit, trailing }: 
                     onChange={(event) => setQuery(event.target.value)}
                     className="h-12 min-w-0 flex-1 bg-transparent text-12 text-foreground outline-none placeholder:text-foreground-muted"
                   />
-                  <button type="button" aria-label="Close" onClick={() => setOpen(false)} className="grid size-7 shrink-0 place-items-center rounded-[var(--r-control)] text-foreground-muted transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] hover:bg-surface-inset hover:text-foreground">
+                  <button type="button" aria-label="Close" onClick={() => setOpen(false)} className="grid size-6 shrink-0 place-items-center rounded-[var(--r-control)] text-foreground-muted transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] hover:bg-surface-inset hover:text-foreground">
                     <CloseIcon className="size-4" />
                   </button>
                 </div>
@@ -231,7 +231,7 @@ export function TokenColourField({ label, caption, value, onCommit, trailing }: 
       {chosen ? (
         <Field caption={caption}>
           {/* The field is a box of its own, not a button: what comes after the name (a fill's type) is a button too, and a button can't hold one. */}
-          <div className={`flex h-7 w-full items-center rounded-[var(--r-md)] bg-surface-inset pl-1.5 pr-1 text-11 transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] has-[:focus-visible]:ring-1 has-[:focus-visible]:ring-[var(--selection)] ${open ? "ring-1 ring-[var(--selection)]" : ""}`}>
+          <div className={`flex h-6 w-full items-center rounded-[var(--r-md)] bg-surface-inset pl-1.5 pr-1 text-11 transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] has-[:focus-visible]:ring-1 has-[:focus-visible]:ring-[var(--selection)] ${open ? "ring-1 ring-[var(--selection)]" : ""}`}>
             <button type="button" aria-label={`${label}, colours`} aria-expanded={open} onClick={show} className="flex h-full min-w-0 flex-1 items-center gap-2 outline-none">
               <span style={{ backgroundColor: chosen.value }} className={`${swatch} size-4 rounded-full`} />
               <span className={`min-w-0 flex-1 truncate text-left ${open ? "text-[var(--selection)]" : "text-foreground"}`}>{chosen.name}</span>
@@ -285,7 +285,7 @@ function NewToken({ value, taken, onBack, onCreate }: { value: string; taken: st
     >
       <div className="flex items-center justify-between">
         <h3 className="text-12 font-medium text-foreground">Custom colour</h3>
-        <button type="button" aria-label="Back to the colours" onClick={onBack} className="grid size-7 place-items-center rounded-[var(--r-control)] text-foreground-muted transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] hover:bg-surface-inset hover:text-foreground">
+        <button type="button" aria-label="Back to the colours" onClick={onBack} className="grid size-6 place-items-center rounded-[var(--r-control)] text-foreground-muted transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] hover:bg-surface-inset hover:text-foreground">
           <CloseIcon className="size-4" />
         </button>
       </div>
@@ -303,7 +303,7 @@ function NewToken({ value, taken, onBack, onCreate }: { value: string; taken: st
       <div className="grid grid-cols-[1fr_5rem] gap-2">
         <ColorField label="Value" caption="Value" value={hex} onCommit={(css) => setHex(spelled(css).startsWith("#") ? spelled(css) : hex)} />
         <Field caption="Opacity">
-          <label className="flex h-7 items-center gap-1 rounded-[var(--r-md)] bg-surface-inset px-2 text-11 focus-within:ring-1 focus-within:ring-[var(--selection)]">
+          <label className="flex h-6 items-center gap-1 rounded-[var(--r-md)] bg-surface-inset px-2 text-11 focus-within:ring-1 focus-within:ring-[var(--selection)]">
             <input
               aria-label="Opacity"
               inputMode="numeric"

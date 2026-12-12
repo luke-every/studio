@@ -76,7 +76,7 @@ function DetailsButton({ text, onText }: { text: TextStyle; onText: (patch: Part
         // A press on it is not "outside" for the panel it opens: it toggles it.
         onPointerDown={(event) => event.stopPropagation()}
         onClick={() => (open ? setPlace(null) : show())}
-        className={`grid size-7 shrink-0 place-items-center rounded-[var(--r-md)] transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] ${
+        className={`grid size-6 shrink-0 place-items-center rounded-[var(--r-md)] transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] ${
           open ? "bg-[var(--selection)] text-[var(--selection-foreground)]" : changed ? "text-foreground hover:bg-surface-inset" : "text-foreground-muted hover:bg-surface-inset hover:text-foreground"
         }`}
       >
@@ -234,7 +234,7 @@ export function TypographySection({ text, onText, typeStyles, sizeTokens }: { te
             title="Italic"
             aria-pressed={!!text.italic}
             onClick={() => onText({ italic: !text.italic })}
-            className={`grid size-7 shrink-0 place-items-center rounded-[var(--r-md)] text-12 italic transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] ${text.italic ? "bg-[var(--selection)] text-[var(--selection-foreground)]" : "text-foreground-muted hover:bg-surface-inset hover:text-foreground"}`}
+            className={`grid size-6 shrink-0 place-items-center rounded-[var(--r-md)] text-12 italic transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] ${text.italic ? "bg-[var(--selection)] text-[var(--selection-foreground)]" : "text-foreground-muted hover:bg-surface-inset hover:text-foreground"}`}
           >
             I
           </button>

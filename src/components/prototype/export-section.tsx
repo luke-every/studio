@@ -27,7 +27,7 @@ function SizeBox({ value, onCommit }: { value: string; onCommit: (size: string) 
     setDraft(null);
   };
   return (
-    <span className={`${well} relative flex h-7 min-w-0 flex-1 items-center focus-within:ring-1 focus-within:ring-[var(--selection)] ${bad ? "ring-1 ring-[var(--selection)]" : ""}`}>
+    <span className={`${well} relative flex h-6 min-w-0 flex-1 items-center focus-within:ring-1 focus-within:ring-[var(--selection)] ${bad ? "ring-1 ring-[var(--selection)]" : ""}`}>
       <input
         aria-label="Export size"
         aria-invalid={bad}
@@ -41,7 +41,7 @@ function SizeBox({ value, onCommit }: { value: string; onCommit: (size: string) 
         }}
         className="h-full min-w-0 flex-1 bg-transparent px-2 text-11 text-foreground outline-none"
       />
-      <span className="relative grid size-7 shrink-0 place-items-center text-foreground-subtle">
+      <span className="relative grid size-6 shrink-0 place-items-center text-foreground-subtle">
         <ChevronDownIcon className="size-3.5" />
         <select aria-label="Export scale" value="" onChange={(event) => event.target.value && (setDraft(null), onCommit(event.target.value))} className="absolute inset-0 size-full cursor-pointer opacity-0">
           <option value="" hidden />
@@ -90,7 +90,7 @@ export function ExportSection({ name, settings, onChange, onExport }: { name: st
         <div key={row.id} className="flex flex-col gap-1.5">
           <div className="flex items-center gap-1.5">
             <SizeBox value={row.size} onCommit={(size) => patch(row.id, { size })} />
-            <select aria-label="Export format" value={row.format} onChange={(event) => patch(row.id, { format: event.target.value as ExportSetting["format"] })} className={`${well} h-7 w-[4.5rem] shrink-0 px-1.5 text-11 text-foreground outline-none focus-visible:ring-1 focus-visible:ring-[var(--selection)]`}>
+            <select aria-label="Export format" value={row.format} onChange={(event) => patch(row.id, { format: event.target.value as ExportSetting["format"] })} className={`${well} h-6 w-[4.5rem] shrink-0 px-1.5 text-11 text-foreground outline-none focus-visible:ring-1 focus-visible:ring-[var(--selection)]`}>
               {FORMATS.map((one) => (
                 <option key={one.value} value={one.value}>
                   {one.label}
