@@ -26,6 +26,8 @@ export function PrepareModal({ slug, version, base, onClose, onConfirm }: { slug
   const router = useRouter();
   const { notify } = useStudioActions();
   const [at, setAt] = useState(0);
+  // How many previews, from the first, have been started: the next starts when the last one has loaded (or after a while if it never says).
+  const [loaded, setLoaded] = useState(0);
   const [server, setServer] = useState<Server>("stopped");
   const [done, setDone] = useState<Done | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -58,6 +60,8 @@ export function PrepareModal({ slug, version, base, onClose, onConfirm }: { slug
     cleaned.current = true;
     setCleaning(false);
     setDone(null);
+    setLoaded(0);
+    setAt(0);
     ask(variants.current);
   };
 
@@ -73,6 +77,11 @@ export function PrepareModal({ slug, version, base, onClose, onConfirm }: { slug
       })
       .catch(() => setProblem("The studio didn't answer. Try again."));
   }, [slug, ask]);
+  useEffect(() => {
+    if (!done || loaded >= done.changed.length - 1) return undefined;
+    const timer = window.setTimeout(() => setLoaded((now) => now + 1), 10_000);
+    return () => window.clearTimeout(timer);
+  }, [done, loaded]);
   // The same list while it is open: cleanup reads its files again whenever it changes.
   const files = useMemo(() => done?.changed.map((changed) => changed.file) ?? [], [done]);
   const reviewing = !!done && !cleaning && done.changed.length > 0;
@@ -110,12 +119,29 @@ export function PrepareModal({ slug, version, base, onClose, onConfirm }: { slug
           </IconButton>
         </div>
       </header>
+      {/* The previews load as soon as the components are known (while cleanup is open, if it is), one after another, and stay up: Back and Next show one that is already drawn. */}
+      {done && base && done.changed.length ? (
+        <div className={reviewing ? "flex min-h-0 flex-1" : "hidden"}>
+          {done.changed.map((changed, index) =>
+            index <= loaded || index === at ? (
+              <div key={changed.name} className={index === at ? "flex min-h-0 flex-1" : "hidden"}>
+                <ComponentPlayground
+                  component={changed}
+                  slug={slug}
+                  base={base}
+                  onLoad={() => {
+                    if (index >= loaded) window.setTimeout(() => setLoaded((now) => Math.max(now, index + 1)), 500);
+                  }}
+                />
+              </div>
+            ) : null,
+          )}
+        </div>
+      ) : null}
       {cleaning && done ? (
         <CleanupPanel slug={slug} only={files} onContinue={afterCleanup} />
       ) : one ? (
-        base ? (
-          <ComponentPlayground key={one.name} component={one} slug={slug} base={base} />
-        ) : (
+        base ? null : (
           <div className="m-auto flex flex-col items-center gap-3">
             <p role="status" className="text-12 text-foreground-muted">{server === "starting" ? "Starting" : "The prototype isn't running"}</p>
             <Button variant="secondary" loading={server === "starting"} onClick={() => void runServer(slug, "start", setServer, notify, () => router.refresh())}>Start</Button>

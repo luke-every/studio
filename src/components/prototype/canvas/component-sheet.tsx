@@ -45,7 +45,7 @@ const Line = ({ children }: { children: React.ReactNode }) => <p className="text
  * One component the prototype adds or extends, as a playground: the component alone on the left (drawn by the prototype's own dev server, at the width of a phone, a tablet
  * or a desktop), its props to change on the right, and under them what a developer opening it would want: how it differs from where it started, and what its code gives it.
  */
-export function ComponentPlayground({ component, slug, base, built = false }: { component: ComponentRecord; slug: string; /** The address of the prototype's dev server, or of a pushed version. */ base?: string; /** A pushed version draws from its own build, whose list was written when it was pushed. */ built?: boolean }) {
+export function ComponentPlayground({ component, slug, base, built = false, onLoad }: { component: ComponentRecord; slug: string; /** The address of the prototype's dev server, or of a pushed version. */ base?: string; /** A pushed version draws from its own build, whose list was written when it was pushed. */ built?: boolean; /** Told when the preview has loaded, so the next can be started. */ onLoad?: () => void }) {
   const { diff, props, states, uses } = component;
   // What was changed here; the rest is what its page gives it (the stage says what that is), or a placeholder where the page does not draw it.
   const [values, setValues] = useState<Record<string, unknown>>({});
@@ -118,6 +118,7 @@ export function ComponentPlayground({ component, slug, base, built = false }: { 
               <div className="mx-auto overflow-hidden transition-[width] duration-[var(--dur-standard)] ease-[var(--curve-standard)] motion-reduce:transition-none" style={{ width: width * fit, height: room.height }}>
                 <iframe
                   ref={frame}
+                  onLoad={onLoad}
                   title={component.label ?? component.name}
                   src={src}
                   style={{ width, height: room.height / fit, transform: `scale(${fit})` }}
