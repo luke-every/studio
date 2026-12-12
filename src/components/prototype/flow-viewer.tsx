@@ -17,6 +17,7 @@ import { PREVIEW_QUERY } from "@/lib/preview-query";
 import type { RecordedFlow, RecordedScreen } from "@/lib/recorded-flows";
 import { MOST_SCREENS, recordFrame, type Captured, type Seen } from "@/lib/record-page";
 import { playAcross, recordAcross, selectorBox } from "./frame-page";
+import { Loading } from "./canvas/component-sheet";
 import { ScreenCopy } from "./screen-copy";
 import { findStep, replaySteps } from "@/lib/state-replay";
 
@@ -54,6 +55,8 @@ function SeenScreen({ screen, seen, device, scale }: { screen: RecordedScreen; s
 function LiveScreen({ screen, next, device, scale }: { screen: RecordedScreen; next: RecordedScreen | null; device: Device; scale: number }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [loaded, setLoaded] = useState(0);
+  // Held back, with a spinner, until the page is where this screen is shown from (its dialog open, scrolled to the tap).
+  const [landed, setLanded] = useState(false);
   const [box, setBox] = useState<{ left: number; top: number; width: number; height: number } | null>(null);
   // Only the tap that was made on this screen, whatever the order the screens are in now.
   const leaving = next?.via && next.via.from === screen.id ? next.via : null;
@@ -95,6 +98,7 @@ function LiveScreen({ screen, next, device, scale }: { screen: RecordedScreen; n
     const element = frame.current;
     if (!loaded || !element) return undefined;
     let stale = false;
+    setLanded(false);
     let doc: Document | null = null;
     let watch: ResizeObserver | null = null;
     let timers: number[] = [];
@@ -122,11 +126,14 @@ function LiveScreen({ screen, next, device, scale }: { screen: RecordedScreen; n
         const scrollDown = () => {
           const where = element.contentDocument?.scrollingElement;
           if (where && Math.abs(where.scrollTop - down) > 2) where.scrollTo({ top: down, behavior: "instant" });
+          else if (where) setLanded(true);
           place();
         };
         scrollDown();
-        for (const ms of [100, 300, 700, 1500, 2500]) later.push(window.setTimeout(scrollDown, ms));
+        for (const ms of [100, 300, 700, 1500]) later.push(window.setTimeout(scrollDown, ms));
+        later.push(window.setTimeout(() => setLanded(true), 2500));
       }
+      if (!(leaving?.scroll && !screen.steps.length && element.contentDocument)) setLanded(true);
       place();
       // A page is still arriving (a dialog sliding up, fonts, images): it is looked for again as things move and settle, and where it is when scrolled.
       doc = element.contentDocument;
@@ -153,8 +160,9 @@ function LiveScreen({ screen, next, device, scale }: { screen: RecordedScreen; n
         src={withPreview(withParams(screen.url, screen.params))}
         sandbox="allow-scripts allow-forms allow-popups allow-modals allow-same-origin"
         onLoad={() => setLoaded((now) => now + 1)}
-        style={{ width: device.width, height: device.height, transform: `scale(${scale})`, transformOrigin: "top left", border: 0 }}
+        style={{ width: device.width, height: device.height, transform: `scale(${scale})`, transformOrigin: "top left", border: 0, opacity: landed ? 1 : 0 }}
       />
+      {landed ? null : <Loading />}
       <div ref={shield} aria-hidden className="absolute inset-0 cursor-default" />
       {box ? (
         <span
@@ -454,7 +462,8 @@ export function FlowViewer({ open, flow, prototype, slug, device: start, devices
 
         <div ref={measure} className="relative min-h-0 flex-1 overflow-hidden">
           {/* Both are kept drawn: the prototype keeps what a person did in it while the screens are looked at. */}
-          <div hidden={mode !== "screens"} className="absolute inset-0 overflow-x-auto overflow-y-hidden">
+          {/* Laid out (not hidden) while the prototype is shown, so each screen is prepared as soon as it is captured: a frame in a hidden box is never loaded. */}
+          <div aria-hidden={mode !== "screens"} inert={mode !== "screens"} className={`absolute inset-0 overflow-x-auto overflow-y-hidden ${mode === "screens" ? "" : "invisible"}`}>
             {screens.length ? (
               <ol className="flex h-full min-w-max items-center gap-10 px-10">
                 {screens.map((screen, at) => (

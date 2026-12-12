@@ -46,7 +46,7 @@ const Line = ({ children }: { children: React.ReactNode }) => <p className="text
  * or a desktop), its props to change on the right, and under them what a developer opening it would want: how it differs from where it started, and what its code gives it.
  */
 /** A spinner in the middle of the room while the preview is not there yet. */
-function Loading() {
+export function Loading() {
   return (
     <span role="status" aria-label="Loading" className="pointer-events-none absolute inset-0 grid place-items-center">
       <span className="spin block size-6 text-foreground-subtle">
