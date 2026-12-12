@@ -52,7 +52,7 @@ function SeenScreen({ screen, seen, device, scale }: { screen: RecordedScreen; s
 }
 
 /** One screen of the flow: the prototype at its address, with the presses that open its dialog played, and the control that leaves it outlined where it is. */
-function LiveScreen({ screen, next, device, scale }: { screen: RecordedScreen; next: RecordedScreen | null; device: Device; scale: number }) {
+export function LiveScreen({ screen, next, device, scale, src }: { screen: RecordedScreen; next: RecordedScreen | null; device: Device; scale: number; /** The frame's whole address, when it is not the prototype's own (on the canvas). */ src?: string }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [loaded, setLoaded] = useState(0);
   // Held back, with a spinner, until the page is where this screen is shown from (its dialog open, scrolled to the tap).
@@ -157,7 +157,7 @@ function LiveScreen({ screen, next, device, scale }: { screen: RecordedScreen; n
         ref={frame}
         title={screen.label}
         loading="lazy"
-        src={withPreview(withParams(screen.url, screen.params))}
+        src={src ?? withPreview(withParams(screen.url, screen.params))}
         sandbox="allow-scripts allow-forms allow-popups allow-modals allow-same-origin"
         onLoad={() => setLoaded((now) => now + 1)}
         style={{ width: device.width, height: device.height, transform: `scale(${scale})`, transformOrigin: "top left", border: 0, opacity: landed ? 1 : 0 }}

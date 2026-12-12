@@ -15,6 +15,7 @@ import { STUDIO_CANVAS } from "@/lib/design-system/components";
 /** The prototypes' type styles as custom properties on the canvas, for a layer linked to one. */
 const TYPE_VARS = typeVariables();
 import { COMPONENT_DRAG_TYPE } from "./components-panel";
+import { LiveScreen } from "./flow-viewer";
 import { expectCopy, giveUpCopy, hasStyledCopy, readThroughBridge, seedCopy } from "@/lib/screen-copies";
 import type { Snapshot } from "@/lib/dom-snapshot";
 import type { RecordedFlow } from "@/lib/recorded-flows";
@@ -2734,9 +2735,15 @@ export function FlowCanvas({
   const oneAppLayer = useRef<HTMLIFrameElement>(null);
   const [oneAppDone, setOneAppDone] = useState(false);
   const srcOfScreen = (screen: FlowScreen) => `${withParams(screen.url ?? base, screen.params)}${Object.keys(screen.params).length ? "&" : "?"}${PREVIEW_QUERY}`;
+  // A recorded screen shown from where its tap was made (scrolled down its page): the viewer's own live screen, outlined control and all, not a copy that starts at the top.
+  const livePiece = (id: string) => {
+    const piece = pieceByKey(id);
+    return piece?.kind === "state" && !!piece.state?.scroll && !piece.state.steps?.length ? piece : null;
+  };
+  const tapFrom = (id: string) => pieces.find((one) => one.state?.follows?.id === pieceByKey(id)?.id)?.state?.via;
   const onOneApp = (id: string, screen: FlowScreen) => oneApp && !screen.url && !isPiece(id) && copyOf.has(id) && inIsolation(id);
   // A kept or recorded state of a screen is read like any other, its presses (if it has any) played inside the page by its own bridge.
-  const onBridge = (id: string, screen: FlowScreen) => bridgeOn && asCopies && (isPiece(id) ? pieceByKey(id)?.kind === "state" : !oneApp && !screen.url) && copyOf.has(id) && inIsolation(id);
+  const onBridge = (id: string, screen: FlowScreen) => !livePiece(id) && bridgeOn && asCopies && (isPiece(id) ? pieceByKey(id)?.kind === "state" : !oneApp && !screen.url) && copyOf.has(id) && inIsolation(id);
   const bridgeScreens = kept.filter(({ id, screen }) => onBridge(id, screen)).map(({ id, screen, device: on }) => ({ id, src: srcOfScreen(screen), width: on.width, viewport: on.height, height: pieceByKey(id)?.kind === "state" ? pageHeight(id) : 0, steps: pieceByKey(id)?.state?.steps }));
   const bridgeSet = JSON.stringify(bridgeScreens.map((one) => [one.id, one.src, one.width, one.height]));
   const bridgeLatest = useRef(bridgeScreens);
@@ -3550,6 +3557,15 @@ export function FlowCanvas({
               } as React.CSSProperties}
               className={`absolute block text-left outline-none ${isPiece(id) ? "[&>span[aria-hidden]]:border-0 [&>span[aria-hidden]]:bg-transparent" : "overflow-hidden rounded-[calc(var(--r-device)*0.5)] bg-surface"} ${arrived(id) ? "" : "pointer-events-none"} ${glides(id) ? GLIDE : ""}`}
             >
+              {livePiece(id) ? (
+                <LiveScreen
+                  screen={{ id, label: screen.name, note: "", url: screen.url ?? "", params: screen.params, height: 0, steps: [], via: null }}
+                  next={{ id: `${id}-next`, label: "", note: "", url: "", params: {}, height: 0, steps: [], via: { words: tapFrom(id)?.words ?? "", selector: tapFrom(id)?.selector ?? "", from: id, scroll: livePiece(id)?.state?.scroll } }}
+                  device={{ ...on, height: pageHeight(id) }}
+                  scale={SCREEN_SCALE}
+                  src={srcOfScreen(screen)}
+                />
+              ) : (
               <ScreenSurface
                 held={!probed || onOneApp(id, screen) || onBridge(id, screen)}
                 pending={!!screen.pending}
@@ -3637,6 +3653,7 @@ export function FlowCanvas({
                 scroll={pieceByKey(id)?.kind === "state" ? pieceByKey(id)?.state?.scroll : undefined}
                 onReplayed={(reached) => setUnreached((now) => (reached ? (now.has(id) ? without(now, id) : now) : now.has(id) ? now : new Set(now).add(id)))}
               />
+              )}
               {fold && pageHeight(id) > on.height ? (
                 <span aria-hidden style={{ top: on.height * SCREEN_SCALE }} className="pointer-events-none absolute inset-x-0 bottom-0 bg-surface opacity-50" />
               ) : null}
