@@ -1390,6 +1390,13 @@ export function PrototypeFrame({
             </>
           ) : null}
         </div>
+        {/* A hairline round the device, over the page and outside its clip: a prototype with a white page would otherwise run into the body behind it. */}
+        {fill ? null : (
+          <span
+            aria-hidden
+            className={`pointer-events-none absolute inset-0 z-[var(--z-raised)] border border-border ${device.kind === "phone" ? "rounded-[var(--r-device)]" : "rounded-[var(--r-lg)]"}`}
+          />
+        )}
         </div>
         {secondMounted && held ? (
           <div
