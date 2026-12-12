@@ -175,7 +175,13 @@ export function PrepareModal({ slug, version, base, onClose, onConfirm }: { slug
               <Button variant="primary" disabled={!chosen.length} onClick={() => ask(chosen.length === options.length ? [] : chosen)} className="self-start">Continue</Button>
             </>
           ) : !done ? (
-            <p role="status" className="text-12 text-foreground-muted">Reading components</p>
+            <span role="status" aria-label="Reading components" className="m-auto grid place-items-center">
+              <span className="spin block size-6 text-foreground-subtle">
+                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" className="block size-full">
+                  <path d="M8 2.5a5.5 5.5 0 1 0 5.5 5.5" />
+                </svg>
+              </span>
+            </span>
           ) : (
             <p className="text-12 text-foreground-muted">No new or extended components.</p>
           )}

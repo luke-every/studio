@@ -576,7 +576,6 @@ function FromPage({ name, seed, over }: { name: string; seed: Record<string, unk
           <Page />
         </Suspense>
       </div>
-      <p style={{ padding: 24, font: "14px system-ui" }}>Getting what its page gives it</p>
     </>
   );
 }

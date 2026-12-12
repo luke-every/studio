@@ -45,6 +45,19 @@ const Line = ({ children }: { children: React.ReactNode }) => <p className="text
  * One component the prototype adds or extends, as a playground: the component alone on the left (drawn by the prototype's own dev server, at the width of a phone, a tablet
  * or a desktop), its props to change on the right, and under them what a developer opening it would want: how it differs from where it started, and what its code gives it.
  */
+/** A spinner in the middle of the room while the preview is not there yet. */
+function Loading() {
+  return (
+    <span role="status" aria-label="Loading" className="pointer-events-none absolute inset-0 grid place-items-center">
+      <span className="spin block size-6 text-foreground-subtle">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" className="block size-full">
+          <path d="M8 2.5a5.5 5.5 0 1 0 5.5 5.5" />
+        </svg>
+      </span>
+    </span>
+  );
+}
+
 /** A prop that opens or shows the component: it is drawn open, so what it holds can be looked at (the stage does the same). */
 const OPENERS = /^(open|isOpen|opened|isOpened|visible|isVisible|show|shown|showing|expanded|isExpanded)$/;
 
@@ -55,6 +68,8 @@ export function ComponentPlayground({ component, slug, base, built = false, onLo
   const seed = useMemo(() => ({ ...required(props), ...Object.fromEntries(props.filter((prop) => prop.kind === "boolean" && OPENERS.test(prop.name)).map((prop) => [prop.name, true])) }), [props]);
   const [captured, setCaptured] = useState<Record<string, string | number | boolean>>({});
   const frame = useRef<HTMLIFrameElement>(null);
+  // The preview is shown once the stage has what its page gives the component (it says so), or after a while if it never does; until then a spinner.
+  const [drawn, setDrawn] = useState(false);
   // Fields are typed in and send as they go, so they are not drawn again for it; they are when something else sets what they hold (Reset, a state, what the page gave).
   const [fresh, setFresh] = useState(0);
   const [width, setWidth] = useState(WIDTHS[0].px);
@@ -102,11 +117,17 @@ export function ComponentPlayground({ component, slug, base, built = false, onLo
       if (data?.type === "studio:stage-props" && data.name === component.name && data.props && event.source === frame.current?.contentWindow) {
         setCaptured(data.props);
         setFresh((now) => now + 1);
+        setDrawn(true);
       }
     };
     window.addEventListener("message", take);
     return () => window.removeEventListener("message", take);
   }, [component.name]);
+  useEffect(() => {
+    if (!src) return undefined;
+    const timer = window.setTimeout(() => setDrawn(true), 12_000);
+    return () => window.clearTimeout(timer);
+  }, [src]);
   useEffect(() => {
     if (src) frame.current?.contentWindow?.postMessage({ type: "studio:stage-set", props: values }, "*");
   }, [values, src]);
@@ -115,7 +136,7 @@ export function ComponentPlayground({ component, slug, base, built = false, onLo
   return (
       <div className="flex min-h-0 flex-1">
         <div className="relative flex min-w-0 flex-1 flex-col bg-surface-inset">
-          <div ref={pane} className="flex min-h-0 flex-1 overflow-hidden p-6">
+          <div ref={pane} className="relative flex min-h-0 flex-1 overflow-hidden p-6">
             {src ? (
               // The device: as wide as the breakpoint, scaled down to fit the room (so its breakpoints are the real ones), and resized between them rather than swapped.
               <div className="mx-auto overflow-hidden transition-[width] duration-[var(--dur-standard)] ease-[var(--curve-standard)] motion-reduce:transition-none" style={{ width: width * fit, height: room.height }}>
@@ -125,12 +146,13 @@ export function ComponentPlayground({ component, slug, base, built = false, onLo
                   title={component.label ?? component.name}
                   src={src}
                   style={{ width, height: room.height / fit, transform: `scale(${fit})` }}
-                  className="max-w-none origin-top-left border-0 bg-transparent transition-[width,transform] duration-[var(--dur-standard)] ease-[var(--curve-standard)] motion-reduce:transition-none"
+                  className={`max-w-none origin-top-left border-0 bg-transparent transition-[width,transform,opacity] duration-[var(--dur-standard)] ease-[var(--curve-standard)] motion-reduce:transition-none ${drawn ? "opacity-100" : "opacity-0"}`}
                 />
               </div>
-            ) : (
-              <p className="m-auto text-12 text-foreground-subtle">{base ? "Getting it ready" : "Open the working copy to see it"}</p>
+            ) : base ? null : (
+              <p className="m-auto text-12 text-foreground-subtle">Open the working copy to see it</p>
             )}
+            {base && !drawn ? <Loading /> : null}
           </div>
           <div role="group" aria-label="Width" className="absolute bottom-4 left-4 flex items-center gap-1 rounded-[var(--r-md)] border border-border bg-surface-elevated p-1 shadow-floating">
             {WIDTHS.map((one) => (
