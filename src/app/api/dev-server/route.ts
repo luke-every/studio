@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 import { listItems, startItem, stopItem } from "@/lib/registry/design-qa";
-import { forgetServers, QA_PREFIX, restartDevServer, startDevServer, stopDevServer } from "@/lib/registry/local-prototypes";
+import { forgetServers, QA_PREFIX, restartDevServer, startDevServer, stopDevServer, touchDevServer } from "@/lib/registry/local-prototypes";
 import { localRequest } from "@/lib/local";
 
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -47,7 +47,12 @@ export async function POST(request: NextRequest) {
   }
   const slug = request.nextUrl.searchParams.get("slug") ?? "";
   const action = request.nextUrl.searchParams.get("action");
-  if (!/^[a-z0-9-]+$/.test(slug) || (action !== "start" && action !== "restart" && action !== "found")) return new NextResponse("Not found.", { status: 404 });
+  if (!/^[a-z0-9-]+$/.test(slug) || (action !== "start" && action !== "restart" && action !== "found" && action !== "touch")) return new NextResponse("Not found.", { status: 404 });
+  // A page with this prototype open says so now and then, so its server is not taken for unused.
+  if (action === "touch") {
+    touchDevServer(slug);
+    return NextResponse.json({ ok: true });
+  }
   if (action === "found") {
     forgetServers();
     return NextResponse.json({ ok: true });

@@ -9,6 +9,7 @@ import { promisify } from "node:util";
 
 import { DESIGN_QA, PROTOTYPES } from "@/lib/paths.mjs";
 import { workingCopiesOn } from "@/lib/local";
+import { pickToStop } from "@/lib/dev-server-care";
 import { STUDIO_PORT, TERMINAL_PORT } from "@/lib/ports.mjs";
 
 import { forgetRegistry } from "./registry-cache";
@@ -101,6 +102,64 @@ export function forgetServers() {
   forgetRegistry();
 }
 
+/**
+ * Dev servers are kept only while they are used. One this studio started (it leaves its process group in `.studio/server.json`) is stopped after IDLE_MS with nothing using it: a page
+ * that has the prototype open says so every half minute (`touchDevServer`), and a terminal session in its folder counts as using it. At most MOST_RUNNING of them run at once: starting
+ * another stops the one unused longest. A server somebody started in their own terminal is never stopped from here, only by a press of Stop.
+ */
+const IDLE_MS = 20 * 60_000;
+const MOST_RUNNING = 3;
+const use = ((globalThis as { __devServerUse?: { touched: Map<string, number>; boot: number; sweeping: boolean } }).__devServerUse ??= { touched: new Map(), boot: Date.now(), sweeping: false });
+const markerFile = (slug: string) => join(ROOT, slug, ".studio", "server.json");
+// After the studio itself restarts nothing is known of who was using what, so every server gets a whole idle time from then.
+const lastUsed = (slug: string) => use.touched.get(slug) ?? use.boot;
+
+async function pgidOf(pid: number) {
+  const { stdout } = await run("ps", ["-o", "pgid=", "-p", String(pid)]).catch(() => ({ stdout: "" }));
+  return Number(stdout.trim()) || 0;
+}
+
+/** The process group of a server this studio started, or null for any other: the group is what is ended, so Next's workers go with it. */
+async function ownGroup(slug: string, pid: number) {
+  const marker = JSON.parse((await readFile(markerFile(slug), "utf8").catch(() => "{}")) || "{}") as { pgid?: number };
+  return marker.pgid && (await pgidOf(pid)) === marker.pgid ? marker.pgid : null;
+}
+
+/** The prototypes with a Claude session in their folder: stopping a server under one would pull the floor from work in progress. Best effort: the helper may not be running. */
+async function withTerminal() {
+  const list = await fetch(`http://127.0.0.1:${TERMINAL_PORT}/sessions`, { headers: { Origin: `http://localhost:${STUDIO_PORT}` }, signal: AbortSignal.timeout(2000) })
+    .then((response) => response.json() as Promise<string[]>)
+    .catch(() => [] as string[]);
+  return new Set(list);
+}
+
+async function sweep() {
+  const [servers, terminals] = await Promise.all([lookup(), withTerminal()]);
+  for (const [slug, server] of servers) {
+    if (slug.startsWith(QA_PREFIX)) continue;
+    if (terminals.has(slug)) use.touched.set(slug, Date.now());
+    else if (Date.now() - lastUsed(slug) >= IDLE_MS && (await ownGroup(slug, server.pid)) !== null) await stopDevServer(slug);
+  }
+}
+
+/** A page has this prototype open: its server is in use. The first one starts the minute-by-minute look for servers that are not. */
+export function touchDevServer(slug: string) {
+  use.touched.set(slug, Date.now());
+  if (use.sweeping || !workingCopiesOn()) return;
+  use.sweeping = true;
+  setInterval(() => void sweep().catch(() => {}), 60_000).unref();
+}
+
+/** Makes room for one more by stopping the studio's own server that has gone unused longest, unless every one has a session in it. Which one it stopped, if any. */
+async function makeRoom(slug: string) {
+  const [servers, terminals] = await Promise.all([lookup(), withTerminal()]);
+  const own: { slug: string; last: number }[] = [];
+  for (const [other, server] of servers) if (other !== slug && !other.startsWith(QA_PREFIX) && (await ownGroup(other, server.pid)) !== null) own.push({ slug: other, last: lastUsed(other) });
+  const out = pickToStop(own, terminals, MOST_RUNNING);
+  if (out) await stopDevServer(out);
+  return out;
+}
+
 /** Which prototypes have a dev server running, and on which port. */
 export async function devServers() {
   return new Map([...(await lookup())].map(([slug, { port }]) => [slug, port]));
@@ -116,9 +175,19 @@ export async function liveOrigin(slug: string) {
 export async function stopDevServer(slug: string) {
   const server = (await lookup()).get(slug);
   if (!server) return false;
-  process.kill(server.pid, "SIGTERM");
+  const group = await ownGroup(slug, server.pid);
+  const end = (signal: NodeJS.Signals) => {
+    try {
+      process.kill(group ? -group : server.pid, signal);
+    } catch {}
+  };
+  end("SIGTERM");
   // The signal returns before the port is let go of: answered once it is gone, so what reads the list next does not see it still running.
-  await waitFor(slug, false, 10);
+  if (!(await waitFor(slug, false, 10))) {
+    end("SIGKILL");
+    await waitFor(slug, false, 5);
+  }
+  use.touched.delete(slug);
   lookups.seen = null;
   forgetRegistry();
   return true;
@@ -141,7 +210,7 @@ async function waitFor(slug: string, running: boolean, seconds: number) {
  * Starts the dev server of a prototype in ~/Claude/prototypes, as `pnpm dev` run in its folder and left running on its own (its output is kept in
  * `.studio/dev.log` there). Next takes the first free port. Where one is running already, that is the answer.
  */
-export async function startDevServer(slug: string): Promise<{ ok: true } | { ok: false; error: string }> {
+export async function startDevServer(slug: string): Promise<{ ok: true; /** The prototype whose server was stopped to make room. */ stopped?: string } | { ok: false; error: string }> {
   if (!/^[a-z0-9-]+$/.test(slug) || slug.startsWith(QA_PREFIX)) return { ok: false, error: "That prototype can't be started from here." };
   const folder = join(ROOT, slug);
   if (!existsSync(join(folder, "package.json"))) return { ok: false, error: "This prototype has no app in its folder to start." };
@@ -151,6 +220,8 @@ export async function startDevServer(slug: string): Promise<{ ok: true } | { ok:
     return { ok: true };
   }
   await mkdir(join(folder, ".studio"), { recursive: true });
+  const stopped = await makeRoom(slug);
+  touchDevServer(slug);
   const log = openSync(join(folder, ".studio", "dev.log"), "a");
   const failed = await new Promise<string | null>((resolve) => {
     // Not the studio's own environment as it is: it carries the studio's port (`PORT`), which the prototype would try to take, and Next's private settings.
@@ -159,6 +230,8 @@ export async function startDevServer(slug: string): Promise<{ ok: true } | { ok:
     child.once("error", () => resolve("pnpm isn't available to the studio. Start it in a terminal in the prototype's folder: pnpm dev"));
     child.once("spawn", () => {
       child.unref();
+      // Started in a group of its own, which is what says it is the studio's to stop.
+      void writeFile(markerFile(slug), JSON.stringify({ pgid: child.pid, at: Date.now() })).catch(() => {});
       resolve(null);
     });
   });
@@ -167,7 +240,7 @@ export async function startDevServer(slug: string): Promise<{ ok: true } | { ok:
   // The registry may have been read while it was still coming up, without it: read again, so the page that asked is given a Live version to go to.
   lookups.seen = null;
   forgetRegistry();
-  return { ok: true };
+  return { ok: true, ...(stopped ? { stopped } : {}) };
 }
 
 /** Stops the dev server and starts it again: the way to have it read its config, or to get it out of a state. */

@@ -281,7 +281,7 @@ export function PrototypeDetail({ prototype }: { prototype: Prototype }) {
   })();
   const [flowOpen, setFlowOpen] = useState(canvasOnly);
   // The prototype's dev server: what the name menu starts and stops, and what the canvas says when there is none to work with.
-  const server = usePrototypeServer(prototype.slug, prototype.versions, (message) => notify(message, true));
+  const server = usePrototypeServer(prototype.slug, prototype.versions, notify);
   const noticed = useRef<string | null>(null);
   const { folder: hasApp, server: serverState, start: startServer } = server;
   useEffect(() => {

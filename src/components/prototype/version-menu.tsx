@@ -24,7 +24,7 @@ export type Server = "running" | "stopped" | "starting" | "restarting" | "stoppi
 const miniButton = "shrink-0 rounded-[var(--r-full)] bg-surface-inset px-1.5 py-0.5 text-11 font-medium text-foreground-muted hover:text-foreground disabled:text-foreground-subtle disabled:hover:text-foreground-subtle";
 
 /** Starts, restarts or stops a prototype's dev server and says where it got to. Starting takes a few seconds: the word is "starting" until it is up, and then the page reads it again. */
-export function runServer(slug: string, action: "start" | "restart" | "stop", setServer: (server: Server) => void, onProblem: (message: string) => void, refresh: () => void) {
+export function runServer(slug: string, action: "start" | "restart" | "stop", setServer: (server: Server) => void, say: (message: string, problem: boolean) => void, refresh: () => void) {
   if (action === "stop") {
     setServer("stopping");
     return fetch(`/api/dev-server?slug=${encodeURIComponent(slug)}`, { method: "DELETE" }).then(
@@ -38,24 +38,26 @@ export function runServer(slug: string, action: "start" | "restart" | "stop", se
   }
   setServer(action === "start" ? "starting" : "restarting");
   return fetch(`/api/dev-server?slug=${encodeURIComponent(slug)}&action=${action}`, { method: "POST" })
-    .then((response) => response.json() as Promise<{ ok: boolean; error?: string }>)
+    .then((response) => response.json() as Promise<{ ok: boolean; error?: string; stopped?: string }>)
     .then((result) => {
       if (!result.ok) {
         setServer("stopped");
-        onProblem(result.error ?? "The server couldn't be started.");
+        say(result.error ?? "The server couldn't be started.", true);
         return;
       }
       setServer("running");
+      // At the most three run at once: the one that made way is said, so a prototype that is no longer running is not a surprise.
+      if (result.stopped) say(`Stopped ${result.stopped} to start this one`, false);
       refresh();
     })
     .catch(() => {
       setServer("stopped");
-      onProblem("The server couldn't be started.");
+      say("The server couldn't be started.", true);
     });
 }
 
 /** The dev server as a row of the list: its address to copy, and a way to start it, stop it, or start it again. */
-function LiveRow({ slug, version, on, onSelect, server, setServer, onProblem }: { slug: string; version: PrototypeVersion; on: boolean; onSelect: () => void; server: Server; setServer: (server: Server) => void; onProblem: (message: string) => void }) {
+function LiveRow({ slug, version, on, onSelect, server, setServer, say }: { slug: string; version: PrototypeVersion; on: boolean; onSelect: () => void; server: Server; setServer: (server: Server) => void; say: (message: string, problem: boolean) => void }) {
   const router = useRouter();
   const [copied, setCopied] = useState(false);
   const busy = server === "starting" || server === "restarting" || server === "stopping";
@@ -67,8 +69,8 @@ function LiveRow({ slug, version, on, onSelect, server, setServer, onProblem }: 
       setTimeout(() => setCopied(false), 1500);
     }, () => {});
   };
-  const stop = () => void runServer(slug, "stop", setServer, onProblem, () => router.refresh());
-  const start = (action: "start" | "restart") => void runServer(slug, action, setServer, onProblem, () => router.refresh());
+  const stop = () => void runServer(slug, "stop", setServer, say, () => router.refresh());
+  const start = (action: "start" | "restart") => void runServer(slug, action, setServer, say, () => router.refresh());
 
   return (
     <div className={`${menuItem} justify-between text-foreground ${on ? "bg-menu-hover" : ""}`}>
@@ -138,7 +140,7 @@ export function VersionList({
                 on={on}
                 server={server}
                 setServer={setServer}
-                onProblem={(message) => notify(message, true)}
+                say={notify}
                 onSelect={() => {
                   onPick(version);
                 }}

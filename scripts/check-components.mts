@@ -1,6 +1,7 @@
 // Checks what is told about a component from its source alone: `npx tsx scripts/check-components.mts`.
 import assert from "node:assert/strict";
 
+import { pickToStop } from "../src/lib/dev-server-care.ts";
 import { splitByVariants, variantUses } from "../src/lib/variant-scope.ts";
 import { diffIsEmpty, diffProps, offSystemOf, sameCode, statesOf, stringsOf, traitsOf, usageOf, usesOf } from "../src/lib/component-analysis.ts";
 
@@ -138,4 +139,14 @@ function Other({ x }: { x: string }) {
   assert.deepEqual([...split.leave].sort(), ["Never", "OnlyA", "Pdp", "Stacked"]);
   assert.equal(await variantUses(`export const A = () => <B />;`, "variant", ["a", "b"]), null);
   console.log("variants: ok");
+}
+
+// Making room: nothing while there is room, else the one unused longest, never one with a session in it.
+{
+  const own = [{ slug: "a", last: 300 }, { slug: "b", last: 100 }, { slug: "c", last: 200 }];
+  assert.equal(pickToStop(own.slice(0, 2), new Set(), 3), undefined);
+  assert.equal(pickToStop(own, new Set(), 3), "b");
+  assert.equal(pickToStop(own, new Set(["b"]), 3), "c");
+  assert.equal(pickToStop(own, new Set(["a", "b", "c"]), 3), undefined);
+  console.log("making room: ok");
 }
