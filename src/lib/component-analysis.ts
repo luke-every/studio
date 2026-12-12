@@ -148,7 +148,8 @@ export function offSystemOf(source: string): OffSystem {
       ...[...code.matchAll(/[\w:/-]*-\[(?:#[0-9a-fA-F]{3,8}|(?:rgba?|hsla?|lab|oklab|oklch)\([^\]]*\))\]/g)].map((match) => match[0]),
       ...[...code.matchAll(/["'`](#[0-9a-fA-F]{6,8})["'`]/g)].map((match) => match[1]),
     ]),
-    sizes: unique([...code.matchAll(/[\w:/-]*-\[-?[\d.]+(?:px|rem)\]/g)].map((match) => match[0])),
+    // Type (text size, line height, letter spacing) is read as a text layer against the styles, so it is not listed here too.
+    sizes: unique([...code.matchAll(/[\w:/-]*-\[-?[\d.]+(?:px|rem)\]/g)].map((match) => match[0]).filter((one) => !/^(?:[a-z0-9-]+:)*(?:text|leading|tracking)-\[/.test(one))),
   };
 }
 

@@ -39,14 +39,14 @@ assert.equal(by("px-[10px]").options.map((one) => one.replacement).join(), "px-2
 // A size typed in is offered the type system's styles for it, the one that fits the weight and face first, and takes the line height with it.
 const plain = by("text-[14px]", 0);
 assert.equal(plain.tier, "choice");
-assert.deepEqual(plain.options.map((one) => one.replacement), ["body-sm-regular", "body-sm-medium", "body-sm-bold"], "regular first: nothing says medium");
-assert.equal(plain.options[0].note, "14/18 · Regular");
+assert.deepEqual(plain.options.map((one) => one.replacement), ["body-sm-regular", "body-sm-medium", "button-label"], "regular first: nothing says medium");
+assert.equal(plain.options[0].note, "14/18 · Regular · line height 18, tracking -2%", "what the style would add is said");
 assert.equal(plain.options[0].drop?.length, 0);
 const own = by("text-[14px]", 1);
 assert.equal(own.options[0].drop?.map((one) => one.token).join(), "leading-5", "its own line height goes with it");
 // Not a size of the system: the sizes either side, one style each.
 assert.deepEqual(by("text-[40px]").options.map((one) => one.replacement), ["heading-h1", "display-large"]);
-assert.match(by("text-[40px]").why, /isn't a size/);
+assert.match(by("text-[40px]").why, /No style says this layer/);
 assert.equal(by("text-[40px]").options[0].drop?.map((one) => one.token).join(), "leading-[1.5]");
 const bold = scanSource(`export const A = () => <b className="text-sm font-bold lg:text-[14px] lg:font-medium font-serif text-[16px]">x</b>;`, "src/A.tsx", []);
 assert.equal(bold.find((one) => one.token === "lg:text-[14px]")!.options[0].replacement, "lg:body-sm-medium", "the weight at the same width");
@@ -69,7 +69,7 @@ assert.equal(by("p-[16px]").property, "Padding");
 assert.equal(by("-mt-[8px]").property, "Margin");
 assert.equal(by("gap-[13px]").property, "Gap");
 assert.equal(by("rounded-[8px]").property, "Corners");
-assert.equal(by("text-[40px]").property, "Text size");
+assert.equal(by("text-[40px]").property, "Text style");
 assert.equal(by("text-[#372d27]").property, "Text colour");
 assert.equal(by("hover:bg-[#372d28]").property, "Background");
 assert.equal(by("bg-[#DAD6D2]").options[0].swatch, "#DAD6D2", "a colour token is drawn beside its name");
@@ -114,3 +114,17 @@ assert.equal(withTypeStyles(once), once, "again is the same");
 assert.equal(withTypeStyles(once.replace("28px", "99px")), once, "a changed block is put back");
 assert.equal(once.match(/@utility /g)?.length, PROTOTYPE_TYPE_STYLES.length);
 console.log("cleanup: ok");
+
+// A text layer in Tailwind's own sizes is checked the same way: GuaranteeCard's body is exactly Body / SM / Regular, its headline is no style and says what would change.
+const card = scanSource(`export const A = () => <><p className="font-sans text-base font-medium leading-5 tracking-[-0.32px] text-dark">h</p><p className="font-sans text-sm leading-[18px] tracking-[-0.28px] text-dark/70">b</p><p className="body-sm-regular text-sm">done</p></>;`, "src/A.tsx", []);
+const types = card.filter((one) => one.kind === "type");
+assert.equal(types.length, 2, "a layer already in a style is left be");
+const body = types.find((one) => one.token === "text-sm")!;
+assert.equal(body.tier, "auto");
+assert.equal(body.options[0].replacement, "body-sm-regular");
+assert.deepEqual(body.options[0].drop?.map((one) => one.token), ["font-sans", "leading-[18px]", "tracking-[-0.28px]"]);
+const head = types.find((one) => one.token === "text-base")!;
+assert.equal(head.tier, "choice");
+assert.equal(head.options[0].label, "Body / Base / Medium");
+assert.match(head.options[0].note ?? "", /line height 20 → 24/);
+console.log("ok: text layers");

@@ -25,7 +25,7 @@ export type Finding = {
   start: number;
   end: number;
   token: string;
-  /** What it is a value of, as a person would say it: Background, Padding, Corners, Text size. */
+  /** What it is a value of, as a person would say it: Background, Padding, Corners, Text style. */
   property: string;
   /** Findings with the same group are the same value for the same thing, and are decided together: the value (without its variants or opacity), and for type what the text says of its weight and face. */
   group: string;
@@ -44,6 +44,34 @@ const RADIUS_NAMES: Record<number, string> = { 2: "xs", 4: "sm", 6: "md", 8: "lg
 /** The classes beside a size that a type style says for itself: `[variants:]` then the class, found from its start. */
 const SIBLING = /(?<=^|[\s"'`{}(,])((?:[a-z0-9-]+:)*)((?:leading|tracking|font)-[a-z0-9.\[\]-]+)/g;
 const CLASS = /(?<=[\s"'`{}(,])((?:[a-z0-9-]+:)*)(-?)([a-z]+(?:-[a-z]+)*)-\[([^\]\s'"`]+)\](\/\d+)?/g;
+/** A size by Tailwind's own name: it sets a size and a line height of its own, so it is as much a text layer as `text-[14px]`. */
+const NAMED_SIZE = /(?<=[\s"'`{}(,])((?:[a-z0-9-]+:)*)text-(xs|sm|base|lg|xl|[2-9]xl)(?![\w\[\/-])/g;
+const TAILWIND_SIZES: Record<string, [number, number]> = { xs: [12, 16], sm: [14, 20], base: [16, 24], lg: [18, 28], xl: [20, 28], "2xl": [24, 32], "3xl": [30, 36], "4xl": [36, 40], "5xl": [48, 48], "6xl": [60, 60], "7xl": [72, 72], "8xl": [96, 96], "9xl": [128, 128] };
+const LEADING_RATIOS: Record<string, number> = { none: 1, tight: 1.25, snug: 1.375, normal: 1.5, relaxed: 1.625, loose: 2 };
+const TRACKING_EM: Record<string, number> = { tighter: -0.05, tight: -0.025, normal: 0, wide: 0.025, wider: 0.05, widest: 0.1 };
+const WEIGHT_NAME = (weight: number) => (weight >= 700 ? "Bold" : weight >= 500 ? "Medium" : "Regular");
+
+/** A text layer's line height in pixels, from the classes it says it with; null when it says none. */
+function leadingOf(classes: string[], size: number): number | null {
+  const one = classes.find((name) => name.startsWith("leading-"));
+  if (!one) return null;
+  const word = one.slice(8);
+  if (LEADING_RATIOS[word]) return Math.round(size * LEADING_RATIOS[word] * 100) / 100;
+  const inBrackets = /^\[(.+)\]$/.exec(word)?.[1];
+  if (inBrackets) return /px|rem/.test(inBrackets) ? pixels(inBrackets) : Number.isFinite(parseFloat(inBrackets)) ? Math.round(parseFloat(inBrackets) * size * 100) / 100 : null;
+  return /^\d+(\.\d+)?$/.test(word) ? parseFloat(word) * 4 : null;
+}
+/** Its letter spacing in percent of the size; null when it says none. */
+function trackingOf(classes: string[], size: number): number | null {
+  const one = classes.find((name) => name.startsWith("tracking-"));
+  if (!one) return null;
+  const word = one.slice(9).replace(/^\[|\]$/g, "");
+  if (word in TRACKING_EM) return TRACKING_EM[word] * 100;
+  const found = /^(-?\d*\.?\d+)(px|em|rem)$/.exec(word);
+  if (!found) return null;
+  const value = parseFloat(found[1]);
+  return Math.round((found[2] === "px" ? value / size : value) * 10000) / 100;
+}
 
 /** A length in pixels, from `13px` or `0.5rem`; null for anything else (a variable, a calc). */
 function pixels(value: string): number | null {
@@ -87,7 +115,7 @@ const PROPERTY: [RegExp, string][] = [
   [/^(m|mx|my|mt|mr|mb|ml|ms|me)$/, "Margin"],
   [/^(gap|gap-x|gap-y|space-x|space-y)$/, "Gap"],
 ];
-const propertyOf = (kind: Kind, utility: string) => (kind === "radius" ? "Corners" : kind === "type" ? "Text size" : (PROPERTY.find(([test]) => test.test(utility))?.[1] ?? "Colour"));
+const propertyOf = (kind: Kind, utility: string) => (kind === "radius" ? "Corners" : kind === "type" ? "Text style" : (PROPERTY.find(([test]) => test.test(utility))?.[1] ?? "Colour"));
 
 export function scanSource(source: string, file: string, colours: ColourToken[]): Finding[] {
   const sf = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
@@ -101,8 +129,12 @@ export function scanSource(source: string, file: string, colours: ColourToken[])
   const check = (node: ts.Node) => {
     const start = node.getStart(sf);
     const text = source.slice(start, node.end);
-    for (const match of text.matchAll(CLASS)) {
-      const [token, variants, negative, utility, value, opacity = ""] = match;
+    const matches = [
+      ...[...text.matchAll(CLASS)].map((one) => ({ parts: one as string[], index: one.index })),
+      ...[...text.matchAll(NAMED_SIZE)].map((one) => ({ parts: [one[0], one[1], "", "text", one[2], ""], index: one.index })),
+    ].sort((a, b) => a.index - b.index);
+    for (const match of matches) {
+      const [token, variants, negative, utility, value, opacity = ""] = match.parts;
       const at = start + match.index;
       const options: Option[] = [];
       let kind: Kind | null = null;
@@ -137,32 +169,47 @@ export function scanSource(source: string, file: string, colours: ColourToken[])
           const nearest = Object.keys(RADIUS_NAMES).map(Number).sort((a, b) => Math.abs(a - px) - Math.abs(b - px)).slice(0, 2);
           for (const to of nearest) options.push({ label: `${utility}-${RADIUS_NAMES[to]} · ${to}px`, replacement: swap(`${utility}-${RADIUS_NAMES[to]}`) });
         }
-      } else if (utility === "text" && pixels(value) !== null && /px|rem/.test(value)) {
-        const px = pixels(value)!;
-        kind = "type";
-        // What else this text says about its type, in the same string and at the same width: the style sets all of it, so those classes go with the size.
+      } else if (utility === "text" && (value in TAILWIND_SIZES || (pixels(value) !== null && /px|rem/.test(value)))) {
+        // A text layer: its size, line height, weight, face and letter spacing, as the one string says them (at the same width), against the styles. One already in a style is left be.
+        const bySize = TAILWIND_SIZES[value];
+        const px = bySize ? bySize[0] : pixels(value)!;
         const siblings = [...text.matchAll(SIBLING)].filter((one) => one[1] === variants);
-        const has = (name: string) => siblings.some((one) => one[2] === name);
+        const classes = siblings.map((one) => one[2]);
+        if (PROTOTYPE_TYPE_STYLES.some((one) => new RegExp(`(?<=^|[\\s"'\`{}(,])(?:[a-z0-9-]+:)*${one.id}(?![\\w-])`).test(text))) continue;
+        kind = "type";
+        const has = (name: string) => classes.includes(name);
         const weight = has("font-bold") ? 700 : has("font-semibold") ? 600 : has("font-medium") ? 500 : 400;
         const marist = has("font-serif") || has("font-book");
+        const leading = leadingOf(classes, px) ?? (bySize ? bySize[1] : null);
+        const tracking = trackingOf(classes, px);
         const drop = siblings
           .filter((one) => /^(leading-|tracking-|font-(thin|extralight|light|normal|medium|semibold|bold|extrabold|black|sans|serif|book)$)/.test(one[2]))
           .map((one) => ({ start: start + one.index, end: start + one.index + one[0].length, token: one[0] }));
-        group = `|${weight}|${marist ? "marist" : "diatype"}`;
-        const rank = (style: TypeStyle) => (style.weight === weight ? 0 : 2) + ((style.family === "marist") === marist ? 0 : 1);
-        const exact = PROTOTYPE_TYPE_STYLES.filter((one) => one.size === px).sort((a, b) => rank(a) - rank(b));
+        group = `|${weight}|${marist ? "marist" : "diatype"}|${leading ?? ""}|${tracking ?? ""}`;
+        const rank = (style: TypeStyle) => Math.abs(style.weight - weight) / 100 + ((style.family === "marist") === marist ? 0 : 1);
+        const same = PROTOTYPE_TYPE_STYLES.filter((one) => one.size === px).sort((a, b) => rank(a) - rank(b));
         const sizes = [...new Set(PROTOTYPE_TYPE_STYLES.map((one) => one.size))].sort((a, b) => Math.abs(a - px) - Math.abs(b - px)).slice(0, 2);
-        const near = exact.length ? exact : sizes.map((size) => PROTOTYPE_TYPE_STYLES.filter((one) => one.size === size).sort((a, b) => rank(a) - rank(b))[0]);
-        why = exact.length ? `${px}px is typed in: the type system has ${exact.length === 1 ? "a style" : "styles"} for it.` : `${px}px isn't a size in the type system.`;
-        for (const style of near.slice(0, 3)) {
-          options.push({
-            label: style.label,
-            replacement: swap(style.id),
-            note: `${style.size}/${Math.round((style.lineHeight / 100) * style.size)} · ${style.weight === 400 ? "Regular" : style.weight === 500 ? "Medium" : "Bold"}`,
-            drop,
-          });
+        const near = same.length ? same : sizes.map((size) => PROTOTYPE_TYPE_STYLES.filter((one) => one.size === size).sort((a, b) => rank(a) - rank(b))[0]);
+        const lineOf = (style: TypeStyle) => Math.round((style.lineHeight / 100) * style.size);
+        /** What taking the style would change in this layer, in words; empty when it would look the same. */
+        const changes = (style: TypeStyle) => {
+          const list: string[] = [];
+          if (style.size !== px) list.push(`size ${px} → ${style.size}`);
+          if (leading !== null && Math.abs(leading - lineOf(style)) > 0.5) list.push(`line height ${leading} → ${lineOf(style)}`);
+          if (leading === null) list.push(`line height ${lineOf(style)}`);
+          if (style.weight !== weight) list.push(`weight ${WEIGHT_NAME(weight)} → ${WEIGHT_NAME(style.weight)}`);
+          if ((style.family === "marist") !== marist) list.push(`face ${marist ? "Marist" : "Diatype"} → ${style.family === "marist" ? "Marist" : "Diatype"}`);
+          if (tracking === null ? true : Math.abs(tracking - style.letterSpacing) > 0.4) list.push(tracking === null ? `tracking ${style.letterSpacing}%` : `tracking ${tracking}% → ${style.letterSpacing}%`);
+          return list;
+        };
+        const exact = near.filter((one) => changes(one).length === 0);
+        const shown = exact.length ? exact.slice(0, 1) : near.slice(0, 3);
+        why = exact.length ? `${exact[0].label} says this layer exactly.` : `No style says this layer: ${px}${leading !== null ? `/${leading}` : ""} · ${WEIGHT_NAME(weight)}.`;
+        for (const style of shown) {
+          const list = changes(style);
+          options.push({ label: style.label, replacement: swap(style.id), note: `${style.size}/${lineOf(style)} · ${WEIGHT_NAME(style.weight)}${list.length ? ` · ${list.join(", ")}` : ""}`, drop });
         }
-        tier = "choice";
+        tier = exact.length ? "auto" : "choice";
       } else if (COLOUR.test(utility) && hexOf(value)) {
         const rgba = hexOf(value)!;
         kind = "colour";
