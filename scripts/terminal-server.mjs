@@ -567,7 +567,8 @@ function FromPage({ name, seed, over }: { name: string; seed: Record<string, unk
   }, [given, name]);
   const Own = ownComponent(name);
   if (!Own) return null;
-  if (given || gaveUp) return <Own {...(given ?? seed)} {...over} />;
+  const shown = Object.fromEntries(Object.entries(given ?? seed).map(([key, value]) => [key, OPENERS.test(key) && typeof value === "boolean" ? true : value]));
+  if (given || gaveUp) return <Own {...shown} {...over} />;
   return (
     <>
       <div ref={hidden} aria-hidden style={{ position: "absolute", visibility: "hidden", pointerEvents: "none", height: 0, overflow: "hidden" }}>
@@ -580,8 +581,66 @@ function FromPage({ name, seed, over }: { name: string; seed: Record<string, unk
   );
 }
 
+// A component that keeps itself out of sight until something happens (a bar that slides up after a scroll, a modal that fades in when it is opened) is drawn as it looks once shown, so
+// it can be looked at: what is moved away by its own size is put back, and what is faded or hidden inside a fixed layer is made visible. A component that is open by a prop is drawn open.
+const OPENERS = /^(open|isOpen|opened|isOpened|visible|isVisible|show|shown|showing|expanded|isExpanded)$/;
+const away = (value: string, size: number) =>
+  value
+    .split(" ")
+    .filter((part) => part && part !== "none")
+    .some((part) => (part.endsWith("%") ? Math.abs(parseFloat(part)) >= 99 : part.endsWith("px") ? size > 0 && Math.abs(parseFloat(part)) >= size - 1 : false));
+function revealHidden() {
+  const fixedAbove = (from: Element) => {
+    for (let at: Element | null = from; at && at !== document.documentElement; at = at.parentElement) if (getComputedStyle(at).position === "fixed") return true;
+    return false;
+  };
+  for (const element of Array.from(document.body.querySelectorAll<HTMLElement>("*"))) {
+    const style = getComputedStyle(element);
+    const wide = element.offsetWidth;
+    const tall = element.offsetHeight;
+    const [across = "", down = ""] = style.translate && style.translate !== "none" ? style.translate.split(" ") : [];
+    let changed = false;
+    if ((across && away(across, wide)) || (down && away(down, tall))) {
+      element.style.setProperty("translate", "none");
+      changed = true;
+    }
+    if (style.transform !== "none") {
+      const matrix = new DOMMatrixReadOnly(style.transform);
+      if ((wide && Math.abs(matrix.m41) >= wide - 1 && Math.abs(matrix.m41) > 4) || (tall && Math.abs(matrix.m42) >= tall - 1 && Math.abs(matrix.m42) > 4)) {
+        element.style.setProperty("transform", "none");
+        changed = true;
+      }
+    }
+    if ((style.opacity === "0" || style.visibility === "hidden") && fixedAbove(element)) {
+      element.style.setProperty(style.opacity === "0" ? "opacity" : "visibility", style.opacity === "0" ? "1" : "visible");
+      changed = true;
+    }
+    if (changed) element.style.setProperty("transition", "none");
+  }
+}
+function useReveal(on: boolean) {
+  useEffect(() => {
+    if (!on) return undefined;
+    let frame = 0;
+    const run = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(revealHidden);
+    };
+    run();
+    const watch = new MutationObserver(run);
+    watch.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "style"] });
+    const timer = window.setInterval(run, 1000);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.clearInterval(timer);
+      watch.disconnect();
+    };
+  }, [on]);
+}
+
 function Stage() {
   const box = useRef<HTMLDivElement>(null);
+  useReveal(useSearchParams().get("reveal") === "1");
   useReportSize(box);
   // Words typed over inside an instance of a copy (the texts parameter): put on the elements that hold them once it has drawn.
   const typed = useSearchParams().get("texts") ?? "";

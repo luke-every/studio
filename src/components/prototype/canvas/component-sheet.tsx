@@ -45,11 +45,14 @@ const Line = ({ children }: { children: React.ReactNode }) => <p className="text
  * One component the prototype adds or extends, as a playground: the component alone on the left (drawn by the prototype's own dev server, at the width of a phone, a tablet
  * or a desktop), its props to change on the right, and under them what a developer opening it would want: how it differs from where it started, and what its code gives it.
  */
+/** A prop that opens or shows the component: it is drawn open, so what it holds can be looked at (the stage does the same). */
+const OPENERS = /^(open|isOpen|opened|isOpened|visible|isVisible|show|shown|showing|expanded|isExpanded)$/;
+
 export function ComponentPlayground({ component, slug, base, built = false, onLoad }: { component: ComponentRecord; slug: string; /** The address of the prototype's dev server, or of a pushed version. */ base?: string; /** A pushed version draws from its own build, whose list was written when it was pushed. */ built?: boolean; /** Told when the preview has loaded, so the next can be started. */ onLoad?: () => void }) {
   const { diff, props, states, uses } = component;
   // What was changed here; the rest is what its page gives it (the stage says what that is), or a placeholder where the page does not draw it.
   const [values, setValues] = useState<Record<string, unknown>>({});
-  const seed = useMemo(() => required(props), [props]);
+  const seed = useMemo(() => ({ ...required(props), ...Object.fromEntries(props.filter((prop) => prop.kind === "boolean" && OPENERS.test(prop.name)).map((prop) => [prop.name, true])) }), [props]);
   const [captured, setCaptured] = useState<Record<string, string | number | boolean>>({});
   const frame = useRef<HTMLIFrameElement>(null);
   // Fields are typed in and send as they go, so they are not drawn again for it; they are when something else sets what they hold (Reset, a state, what the page gave).
@@ -92,7 +95,7 @@ export function ComponentPlayground({ component, slug, base, built = false, onLo
       return next;
     });
   // The address stays as it is while props are changed (they are sent to the stage), so the page it draws from is not loaded again for each one.
-  const src = useMemo(() => (base && ready ? `${base.replace(/\/$/, "")}/studio-stage?own=${encodeURIComponent(component.name)}&page=1&seed=${encodeURIComponent(JSON.stringify(seed))}` : null), [base, ready, component.name, seed]);
+  const src = useMemo(() => (base && ready ? `${base.replace(/\/$/, "")}/studio-stage?own=${encodeURIComponent(component.name)}&page=1&reveal=1&seed=${encodeURIComponent(JSON.stringify(seed))}` : null), [base, ready, component.name, seed]);
   useEffect(() => {
     const take = (event: MessageEvent) => {
       const data = event.data as { type?: string; name?: string; props?: Record<string, string | number | boolean> } | null;
@@ -148,7 +151,7 @@ export function ComponentPlayground({ component, slug, base, built = false, onLo
             <Section title="Props">
               <div className="flex flex-col gap-3">
                 {props.map((prop) => {
-                  const value = values[prop.name] ?? captured[prop.name] ?? seed[prop.name];
+                  const value = values[prop.name] ?? (prop.kind === "boolean" && OPENERS.test(prop.name) ? true : (captured[prop.name] ?? seed[prop.name]));
                   if (prop.kind === "options") {
                     const options = (prop.options ?? []).map((option) => ({ value: option, label: option }));
                     return <SelectField key={prop.name} caption={prop.name} label={prop.name} value={String(value ?? "")} options={prop.optional ? [{ value: "", label: "Default" }, ...options] : options} onChange={(next) => set(prop.name, next)} />;
