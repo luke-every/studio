@@ -131,7 +131,7 @@ export function useFrameResize({ at, camera, clearGuides, cloud, copyOf, copyPag
   // The words are first measured in whatever face is there before the page's own has loaded (narrower), and what that came to is kept: when fonts finish loading every text that
   // hugs its words is measured again, and a width that was only the fallback is put right.
   const refitHugs = () => {
-    for (const piece of pieces) if (piece.kind === "text" && !piece.props.w) fitHug(copyKey("stage", piece.id));
+    for (const piece of pieces) if (piece.kind === "text") (piece.props.w ? fitText : fitHug)(copyKey("stage", piece.id));
   };
   const applyFixed = (id: string) => {
     const piece = pieceByKey(id);
@@ -161,19 +161,19 @@ export function useFrameResize({ at, camera, clearGuides, cloud, copyOf, copyPag
     const frame = shapes.find((one) => one.id === id);
     if (!frame) return;
     const boxes = [
-      ...pieces.filter((piece) => piece.parent === id && copyOf.has(copyKey("stage", piece.id))).map((piece) => {
+      ...pieces.filter((piece) => piece.parent === id && !piece.absolute && !piece.hidden && copyOf.has(copyKey("stage", piece.id))).map((piece) => {
         const key = copyKey("stage", piece.id);
         const spot = at(key);
         return { x: spot.x, y: spot.y, width: widthOf(key), height: heightOf(key) };
       }),
-      ...shapes.filter((one) => one.parent === id),
+      ...shapes.filter((one) => one.parent === id && !one.absolute && !one.hidden),
     ];
     if (!boxes.length) return;
-    const pad = (frame.layout?.padding ?? 0) * SCREEN_SCALE;
-    const left = Math.min(...boxes.map((box) => box.x)) - pad;
-    const top = Math.min(...boxes.map((box) => box.y)) - pad;
-    const right = Math.max(...boxes.map((box) => box.x + box.width)) + pad;
-    const bottom = Math.max(...boxes.map((box) => box.y + box.height)) + pad;
+    const [padX, padY] = [(frame.layout?.paddingX ?? frame.layout?.padding ?? 0) * SCREEN_SCALE, (frame.layout?.paddingY ?? frame.layout?.padding ?? 0) * SCREEN_SCALE];
+    const left = Math.min(...boxes.map((box) => box.x)) - padX;
+    const top = Math.min(...boxes.map((box) => box.y)) - padY;
+    const right = Math.max(...boxes.map((box) => box.x + box.width)) + padX;
+    const bottom = Math.max(...boxes.map((box) => box.y + box.height)) + padY;
     // And it keeps hugging: that side is set to follow what is in it from now on.
     setShapes((all) => all.map((one) => (one.id !== id ? one : { ...one, ...(hx !== 0.5 ? { x: left, width: right - left } : {}), ...(hy !== 0.5 ? { y: top, height: bottom - top } : {}), sizing: { ...one.sizing, ...(hx !== 0.5 ? { width: "hug" as const } : {}), ...(hy !== 0.5 ? { height: "hug" as const } : {}) } })));
   };

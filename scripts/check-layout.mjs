@@ -79,6 +79,14 @@ check("keeps a gap far from the scale", snapSpacing(150) === 150 || snapSpacing(
   check("a tie keeps the given order", order === "abcd", order);
 }
 
+// A chain of middles each within the tie of the next is one cluster and keeps the given order, whatever order the sort meets them in.
+{
+  const chain = [[3, "c"], [1.5, "b"], [0, "a"]].map(([x, id]) => box(id, x - 5, 0, 10, 10));
+  const out = flow(chain, { direction: "row", gap: 0, align: "start", padding: 0 });
+  const order = Object.entries(out.positions).sort((a, b) => a[1].x - b[1].x).map(([id]) => id).join("");
+  check("a chain of near middles keeps the given order", order === "cba", order);
+}
+
 if (failures.length) {
   console.log(failures.map((failure) => `FAIL ${failure}`).join("\n"));
   process.exit(1);

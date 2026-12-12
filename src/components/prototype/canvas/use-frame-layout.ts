@@ -104,11 +104,11 @@ export function useFrameLayout({ at, byId, childrenOf, copyOf, fitComponent, fit
         const [along, across] = row ? (["width", "height"] as const) : (["height", "width"] as const);
         type Item = { id: string; box: { id: string; x: number; y: number; width: number; height: number }; fill: { width: boolean; height: boolean }; sizable: "both" | "width" | "none"; frame?: CanvasFrame; /** What is dragged over it: room is made for it, and it is not moved. */ standIn?: boolean };
         const items: Item[] = [
-          ...mine.filter((piece) => !piece.absolute && !held?.has(copyKey("stage", piece.id))).map((piece): Item => {
+          ...mine.filter((piece) => !piece.absolute && !piece.hidden && !held?.has(copyKey("stage", piece.id))).map((piece): Item => {
             const key = copyKey("stage", piece.id);
             return { id: key, box: realBox(key), fill: { width: piece.sizing?.width === "fill", height: piece.sizing?.height === "fill" }, sizable: piece.kind === "text" ? "width" : "both" };
           }),
-          ...inside.filter((one) => !one.absolute && !held?.has(`frame:${one.id}`)).map((one): Item => ({ id: `frame:${one.id}`, box: { id: `frame:${one.id}`, x: one.x / SCREEN_SCALE, y: one.y / SCREEN_SCALE, width: one.width / SCREEN_SCALE, height: one.height / SCREEN_SCALE }, fill: { width: one.sizing?.width === "fill", height: one.sizing?.height === "fill" }, sizable: "both", frame: one })),
+          ...inside.filter((one) => !one.absolute && !one.hidden && !held?.has(`frame:${one.id}`)).map((one): Item => ({ id: `frame:${one.id}`, box: { id: `frame:${one.id}`, x: one.x / SCREEN_SCALE, y: one.y / SCREEN_SCALE, width: one.width / SCREEN_SCALE, height: one.height / SCREEN_SCALE }, fill: { width: one.sizing?.width === "fill", height: one.sizing?.height === "fill" }, sizable: "both", frame: one })),
           ...(standIns.get(frame.id) ?? []).map((box): Item => ({ id: box.id, box: { ...box }, fill: { width: false, height: false }, sizable: "none", standIn: true })),
         ];
         if (!grid) {

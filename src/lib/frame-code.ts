@@ -61,12 +61,12 @@ export function frameMarkup(root: CanvasFrame, given: FrameCode): string {
     ];
     const layout = frame.layout;
     // In a layout, what comes first is what is first along it (a grid reads in rows); placed freely, what is below is drawn first.
-    // The layout orders by where the middle of each is along its direction, so that is the order written; what is out of the layout (absolute) is not in it and goes first.
+    // The layout orders by where the middle of each is along its direction, so that is the order written; what is out of the layout (absolute) is not in it and goes last, so it is painted over what flows.
     const centre = (one: Node) => (layout?.direction === "row" ? one.box.x + one.box.width / 2 : one.box.y + one.box.height / 2);
     const out = (one: Node) => !!layout && layout.direction !== "grid" && !!(one.frame?.absolute ?? one.piece?.absolute);
     return nodes.sort((a, b) =>
       layout && layout.direction !== "grid"
-        ? Number(out(b)) - Number(out(a)) || centre(a) - centre(b)
+        ? Number(out(a)) - Number(out(b)) || centre(a) - centre(b)
         : layout?.direction === "grid"
           ? a.box.y - b.box.y || a.box.x - b.box.x
           : a.box.y - b.box.y || a.box.x - b.box.x,
@@ -86,7 +86,8 @@ export function frameMarkup(root: CanvasFrame, given: FrameCode): string {
     if (parent && !layout) extra.push("absolute", `left-[${px((node.box.x - parent.x) / scale)}]`, `top-[${px((node.box.y - parent.y) / scale)}]`);
     const sizing = node.frame?.sizing ?? node.piece?.sizing;
     const size = (side: "width" | "height", fixed: () => void) => {
-      const mode = sizing?.[side] ?? "fixed";
+      // As on the canvas: a frame with a layout hugs what it holds until it is given a size.
+      const mode = sizing?.[side] ?? (node.frame?.layout ? "hug" : "fixed");
       if (mode === "hug") return;
       if (mode === "fill" && layout && layout.direction !== "grid") return extra.push(side === along ? "flex-1" : "self-stretch");
       if (mode === "fill" && !parent) return extra.push(side === "width" ? "w-full" : "h-full");
