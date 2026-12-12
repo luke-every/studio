@@ -266,7 +266,7 @@ export function useFlows({ at, base, box: boxRef, camera, copies, copyOf, device
       width: size.width,
       height: heights[index],
       parent: section.id,
-      state: { url: screen.url, params: screen.params, steps: screen.steps, origin, ...(screen.height > phone ? { full: Math.round(screen.height) } : {}), ...(screen.via ? { via: { words: screen.via.words, selector: screen.via.selector } } : {}) },
+      state: { url: screen.url, params: screen.params, steps: screen.steps, origin, ...(screen.height > phone ? { full: Math.round(screen.height) } : {}), ...(made.screens[index + 1]?.via?.scroll ? { scroll: Math.round(made.screens[index + 1].via!.scroll!) } : {}), ...(screen.via ? { via: { ...(screen.via.scroll ? { scroll: screen.via.scroll } : {}), words: screen.via.words, selector: screen.via.selector } } : {}) },
     }));
     made_.forEach((piece, index) => {
       const words = made.screens[index].via?.words;

@@ -3634,6 +3634,7 @@ export function FlowCanvas({
                 device={on}
                 replay={pieceByKey(id)?.kind === "state" ? pieceByKey(id)?.state?.steps : undefined}
                 still={pieceByKey(id)?.kind === "state"}
+                scroll={pieceByKey(id)?.kind === "state" ? pieceByKey(id)?.state?.scroll : undefined}
                 onReplayed={(reached) => setUnreached((now) => (reached ? (now.has(id) ? without(now, id) : now) : now.has(id) ? now : new Set(now).add(id)))}
               />
               {fold && pageHeight(id) > on.height ? (

@@ -6,6 +6,8 @@ export type Step = {
   click: string;
   /** The words on what was pressed (see `wordsOf`): the element is found by them only when its place in the page has nothing: words change with the copy and the language, the structure doesn't. */
   words?: string;
+  /** How far down the page was when it was pressed: the replay scrolls there first, so the page behind a dialog is where it was and what is seen is what was seen. */
+  scroll?: number;
 };
 
 const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
@@ -108,6 +110,13 @@ export async function playSteps(current: () => Document | null, steps: Step[]) {
       if (!target) {
         console.warn("[studio] A kept state couldn't find what it presses:", step.click);
         return false;
+      }
+      if (typeof step.scroll === "number" && step.scroll > 0) {
+        const where = current()?.scrollingElement;
+        if (where && Math.abs(where.scrollTop - step.scroll) > 2) {
+          where.scrollTop = step.scroll;
+          await wait(120);
+        }
       }
       // Pressed again only for the first step, which can land before the page has hooked up its handlers; a later one that did nothing is not made twice (it may toggle).
       for (let press_ = 0; press_ < (step === steps[0] ? PRESSES : 1); press_++) {

@@ -16,6 +16,6 @@ export type RecordedScreen = {
   /** For a dialog: the presses from the address that open it. Empty for a page. */
   steps: Step[];
   /** What was pressed to come to this screen, and the screen it was pressed on: the arrow into it, and the outline on the screen before. */
-  via: { words: string; selector: string; from: string | null } | null;
+  via: { words: string; selector: string; from: string | null; /** How far down the screen it was pressed on was: that screen is shown from there. */ scroll?: number } | null;
 };
 export type RecordedFlow = { id: string; name: string; screens: RecordedScreen[] };

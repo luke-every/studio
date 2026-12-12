@@ -8,7 +8,7 @@ import { pressedOf, settle, wordsOf, type Step } from "@/lib/state-replay";
  * since that reach it. Both are drawn live afterwards, so nothing is stored of how a screen looks, and nothing can disagree with it.
  */
 /** What was pressed to come to a screen. */
-export type Via = { words: string; selector: string };
+export type Via = { words: string; selector: string; /** How far down the page was when it was pressed. */ scroll?: number };
 export type Captured = {
   id: string;
   /** A new address, or a dialog opened on the same one. */
@@ -192,9 +192,10 @@ export function recordPage(host: RecordHost, emit: (state: Captured) => void, on
     if (!event.isTrusted || !live || target?.nodeType !== 1) return;
     const doc = target.ownerDocument;
     const control = pressedOf(target);
-    const step: Step = { click: selectorFor(control), words: wordsOf(control) };
+    const scroll = Math.round(doc.scrollingElement?.scrollTop ?? 0);
+    const step: Step = { click: selectorFor(control), words: wordsOf(control), ...(scroll > 0 ? { scroll } : {}) };
     since.push(step);
-    pressed = { via: { words: step.words ?? "", selector: step.click }, at: Date.now() };
+    pressed = { via: { words: step.words ?? "", selector: step.click, ...(scroll > 0 ? { scroll } : {}) }, at: Date.now() };
     void settle(doc, 500, 3000).then(() => read("press"));
   };
   const attach = () => {

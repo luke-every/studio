@@ -33,13 +33,17 @@ const sameScreen = (one: Pick<RecordedScreen, "url" | "params" | "steps">, other
   JSON.stringify([one.url, one.params, one.steps.map((step) => step.click)]) === JSON.stringify([other.url, other.params, other.steps.map((step) => step.click)]);
 
 /** A screen as it was when it was recorded: drawn from what was read of it then, so it is there at once in its final state, with nothing loaded and nothing replayed. Scrolls down to the rest of it. */
-function SeenScreen({ screen, seen, device, scale }: { screen: RecordedScreen; seen: Seen; device: Device; scale: number }) {
+function SeenScreen({ screen, seen, device, scale, from }: { screen: RecordedScreen; seen: Seen; device: Device; scale: number; /** How far down it was when the press that leads on from it was made. */ from?: number }) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (from && box.current) box.current.scrollTop = from * scale;
+  }, [from, scale]);
   // A dialog is seen where it was in the window, and scrolls inside itself as it did; a page is seen whole, and the window scrolls down it.
   const dialog = screen.steps.length > 0;
   const high = dialog ? device.height : Math.max(device.height, screen.height);
   const stop = (event: { preventDefault: () => void }) => event.preventDefault();
   return (
-    <div className="absolute inset-0 overflow-y-auto overflow-x-hidden rounded-[calc(var(--r-device)*0.5)] border border-border bg-surface">
+    <div ref={box} className="absolute inset-0 overflow-y-auto overflow-x-hidden rounded-[calc(var(--r-device)*0.5)] border border-border bg-surface">
       <div style={{ width: device.width * scale, height: high * scale }} onClickCapture={stop} onSubmitCapture={stop}>
         <ScreenCopy snapshot={seen.snapshot} device={device} pageHeight={high} scale={scale} known onReady={() => {}} scrolls={dialog} />
       </div>
@@ -105,6 +109,8 @@ function LiveScreen({ screen, next, device, scale }: { screen: RecordedScreen; n
       await Promise.resolve();
       if (screen.steps.length) await (element.contentDocument ? replaySteps(element, screen.steps) : playAcross(element, screen.steps));
       if (stale) return;
+      // A page is shown from where the press was made that leads on from it.
+      else if (leaving?.scroll && !screen.steps.length) element.contentDocument?.scrollingElement?.scrollTo(0, leaving.scroll);
       place();
       // A page is still arriving (a dialog sliding up, fonts, images): it is looked for again as things move and settle, and where it is when scrolled.
       doc = element.contentDocument;
@@ -119,7 +125,7 @@ function LiveScreen({ screen, next, device, scale }: { screen: RecordedScreen; n
       watch?.disconnect();
       timers.forEach(window.clearTimeout);
     };
-  }, [loaded, screen.steps, selector, words]);
+  }, [loaded, screen.steps, selector, words, leaving?.scroll]);
 
   return (
     <div className="absolute inset-0 overflow-hidden rounded-[calc(var(--r-device)*0.5)] border border-border bg-surface">
@@ -437,7 +443,7 @@ export function FlowViewer({ open, flow, prototype, slug, device: start, devices
                 {screens.map((screen, at) => (
                   <li key={screen.id} className="group flex shrink-0 flex-col gap-3" style={{ width: device.width * scale }}>
                     <div className="relative" style={{ width: device.width * scale, height: device.height * scale }}>
-                      {seenOf[screen.id] ? <SeenScreen screen={screen} seen={seenOf[screen.id]} device={device} scale={scale} /> : <LiveScreen screen={screen} next={screens[at + 1] ?? null} device={device} scale={scale} />}
+                      {seenOf[screen.id] ? <SeenScreen screen={screen} seen={seenOf[screen.id]} device={device} scale={scale} from={screens[at + 1]?.via?.from === screen.id ? screens[at + 1].via?.scroll : undefined} /> : <LiveScreen screen={screen} next={screens[at + 1] ?? null} device={device} scale={scale} />}
                       <div className="absolute right-2 top-2 flex items-center gap-1 opacity-0 transition-opacity duration-[var(--dur-fast)] ease-[var(--curve-standard)] focus-within:opacity-100 group-hover:opacity-100">
                         <IconButton tooltip={false} label="Move earlier" variant="secondary" size="sm" disabled={at === 0} onClick={() => move(at, -1)}>
                           <ChevronDownIcon className="size-3.5 rotate-90" />

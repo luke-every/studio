@@ -94,6 +94,7 @@ export function ScreenFrame({
   replay,
   still = false,
   onReplayed,
+  scroll,
 }: {
   /** A state of a screen: what is pressed, in order, once the page has loaded, before it is read as a copy (see `replaySteps`). */
   replay?: Step[];
@@ -101,6 +102,8 @@ export function ScreenFrame({
   still?: boolean;
   /** Told once whether the steps were all played: false when something they press wasn't there. */
   onReplayed?: (reached: boolean) => void;
+  /** How far down the page is shown from: where a press was made that led away from this screen. */
+  scroll?: number;
   src: string;
   device: Device;
   /** The page takes the pointer, as in a window of its own (the screen is being used where it stands). */
@@ -187,7 +190,7 @@ export function ScreenFrame({
   // The steps are played once for this frame, and whoever comes after (the page loading again as a press goes to another page) waits for the same run.
   const replaying = useRef<Promise<boolean> | null>(null);
   useEffect(() => {
-    if ((!donate && !replay?.length) || !loaded) return undefined;
+    if ((!donate && !replay?.length && !scroll) || !loaded) return undefined;
     let stale = false;
     const timer = window.setTimeout(async () => {
       const element = frame.current;
@@ -199,6 +202,8 @@ export function ScreenFrame({
         });
         await replaying.current;
       }
+      // Shown from where the press was made that led on from it; a dialog's page behind it was scrolled by the steps.
+      if (!stale && scroll && !replay?.length) element.contentDocument?.scrollingElement?.scrollTo(0, scroll);
       if (!stale && frame.current) donate?.(frame.current);
     }, settled.current ? 0 : READY_AFTER_LOAD_MS + 100);
     return () => {
