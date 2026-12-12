@@ -517,7 +517,7 @@ export function PrototypeDetail({ prototype }: { prototype: Prototype }) {
   // Two columns that always fit the window; whatever is bigger scrolls inside its own column.
   return (
     <div
-      className={`flex w-full flex-col gap-6 pb-4 pt-4 sm:px-4 ${hideAll || showingFlow ? "max-lg:!p-0" : ""} lg:relative lg:gap-4 lg:transition-[height,padding] lg:duration-[var(--dur-standard)] lg:ease-[var(--curve-standard)] overflow-x-clip lg:items-stretch ${
+      className={`flex w-full flex-col gap-6 pb-4 pt-4 sm:px-4 lg:p-0 ${hideAll || showingFlow ? "max-lg:!p-0" : ""} lg:relative lg:gap-4 lg:transition-[height,padding] lg:duration-[var(--dur-standard)] lg:ease-[var(--curve-standard)] overflow-x-clip lg:items-stretch ${
         focus ? "lg:h-dvh lg:p-0" : "lg:h-dvh"
       }`}
     >

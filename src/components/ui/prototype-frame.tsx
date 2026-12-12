@@ -1108,7 +1108,7 @@ export function PrototypeFrame({
         // Writing: the tile around the phone lets go of the line being edited.
         else if (content?.selected) content.onSelect(null);
       }}
-      className={`relative flex min-w-0 flex-1 flex-col rounded-[var(--r-tile)] bg-tile transition-[border-radius] duration-[var(--dur-standard)] ease-[var(--curve-standard)] max-sm:rounded-none ${bare || showingFlow ? "" : "max-sm:px-6 max-sm:pb-14 max-sm:pt-8"} ${fullscreen || (minimal && showingFlow && !noCanvas) ? (terminalShown ? "lg:rounded-l-none" : "lg:rounded-none") : ""}`}
+      className={`relative flex min-w-0 flex-1 flex-col rounded-[var(--r-tile)] bg-tile lg:rounded-none lg:bg-transparent transition-[border-radius] duration-[var(--dur-standard)] ease-[var(--curve-standard)] max-sm:rounded-none ${bare || showingFlow ? "" : "max-sm:px-6 max-sm:pb-14 max-sm:pt-8"} ${fullscreen || (minimal && showingFlow && !noCanvas) ? (terminalShown ? "lg:rounded-l-none" : "lg:rounded-none") : ""}`}
     >
       {/* Before the bar, at the same level, so the bar's menus (version, share) open over it. */}
       {SHOW_COMPONENTS && showingFlow && !minimal && componentsSeen && !dev && !commenting && !bare ? (
