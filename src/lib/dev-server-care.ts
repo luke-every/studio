@@ -1,5 +1,2 @@
-/** Which of the studio's own running servers to stop to make room for another: the one unused longest, never one with a session in it, and none while there is room. */
-export function pickToStop(own: { slug: string; last: number }[], busy: Set<string>, most: number): string | undefined {
-  if (own.length < most) return undefined;
-  return own.filter((one) => !busy.has(one.slug)).sort((a, b) => a.last - b.last)[0]?.slug;
-}
+/** Whether a server started at `at` belongs to an earlier day than `now`, by the clock on this Mac: the end of a day is when its servers are let go. */
+export const fromEarlierDay = (at: number, now: number) => new Date(at).toDateString() !== new Date(now).toDateString();

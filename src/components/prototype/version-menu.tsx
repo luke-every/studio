@@ -38,7 +38,7 @@ export function runServer(slug: string, action: "start" | "restart" | "stop", se
   }
   setServer(action === "start" ? "starting" : "restarting");
   return fetch(`/api/dev-server?slug=${encodeURIComponent(slug)}&action=${action}`, { method: "POST" })
-    .then((response) => response.json() as Promise<{ ok: boolean; error?: string; stopped?: string }>)
+    .then((response) => response.json() as Promise<{ ok: boolean; error?: string }>)
     .then((result) => {
       if (!result.ok) {
         setServer("stopped");
@@ -46,8 +46,6 @@ export function runServer(slug: string, action: "start" | "restart" | "stop", se
         return;
       }
       setServer("running");
-      // At the most three run at once: the one that made way is said, so a prototype that is no longer running is not a surprise.
-      if (result.stopped) say(`Stopped ${result.stopped} to start this one`, false);
       refresh();
     })
     .catch(() => {
