@@ -279,10 +279,11 @@ export async function workingCopies() {
       .map(async (entry) => {
         const built = await stat(join(ROOT, entry.name, "out", "index.html")).catch(() => null);
         const live = running.has(entry.name);
-        // A project made in the studio has nothing built or running: just its canvas, until a template is dropped on it.
-        const note = built || live ? null : await readFile(join(ROOT, entry.name, ".studio", "new.json"), "utf8").catch(() => null);
-        const blank = !!note && /"blank":\s*true/.test(note);
-        return built || live || blank ? { slug: entry.name, builtAt: built?.mtime ?? new Date(), live, port: running.get(entry.name), blank } : null;
+        // A project made in the studio keeps a note of where it came from. It is listed whether or not anything is running or built, so stopping its server (or the studio starting again) does not make it vanish.
+        const note = await readFile(join(ROOT, entry.name, ".studio", "new.json"), "utf8").catch(() => null);
+        // Nothing built or running: just its canvas, until a template is dropped on it.
+        const blank = !built && !live && !!note && /"blank":\s*true/.test(note);
+        return built || live || note ? { slug: entry.name, builtAt: built?.mtime ?? new Date(), live, port: running.get(entry.name), blank, made: !!note } : null;
       }),
   );
   // Every design QA is a prototype whether or not its server is up (it is always live, on the port it was given), so one started after the
@@ -295,7 +296,7 @@ export async function workingCopies() {
         .map(async (name) => {
           const meta = JSON.parse((await readFile(join(QA_ROOT, ".meta", name), "utf8").catch(() => "{}")) || "{}") as { id?: string; branch?: string; port?: number; archived?: boolean };
           if (!meta.id || !meta.port || meta.archived || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(meta.id)) return null;
-          return { slug: QA_PREFIX + meta.id, builtAt: new Date(), live: true, port: meta.port + QA_FRAME_OFFSET, qa: meta.branch ?? meta.id, blank: false };
+          return { slug: QA_PREFIX + meta.id, builtAt: new Date(), live: true, port: meta.port + QA_FRAME_OFFSET, qa: meta.branch ?? meta.id, blank: false, made: false };
         }),
     )
   ).flatMap((copy) => (copy ? [copy] : []));

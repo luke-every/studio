@@ -111,16 +111,17 @@ async function madeHere(slug: string) {
 async function addWorkingCopies(document: RegistryDocument) {
   const team = document.teams.find((item) => !item.archived);
   if (!team) return;
-  for (const { slug, builtAt, live, port, qa, blank } of await workingCopies()) {
+  for (const { slug, builtAt, live, port, qa, blank, made: startedHere } of await workingCopies()) {
     // A prototype started from the studio keeps the name and team it was given there.
     const made = await madeHere(slug);
     const home = document.teams.find((item) => item.slug === made.team && !item.archived) ?? team;
-    // With the content repository connected, what isn't running is read from there: the latest push, not a stale build.
-    if (!live && !blank && isContentRepoConfigured()) continue;
-    const id = `${slug}-${WORKING_VERSION}`;
-    const at = builtAt.toISOString();
     const existing = document.prototypes.find((item) => item.slug === slug);
     const known = !!existing;
+    // With the content repository connected, what isn't running is read from there: the latest push, not a stale build. A prototype made here that has not been pushed has nothing there to read,
+    // so it stays as the folder it is: leaving it out is how a project went missing the moment its server stopped.
+    if (!live && !blank && isContentRepoConfigured() && (known || !startedHere)) continue;
+    const id = `${slug}-${WORKING_VERSION}`;
+    const at = builtAt.toISOString();
     // The working copy is the prototype's own owner's, not the team lead's: otherwise one person shows up twice, under two logins.
     const author = existing?.owner ?? home.lead;
     if (known && document.versions.some((item) => item.id === id || (item.prototypeSlug === slug && item.version === WORKING_VERSION))) continue;
