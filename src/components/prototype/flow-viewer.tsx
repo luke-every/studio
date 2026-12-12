@@ -16,7 +16,7 @@ import type { Device } from "@/lib/phone";
 import { PREVIEW_QUERY } from "@/lib/preview-query";
 import type { RecordedFlow, RecordedScreen } from "@/lib/recorded-flows";
 import { MOST_SCREENS, recordFrame, type Captured, type Seen } from "@/lib/record-page";
-import { playAcross, recordAcross } from "./frame-page";
+import { playAcross, recordAcross, selectorBox } from "./frame-page";
 import { ScreenCopy } from "./screen-copy";
 import { findStep, replaySteps } from "@/lib/state-replay";
 
@@ -101,6 +101,11 @@ function LiveScreen({ screen, next, device, scale }: { screen: RecordedScreen; n
     const later: number[] = [];
     const place = () => {
       const found = element.contentDocument;
+      // A page on another address can't be looked into: its bridge says where the control is.
+      if (!found) {
+        if (selector) void selectorBox(element, selector).then((rect) => !stale && setBox(rect && rect.width && rect.height ? rect : null));
+        return;
+      }
       const control = found && selector ? findStep(found, { click: selector, words }) : null;
       const rect = control?.getBoundingClientRect();
       setBox(rect && rect.width && rect.height ? { left: rect.left, top: rect.top, width: rect.width, height: rect.height } : null);
@@ -112,11 +117,15 @@ function LiveScreen({ screen, next, device, scale }: { screen: RecordedScreen; n
       // A page is shown from where the press was made that leads on from it. Tried again as the page fills in (images, fonts): it can't be scrolled further than it is long yet.
       else if (leaving?.scroll && !screen.steps.length && !element.contentDocument) await playAcross(element, [], leaving.scroll);
       else if (leaving?.scroll && !screen.steps.length) {
+        // At once (never eased: a page may smooth-scroll), and again as the page fills in, since it can't be scrolled further than it is long yet.
         const down = leaving.scroll;
-        for (const ms of [0, 250, 600, 1200, 2500]) later.push(window.setTimeout(() => {
+        const scrollDown = () => {
           const where = element.contentDocument?.scrollingElement;
-          if (where && where.scrollTop < down - 2) where.scrollTo(0, down);
-        }, ms));
+          if (where && Math.abs(where.scrollTop - down) > 2) where.scrollTo({ top: down, behavior: "instant" });
+          place();
+        };
+        scrollDown();
+        for (const ms of [100, 300, 700, 1500, 2500]) later.push(window.setTimeout(scrollDown, ms));
       }
       place();
       // A page is still arriving (a dialog sliding up, fonts, images): it is looked for again as things move and settle, and where it is when scrolled.
