@@ -33,6 +33,9 @@ export function snapSpacing(px: number): number {
   return Math.abs(near - value) <= 3 ? near : Math.round(value);
 }
 
+/** Middles this close along the direction are the same place: their order is not read from the numbers. */
+const TIE = 2;
+
 const overlap = (a0: number, a1: number, b0: number, b1: number) => Math.max(0, Math.min(a1, b1) - Math.max(a0, b0));
 
 /** How the boxes are arranged: the direction they run in, the gap between neighbours and how they line up across it. */
@@ -129,7 +132,8 @@ export function flow(boxes: Box[], layout: Layout, inner?: { cross?: number; mai
   const row = layout.direction === "row";
   const [padMain, padCross] = row ? [pad.x, pad.y] : [pad.y, pad.x];
   const along = (one: Box) => (row ? one.x + one.width / 2 : one.y + one.height / 2);
-  const sorted = [...boxes].sort((a, b) => along(a) - along(b));
+  // Ordered by where the middle of each is along the direction; middles within a couple of units are a tie, and a tie keeps the order the boxes were given in (the order they were in).
+  const sorted = [...boxes].sort((a, b) => (Math.abs(along(a) - along(b)) <= TIE ? 0 : along(a) - along(b)));
   const crossSize = Math.max(inner?.cross ?? 0, ...boxes.map((one) => (row ? one.height : one.width)));
   const used = boxes.reduce((sum, one) => sum + (row ? one.width : one.height), 0);
   const gap = layout.justify === "between" && inner?.main !== undefined && sorted.length > 1 ? Math.max(layout.gap, (inner.main - used) / (sorted.length - 1)) : layout.gap;

@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { CanvasFrame, Piece } from "@/lib/canvas-saved";
 import { Area, groupByParent } from "./helpers";
 import { copyKey } from "@/lib/flow";
@@ -32,6 +32,9 @@ export function useFrameLayout({ at, byId, childrenOf, copyOf, fitComponent, fit
   widthOf: (id: string) => number;
 }) {
   const [, setSettle] = useState(0);
+  // The order what is in each frame was last laid out in. A column of centred things has the same middle across (and a row the same down), so switching the direction cannot read the order
+  // from where they are: it is kept, and the positions only decide it where they differ.
+  const orders = useRef(new Map<string, string[]>());
   // How a frame is sized along each side: its own number, or hugging what is in it. A frame with a layout hugs unless it was given a size.
   const frameMode = (frame: CanvasFrame, side: "width" | "height") => frame.sizing?.[side] ?? (frame.layout ? "hug" : "fixed");
   useEffect(() => {
@@ -108,6 +111,10 @@ export function useFrameLayout({ at, byId, childrenOf, copyOf, fitComponent, fit
           ...inside.filter((one) => !one.absolute && !held?.has(`frame:${one.id}`)).map((one): Item => ({ id: `frame:${one.id}`, box: { id: `frame:${one.id}`, x: one.x / SCREEN_SCALE, y: one.y / SCREEN_SCALE, width: one.width / SCREEN_SCALE, height: one.height / SCREEN_SCALE }, fill: { width: one.sizing?.width === "fill", height: one.sizing?.height === "fill" }, sizable: "both", frame: one })),
           ...(standIns.get(frame.id) ?? []).map((box): Item => ({ id: box.id, box: { ...box }, fill: { width: false, height: false }, sizable: "none", standIn: true })),
         ];
+        if (!grid) {
+          const known = orders.current.get(frame.id);
+          if (known) items.sort((a, b) => (known.includes(a.id) ? known.indexOf(a.id) : known.length) - (known.includes(b.id) ? known.indexOf(b.id) : known.length));
+        }
         const innerMain = (row ? frame.width : frame.height) / SCREEN_SCALE - padMain * 2;
         const innerCross = (row ? frame.height : frame.width) / SCREEN_SCALE - padCross * 2;
         // What fills takes what the rest leaves (shared evenly along the layout, all of it across it); where the frame hugs that side there is nothing to fill.
@@ -128,6 +135,7 @@ export function useFrameLayout({ at, byId, childrenOf, copyOf, fitComponent, fit
           }
         }
         const result = flowLayout(items.map((item) => item.box), layout, { cross: crossHug ? 0 : innerCross, main: mainHug ? undefined : innerMain });
+        if (!grid && !standIns.has(frame.id)) orders.current.set(frame.id, [...items].sort((a, b) => (row ? result.positions[a.id].x - result.positions[b.id].x : result.positions[a.id].y - result.positions[b.id].y)).map((item) => item.id));
         for (const item of items) {
           if (item.standIn) continue;
           const to = { x: frame.x + result.positions[item.id].x * SCREEN_SCALE, y: frame.y + result.positions[item.id].y * SCREEN_SCALE };

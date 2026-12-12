@@ -71,6 +71,14 @@ check("keeps a gap far from the scale", snapSpacing(150) === 150 || snapSpacing(
   check("uneven room keeps the height and packs to the top", uneven.fixed.y && uneven.layout.justify === "start" && uneven.layout.paddingY === 24 && uneven.layout.gap === 8 && uneven.off <= 0.5, JSON.stringify(uneven));
 }
 
+// Centred things in a column share the same middle across: as a row their order is a tie, and a tie keeps the order they were given in (not float noise).
+{
+  const centred = [[19, 20], [39, 16], [32.3, 9], [22, 17]].map(([width, height], i) => box("abcd"[i], -69.2 + (i % 2 ? 0.2 : -0.1) - width / 2, 0, width, height));
+  const asRow = flow(centred, { direction: "row", gap: 2, align: "center", padding: 0 });
+  const order = Object.entries(asRow.positions).sort((a, b) => a[1].x - b[1].x).map(([id]) => id).join("");
+  check("a tie keeps the given order", order === "abcd", order);
+}
+
 if (failures.length) {
   console.log(failures.map((failure) => `FAIL ${failure}`).join("\n"));
   process.exit(1);
