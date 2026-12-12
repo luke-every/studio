@@ -48,8 +48,8 @@
   --surface-pressed: var(--alpha-ink-08);
 
   /* A feed tile. */
-  --tile: var(--paper-200);
-  --tile-hover: var(--paper-300);
+  --tile: var(--paper-300);
+  --tile-hover: color-mix(in oklab, var(--paper-300) 94%, var(--ink-900));
 
   /* A QR code is dark on light in every theme, so any phone camera reads it. */
   --qr-bg: var(--paper-50);
