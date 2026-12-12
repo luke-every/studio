@@ -412,7 +412,7 @@ const commitOf = (repo) => {
 /** The preview a copy is drawn by: `/studio-stage?id=<component>&props=<json>`, the component alone, as wide as the frame it is in. */
 const STAGE_PAGE = `"use client";
 
-import { Component as ReactComponent, Fragment, Suspense, createElement, lazy, useEffect, useRef, type ComponentType, type ReactNode } from "react";
+import { Component as ReactComponent, Fragment, Suspense, createElement, lazy, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
 
 import { elementTypes, forks } from "@/lib/studio-forks";
@@ -523,6 +523,63 @@ function useReportSize(box: React.RefObject<HTMLDivElement | null>) {
   }, [box]);
 }
 
+// A component that is given data by its page (what it could not be made up for): the page is mounted out of sight, the component is found in it, and what it was given there is what it
+// is drawn with, alone. One the page does not draw is drawn with the placeholders the playground sent (the seed). What the studio then changes is sent as a message and laid over it.
+type FiberNode = { type?: unknown; memoizedProps?: Record<string, unknown>; child?: FiberNode | null; sibling?: FiberNode | null };
+const fiberName = (type: unknown) => {
+  const named = type as { displayName?: string; name?: string; render?: { name?: string }; type?: { name?: string } } | null;
+  return named?.displayName || named?.name || named?.render?.name || named?.type?.name || "";
+};
+function findProps(root: FiberNode | null | undefined, name: string) {
+  const stack: FiberNode[] = root ? [root] : [];
+  while (stack.length) {
+    const at = stack.pop() as FiberNode;
+    if (at.sibling) stack.push(at.sibling);
+    if (at.child) stack.push(at.child);
+    if (at.type && typeof at.type !== "string" && fiberName(at.type) === name && at.memoizedProps) return at.memoizedProps;
+  }
+  return null;
+}
+const loadPage = () => import("@/app/page");
+function FromPage({ name, seed, over }: { name: string; seed: Record<string, unknown>; over: Record<string, unknown> }) {
+  const Page = useMemo(() => lazy(loadPage as never) as ComponentType, []);
+  const hidden = useRef<HTMLDivElement>(null);
+  const [given, setGiven] = useState<Record<string, unknown> | null>(null);
+  const [gaveUp, setGaveUp] = useState(false);
+  useEffect(() => {
+    if (given || gaveUp) return undefined;
+    const started = Date.now();
+    const look = () => {
+      const node = hidden.current as unknown as Record<string, FiberNode> | null;
+      const key = node ? Object.keys(node).find((one) => one.startsWith("__reactFiber$")) : undefined;
+      const found = findProps(node && key ? node[key].child : null, name);
+      if (found) setGiven(found);
+      else if (Date.now() - started > 6000) setGaveUp(true);
+    };
+    const timer = window.setInterval(look, 250);
+    return () => window.clearInterval(timer);
+  }, [given, gaveUp, name]);
+  useEffect(() => {
+    if (!given) return;
+    const simple: Record<string, string | number | boolean> = {};
+    for (const [key, value] of Object.entries(given)) if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") simple[key] = value;
+    window.parent.postMessage({ type: "studio:stage-props", name, props: simple }, "*");
+  }, [given, name]);
+  const Own = ownComponent(name);
+  if (!Own) return null;
+  if (given || gaveUp) return <Own {...(given ?? seed)} {...over} />;
+  return (
+    <>
+      <div ref={hidden} aria-hidden style={{ position: "absolute", visibility: "hidden", pointerEvents: "none", height: 0, overflow: "hidden" }}>
+        <Suspense>
+          <Page />
+        </Suspense>
+      </div>
+      <p style={{ padding: 24, font: "14px system-ui" }}>Getting what its page gives it</p>
+    </>
+  );
+}
+
 function Stage() {
   const box = useRef<HTMLDivElement>(null);
   useReportSize(box);
@@ -543,12 +600,26 @@ function Stage() {
   const id = params.get("id") ?? "";
   const entry = forks[id];
   let over: Record<string, unknown> = {};
+  let seed: Record<string, unknown> = {};
   try {
     over = JSON.parse(params.get("props") ?? "{}") as Record<string, unknown>;
+    seed = JSON.parse(params.get("seed") ?? "{}") as Record<string, unknown>;
   } catch {
     // Props that don't parse change nothing.
   }
+  // What the playground changes after it has loaded comes as a message, so the page is not drawn again for each change.
+  const [sent, setSent] = useState<Record<string, unknown> | null>(null);
+  useEffect(() => {
+    const take = (event: MessageEvent) => {
+      const data = event.data as { type?: string; props?: Record<string, unknown> } | null;
+      if (data?.type === "studio:stage-set" && data.props && typeof data.props === "object") setSent(data.props);
+    };
+    window.addEventListener("message", take);
+    return () => window.removeEventListener("message", take);
+  }, []);
+  if (sent) over = sent;
   const Own = params.get("own") ? ownComponent(params.get("own") ?? "") : undefined;
+  const fromPage = params.get("page") === "1";
   if (Own) {
     return (
       <>
@@ -557,7 +628,7 @@ function Stage() {
           <div data-stage ref={box} style={{ display: "block", maxWidth: "100%" }}>
             <Boundary>
               <Suspense>
-                <Own {...over} />
+                {fromPage ? <FromPage name={params.get("own") ?? ""} seed={seed} over={over} /> : <Own {...over} />}
               </Suspense>
             </Boundary>
           </div>

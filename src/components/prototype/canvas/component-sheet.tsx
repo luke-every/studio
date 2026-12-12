@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { MotionModal } from "@/components/motion";
 import { Check, Field, SelectField } from "@/components/prototype/edit-fields";
@@ -47,7 +47,11 @@ const Line = ({ children }: { children: React.ReactNode }) => <p className="text
  */
 export function ComponentPlayground({ component, slug, base, built = false }: { component: ComponentRecord; slug: string; /** The address of the prototype's dev server, or of a pushed version. */ base?: string; /** A pushed version draws from its own build, whose list was written when it was pushed. */ built?: boolean }) {
   const { diff, props, states, uses } = component;
-  const [values, setValues] = useState<Record<string, unknown>>(() => required(props));
+  // What was changed here; the rest is what its page gives it (the stage says what that is), or a placeholder where the page does not draw it.
+  const [values, setValues] = useState<Record<string, unknown>>({});
+  const seed = useMemo(() => required(props), [props]);
+  const [captured, setCaptured] = useState<Record<string, string | number | boolean>>({});
+  const frame = useRef<HTMLIFrameElement>(null);
   const [width, setWidth] = useState(WIDTHS[0].px);
   const [prepared, setPrepared] = useState(false);
   // The room the preview has, so the device can be scaled to fit it.
@@ -83,7 +87,19 @@ export function ComponentPlayground({ component, slug, base, built = false }: { 
       else next[name] = value;
       return next;
     });
-  const src = base && ready ? `${base.replace(/\/$/, "")}/studio-stage?own=${encodeURIComponent(component.name)}&props=${encodeURIComponent(JSON.stringify(values))}` : null;
+  // The address stays as it is while props are changed (they are sent to the stage), so the page it draws from is not loaded again for each one.
+  const src = useMemo(() => (base && ready ? `${base.replace(/\/$/, "")}/studio-stage?own=${encodeURIComponent(component.name)}&page=1&seed=${encodeURIComponent(JSON.stringify(seed))}` : null), [base, ready, component.name, seed]);
+  useEffect(() => {
+    const take = (event: MessageEvent) => {
+      const data = event.data as { type?: string; name?: string; props?: Record<string, string | number | boolean> } | null;
+      if (data?.type === "studio:stage-props" && data.name === component.name && data.props && event.source === frame.current?.contentWindow) setCaptured(data.props);
+    };
+    window.addEventListener("message", take);
+    return () => window.removeEventListener("message", take);
+  }, [component.name]);
+  useEffect(() => {
+    if (src) frame.current?.contentWindow?.postMessage({ type: "studio:stage-set", props: values }, "*");
+  }, [values, src]);
   const presets = states.filter((state) => !state.pseudo);
 
   return (
@@ -94,6 +110,7 @@ export function ComponentPlayground({ component, slug, base, built = false }: { 
               // The device: as wide as the breakpoint, scaled down to fit the room (so its breakpoints are the real ones), and resized between them rather than swapped.
               <div className="mx-auto overflow-hidden transition-[width] duration-[var(--dur-standard)] ease-[var(--curve-standard)] motion-reduce:transition-none" style={{ width: width * fit, height: room.height }}>
                 <iframe
+                  ref={frame}
                   title={component.label ?? component.name}
                   src={src}
                   style={{ width, height: room.height / fit, transform: `scale(${fit})` }}
@@ -123,7 +140,7 @@ export function ComponentPlayground({ component, slug, base, built = false }: { 
             <Section title="Props">
               <div className="flex flex-col gap-3">
                 {props.map((prop) => {
-                  const value = values[prop.name];
+                  const value = values[prop.name] ?? captured[prop.name] ?? seed[prop.name];
                   if (prop.kind === "options") {
                     const options = (prop.options ?? []).map((option) => ({ value: option, label: option }));
                     return <SelectField key={prop.name} caption={prop.name} label={prop.name} value={String(value ?? "")} options={prop.optional ? [{ value: "", label: "Default" }, ...options] : options} onChange={(next) => set(prop.name, next)} />;
@@ -153,7 +170,7 @@ export function ComponentPlayground({ component, slug, base, built = false }: { 
                   return null;
                 })}
               </div>
-              <button type="button" onClick={() => setValues(required(props))} className="cursor-default self-start text-11 text-foreground-subtle transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] hover:text-foreground">
+              <button type="button" onClick={() => setValues({})} className="cursor-default self-start text-11 text-foreground-subtle transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] hover:text-foreground">
                 Reset
               </button>
             </Section>
@@ -165,7 +182,7 @@ export function ComponentPlayground({ component, slug, base, built = false }: { 
                   <button
                     key={state.label}
                     type="button"
-                    onClick={() => setValues({ ...required(props), ...state.props })}
+                    onClick={() => setValues({ ...state.props })}
                     className="h-6 cursor-default rounded-[var(--r-sm)] border border-border px-2 text-11 text-foreground-muted transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] hover:bg-surface-inset hover:text-foreground"
                   >
                     {state.label}
