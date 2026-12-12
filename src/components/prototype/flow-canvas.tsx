@@ -3963,6 +3963,52 @@ export function FlowCanvas({
                     </span>
                   </span>
                 ) : null}
+                {/* Its name, beside the mark, where a frame has its own: a handle as a frame's is, and double-clicked a field. Isolated, the width is what is said instead. */}
+                {!isolated && (labelled() || renaming === id)
+                  ? (() => {
+                      const left = spot.x + (main ? size + 4 : 0) + (piece.fork && !piece.made && !temporary ? size + 4 : 0);
+                      if (renaming === id)
+                        return (
+                          <input
+                            key={`${id}-name`}
+                            autoFocus
+                            aria-label="Component name"
+                            defaultValue={piece.label}
+                            onFocus={(event) => event.target.select()}
+                            onPointerDown={(event) => event.stopPropagation()}
+                            onBlur={(event) => {
+                              const name = event.target.value.trim();
+                              if (name && name !== piece.label) renameLayer(id, name);
+                              setRenaming(null);
+                            }}
+                            onKeyDown={(event) => {
+                              event.stopPropagation();
+                              if (event.key === "Enter") event.currentTarget.blur();
+                              if (event.key === "Escape") {
+                                event.currentTarget.value = piece.label;
+                                event.currentTarget.blur();
+                              }
+                            }}
+                            style={{ left, top: spot.y - 24, width: Math.max(96, Math.min(widthOf(id) * view.scale, 240)) }}
+                            className="pointer-events-auto absolute h-5 rounded-[var(--r-xs)] bg-surface px-1 text-11 font-medium text-foreground outline-none ring-1 ring-[var(--selection)]"
+                          />
+                        );
+                      return (
+                        <span
+                          key={`${id}-name`}
+                          onDoubleClick={() => !viewOnly && !piece.locked && setRenaming(id)}
+                          onPointerDown={(event) => grab(event, id)}
+                          onContextMenu={(event) => openMenu(event, { copy: id })}
+                          onPointerEnter={(event) => !event.buttons && setHoverLayer(id)}
+                          onPointerLeave={() => setHoverLayer((now) => (now === id ? null : now))}
+                          style={{ left, top: spot.y - 6 - size, height: size, maxWidth: Math.max(60, widthOf(id) * view.scale - (left - spot.x)) }}
+                          className={`absolute flex select-none items-center truncate text-11 font-medium ${placing || piece.locked ? "pointer-events-none" : "pointer-events-auto cursor-grab"} ${selected === id ? "text-foreground" : "text-foreground-muted"}`}
+                        >
+                          <span className="truncate">{piece.label}</span>
+                        </span>
+                      );
+                    })()
+                  : null}
                 {/* Isolated, each width says which it is. */}
                 {isolated ? (
                   <span style={{ left: spot.x + (main ? size + 4 : 0) + (piece.fork && !temporary ? 2 * (size + 4) : 0), top: spot.y - 6 - size, height: size }} className="pointer-events-none absolute flex items-center text-11 tabular-nums text-foreground-muted">
