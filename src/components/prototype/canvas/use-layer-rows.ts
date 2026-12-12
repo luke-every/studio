@@ -96,7 +96,7 @@ export function useLayerRows({ basePiece, bunch, copyOf, devices, echo, frames: 
       const kids = [...(piecesByFrame.get(frame.id) ?? [])].reverse();
       const inner = [...(framesByParent.get(frame.id) ?? [])].reverse();
       const open = !folded.has(frame.id);
-      rows.push({ id: frame.id, kind: "frame", shape: frame.shape, name: frame.name, depth, own: true, hidden: frame.hidden, locked: frame.locked, expandable: kids.length + inner.length > 0, open, selected: shape === frame.id || bunch.frames.includes(frame.id) });
+      rows.push({ id: frame.id, kind: "frame", shape: frame.shape, layout: frame.layout?.direction, name: frame.name, depth, own: true, hidden: frame.hidden, locked: frame.locked, expandable: kids.length + inner.length > 0, open, selected: shape === frame.id || bunch.frames.includes(frame.id) });
       if (!open) return;
       for (const one of inner) frameRows(one, depth + 1);
       for (const piece of kids) pieceRows(piece, depth + 1);

@@ -55,6 +55,8 @@ export type LayerRow = {
   component?: boolean;
   /** Anywhere under a component's row: the component's, so drawn in its colour. */
   inside?: boolean;
+  /** A frame with auto layout: its icon says which way it runs. */
+  layout?: "row" | "column" | "grid";
   /** A frame drawn with a shape tool: it has that shape's icon. */
   shape?: "rectangle" | "ellipse" | "line" | "arrow" | "polygon" | "star" | "path" | "sticky";
   /** For a screen: the device it is drawn on, which gives its icon. */
@@ -99,6 +101,32 @@ const byTag: Record<string, typeof BoxIcon> = {
   a: LinkIcon,
 };
 
+/** An auto layout frame: bars side by side for a row, stacked for a column, four squares for a grid. */
+function FlowIcon({ direction, className }: { direction: "row" | "column" | "grid"; className?: string }) {
+  return (
+    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round" aria-hidden className={className}>
+      {direction === "row" ? (
+        <>
+          <rect x="2.5" y="3" width="4" height="10" rx="1" />
+          <rect x="9.5" y="3" width="4" height="6.5" rx="1" />
+        </>
+      ) : direction === "column" ? (
+        <>
+          <rect x="3" y="2.5" width="10" height="4" rx="1" />
+          <rect x="3" y="9.5" width="6.5" height="4" rx="1" />
+        </>
+      ) : (
+        <>
+          <rect x="2.5" y="2.5" width="4.5" height="4.5" rx="1" />
+          <rect x="9" y="2.5" width="4.5" height="4.5" rx="1" />
+          <rect x="2.5" y="9" width="4.5" height="4.5" rx="1" />
+          <rect x="9" y="9" width="4.5" height="4.5" rx="1" />
+        </>
+      )}
+    </svg>
+  );
+}
+
 /** Each kind of layer has its own icon; an element of a page has the one for its tag, a plain box when it is only a container. */
 const iconOf = (row: LayerRow) => {
   // A placed component, or a fork, is a mark (filled, in its colour) the way it is on the canvas; an instance of a fork is the same diamond, only outlined.
@@ -110,6 +138,8 @@ const iconOf = (row: LayerRow) => {
       </span>
     );
   }
+  // A frame that lays out what is in it has the icon for how.
+  if (row.kind === "frame" && !row.shape && row.layout) return <FlowIcon direction={row.layout} className={`size-4 shrink-0 ${row.component || row.inside ? "text-[var(--component)]" : "text-foreground-muted"}`} />;
   const Icon =
     row.kind === "node"
       ? (row.component ? InstanceIcon : (byTag[row.name.split(/\s/)[0]] ?? BoxIcon))
