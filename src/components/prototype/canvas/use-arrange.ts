@@ -1,5 +1,6 @@
 import { isPiece } from "./helpers";
 import { detectLayout, fitLayout, Layout } from "@/lib/canvas-layout";
+import { trace } from "@/lib/canvas-trace";
 import { SCREEN_SCALE } from "./constants";
 import { copyKey } from "@/lib/flow";
 import { Piece } from "@/lib/canvas-saved";
@@ -96,6 +97,7 @@ export function useArrange({ at, box: boxRef, bunchNow: bunchNowRef, childrenOf,
     const fit = inside.length ? fitLayout(detectLayout(inside), inside, { x: one.x / SCREEN_SCALE, y: one.y / SCREEN_SCALE, width: one.width / SCREEN_SCALE, height: one.height / SCREEN_SCALE }) : null;
     const layout: Layout = fit?.layout ?? { direction: "column", gap: 0, align: "start", padding: 0 };
     const sizing = fit && (fit.fixed.x || fit.fixed.y) ? { ...one.sizing, ...(fit.fixed.x ? { width: "fixed" as const } : {}), ...(fit.fixed.y ? { height: "fixed" as const } : {}) } : one.sizing;
+    trace("auto layout on", { frame: one.id, name: one.name, frameBox: { x: one.x / SCREEN_SCALE, y: one.y / SCREEN_SCALE, width: one.width / SCREEN_SCALE, height: one.height / SCREEN_SCALE }, inside, layout, fixed: fit?.fixed, sizing });
     setShapes((was) => was.map((item) => (item.id === one.id ? { ...item, layout, ...(sizing ? { sizing } : {}) } : item)));
     setSettle((now) => now + 1);
     setMenu(null);

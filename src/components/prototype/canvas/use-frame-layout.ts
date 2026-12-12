@@ -5,6 +5,7 @@ import { copyKey } from "@/lib/flow";
 import { paddingOf, flow as flowLayout } from "@/lib/canvas-layout";
 import { SCREEN_SCALE, MIN_SIZE } from "./constants";
 import type { Offsets } from "@/lib/canvas-saved";
+import { trace } from "@/lib/canvas-trace";
 import type { Device } from "@/lib/phone";
 
 /** Frames' layouts: what is in a frame with a layout is set out in it, a hugging frame fits what it holds, and a pinned layer keeps its distances as its frame changes. */
@@ -214,6 +215,8 @@ export function useFrameLayout({ at, byId, childrenOf, copyOf, fitComponent, fit
     if (!Object.keys(moves).length && !Object.keys(frames).length && !Object.keys(sized).length && !Object.keys(shifts).length) return undefined;
     // On the next frame, so a render never sets what it is drawn from.
     const frame = requestAnimationFrame(() => {
+      // What the layout did by itself, apart from what a person did (the state's own changes are recorded as they land).
+      trace("layout", { moves, shifts, frames, sized });
       // A frame carried along carries what is in it, however deep.
       const carried: Record<string, { x: number; y: number }> = {};
       const carriedFrames: Record<string, { dx: number; dy: number }> = {};

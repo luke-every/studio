@@ -115,3 +115,8 @@ assert.match(odd, /\bflex\b[^"]*\bflex-col\b/, odd);
 assert.match(odd, /bg-\[#ffffff66\]/, odd);
 assert.match(odd, /\bp-6\b/, odd);
 console.log("unwritable values: ok");
+
+// A text placed freely in a frame keeps to one line, as it is drawn on the canvas.
+const loose = frameMarkup({ ...card, layout: undefined } as CanvasFrame, { frames: [], pieces: [title], boxOf: () => ({ x: 10, y: 10, width: 100, height: 20 }), scale, ctx: { colours: [] } });
+assert.match(loose, /\babsolute\b[^"]*\bwhitespace-nowrap\b/, loose);
+console.log("free text: ok");

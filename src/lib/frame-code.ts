@@ -106,6 +106,8 @@ export function frameMarkup(root: CanvasFrame, given: FrameCode): string {
         if (typeof props.align === "string") css["text-align"] = props.align;
         if (Number(props.w)) css.width = px(Number(props.w));
         if (piece.opacity !== undefined && piece.opacity < 1) css.opacity = String(piece.opacity);
+        // Placed freely it is as wide as its words, as it is on the canvas: the room it is in must not make it wrap.
+        if (extra.includes("absolute") && !Number(props.w)) extra.push("whitespace-nowrap");
         const classes = [...extra, ...own, classesOf(css, ctx)].filter(Boolean).join(" ");
         return [`${pad}<p${classes ? ` className="${classes}"` : ""}>${words(String(props.text ?? ""))}</p>`];
       }

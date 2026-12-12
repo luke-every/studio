@@ -54,6 +54,7 @@ import { useStudioActions } from "@/lib/data/studio-store";
 import { snapResize, type Guide, type Rect } from "@/lib/canvas-geometry";
 import { addVariant, deleteMade, exposeWords } from "@/lib/made-components";
 import type { Layout } from "@/lib/canvas-layout";
+import { trace, traceDump, traceState } from "@/lib/canvas-trace";
 import { DialogForm } from "@/components/ui/dialog-form";
 import { ComponentProperties } from "./canvas/component-properties";
 import { AgentLink } from "@/components/prototype/dev-properties";
@@ -1889,6 +1890,32 @@ export function FlowCanvas({
   };
   const realBox = (key: string) => ({ id: key, x: at(key).x / SCREEN_SCALE, y: at(key).y / SCREEN_SCALE, width: widthOf(key) / SCREEN_SCALE, height: heightOf(key) / SCREEN_SCALE });
   const { notify } = useStudioActions();
+  // The trace (see `canvas-trace.ts`): what changes on the canvas, what is selected and which keys are pressed, kept to be copied out with ⌥⇧T when something goes wrong.
+  useEffect(() => {
+    traceState({ frames: shapes, pieces, offsets });
+  }, [shapes, pieces, offsets]);
+  useEffect(() => {
+    trace("selection", { layer: selected, frame: shape, many: bunch.copies.length + bunch.frames.length });
+  }, [selected, shape, bunch]);
+  const traceNow = useRef({ shapes, pieces, offsets });
+  useEffect(() => {
+    traceNow.current = { shapes, pieces, offsets };
+  });
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (event.altKey && event.shiftKey && event.code === "KeyT") {
+        event.preventDefault();
+        const now = traceNow.current;
+        navigator.clipboard.writeText(traceDump({ frames: now.shapes, pieces: now.pieces, offsets: now.offsets })).then(() => notify("Trace copied"), () => notify("The trace could not be copied", true));
+        return;
+      }
+      if (["INPUT", "TEXTAREA", "SELECT"].includes(target?.tagName ?? "") || target?.isContentEditable) return;
+      if (event.key.length > 1 || event.metaKey || event.ctrlKey || event.altKey) trace("key", { key: event.key, shift: event.shiftKey, alt: event.altKey, meta: event.metaKey || event.ctrlKey });
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [notify]);
   // The main frame as a variant of its own, in code: ⌥-pressing its name, or copying it and pasting (see `makeVariant`). A variant's name is its layer's, so a rename goes to it.
   const duplicateFrame = async (screenId: string) => {
     const error = await frameVariants?.onDuplicate(screenId);
