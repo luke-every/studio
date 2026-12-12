@@ -35,6 +35,8 @@ export function ScreenCopy({
   onMeasured,
   register,
   scrolls = false,
+  scrolled = 0,
+  tap,
 }: {
   snapshot: Snapshot;
   device: Device;
@@ -49,6 +51,10 @@ export function ScreenCopy({
   register?: (page: FramePage | null) => void;
   /** Takes the wheel, so what scrolls inside the page (a dialog) can be scrolled. Nothing else is live: a press on it does nothing. */
   scrolls?: boolean;
+  /** How far down its page the screen is shown from (where the press that leads on from it was made): the page is moved up that far inside the box, which stays the screen's own size, so a fixed bar keeps its place. */
+  scrolled?: number;
+  /** The path of the control that was pressed there, outlined. */
+  tap?: string;
 }) {
   const template = useMemo(() => {
     const made = document.createElement("template");
@@ -63,8 +69,29 @@ export function ScreenCopy({
       shadow.current = host.shadowRoot ?? host.attachShadow({ mode: "open" });
       shadow.current.adoptedStyleSheets = snapshot.css ? [sheetFor(snapshot.css)] : [];
       shadow.current.replaceChildren(template.content.cloneNode(true));
+      if (scrolled > 0) {
+        const style = document.createElement("style");
+        style.textContent = `[data-studio-root]{position:relative!important;top:-${scrolled}px!important}`;
+        shadow.current.append(style);
+      }
+      // The control that was pressed, outlined where it is: drawn inside the copy, so it moves with it (a custom property reaches in from the studio).
+      const root = shadow.current;
+      if (!tap) return;
+      const mark = document.createElement("div");
+      root.append(mark);
+      const place = () => {
+        const found = root.querySelector(tap.replace(/^body\b/, "[data-studio-root]"));
+        if (!found || !mark.isConnected) return;
+        const at = found.getBoundingClientRect();
+        const from = host.getBoundingClientRect();
+        const k = from.width / (host.offsetWidth || 1) || 1;
+        mark.style.cssText = `position:absolute;pointer-events:none;z-index:2147483647;border-radius:6px;outline:${2 / scale}px solid var(--selection);outline-offset:${4 / scale}px;left:${(at.left - from.left) / k}px;top:${(at.top - from.top) / k}px;width:${at.width / k}px;height:${at.height / k}px`;
+      };
+      place();
+      // Again as fonts and images settle.
+      for (const ms of [150, 500, 1500]) window.setTimeout(place, ms);
     },
-    [template, snapshot.css],
+    [template, snapshot.css, scrolled, tap, scale],
   );
 
   // Told once per copy: how tall it is (if nobody knew) and that it is there, on the frame after it is drawn.

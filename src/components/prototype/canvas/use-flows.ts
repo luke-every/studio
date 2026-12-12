@@ -12,6 +12,7 @@ import type { CanvasCamera } from "@/lib/canvas-camera";
 import type { Offsets } from "@/lib/canvas-saved";
 import type { ToastAction } from "@/components/ui/toast";
 import type { Placed } from "@/lib/flow";
+import { seenScreens } from "@/lib/screen-copies";
 import type { ControlValues } from "@/lib/controls";
 
 /** Flows and the states of screens: playing a flow, keeping the state a screen is in, putting a flow or a screen on the canvas. */
@@ -269,6 +270,9 @@ export function useFlows({ at, base, box: boxRef, camera, copies, copyOf, device
       state: { url: screen.url, params: screen.params, steps: screen.steps, origin, ...(screen.height > phone ? { full: Math.round(screen.height) } : {}), ...(made.screens[index + 1]?.via?.scroll ? { scroll: Math.round(made.screens[index + 1].via!.scroll!) } : {}), ...(screen.via ? { via: { ...(screen.via.scroll ? { scroll: screen.via.scroll } : {}), words: screen.via.words, selector: screen.via.selector } } : {}) },
     }));
     made_.forEach((piece, index) => {
+      // The copy the viewer drew is the one the canvas draws.
+      const seen = seenScreens.get(made.screens[index].id);
+      if (seen) seenScreens.set(piece.id, seen);
       const words = made.screens[index].via?.words;
       if (index && piece.state) piece.state.follows = { id: made_[index - 1].id, label: words ? `Tap ${words}` : "" };
     });

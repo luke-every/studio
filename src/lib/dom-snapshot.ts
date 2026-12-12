@@ -255,6 +255,11 @@ function serializeStyled(element: Element, context: Context): string {
     attributes += ` ${name}="${escapeAttribute(value)}"`;
   }
   if (carried && !classed) attributes += ` class="${escapeAttribute(carried)}"`;
+  // A bar that follows the page is held as it was (slid in, or away): what put it there (a script, a transition that has finished) does not run in a copy.
+  if (style.position === "fixed" || style.position === "sticky") {
+    const held = `translate:${style.translate};transform:${style.transform};opacity:${style.opacity}`;
+    attributes = attributes.includes(' style="') ? attributes.replace(' style="', ` style="${held};`) : `${attributes} style="${held}"`;
+  }
   if (tag === "img") {
     const image = element as HTMLImageElement;
     attributes += ` src="${escapeAttribute(imageAddress(image))}"`;

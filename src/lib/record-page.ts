@@ -23,6 +23,8 @@ export type Captured = {
   via: Via | null;
   /** The screen as it was when taken, so the studio shows it as it was at once, with nothing to load or replay. Not kept: a flow that is opened again reads its screens as it does any. */
   seen?: Seen;
+  /** The screen this was pressed on, as it was when pressed (scrolled down, its fixed bars where they were): read at the press, as the page changes after it. Only when it was scrolled. */
+  leaving?: Seen;
 };
 /** A page read as a copy, with the address it was on (its fonts are asked for through the studio). */
 export type Seen = { snapshot: Snapshot; origin: string };
@@ -130,7 +132,7 @@ export function recordPage(host: RecordHost, emit: (state: Captured) => void, on
   let hereWords = "";
   // The presses since the address was reached, and the last one, which is what led to the next screen if one comes soon.
   let since: Step[] = [];
-  let pressed: { via: Via; at: number } | null = null;
+  let pressed: { via: Via; at: number; seen?: Promise<Seen | undefined> } | null = null;
   let watched: Document | null = null;
 
   // A press or a capture asked for while a screen is being read is read afterwards: that screen is the one it led to, and it is not lost. A poll is not kept, as the next one comes round.
@@ -157,6 +159,7 @@ export function recordPage(host: RecordHost, emit: (state: Captured) => void, on
       const said = wordsIn(overlays);
       const spoken = wordsIn(doc.body ? [doc.body] : []);
       const via = pressed && Date.now() - pressed.at < SOON_MS ? pressed.via : null;
+      const leaving = pressed && via ? await pressed.seen : undefined;
       if (keyOf(where) !== here && how !== "force" && here && spoken === hereWords) {
         // The address moved but the page says the same (an answer chosen, written into it): the same screen, as it was first reached.
         here = keyOf(where);
@@ -168,13 +171,13 @@ export function recordPage(host: RecordHost, emit: (state: Captured) => void, on
         openWords = said;
         since = [];
         pressed = null;
-        emit({ id: `state-${++count}`, kind: "page", ...where, height: heightOf(doc, overlays), steps: [], via, seen: await seenOf(doc, win) });
+        emit({ id: `state-${++count}`, kind: "page", ...where, height: heightOf(doc, overlays), steps: [], via, leaving, seen: await seenOf(doc, win) });
       } else if ((shown && (shown !== open || (how === "press" && said !== openWords))) || how === "force") {
         // A dialog opened on the same address (or went on to its next step): the address, and the presses that reach it.
         open = shown;
         openWords = said;
         pressed = null;
-        emit({ id: `state-${++count}`, kind: "overlay", ...where, height: heightOf(doc, overlays), steps: [...since], via, seen: await seenOf(doc, win) });
+        emit({ id: `state-${++count}`, kind: "overlay", ...where, height: heightOf(doc, overlays), steps: [...since], via, leaving, seen: await seenOf(doc, win) });
       } else open = shown;
     } catch (error) {
       console.warn("[studio] A screen couldn't be recorded:", error);
@@ -195,7 +198,9 @@ export function recordPage(host: RecordHost, emit: (state: Captured) => void, on
     const scroll = Math.round(doc.scrollingElement?.scrollTop ?? 0);
     const step: Step = { click: selectorFor(control), words: wordsOf(control), ...(scroll > 0 ? { scroll } : {}) };
     since.push(step);
-    pressed = { via: { words: step.words ?? "", selector: step.click, ...(scroll > 0 ? { scroll } : {}) }, at: Date.now() };
+    // Read now, before the press changes the page: the copy of a screen shown from partway down (the bar that follows the page is where it was).
+    const win = doc.defaultView as (Window & typeof globalThis) | null;
+    pressed = { via: { words: step.words ?? "", selector: step.click, ...(scroll > 0 ? { scroll } : {}) }, at: Date.now(), ...(scroll > 0 && win ? { seen: seenOf(doc, win) } : {}) };
     void settle(doc, 500, 3000).then(() => read("press"));
   };
   const attach = () => {

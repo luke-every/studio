@@ -114,7 +114,7 @@ export async function playSteps(current: () => Document | null, steps: Step[]) {
       if (typeof step.scroll === "number" && step.scroll > 0) {
         const where = current()?.scrollingElement;
         if (where && Math.abs(where.scrollTop - step.scroll) > 2) {
-          where.scrollTop = step.scroll;
+          where.scrollTo({ top: step.scroll, behavior: "instant" });
           await wait(120);
         }
       }

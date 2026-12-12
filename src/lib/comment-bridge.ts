@@ -249,8 +249,20 @@ const ANYWAY_MS = 1000;
           // A state of a screen (a modal): its presses are played in this page first, which a studio on another address can't do for it, and it says whether they were all played.
           const steps = Array.isArray(data.steps) ? (data.steps as Step[]) : [];
           const played = steps.length ? playSteps(() => document, steps) : Promise.resolve(undefined);
+          // Shown from where a press was made: scrolled there first, so what follows the page (a bar) is where it was.
+          const down = typeof data.scroll === "number" ? data.scroll : 0;
+          const scrolledDown = down > 0 ? played.then(async (reached) => {
+            // Hydrated and laid out first: a bar that follows the page listens for the scroll only once the page is running.
+            await settlePage(document, window);
+            for (let tries = 0; tries < 6; tries++) {
+              document.scrollingElement?.scrollTo({ top: down, behavior: "instant" });
+              await new Promise((done) => window.setTimeout(done, 250));
+              if (Math.abs((document.scrollingElement?.scrollTop ?? 0) - down) <= 2) break;
+            }
+            return reached;
+          }) : played;
           readingPage++;
-          return void played
+          return void scrolledDown
             .then((reached) => settlePage(document, window).then(() => snapshotOfDocument(document, window, document, { components, width: window.innerWidth })).then((snapshot) => answer({ snapshot, origin: window.location.origin, reached })))
             .catch(() => answer(null))
             // What the read did to the page is reported on the next turn: it is let go of after that.

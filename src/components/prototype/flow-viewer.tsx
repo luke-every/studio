@@ -18,6 +18,7 @@ import type { RecordedFlow, RecordedScreen } from "@/lib/recorded-flows";
 import { MOST_SCREENS, recordFrame, type Captured, type Seen } from "@/lib/record-page";
 import { playAcross, recordAcross, selectorBox } from "./frame-page";
 import { Loading } from "./canvas/component-sheet";
+import { seenScreens } from "@/lib/screen-copies";
 import { ScreenCopy } from "./screen-copy";
 import { findStep, replaySteps } from "@/lib/state-replay";
 
@@ -37,15 +38,15 @@ const sameScreen = (one: Pick<RecordedScreen, "url" | "params" | "steps">, other
 const scrolledTo = (screen: RecordedScreen, next: RecordedScreen | undefined) => (next?.via?.from === screen.id && !!next.via.scroll) || screen.steps.some((step) => !!step.scroll);
 
 /** A screen as it was when it was recorded: drawn from what was read of it then, so it is there at once in its final state, with nothing loaded and nothing replayed. Scrolls down to the rest of it. */
-function SeenScreen({ screen, seen, device, scale }: { screen: RecordedScreen; seen: Seen; device: Device; scale: number }) {
+function SeenScreen({ screen, seen, device, scale, from, tap }: { screen: RecordedScreen; seen: Seen; device: Device; scale: number; /** How far down the screen is shown from, and the control pressed there. */ from?: number; tap?: string }) {
   // A dialog is seen where it was in the window, and scrolls inside itself as it did; a page is seen whole, and the window scrolls down it.
   const dialog = screen.steps.length > 0;
-  const high = dialog ? device.height : Math.max(device.height, screen.height);
+  const high = dialog || from ? device.height : Math.max(device.height, screen.height);
   const stop = (event: { preventDefault: () => void }) => event.preventDefault();
   return (
     <div className="absolute inset-0 overflow-y-auto overflow-x-hidden rounded-[calc(var(--r-device)*0.5)] border border-border bg-surface">
       <div style={{ width: device.width * scale, height: high * scale }} onClickCapture={stop} onSubmitCapture={stop}>
-        <ScreenCopy snapshot={seen.snapshot} device={device} pageHeight={high} scale={scale} known onReady={() => {}} scrolls={dialog} />
+        <ScreenCopy snapshot={seen.snapshot} device={device} pageHeight={high} scale={scale} known onReady={() => {}} scrolls={dialog} scrolled={from} tap={tap} />
       </div>
     </div>
   );
@@ -280,7 +281,16 @@ export function FlowViewer({ open, flow, prototype, slug, device: start, devices
   const [id] = useState(() => flow?.id ?? newId());
   const [name, setName] = useState(flow?.name ?? "");
   const [screens, setScreens] = useState<RecordedScreen[]>(flow?.screens ?? []);
+  const screensRef = useRef(screens);
+  useEffect(() => {
+    screensRef.current = screens;
+  });
   const [mode, setMode] = useState<Mode>(flow?.screens.length ? "screens" : "prototype");
+  const [protoShown, setProtoShown] = useState(mode === "prototype");
+  const showMode = (next: Mode) => {
+    if (next === "prototype") setProtoShown(true);
+    setMode(next);
+  };
   // Notes for the developers, written from the prototype's code for the screens as they are now: kept (as the ones left on the canvas) only when the flow is saved.
   const [notes, setNotes] = useState<NoteDraft[]>([]);
   const [writing, setWriting] = useState(false);
@@ -306,11 +316,23 @@ export function FlowViewer({ open, flow, prototype, slug, device: start, devices
 
   // The screens come in as the prototype makes them. What was pressed to come to one is kept with it, with the screen it was pressed on.
   // What each screen looked like when it was taken: held here, not kept with the flow.
-  const [seenOf, setSeenOf] = useState<Record<string, Seen>>({});
+  const [seenOf, setSeenOf] = useState<Record<string, Seen>>(() => Object.fromEntries((flow?.screens ?? []).flatMap((one) => (seenScreens.has(one.id) ? [[one.id, seenScreens.get(one.id)!]] : []))));
   const arrived = (state: Captured) => {
     setSilent(false);
     const made = `${state.id}-${Date.now().toString(36)}`;
-    if (state.seen) setSeenOf((now) => ({ ...now, [made]: state.seen! }));
+    if (state.seen) {
+      seenScreens.set(made, state.seen);
+      setSeenOf((now) => ({ ...now, [made]: state.seen! }));
+    }
+    // The screen this was pressed on is shown as it was at the press, when that was scrolled down.
+    if (state.leaving) {
+      const left = state.leaving;
+      setSeenOf((now) => {
+        const last = screensRef.current[screensRef.current.length - 1];
+        if (last) seenScreens.set(last.id, left);
+        return last ? { ...now, [last.id]: left } : now;
+      });
+    }
     setScreens((now) => {
       const before = now[now.length - 1];
       // Recording more starts on the screen the last one ended on.
@@ -430,7 +452,7 @@ export function FlowViewer({ open, flow, prototype, slug, device: start, devices
                 type="button"
                 role="radio"
                 aria-checked={mode === one}
-                onClick={() => setMode(one)}
+                onClick={() => showMode(one)}
                 className={`h-7 cursor-default rounded-[var(--r-full)] px-3 text-12 font-medium transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] ${mode === one ? "bg-surface-elevated text-foreground shadow-floating" : "text-foreground-muted hover:text-foreground"}`}
               >
                 {one === "screens" ? "Screens" : "Prototype"}
@@ -471,7 +493,7 @@ export function FlowViewer({ open, flow, prototype, slug, device: start, devices
                 {screens.map((screen, at) => (
                   <li key={screen.id} className="group flex shrink-0 flex-col gap-3" style={{ width: device.width * scale }}>
                     <div className="relative" style={{ width: device.width * scale, height: device.height * scale }}>
-                      {seenOf[screen.id] && !scrolledTo(screen, screens[at + 1]) ? <SeenScreen screen={screen} seen={seenOf[screen.id]} device={device} scale={scale} /> : <LiveScreen screen={screen} next={screens[at + 1] ?? null} device={device} scale={scale} />}
+                      {seenOf[screen.id] ? <SeenScreen screen={screen} seen={seenOf[screen.id]} device={device} scale={scale} from={screens[at + 1]?.via?.from === screen.id ? screens[at + 1].via?.scroll : undefined} tap={screens[at + 1]?.via?.from === screen.id ? screens[at + 1].via?.selector : undefined} /> : <LiveScreen screen={screen} next={screens[at + 1] ?? null} device={device} scale={scale} />}
                       <div className="absolute right-2 top-2 flex items-center gap-1 opacity-0 transition-opacity duration-[var(--dur-fast)] ease-[var(--curve-standard)] focus-within:opacity-100 group-hover:opacity-100">
                         <IconButton tooltip={false} label="Move earlier" variant="secondary" size="sm" disabled={at === 0} onClick={() => move(at, -1)}>
                           <ChevronDownIcon className="size-3.5 rotate-90" />
@@ -531,7 +553,7 @@ export function FlowViewer({ open, flow, prototype, slug, device: start, devices
               <div className="grid h-full place-items-center">
                 <div className="flex flex-col items-center gap-3">
                   <p className="text-12 text-foreground-muted">Record the prototype to capture its screens.</p>
-                  <IconButton tooltip={false} label="Open the prototype" variant="secondary" className="px-4" onClick={() => setMode("prototype")}>
+                  <IconButton tooltip={false} label="Open the prototype" variant="secondary" className="px-4" onClick={() => showMode("prototype")}>
                     <span>Open the prototype</span>
                   </IconButton>
                 </div>
@@ -541,13 +563,16 @@ export function FlowViewer({ open, flow, prototype, slug, device: start, devices
 
           <div hidden={mode !== "prototype"} className="absolute inset-0 flex flex-col items-center justify-center gap-4">
             <div className="overflow-hidden rounded-[calc(var(--r-device)*0.5)] border border-border bg-surface" style={{ width: device.width * scale, height: device.height * scale }}>
-              <iframe
-                ref={frame}
-                title="Prototype"
-                src={withPreview(prototype)}
-                sandbox="allow-scripts allow-forms allow-popups allow-modals allow-same-origin"
-                style={{ width: device.width, height: device.height, transform: `scale(${scale})`, transformOrigin: "top left", border: 0 }}
-              />
+              {/* Loaded when the prototype is first shown, not each time a saved flow is opened on its screens. */}
+              {protoShown ? (
+                <iframe
+                  ref={frame}
+                  title="Prototype"
+                  src={withPreview(prototype)}
+                  sandbox="allow-scripts allow-forms allow-popups allow-modals allow-same-origin"
+                  style={{ width: device.width, height: device.height, transform: `scale(${scale})`, transformOrigin: "top left", border: 0 }}
+                />
+              ) : null}
             </div>
             <div className="flex h-8 items-center gap-3">
               {recording ? (

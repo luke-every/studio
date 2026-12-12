@@ -259,6 +259,12 @@ export function giveUpCopy(src: string, width: number, error: string, height = 0
  * A copy read somewhere else (inside the one-app page) and handed over. `from` is the address that page was on and `to` where the studio reaches it: its
  * fonts are asked for through the studio, which says they may be used (a font from another address is refused, and the copy would be drawn in another one).
  */
+/**
+ * What a recorded screen looked like when it was taken (see `record-page.ts`), by the screen's id: the flow's viewer and the canvas it is saved to draw the same copy, so nothing is
+ * read twice. Held for the session only, never kept with the flow: a flow opened later reads its screens from the page, as any does.
+ */
+export const seenScreens = new Map<string, { snapshot: Snapshot; origin: string }>();
+
 export function seedCopy(src: string, width: number, snapshot: Snapshot, route: { from: string; to: string }, height = 0, reached?: boolean) {
   const fonts = snapshot.fonts.split(`${route.from}/`).join(`${route.to}/`);
   addFonts(fonts);
@@ -271,7 +277,7 @@ export function seedCopy(src: string, width: number, snapshot: Snapshot, route: 
  * the prototype's own bridge (see `comment-bridge.ts`). A page without the bridge, or one that doesn't answer, is given up on and its screen is drawn from the page itself, live.
  */
 const BRIDGE_POOL = 3;
-type Bridged = { key: string; src: string; width: number; height: number; /** A state of a screen: what is pressed in the page before it is read. */ steps?: Step[]; viewport: number; to: string; rank: number; generation: number };
+type Bridged = { key: string; src: string; width: number; height: number; /** How far down the page it is scrolled before it is read (a screen shown from where its press was made). */ scroll?: number; /** A state of a screen: what is pressed in the page before it is read. */ steps?: Step[]; viewport: number; to: string; rank: number; generation: number };
 const bridgeQueue: Bridged[] = [];
 /** An address being read or waiting: its other widths wait for it, since one styled copy serves them all. */
 const bridgePending = new Map<string, Bridged[]>();
@@ -299,7 +305,7 @@ async function bridgeRead(job: Bridged) {
     if (!(await bridgeOf(frame.contentWindow, 4000))) throw new Error("The page can't be read from the studio.");
     if (timing) timing.bridged = performance.now();
     const names = designSystemNames() ?? [];
-    const answer = await askOf<{ snapshot: Snapshot; origin: string; reached?: boolean } | null>(frame.contentWindow, { what: "snapshot", components: names.length ? names : undefined, steps: job.steps?.length ? job.steps : undefined }, 40000, null);
+    const answer = await askOf<{ snapshot: Snapshot; origin: string; reached?: boolean } | null>(frame.contentWindow, { what: "snapshot", components: names.length ? names : undefined, steps: job.steps?.length ? job.steps : undefined, ...(job.scroll ? { scroll: job.scroll } : {}) }, 40000, null);
     if (job.generation !== generation) return;
     if (!answer?.snapshot) throw new Error("The page didn't answer.");
     seedCopy(job.src, job.width, answer.snapshot, { from: answer.origin, to: job.to }, job.height, answer.reached);
@@ -334,7 +340,7 @@ function bridgePump() {
 }
 
 /** Reads a screen of a working copy through a hidden frame and its bridge: nothing is loaded here for a screen that already has, or is getting, its copy. */
-export function readThroughBridge(screen: { src: string; width: number; height: number; steps?: Step[]; viewport: number; to: string; rank: number }) {
+export function readThroughBridge(screen: { src: string; width: number; height: number; scroll?: number; steps?: Step[]; viewport: number; to: string; rank: number }) {
   const key = keyOf(screen.src, screen.width, screen.height);
   if (copies.has(key) || styled.has(screen.src)) return;
   put(key, { state: "reading" });
