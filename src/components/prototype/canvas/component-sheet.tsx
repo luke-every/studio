@@ -45,7 +45,7 @@ const Line = ({ children }: { children: React.ReactNode }) => <p className="text
  * One component the prototype adds or extends, as a playground: the component alone on the left (drawn by the prototype's own dev server, at the width of a phone, a tablet
  * or a desktop), its props to change on the right, and under them what a developer opening it would want: how it differs from where it started, and what its code gives it.
  */
-export function ComponentSheet({ component, slug, base, built = false, onClose }: { component: ComponentRecord; slug: string; /** The address of the prototype's dev server, or of a pushed version. */ base?: string; /** A pushed version draws from its own build, whose list was written when it was pushed. */ built?: boolean; onClose: () => void }) {
+export function ComponentPlayground({ component, slug, base, built = false }: { component: ComponentRecord; slug: string; /** The address of the prototype's dev server, or of a pushed version. */ base?: string; /** A pushed version draws from its own build, whose list was written when it was pushed. */ built?: boolean }) {
   const { diff, props, states, uses } = component;
   const [values, setValues] = useState<Record<string, unknown>>(() => required(props));
   const [width, setWidth] = useState(WIDTHS[2].px);
@@ -87,16 +87,6 @@ export function ComponentSheet({ component, slug, base, built = false, onClose }
   const presets = states.filter((state) => !state.pseudo);
 
   return (
-    <MotionModal open onClose={onClose} label={component.label ?? component.name} className="!flex !h-[44rem] !max-w-[64rem] !flex-col !overflow-hidden !p-0">
-      <header className="flex h-14 shrink-0 items-center justify-between border-b border-border pl-6 pr-3">
-        <h2 className="flex items-center gap-2 text-14 font-medium text-foreground">
-          {component.label ?? component.name}
-          <span className="rounded-[var(--r-sm)] border border-border px-1 text-11 font-normal text-foreground-subtle">{component.status === "new" ? "New" : "Extended"}</span>
-        </h2>
-        <IconButton variant="ghost" label="Close" tooltipAlign="end" onClick={onClose}>
-          <CloseIcon />
-        </IconButton>
-      </header>
       <div className="flex min-h-0 flex-1">
         <div className="relative flex min-w-0 flex-1 flex-col bg-surface-inset">
           <div ref={pane} className="flex min-h-0 flex-1 overflow-hidden p-6">
@@ -240,6 +230,23 @@ export function ComponentSheet({ component, slug, base, built = false, onClose }
           <Line>{component.file}</Line>
         </div>
       </div>
+  );
+}
+
+/** One component as a modal of its own: the playground under a title. */
+export function ComponentSheet({ component, slug, base, built = false, onClose }: { component: ComponentRecord; slug: string; /** The address of the prototype's dev server, or of a pushed version. */ base?: string; /** A pushed version has its list already written. */ built?: boolean; onClose: () => void }) {
+  return (
+    <MotionModal open onClose={onClose} label={component.label ?? component.name} className="!flex !h-[44rem] !max-w-[64rem] !flex-col !overflow-hidden !p-0">
+      <header className="flex h-14 shrink-0 items-center justify-between border-b border-border pl-6 pr-3">
+        <h2 className="flex items-center gap-2 text-14 font-medium text-foreground">
+          {component.label ?? component.name}
+          <span className="rounded-[var(--r-sm)] border border-border px-1 text-11 font-normal text-foreground-subtle">{component.status === "new" ? "New" : "Extended"}</span>
+        </h2>
+        <IconButton variant="ghost" label="Close" tooltipAlign="end" onClick={onClose}>
+          <CloseIcon />
+        </IconButton>
+      </header>
+      <ComponentPlayground component={component} slug={slug} base={base} built={built} />
     </MotionModal>
   );
 }

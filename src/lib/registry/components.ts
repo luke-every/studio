@@ -4,7 +4,7 @@ import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { basename, dirname, join, relative } from "node:path";
 
-import { diffProps, offSystemOf, sameCode, statesOf, stringsOf, traitsOf, usageOf, usesOf, type ComponentState, type OffSystem, type PropsDiff, type Usage } from "@/lib/component-analysis";
+import { diffProps, offSystemOf, sameCode, statesOf, stringsOf, traitsOf, usageOf, usesOf, type ComponentState, type OffSystem, type PropsDiff, type Strings, type Usage } from "@/lib/component-analysis";
 import { propsOf, type PropSpec } from "@/lib/design-system/props";
 import { variantControl, controlsSchema } from "@/lib/controls";
 import { CONVENTIONS } from "@/lib/paths.mjs";
@@ -67,6 +67,18 @@ async function variantsControl(folder: string) {
 }
 
 const text = (path: string) => readFile(path, "utf8").catch(() => "");
+
+/** The words and off-system values of a component's code; for one extended from another copy, only what it added to that copy (what came with it is not the designer's to hand off). */
+async function addedBy(source: string, before: string | null, folder: string): Promise<{ strings: { words: string[]; copy: CopyLine[] }; offSystem: OffSystem }> {
+  const [now, was] = await Promise.all([stringsOf(source), before ? stringsOf(before) : Promise.resolve<Strings>({ words: [], keys: [] })]);
+  const off = offSystemOf(source);
+  const had: OffSystem = before ? offSystemOf(before) : { colours: [], sizes: [] };
+  return {
+    strings: { words: now.words.filter((word) => !was.words.includes(word)), copy: await copyLines(folder, now.keys.filter((key) => !was.keys.includes(key))) },
+    offSystem: { colours: off.colours.filter((one) => !had.colours.includes(one)), sizes: off.sizes.filter((one) => !had.sizes.includes(one)) },
+  };
+}
+
 
 /**
  * The files a prototype started from, in the order they were laid down (the starter, the template's kits, the template itself; a later one wins): what a component is
@@ -161,8 +173,7 @@ export async function componentsOf(slug: string, chosen?: string[]): Promise<Com
       states: statesOf(props, traits.pseudo),
       uses: traits.uses,
       usedIn: imports.filter((one) => one.path !== path).flatMap((one) => usageOf(one.code, name).map((use) => ({ file: relative(folder, one.path), ...use }))).slice(0, 20),
-      strings: await stringsOf(source).then(async (read) => ({ words: read.words, copy: await copyLines(folder, read.keys) })),
-      offSystem: offSystemOf(source),
+      ...(await addedBy(source, against ? await text(against) : null, folder)),
     });
   }
   // The components the prototype draws and left alone: named in its files, and the website's or its own untouched ones.
