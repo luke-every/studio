@@ -26,6 +26,10 @@
   --foreground-muted: var(--ink-500);
   --foreground-subtle: var(--ink-400);
 
+  /* The shell: the page the side nav stands on, and the body set into it. Light: white, with a slightly grey body; dark: the darkest ground, with a lighter body. */
+  --shell-ground: var(--paper-50);
+  --shell-body: var(--paper-100);
+  --shell-border: var(--alpha-ink-04);
   --surface: var(--paper-50);
   --surface-elevated: #ffffff;
   /* The terminal stays dark in either theme: Claude Code draws for a dark screen and its text would vanish on a light one. */
@@ -153,6 +157,9 @@
     --foreground-muted: color-mix(in oklab, var(--paper-100) 62%, transparent);
     --foreground-subtle: color-mix(in oklab, var(--paper-100) 42%, transparent);
 
+    --shell-ground: #100e0a;
+    --shell-body: var(--ink-900);
+    --shell-border: var(--border);
     --surface: var(--ink-800);
     --surface-elevated: var(--ink-700);
     --pin-stroke: var(--alpha-paper-10);
@@ -214,6 +221,9 @@
   --foreground-muted: color-mix(in oklab, var(--paper-100) 62%, transparent);
   --foreground-subtle: color-mix(in oklab, var(--paper-100) 42%, transparent);
 
+  --shell-ground: #100e0a;
+  --shell-body: var(--ink-900);
+  --shell-border: var(--border);
   --surface: var(--ink-800);
   --surface-elevated: var(--ink-700);
   --pin-stroke: var(--alpha-paper-10);
