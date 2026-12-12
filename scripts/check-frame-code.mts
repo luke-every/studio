@@ -120,3 +120,15 @@ console.log("unwritable values: ok");
 const loose = frameMarkup({ ...card, layout: undefined } as CanvasFrame, { frames: [], pieces: [title], boxOf: () => ({ x: 10, y: 10, width: 100, height: 20 }), scale, ctx: { colours: [] } });
 assert.match(loose, /\babsolute\b[^"]*\bwhitespace-nowrap\b/, loose);
 console.log("free text: ok");
+
+// A frame placed freely is absolute and is not also relative (the two cancel, and it would lose its place); the zero-width characters the website's copy carries are not written.
+{
+  const outer = { ...card, id: "outer", layout: undefined } as CanvasFrame;
+  const inner = { ...card, id: "inner", parent: "outer", layout: undefined, x: 20, y: 20, width: 200, height: 100 } as CanvasFrame;
+  const hidden = { ...title, id: "z", parent: "inner", props: { ...title.props, text: "⁠‌‌Max⁠" } };
+  const code = frameMarkup(outer, { frames: [outer, inner], pieces: [hidden], boxOf: () => ({ x: 30, y: 30, width: 60, height: 20 }), scale, ctx: { colours: [] } });
+  assert.doesNotMatch(code, /className="[^"]*\babsolute\b[^"]*\brelative\b|className="[^"]*\brelative\b[^"]*\babsolute\b/, code);
+  assert.match(code, />Max</, code);
+  assert.doesNotMatch(code, /[​-‏⁠-⁤﻿]/, "no invisible characters");
+  console.log("placed frames and invisible text: ok");
+}

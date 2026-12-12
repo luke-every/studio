@@ -2,7 +2,7 @@ import "server-only";
 
 import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { dirname, join, relative } from "node:path";
+import { basename, dirname, join, relative } from "node:path";
 
 import { diffProps, sameCode, statesOf, traitsOf, usesOf, type ComponentState, type PropsDiff } from "@/lib/component-analysis";
 import { propsOf, type PropSpec } from "@/lib/design-system/props";
@@ -69,18 +69,49 @@ async function ownFiles(folder: string) {
   return found;
 }
 
+/**
+ * What a prototype keeps in `src/components/forks`: the components it made (on the canvas, or taken out of a page) and the copies it forked, with where each came from.
+ * Each attempt at making one leaves its file, so what is listed is what is in use: drawn on the canvas, or used by other code in the prototype.
+ */
+async function madeHere(folder: string) {
+  const records = await readFile(join(folder, ".studio", "forks.json"), "utf8").then((json) => JSON.parse(json) as Record<string, { folder: string; file: string; exportName: string; from?: { source?: string } }>, () => ({}));
+  const canvas = await readFile(join(folder, ".studio", "canvas.json"), "utf8").then((json) => (JSON.parse(json) as { canvas?: { pieces?: { story?: string; kind?: string }[] } }).canvas?.pieces ?? [], () => []);
+  const drawn = new Set(canvas.filter((piece) => !piece.kind && piece.story).map((piece) => piece.story as string));
+  const byPath = new Map<string, { name: string; here: boolean; drawn: boolean }>();
+  for (const [id, record] of Object.entries(records)) {
+    const source = record.from?.source ?? "";
+    byPath.set(join(folder, "src", "components", "forks", record.folder, `${record.file}.tsx`), { name: record.exportName, here: source === "canvas" || source === "snapshot", drawn: drawn.has(id) });
+  }
+  return byPath;
+}
+
 export async function componentsOf(slug: string): Promise<Components> {
   const folder = workingFolder(slug);
-  const [own, production] = await Promise.all([ownFiles(folder), files(PRODUCTION)]);
+  const [own, production, kept] = await Promise.all([ownFiles(folder), files(PRODUCTION), madeHere(folder)]);
+  // Which files use which component, so a made one that nothing draws or uses is left out.
+  const usedBy = new Map<string, Set<string>>();
+  const imports: { path: string; code: string }[] = [];
+  for (const path of await walk(join(folder, "src"))) {
+    if (/[\\/](?:studio-stage|screens)[\\/]/.test(path)) continue;
+    const code = await text(path);
+    // The list the stage is drawn from names every component listed here, so it says nothing of use.
+    if (!/studio-own\.ts$/.test(path)) imports.push({ path, code });
+    for (const name of usesOf(code)) usedBy.set(name, new Set([...(usedBy.get(name) ?? []), path]));
+  }
   const out: ComponentRecord[] = [];
   const untouched = new Map<string, string>();
   for (const [name, path] of own) {
     // An exported constant (`GREY_BUTTON_CLASS`) is not a component.
     if (/^[A-Z0-9_]+$/.test(name)) continue;
+    const made = kept.get(path);
+    // A fork is used when the canvas draws it or other code imports it from its own folder (the name alone could be the website's component of that name).
+    const forkDir = join("src", "components", "forks");
+    if (path.includes(forkDir) && !made?.drawn && !imports.some((one) => one.path !== path && one.code.includes(`/forks/${basename(dirname(path))}/`))) continue;
     const source = await text(path);
     const rel = relative(folder, path);
-    const start = await startingPoints(folder, rel);
-    const there = production.get(name);
+    const start = made?.here ? null : await startingPoints(folder, rel);
+    // One made here is new, whatever it is called: a frame called "Button" is not production's Button.
+    const there = made?.here ? undefined : production.get(name);
     // What it is compared with: its starting file if it came with the prototype, else production's. A port (production's component with plain props where Storyblok
     // gave it a blok, saying so in its first comment) is not a change either.
     const against = start ?? there;
@@ -104,11 +135,7 @@ export async function componentsOf(slug: string): Promise<Components> {
     });
   }
   // The components the prototype draws and left alone: named in its files, and the website's or its own untouched ones.
-  const named = new Set<string>();
-  for (const path of await walk(join(folder, "src"))) {
-    if (/[\\/](?:studio-stage|screens)[\\/]/.test(path)) continue;
-    for (const name of usesOf(await text(path))) named.add(name);
-  }
+  const named = new Set(usedBy.keys());
   const listed = new Set(out.map((one) => one.name));
   const used = [...named]
     .filter((name) => !listed.has(name) && (production.has(name) || untouched.has(name)))

@@ -44,8 +44,14 @@ function paired(classes: string[]) {
   return list;
 }
 
+/** Zero-width and joining characters the website's copy carries: not part of the words, and invisible in a file. */
+const INVISIBLE = /[\u200b-\u200f\u2060-\u2064\ufeff]/g;
+
 /** JSX text: words as they are, unless they hold what JSX reads as code. */
-const words = (text: string) => (/[{}<>]/.test(text) ? `{${JSON.stringify(text)}}` : text.replace(/\n/g, "<br />"));
+const words = (raw: string) => {
+  const text = raw.replace(INVISIBLE, "");
+  return /[{}<>]/.test(text) ? `{${JSON.stringify(text)}}` : text.replace(/\n/g, "<br />");
+};
 
 const visible = (one: { hidden?: boolean }) => !one.hidden;
 
@@ -169,7 +175,8 @@ export function frameMarkup(root: CanvasFrame, given: FrameCode): string {
       if (own.justify && own.justify !== "start") css["justify-content"] = own.justify === "between" ? "space-between" : own.justify === "center" ? "center" : "flex-end";
     }
     const children = childrenOf(frame);
-    if ((!own || children.some((one) => one.frame?.absolute || one.piece?.absolute)) && children.length) extra.push("relative");
+    // Placed freely it is absolute, which its own children are put from already: `relative` as well would cancel it.
+    if ((!own || children.some((one) => one.frame?.absolute || one.piece?.absolute)) && children.length && !extra.includes("absolute")) extra.push("relative");
     const classes = [...extra, classesOf(css, ctx)].filter(Boolean).join(" ");
     const open = `${pad}<div${classes ? ` className="${classes}"` : ""}`;
     if (!children.length) return [`${open} />`];
