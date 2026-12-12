@@ -34,7 +34,8 @@ const waiting = new Set<string>();
 
 async function take(slug: string) {
   const origin = await liveOrigin(slug);
-  if (!origin || !chromeHere()) return;
+  if (!origin) throw new Error("Start the server first.");
+  if (!chromeHere()) throw new Error("Chrome isn't installed on this Mac.");
   const scratch = await mkdtemp(join(tmpdir(), "studio-preview-"));
   try {
     const png = join(scratch, "shot.png");
@@ -56,6 +57,17 @@ function retake(slug: string) {
     .then(() => take(slug))
     .catch(() => {})
     .finally(() => waiting.delete(slug));
+}
+
+/** Takes the picture now, of the working copy as it is running, replacing the one kept (even one chosen by hand). Resolves to a problem to say, or null. */
+export async function refreshLocalPicture(slug: string) {
+  await rm(chosenOf(slug), { force: true });
+  const run = queue.then(() => take(slug));
+  queue = run.catch(() => {});
+  return run.then(
+    () => null,
+    (error: unknown) => (error instanceof Error && /^(Start|Chrome)/.test(error.message) ? error.message : "The picture couldn't be taken. Try again once the page has loaded."),
+  );
 }
 
 /** Beside the picture when it was chosen by hand (Set as thumbnail on the canvas): it is kept, never taken again over it. */

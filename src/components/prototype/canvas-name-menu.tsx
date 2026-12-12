@@ -25,8 +25,9 @@ const item = `${menuItem} text-foreground`;
  */
 export function CanvasNameMenu({ prototype, selected, onSelect, variant = "ghost", onCanvas = false, onExport, control }: { /** Whether its dev server is running, and how to start or stop it. */ control: PrototypeServer; /** Export images (on the canvas, on this Mac). */ onExport?: () => void; prototype: Prototype; selected: PrototypeVersion; onSelect: (version: PrototypeVersion) => void; /** The canvas bar's quiet button, or (`secondary`) the outlined one of the prototype page's bar. */ variant?: "ghost" | "secondary"; /** In the canvas's bar: it offers what only the canvas shows. */ onCanvas?: boolean }) {
   const { isSaving } = useStudioStatus();
-  const { updatePrototype } = useStudioActions();
+  const { updatePrototype, notify } = useStudioActions();
   const [open, setOpen] = useState(false);
+  const [taking, setTaking] = useState(false);
   const [view, setView] = useState<"menu" | "versions">("menu");
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const { server, setServer } = control;
@@ -54,6 +55,17 @@ export function CanvasNameMenu({ prototype, selected, onSelect, variant = "ghost
     setOpen(false);
     setView("menu");
     setFinder({ busy: false, problem: null });
+  };
+  // The tile's picture, taken again from the prototype as it runs now.
+  const refreshThumbnail = async () => {
+    setTaking(true);
+    const form = new FormData();
+    form.set("slug", prototype.slug);
+    form.set("take", "1");
+    const sent = (await fetch("/api/thumbnail", { method: "POST", body: form }).then((response) => response.json()).catch(() => null)) as { ok: boolean; error?: string } | null;
+    setTaking(false);
+    if (sent?.ok) notify("Thumbnail refreshed");
+    else notify(sent?.error ?? "The studio didn't answer. Try again.", true);
   };
   const openInFinder = async () => {
     setFinder({ busy: true, problem: null });
@@ -136,6 +148,12 @@ export function CanvasNameMenu({ prototype, selected, onSelect, variant = "ghost
                   >
                     {server === "stopped" || server === "starting" ? <PlayIcon /> : <StopIcon />}
                     {server === "stopped" ? "Start server" : server === "starting" ? "Starting" : server === "stopping" ? "Stopping" : server === "restarting" ? "Restarting" : "Stop server"}
+                  </button>
+                ) : null}
+                {control.folder ? (
+                  <button type="button" role="menuitem" disabled={taking || server !== "running"} onClick={() => void refreshThumbnail()} className={item}>
+                    <ImageIcon />
+                    {taking ? "Refreshing thumbnail" : "Refresh thumbnail"}
                   </button>
                 ) : null}
                 <div role="separator" className="my-1 h-px bg-border" />
