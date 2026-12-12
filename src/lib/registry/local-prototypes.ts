@@ -65,12 +65,13 @@ async function listening() {
   return ports;
 }
 
-let seen: { at: number; servers: Map<string, { port: number; pid: number }> } | null = null;
+// On globalThis, like the registry's cache: the page that reads it and the route that clears it can be separate copies of this file in the dev server, and clearing one's copy must reach the other's.
+const lookups = ((globalThis as { __devServerLookup?: { seen: { at: number; servers: Map<string, { port: number; pid: number }> } | null } }).__devServerLookup ??= { seen: null });
 
 /** Which prototypes have a dev server running, with its port and process: the one that was started in that prototype's folder. Looked up at most every couple of seconds, since a page asks for many files. */
 async function lookup() {
   if (!workingCopiesOn()) return new Map<string, { port: number; pid: number }>();
-  if (seen && Date.now() - seen.at < 2000) return seen.servers;
+  if (lookups.seen && Date.now() - lookups.seen.at < 2000) return lookups.seen.servers;
 
   const ports = await listening();
   const servers = new Map<string, { port: number; pid: number }>();
@@ -90,13 +91,13 @@ async function lookup() {
       }
     }
   }
-  seen = { at: Date.now(), servers };
+  lookups.seen = { at: Date.now(), servers };
   return servers;
 }
 
 /** Something started or stopped a dev server without going through here (a design QA's own): the next lookup looks again. */
 export function forgetServers() {
-  seen = null;
+  lookups.seen = null;
   forgetRegistry();
 }
 
@@ -116,7 +117,7 @@ export async function stopDevServer(slug: string) {
   const server = (await lookup()).get(slug);
   if (!server) return false;
   process.kill(server.pid, "SIGTERM");
-  seen = null;
+  lookups.seen = null;
   forgetRegistry();
   return true;
 }
@@ -126,7 +127,7 @@ const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
 /** Waits (up to `seconds`) for a prototype's dev server to be there, or to be gone. */
 async function waitFor(slug: string, running: boolean, seconds: number) {
   for (let tries = 0; tries < seconds * 2; tries++) {
-    seen = null;
+    lookups.seen = null;
     forgetRegistry();
     if ((await lookup()).has(slug) === running) return true;
     await pause(500);
@@ -162,7 +163,7 @@ export async function startDevServer(slug: string): Promise<{ ok: true } | { ok:
   if (failed) return { ok: false, error: failed };
   if (!(await waitFor(slug, true, 40))) return { ok: false, error: "It didn't come up in time. Its output is in .studio/dev.log in the prototype's folder." };
   // The registry may have been read while it was still coming up, without it: read again, so the page that asked is given a Live version to go to.
-  seen = null;
+  lookups.seen = null;
   forgetRegistry();
   return { ok: true };
 }
