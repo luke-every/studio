@@ -74,7 +74,7 @@ export function AlignGrid({ column, justify, align, onChange }: { column: boolea
   const place = (value: string) => (value === "start" ? 0 : value === "end" ? 2 : ends.indexOf(value));
   const [along, across] = [place(justify), place(align)];
   return (
-    <div role="group" aria-label="Alignment" className={`${well} grid size-20 shrink-0 grid-cols-3 grid-rows-3`}>
+    <div role="group" aria-label="Alignment" className={`${well} grid h-20 w-full grid-cols-3 grid-rows-3`}>
       {Array.from({ length: 9 }, (_, index) => {
         const [x, y] = [index % 3, Math.floor(index / 3)];
         const [j, a] = column ? [y, x] : [x, y];
@@ -136,8 +136,14 @@ export function Check({ label, checked, onChange }: { label: string; checked: bo
   );
 }
 
-export function Row({ children }: { children: ReactNode }) {
-  return <div className="grid grid-cols-2 gap-2">{children}</div>;
+/** Two fields side by side. A 24px slot at the end is always kept, filled by `end` (a lock, a toggle) or empty, so a pair is the same width in every row of every panel. */
+export function Row({ children, end }: { children: ReactNode; end?: ReactNode }) {
+  return (
+    <div className="flex items-center gap-2">
+      <div className="grid min-w-0 flex-1 grid-cols-2 gap-2">{children}</div>
+      <div className="grid size-6 shrink-0 place-items-center">{end}</div>
+    </div>
+  );
 }
 
 /** A glyph, as one of the little pictures a field leads with. */

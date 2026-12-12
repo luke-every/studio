@@ -633,7 +633,7 @@ export function FramePanel({ origin, exporting, frame, unit, surface, inLayout, 
           />
         ) : null}
         <Field caption="Dimensions">
-          <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-center gap-2">
+          <Row end={<RatioLock on={!!frame.lockRatio} onChange={(lockRatio) => onChange({ lockRatio })} />}>
             <SizeField
               glyph={<span className="text-11">W</span>}
               label="Width"
@@ -658,8 +658,7 @@ export function FramePanel({ origin, exporting, frame, unit, surface, inLayout, 
               }}
               onMode={(mode) => onChange({ sizing: { ...frame.sizing, height: mode as Mode } })}
             />
-            <RatioLock on={!!frame.lockRatio} onChange={(lockRatio) => onChange({ lockRatio })} />
-          </div>
+          </Row>
         </Field>
         {frame.layout ? (
           <>
@@ -939,7 +938,7 @@ export function PiecePanel({
       </Section>
       <Section title="Layout">
         <Field caption="Resizing">
-          <div className={`grid items-center gap-2 ${resize === "both" ? "grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]" : "grid-cols-[minmax(0,1fr)_minmax(0,1fr)]"}`}>
+          <Row end={resize === "both" ? <RatioLock on={!!look?.lockRatio} onChange={(lockRatio) => onLook?.({ lockRatio })} /> : undefined}>
             <SizeField
               glyph={<span className="text-11">W</span>}
               label="Width"
@@ -968,8 +967,7 @@ export function PiecePanel({
                 onMode={(mode) => onSizing("height", mode)}
               />
             ) : null}
-            {resize === "both" ? <RatioLock on={!!look?.lockRatio} onChange={(lockRatio) => onLook?.({ lockRatio })} /> : null}
-          </div>
+          </Row>
         </Field>
       </Section>
       {geometryOnly ? null : (

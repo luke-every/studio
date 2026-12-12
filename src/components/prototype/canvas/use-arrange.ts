@@ -1,5 +1,5 @@
 import { isPiece } from "./helpers";
-import { detectLayout, Layout } from "@/lib/canvas-layout";
+import { detectLayout, fitLayout, Layout } from "@/lib/canvas-layout";
 import { SCREEN_SCALE } from "./constants";
 import { copyKey } from "@/lib/flow";
 import { Piece } from "@/lib/canvas-saved";
@@ -92,8 +92,11 @@ export function useArrange({ at, box: boxRef, bunchNow: bunchNowRef, childrenOf,
       ...pieces.filter((piece) => piece.parent === one.id && copyOf.has(copyKey("stage", piece.id))).map((piece) => ({ id: piece.id, x: at(copyKey("stage", piece.id)).x, y: at(copyKey("stage", piece.id)).y, width: widthOf(copyKey("stage", piece.id)), height: heightOf(copyKey("stage", piece.id)) })),
       ...shapes.filter((item) => item.parent === one.id).map((item) => ({ id: `frame:${item.id}`, x: item.x, y: item.y, width: item.width, height: item.height })),
     ].map((box) => ({ ...box, x: box.x / SCREEN_SCALE, y: box.y / SCREEN_SCALE, width: box.width / SCREEN_SCALE, height: box.height / SCREEN_SCALE }));
-    const layout: Layout = inside.length ? detectLayout(inside) : { direction: "column", gap: 0, align: "start", padding: 0 };
-    setShapes((was) => was.map((item) => (item.id === one.id ? { ...item, layout } : item)));
+    // The padding and the gap are what is already there, so turning it on moves nothing; a side that is not the same as the other keeps the frame the size it is.
+    const fit = inside.length ? fitLayout(detectLayout(inside), inside, { x: one.x / SCREEN_SCALE, y: one.y / SCREEN_SCALE, width: one.width / SCREEN_SCALE, height: one.height / SCREEN_SCALE }) : null;
+    const layout: Layout = fit?.layout ?? { direction: "column", gap: 0, align: "start", padding: 0 };
+    const sizing = fit && (fit.fixed.x || fit.fixed.y) ? { ...one.sizing, ...(fit.fixed.x ? { width: "fixed" as const } : {}), ...(fit.fixed.y ? { height: "fixed" as const } : {}) } : one.sizing;
+    setShapes((was) => was.map((item) => (item.id === one.id ? { ...item, layout, ...(sizing ? { sizing } : {}) } : item)));
     setSettle((now) => now + 1);
     setMenu(null);
   };

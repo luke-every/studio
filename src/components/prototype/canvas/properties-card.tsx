@@ -11,7 +11,7 @@ import { typeStylesNow } from "@/lib/design-system/type-styles";
 import { PROTOTYPE_TYPE_STYLES } from "@/lib/design-system/prototype-type-styles";
 import { TYPE_SIZES } from "@/lib/design-system/type-scale";
 import { ExportSetting } from "@/lib/canvas-saved";
-import { detectLayout } from "@/lib/canvas-layout";
+import { detectLayout, fitLayout } from "@/lib/canvas-layout";
 import type { AlignMode, MultiPatch, MultiTarget, TextStyle } from "@/components/prototype/frame-panel";
 import type { Device } from "@/lib/phone";
 import type { EditComponent } from "@/components/prototype/use-fork";
@@ -183,7 +183,7 @@ export function PropertiesCard({ componentProps, alignSelected, at, bunch, cardW
                 if (patch.sizing?.width === "fill" && current?.sizing?.width !== "fill") roomToFill(current?.parent, "width");
                 if (patch.sizing?.height === "fill" && current?.sizing?.height !== "fill") roomToFill(current?.parent, "height");
                 updateFrame(shape!, patch);
-              }} onAutoLayout={(direction) => { const boxes = [...pieces.filter((piece) => piece.parent === shape && copyOf.has(copyKey("stage", piece.id))).map((piece) => realBox(copyKey("stage", piece.id))), ...shapes.filter((one) => one.parent === shape).map((one) => ({ id: one.id, x: one.x / SCREEN_SCALE, y: one.y / SCREEN_SCALE, width: one.width / SCREEN_SCALE, height: one.height / SCREEN_SCALE }))]; updateFrame(shape!, { layout: { ...detectLayout(boxes), ...(direction ? { direction } : {}) } }); }} />
+              }} onAutoLayout={(direction) => { const boxes = [...pieces.filter((piece) => piece.parent === shape && copyOf.has(copyKey("stage", piece.id))).map((piece) => realBox(copyKey("stage", piece.id))), ...shapes.filter((one) => one.parent === shape).map((one) => ({ id: one.id, x: one.x / SCREEN_SCALE, y: one.y / SCREEN_SCALE, width: one.width / SCREEN_SCALE, height: one.height / SCREEN_SCALE }))]; const frame = shapes.find((one) => one.id === shape); const found = detectLayout(boxes, direction === "row" || direction === "column" ? direction : undefined); const fit = frame ? fitLayout(found, boxes, { x: frame.x / SCREEN_SCALE, y: frame.y / SCREEN_SCALE, width: frame.width / SCREEN_SCALE, height: frame.height / SCREEN_SCALE }) : null; updateFrame(shape!, { layout: { ...(fit?.layout ?? found), ...(direction ? { direction } : {}) }, ...(fit && (fit.fixed.x || fit.fixed.y) ? { sizing: { ...frame?.sizing, ...(fit.fixed.x ? { width: "fixed" as const } : {}), ...(fit.fixed.y ? { height: "fixed" as const } : {}) } } : {}) }); }} />
         </div>
       ) : null}
             </div>

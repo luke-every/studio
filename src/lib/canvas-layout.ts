@@ -36,7 +36,7 @@ export function snapSpacing(px: number): number {
 const overlap = (a0: number, a1: number, b0: number, b1: number) => Math.max(0, Math.min(a1, b1) - Math.max(a0, b0));
 
 /** How the boxes are arranged: the direction they run in, the gap between neighbours and how they line up across it. */
-export function detectLayout(boxes: Box[]): Layout & { direction: "row" | "column" } {
+export function detectLayout(boxes: Box[], force?: "row" | "column"): Layout & { direction: "row" | "column" } {
   let across = 0;
   let down = 0;
   for (let i = 0; i < boxes.length; i++)
@@ -53,6 +53,7 @@ export function detectLayout(boxes: Box[]): Layout & { direction: "row" | "colum
     const cy = boxes.map((one) => one.y + one.height / 2);
     if (Math.max(...cy) - Math.min(...cy) > Math.max(...cx) - Math.min(...cx)) direction = "column";
   }
+  if (force) direction = force;
   const row = direction === "row";
   const start = (one: Box) => (row ? one.x : one.y);
   const length = (one: Box) => (row ? one.width : one.height);
@@ -68,6 +69,27 @@ export function detectLayout(boxes: Box[]): Layout & { direction: "row" | "colum
   ];
   const fitting = options.filter(([, apart]) => apart <= 2).sort((a, b) => a[1] - b[1])[0];
   return { direction, gap: snapSpacing(middle), align: fitting?.[0] ?? "start", padding: 0 };
+}
+
+/**
+ * Turning auto layout on for a frame that already has things in it: the padding is what is already round them, so nothing moves. Each side is measured from the frame to
+ * what is in it. The same on both sides of an axis is the padding there and the frame goes on hugging; different, the smaller is the padding, the frame keeps the size it has
+ * on that axis (`fixed`), and along the direction what is in it is packed to the side it was nearer (`justify`). The padding is the nearest step on the spacing scale.
+ */
+export function fitLayout(layout: Layout & { direction: "row" | "column" }, boxes: Box[], frame: { x: number; y: number; width: number; height: number }): { layout: Layout; fixed: { x: boolean; y: boolean } } {
+  if (!boxes.length) return { layout, fixed: { x: false, y: false } };
+  const gap = (value: number) => Math.max(0, value);
+  const left = gap(Math.min(...boxes.map((one) => one.x)) - frame.x);
+  const top = gap(Math.min(...boxes.map((one) => one.y)) - frame.y);
+  const right = gap(frame.x + frame.width - Math.max(...boxes.map((one) => one.x + one.width)));
+  const bottom = gap(frame.y + frame.height - Math.max(...boxes.map((one) => one.y + one.height)));
+  const axis = (before: number, after: number) => {
+    const even = Math.abs(before - after) <= 2;
+    return { pad: snapSpacing(even ? (before + after) / 2 : Math.min(before, after)), fixed: !even, nearer: before <= after ? ("start" as const) : ("end" as const) };
+  };
+  const [x, y] = [axis(left, right), axis(top, bottom)];
+  const main = layout.direction === "row" ? x : y;
+  return { layout: { ...layout, paddingX: x.pad, paddingY: y.pad, ...(main.fixed ? { justify: main.nearer } : {}) }, fixed: { x: x.fixed, y: y.fixed } };
 }
 
 /**
