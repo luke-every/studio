@@ -8,7 +8,7 @@ import { checkReviewToken } from "@/lib/review";
 import { fetchPrototypeFile, prototypeVersionExists } from "@/lib/registry/github";
 import { getPrototype } from "@/lib/registry";
 import { liveOrigin, QA_PREFIX, WORKING_SEGMENT, workingFolder } from "@/lib/registry/local-prototypes";
-import { localPicture } from "@/lib/registry/local-preview";
+import { localPicture, savedLocalPicture } from "@/lib/registry/local-preview";
 
 /** What the studio reads beside a prototype's page (see `lib/controls.ts`, `lib/edits.ts`, `lib/flow.ts`), and the tile's picture. */
 const STUDIO_FILES = new Set(["studio.json", "edits.json", "studio-preview.jpg"]);
@@ -57,6 +57,12 @@ export async function GET(
   // The stage that draws the canvas's components is the exception: it is always served from its build, on the studio's own address, so the canvas can read into it
   // (a page it can't read is drawn as a soft, scaled frame instead of a sharp copy). `npm run studio` in its folder makes the build.
   const live = version === WORKING_SEGMENT && slug !== "stage" ? await liveOrigin(slug) : null;
+  // A tile's picture of a working copy whose dev server has stopped is still on disk: it is served as it is, and nothing is started for it.
+  if (!live && version === WORKING_SEGMENT && slug !== "stage" && !slug.startsWith(QA_PREFIX) && path.length === 1 && path[0] === "studio-preview.jpg") {
+    const bytes = await savedLocalPicture(slug);
+    if (!bytes) return new NextResponse("Not found.", { status: 404, headers: { "cache-control": "no-store" } });
+    return new NextResponse(new Uint8Array(bytes), { headers: { "content-type": "image/jpeg", "cache-control": "no-store" } });
+  }
   if (live) {
     const { search } = new URL(request.url);
     // Opened from a phone, "localhost" is the phone: send it to the host it used to reach the studio. That is the Host header: Next reports request.url as localhost.
@@ -111,7 +117,7 @@ export async function GET(
   if (!upstream) {
     // Briefly cached, so a link to something that isn't there doesn't cost
     // GitHub calls every time; short, so a version just pushed shows up.
-    return new NextResponse("Not found.", { status: 404, headers: { "cache-control": "public, max-age=60" } });
+    return new NextResponse("Not found.", { status: 404, headers: { "cache-control": version === WORKING_SEGMENT ? "no-store" : "public, max-age=60" } });
   }
 
   const headers = new Headers({

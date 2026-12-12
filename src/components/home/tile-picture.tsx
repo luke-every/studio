@@ -29,7 +29,7 @@ export function TilePicture({ url, title, priority = false }: { url: string; tit
     const element = image.current;
     if (!element?.complete) return;
     if (element.naturalWidth > 0) seen.add(url);
-    if (element.naturalWidth === 0) absent.add(url);
+    if (element.naturalWidth === 0 && !/\/v0-0$/.test(url)) absent.add(url);
     setState(element.naturalWidth > 0 ? "ready" : "missing");
   }, [url]);
 
@@ -55,7 +55,8 @@ export function TilePicture({ url, title, priority = false }: { url: string; tit
           setState("ready");
         }}
         onError={() => {
-          absent.add(url);
+          // A working copy's picture comes later (it is taken once its server has run), so it is asked for again next visit, not given up on.
+          if (!/\/v0-0$/.test(url)) absent.add(url);
           setState("missing");
         }}
         data-ready={state === "ready" || undefined}

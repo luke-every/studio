@@ -70,6 +70,9 @@ export async function setLocalPicture(slug: string, jpeg: Buffer) {
   await rename(`${out}.part`, out);
 }
 
+/** The picture already on disk, with nothing started or taken: what a tile shows when the working copy's dev server has stopped. */
+export const savedLocalPicture = (slug: string) => readFile(pictureOf(slug)).catch(() => null);
+
 /** The working copy's picture, if there is one yet; one older than REFRESH_MS, or none, is taken again meanwhile, unless it was chosen by hand. */
 export async function localPicture(slug: string) {
   const path = pictureOf(slug);
