@@ -5,6 +5,7 @@ import { useUrlParam } from "@/lib/use-url-param";
 import { useAddTemplate } from "@/components/prototype/add-template";
 import { useEditComponent } from "@/components/prototype/use-fork";
 import { CanvasNameMenu } from "@/components/prototype/canvas-name-menu";
+import { usePrototypeServer } from "@/components/prototype/use-prototype-server";
 import { CopyDocsMenu } from "@/components/prototype/copy-docs-menu";
 import { useRouter } from "next/navigation";
 import { DialogForm } from "@/components/ui/dialog-form";
@@ -275,6 +276,15 @@ export function PrototypeDetail({ prototype }: { prototype: Prototype }) {
     return { flow: { screens, edges: [] } satisfies Flow, setups };
   })();
   const [flowOpen, setFlowOpen] = useState(canvasOnly);
+  // The prototype's dev server: what the name menu starts and stops, and what the canvas says when there is none to work with.
+  const server = usePrototypeServer(prototype.slug, prototype.versions, (message) => notify(message, true));
+  const noticed = useRef<string | null>(null);
+  const { folder: hasApp, server: serverState, start: startServer } = server;
+  useEffect(() => {
+    if (!flowOpen || !hasApp || serverState !== "stopped" || noticed.current === prototype.slug) return;
+    noticed.current = prototype.slug;
+    notify("This prototype isn't running", false, { label: "Start", onPress: startServer });
+  }, [flowOpen, hasApp, serverState, prototype.slug, notify, startServer]);
   const [deletingPage, setDeletingPage] = useState<{ id: string; name: string } | null>(null);
   // A link into the canvas (`?canvas=1&find=…`, as the copy docs carry): it opens the canvas once, zoomed to the section the lines belong to.
   const canvasParam = useUrlParam("canvas");
@@ -524,7 +534,7 @@ export function PrototypeDetail({ prototype }: { prototype: Prototype }) {
             <div className="flex items-center gap-2">
               {back}
               {/* The same name and menu as the canvas bar: versions, rename, move, delete. A design QA's build keeps its plain version list. */}
-              {prototype.slug.startsWith("qa-") ? versionMenu : <CanvasNameMenu prototype={prototype} selected={selected} onSelect={choose} variant="secondary" />}
+              {prototype.slug.startsWith("qa-") ? versionMenu : <CanvasNameMenu prototype={prototype} selected={selected} onSelect={choose} variant="secondary" control={server} />}
               {/* A design QA's build beside any prototype (see `CompareView`); its folder's name is what follows `qa-` in the slug. */}
               {prototype.slug.startsWith("qa-") ? <IconButton href={`/design-qa/${prototype.slug.slice(3)}/compare`}>Compare</IconButton> : null}
             </div>
@@ -534,7 +544,7 @@ export function PrototypeDetail({ prototype }: { prototype: Prototype }) {
           openUrl={address}
           content={contentUi}
           docs={!prototype.slug.startsWith("qa-") ? <CopyDocsMenu slug={prototype.slug} name={prototype.name} githubUrl={githubUrl} notionUrl={prototype.notionUrl} content={docsContent} readOrder={selected.live ? readLiveOrder : undefined} /> : undefined}
-          canvasName={({ onExport }) => <CanvasNameMenu prototype={prototype} selected={selected} onSelect={choose} onCanvas onExport={onExport} />}
+          canvasName={({ onExport }) => <CanvasNameMenu prototype={prototype} selected={selected} onSelect={choose} onCanvas onExport={onExport} control={server} />}
           device={device}
           onDevice={chooseDevice}
           zoom={zoom}

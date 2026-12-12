@@ -23,6 +23,33 @@ export type Server = "running" | "stopped" | "starting" | "restarting" | "stoppi
 
 const miniButton = "shrink-0 rounded-[var(--r-full)] bg-surface-inset px-1.5 py-0.5 text-11 font-medium text-foreground-muted hover:text-foreground disabled:text-foreground-subtle disabled:hover:text-foreground-subtle";
 
+/** Starts, restarts or stops a prototype's dev server and says where it got to. Starting takes a few seconds: the word is "starting" until it is up, and then the page reads it again. */
+export function runServer(slug: string, action: "start" | "restart" | "stop", setServer: (server: Server) => void, onProblem: (message: string) => void, refresh: () => void) {
+  if (action === "stop") {
+    setServer("stopping");
+    return fetch(`/api/dev-server?slug=${encodeURIComponent(slug)}`, { method: "DELETE" }).then(
+      () => setServer("stopped"),
+      () => setServer("running"),
+    );
+  }
+  setServer(action === "start" ? "starting" : "restarting");
+  return fetch(`/api/dev-server?slug=${encodeURIComponent(slug)}&action=${action}`, { method: "POST" })
+    .then((response) => response.json() as Promise<{ ok: boolean; error?: string }>)
+    .then((result) => {
+      if (!result.ok) {
+        setServer("stopped");
+        onProblem(result.error ?? "The server couldn't be started.");
+        return;
+      }
+      setServer("running");
+      refresh();
+    })
+    .catch(() => {
+      setServer("stopped");
+      onProblem("The server couldn't be started.");
+    });
+}
+
 /** The dev server as a row of the list: its address to copy, and a way to start it, stop it, or start it again. */
 function LiveRow({ slug, version, on, onSelect, server, setServer, onProblem }: { slug: string; version: PrototypeVersion; on: boolean; onSelect: () => void; server: Server; setServer: (server: Server) => void; onProblem: (message: string) => void }) {
   const router = useRouter();
@@ -36,32 +63,8 @@ function LiveRow({ slug, version, on, onSelect, server, setServer, onProblem }: 
       setTimeout(() => setCopied(false), 1500);
     }, () => {});
   };
-  const stop = () => {
-    setServer("stopping");
-    fetch(`/api/dev-server?slug=${encodeURIComponent(slug)}`, { method: "DELETE" }).then(
-      () => setServer("stopped"),
-      () => setServer("running"),
-    );
-  };
-  // Starting takes a few seconds: the button says so until the server is up, and then the page reads it again.
-  const start = (action: "start" | "restart") => {
-    setServer(action === "start" ? "starting" : "restarting");
-    fetch(`/api/dev-server?slug=${encodeURIComponent(slug)}&action=${action}`, { method: "POST" })
-      .then((response) => response.json() as Promise<{ ok: boolean; error?: string }>)
-      .then((result) => {
-        if (!result.ok) {
-          setServer("stopped");
-          onProblem(result.error ?? "The server couldn't be started.");
-          return;
-        }
-        setServer("running");
-        router.refresh();
-      })
-      .catch(() => {
-        setServer("stopped");
-        onProblem("The server couldn't be started.");
-      });
-  };
+  const stop = () => void runServer(slug, "stop", setServer, onProblem, () => router.refresh());
+  const start = (action: "start" | "restart") => void runServer(slug, action, setServer, onProblem, () => router.refresh());
 
   return (
     <div className={`${menuItem} justify-between text-foreground ${on ? "bg-menu-hover" : ""}`}>

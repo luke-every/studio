@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 
 import { MotionPopover } from "@/components/motion";
-import { ArchiveIcon, CheckIcon, ChevronDownIcon, FolderIcon, ImageIcon, PencilIcon, SendIcon, TrashIcon, UndoIcon } from "@/components/shell/nav-icons";
+import { ArchiveIcon, CheckIcon, ChevronDownIcon, FolderIcon, ImageIcon, PencilIcon, PlayIcon, SendIcon, StopIcon, TrashIcon, UndoIcon } from "@/components/shell/nav-icons";
 import { IconButton } from "@/components/ui/button";
 import { menuItem } from "@/components/ui/menu-item";
 import { useStudioStatus, useStudioActions } from "@/lib/data/studio-store";
@@ -11,7 +11,8 @@ import { useScreenKindLabels } from "@/lib/screen-copies";
 import type { Prototype, PrototypeVersion } from "@/lib/registry/types";
 
 import { ArchiveDialog, DeletePrototypeDialog, DeleteVersionDialog, MoveDialog, ReadyForDevItem, RenameDialog } from "./prototype-menu";
-import { VersionList, type Server } from "./version-menu";
+import type { PrototypeServer } from "./use-prototype-server";
+import { VersionList } from "./version-menu";
 
 type Dialog = "rename" | "move" | "delete" | "archive" | "delete-prototype";
 
@@ -22,13 +23,13 @@ const item = `${menuItem} text-foreground`;
  * (a row that opens the list in place of the menu, with a way back), rename, move, delete the version, archive, delete the
  * prototype. The dialogs are the detail page's menu's own.
  */
-export function CanvasNameMenu({ prototype, selected, onSelect, variant = "ghost", onCanvas = false, onExport }: { /** Export images (on the canvas, on this Mac). */ onExport?: () => void; prototype: Prototype; selected: PrototypeVersion; onSelect: (version: PrototypeVersion) => void; /** The canvas bar's quiet button, or (`secondary`) the outlined one of the prototype page's bar. */ variant?: "ghost" | "secondary"; /** In the canvas's bar: it offers what only the canvas shows. */ onCanvas?: boolean }) {
+export function CanvasNameMenu({ prototype, selected, onSelect, variant = "ghost", onCanvas = false, onExport, control }: { /** Whether its dev server is running, and how to start or stop it. */ control: PrototypeServer; /** Export images (on the canvas, on this Mac). */ onExport?: () => void; prototype: Prototype; selected: PrototypeVersion; onSelect: (version: PrototypeVersion) => void; /** The canvas bar's quiet button, or (`secondary`) the outlined one of the prototype page's bar. */ variant?: "ghost" | "secondary"; /** In the canvas's bar: it offers what only the canvas shows. */ onCanvas?: boolean }) {
   const { isSaving } = useStudioStatus();
   const { updatePrototype } = useStudioActions();
   const [open, setOpen] = useState(false);
   const [view, setView] = useState<"menu" | "versions">("menu");
   const [dialog, setDialog] = useState<Dialog | null>(null);
-  const [server, setServer] = useState<Server>("running");
+  const { server, setServer } = control;
   const [kindLabels, setKindLabels] = useScreenKindLabels();
   const version = selected.live ? "Live" : selected.version;
   // A design QA is managed from Design QA, not here.
@@ -125,6 +126,18 @@ export function CanvasNameMenu({ prototype, selected, onSelect, variant = "ghost
                     <ChevronDownIcon className="size-3.5 -rotate-90" />
                   </span>
                 </button>
+                {control.folder ? (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    disabled={server === "starting" || server === "stopping" || server === "restarting"}
+                    onClick={() => (server === "stopped" ? control.start() : control.stop())}
+                    className={item}
+                  >
+                    {server === "stopped" || server === "starting" ? <PlayIcon /> : <StopIcon />}
+                    {server === "stopped" ? "Start server" : server === "starting" ? "Starting" : server === "stopping" ? "Stopping" : server === "restarting" ? "Restarting" : "Stop server"}
+                  </button>
+                ) : null}
                 <div role="separator" className="my-1 h-px bg-border" />
                 <button type="button" role="menuitem" onClick={() => choose("rename")} className={item}>
                   <PencilIcon />

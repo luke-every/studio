@@ -121,7 +121,7 @@ export const STUDIO_STAGE: StageEntry[] = [
   { id: "version-menu", props: {}, render: () => <Studio><Room><VersionMenu slug="sample" versions={PROTOTYPE.versions} selectedId={v11.id} onSelect={() => undefined} /></Room></Studio> },
   { id: "prototype-menu", props: {}, render: () => <Studio><Room><PrototypeMenu prototype={PROTOTYPE} version="v1.1" /></Room></Studio> },
   { id: "ask-menu", props: {}, render: () => <Studio><Room><WorkflowProvider prototype={PROTOTYPE} version="v1.1" open={false}><WorkflowButton open={false} onToggle={() => undefined} /></WorkflowProvider></Room></Studio> },
-  { id: "canvas-name-menu", props: {}, render: () => <Studio><Room><CanvasNameMenu prototype={PROTOTYPE} selected={v11} onSelect={() => undefined} /></Room></Studio> },
+  { id: "canvas-name-menu", props: {}, render: () => <Studio><Room><CanvasNameMenu prototype={PROTOTYPE} selected={v11} onSelect={() => undefined} control={{ server: "running", setServer: () => undefined, folder: true, start: () => Promise.resolve(), stop: () => Promise.resolve() }} /></Room></Studio> },
   {
     id: "canvas-view-menu",
     props: { kind: "flow", fold: false },
