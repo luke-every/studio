@@ -12,7 +12,7 @@
    * rather than as screen white. Colour is a signal here, not a style. */
   --paper-50: #ffffff;
   --paper-100: #faf9f7;
-  --paper-200: #f2f1ee;
+  --paper-200: #f9f8f6;
   --paper-300: #e6e4e0;
 
   /* --- Palette: ink -------------------------------------------------------- */
@@ -166,7 +166,7 @@
   /* Dropdowns and menus (MotionPopover). */
   --r-popover: 1.5rem;
   /* A group of rows on a page, as on Settings. */
-  --r-group: 1.5rem;
+  --r-group: 1rem;
   /* Never under 16px: on a narrow screen the corners shrink with it instead of
    * swallowing a tile, and from tablet width up they are the full size. */
   --r-tile: clamp(1rem, 3vw, 1.5rem);

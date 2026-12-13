@@ -26,10 +26,10 @@
   --foreground-muted: var(--ink-500);
   --foreground-subtle: var(--ink-400);
 
-  /* The shell: the page the side nav stands on, and the body set into it. Light: white, with a slightly grey body; dark: the darkest ground, with a lighter body. */
-  --shell-ground: var(--paper-50);
-  --shell-body: var(--paper-100);
-  --shell-border: var(--alpha-ink-04);
+  /* The shell: the page the side nav stands on, and the body set into it. Light: a light grey ground with a white body; dark: the darkest ground, with a lighter body. */
+  --shell-ground: var(--paper-200);
+  --shell-body: var(--paper-50);
+  --shell-border: var(--alpha-ink-08);
   --surface: var(--paper-50);
   --surface-elevated: #ffffff;
   /* The terminal stays dark in either theme: Claude Code draws for a dark screen and its text would vanish on a light one. */

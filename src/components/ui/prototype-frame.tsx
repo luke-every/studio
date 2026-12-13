@@ -1690,7 +1690,7 @@ export function PrototypeFrame({
       {/* It slides in a short way (24px) from the right and fades in as the space opens for it, at the same pace as the left column goes. The workflow's travels its whole width from the window's edge instead, clipped by the room it opens into, so its left edge stays on the prototype's as that room opens. */}
       <div
         style={ownWidth ? { width: ownWidth } : undefined}
-        className={`absolute inset-y-0 ${onGround ? "right-3" : "right-0"} ${panelWidth} overflow-y-auto rounded-[var(--r-tile)] ${showingFlow ? "border border-border bg-surface-elevated shadow-floating" : railed ? "rounded-[var(--r-group)] border border-[var(--shell-border)] bg-[var(--shell-body)]" : `bg-tile ${fullscreen ? "lg:rounded-none" : ""}`} transition-[translate,opacity] duration-[var(--dur-standard)] ease-[var(--curve-standard)] [scrollbar-width:thin] ${
+        className={`absolute inset-y-0 ${onGround ? "right-3" : "right-0"} ${panelWidth} overflow-y-auto ${showingFlow ? "rounded-[var(--r-tile)] border border-border bg-surface-elevated shadow-floating" : railed ? "rounded-[var(--r-group)] border border-[var(--shell-border)] bg-[var(--shell-body)]" : `rounded-[var(--r-tile)] bg-tile ${fullscreen ? "lg:rounded-none" : ""}`} transition-[translate,opacity] duration-[var(--dur-standard)] ease-[var(--curve-standard)] [scrollbar-width:thin] ${
           // With reduced motion it only fades: the travel is left out.
           panelOpen ? "" : onGround ? "translate-x-[calc(100%+0.75rem)] motion-reduce:translate-x-0 motion-reduce:opacity-0" : panelKind === "workflow" ? "translate-x-full motion-reduce:translate-x-0 motion-reduce:opacity-0" : "translate-x-6 opacity-0 motion-reduce:translate-x-0"
         }`}
