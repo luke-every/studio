@@ -414,7 +414,9 @@ async function start(slug: string, id: string, thread: Thread) {
   await snapshot(workingFolder(slug), snapshotOf(slug), id).catch(() => rm(snapshotOf(slug), { recursive: true, force: true }));
   const out = openSync(outputOf(slug, id), "w");
   // Its own process group, so it outlives a restart of the studio; never a shell, so nothing in a comment is run.
-  const child = spawn(binary, args, { cwd: workingFolder(slug), detached: true, stdio: ["pipe", out, "ignore"], timeout: LIMIT_MS });
+  // Not the studio's own `NODE_ENV` (production, when the studio is a build) or Next's settings: what it runs in the prototype's folder is the prototype's own.
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(__NEXT_|NEXT_|TURBOPACK|NODE_ENV$|PORT$|INIT_CWD$|npm_)/.test(key))) as NodeJS.ProcessEnv;
+  const child = spawn(binary, args, { cwd: workingFolder(slug), detached: true, stdio: ["pipe", out, "ignore"], timeout: LIMIT_MS, env });
   closeSync(out);
   // Settled when it ends (or couldn't start); if the studio has restarted by then, the next read of the comments settles it instead.
   const settle = () => void inTurn(slug, () => next(slug));

@@ -214,10 +214,11 @@ async function fromRegistry(slug: string, version: string, relativePath: string,
   // Paths use v0-2 rather than v0.2, so a dot never has to be escaped.
   const wanted = version.replace("-", ".");
   const record = prototype?.versions.find((candidate) => candidate.version === wanted);
-  if (!record?.fileUrl) return null;
+  // A working copy's record points at the studio's own page (`/p/…/v0-0`), which is no file to fetch from: it is served by its dev server or not at all.
+  if (!record?.fileUrl || record.fileUrl.startsWith("/")) return null;
 
   const targetUrl =
     relativePath === "index.html" ? record.fileUrl : record.fileUrl.replace(/index\.html$/, relativePath);
-  const upstream = await fetch(targetUrl, range ? { headers: { range }, cache: "no-store" } : { cache: "no-store" });
-  return upstream.ok ? upstream : null;
+  const upstream = await fetch(targetUrl, range ? { headers: { range }, cache: "no-store" } : { cache: "no-store" }).catch(() => null);
+  return upstream?.ok ? upstream : null;
 }

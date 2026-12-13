@@ -217,8 +217,9 @@ export async function startDevServer(slug: string): Promise<{ ok: true } | { ok:
   touchDevServer(slug);
   const log = openSync(join(folder, ".studio", "dev.log"), "a");
   const failed = await new Promise<string | null>((resolve) => {
-    // Not the studio's own environment as it is: it carries the studio's port (`PORT`), which the prototype would try to take, and Next's private settings.
-    const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => key !== "PORT" && !key.startsWith("__NEXT") && !key.startsWith("NEXT_PRIVATE"))) as NodeJS.ProcessEnv;
+    // Not the studio's own environment as it is: it carries the studio's port (`PORT`), Next's settings, and `NODE_ENV=production` when the studio is a build, which a dev server
+    // would run under and draw a blank page.
+    const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(__NEXT_|NEXT_|TURBOPACK|NODE_ENV$|PORT$|INIT_CWD$|npm_)/.test(key))) as NodeJS.ProcessEnv;
     const child: ChildProcess = spawn("pnpm", ["dev"], { cwd: folder, detached: true, stdio: ["ignore", log, log], env });
     child.once("error", () => resolve("pnpm isn't available to the studio. Start it in a terminal in the prototype's folder: pnpm dev"));
     child.once("spawn", () => {
