@@ -681,13 +681,16 @@ export async function deletePrototype(input: { slug: string; folder?: boolean })
       throw new StoreError("Couldn't move the folder to the Trash. Nothing was deleted.");
     }
   }
-  if (inRegistry) {
+  // A prototype only on this machine (never pushed) still has what its canvas and comments saved to GitHub: that goes too.
+  if (inRegistry || folder) {
     try {
       await removePrototype(input.slug);
-      await mutate((current) => {
-        current.prototypes = current.prototypes.filter((item) => item.slug !== input.slug);
-        current.versions = current.versions.filter((item) => item.prototypeSlug !== input.slug);
-      });
+      if (inRegistry) {
+        await mutate((current) => {
+          current.prototypes = current.prototypes.filter((item) => item.slug !== input.slug);
+          current.versions = current.versions.filter((item) => item.prototypeSlug !== input.slug);
+        });
+      }
       await forgetActivity(input.slug).catch(() => {});
     } catch {
       throw new StoreError(`${folder ? "The folder is in the Trash, but " : ""}the prototype couldn't be deleted from GitHub. Try again.`);

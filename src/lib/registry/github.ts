@@ -419,7 +419,8 @@ async function removeFromRepo(cfg: Config, message: string, paths: string[]) {
 /** Everything the content repository holds for a prototype but its record in the registry: every version's files, its comments, canvas and handoff. */
 export async function removePrototype(slug: string) {
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) throw new Error("That isn't a prototype.");
-  const paths = [`p/${slug}`, `comments/${slug}`, `canvas/${slug}`, `handoff/${slug}`];
+  // Everything the studio keeps under a prototype's name: its versions' files, and what is said, drawn, handed off, written and asked about it.
+  const paths = [`p/${slug}`, `comments/${slug}`, `canvas/${slug}`, `handoff/${slug}`, `content/${slug}`, `reviews/${slug}.json`, `copy-requests/${slug}.json`, `process/${slug}.json`];
   const cfg = config();
   if (!cfg) {
     if (process.env.NODE_ENV === "production") requireConfig();

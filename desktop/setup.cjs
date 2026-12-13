@@ -589,17 +589,15 @@ function makeSetup({ ROOT, STUDIO, WORKSPACE, SETTINGS, NODE, LOGS }) {
     }
   }
 
-  /** Settings' Conventions row: team-conventions' commit, and Update, which pulls only what changed and never over the person's edits. */
-  async function conventions(env) {
-    return run(env, "git", ["rev-parse", "--short", "HEAD"], { cwd: join(WORKSPACE, "team-conventions") }).catch(() => null);
-  }
-  async function updateConventions(env) {
-    const cwd = join(WORKSPACE, "team-conventions");
+  /** Settings' Conventions and Website rows: a folder's commit, and Update, which pulls only what changed and never over the person's edits. */
+  const commitOf = (env, folder) => run(env, "git", ["rev-parse", "--short", "HEAD"], { cwd: join(WORKSPACE, folder) }).catch(() => null);
+  async function updateFolder(env, folder, { install = false } = {}) {
+    const cwd = join(WORKSPACE, folder);
     const git = (...args) => run(env, "git", args, { cwd });
     try {
       const changed = (await git("status", "--porcelain", "--untracked-files=no")).split("\n").filter(Boolean).map((line) => line.slice(3));
       if (changed.length) {
-        return { status: "failed", message: `You've changed ${changed.slice(0, 3).join(", ")}${changed.length > 3 ? "…" : ""} in team-conventions. Push or undo that first.` };
+        return { status: "failed", message: `You've changed ${changed.slice(0, 3).join(", ")}${changed.length > 3 ? "…" : ""} in ${folder}. Push or undo that first.` };
       }
       await git("fetch", "--quiet", "origin", "main").catch((error) => {
         throw new Error(/authentication|denied|credentials|40[13]/i.test(String(error?.message ?? error)) ? "GitHub didn't accept the sign-in. Quit and reopen the app to sign in again." : "Couldn't reach GitHub. Check you're online, then try again.");
@@ -607,16 +605,25 @@ function makeSetup({ ROOT, STUDIO, WORKSPACE, SETTINGS, NODE, LOGS }) {
       if (await git("merge-base", "--is-ancestor", "FETCH_HEAD", "HEAD").then(() => true, () => false)) {
         return { status: "current", commit: await git("rev-parse", "--short", "HEAD") };
       }
+      const was = await git("rev-parse", "HEAD");
       await git("merge", "--quiet", "--ff-only", "FETCH_HEAD").catch(() => {
-        throw new Error("team-conventions here has commits that aren't on GitHub. Push them first.");
+        throw new Error(`${folder} here has commits that aren't on GitHub. Push them first.`);
       });
+      // The website's packages, when its lockfile moved: prototypes import from it and run on its node_modules.
+      if (install && (await git("diff", "--name-only", was, "HEAD")).split("\n").includes("pnpm-lock.yaml")) {
+        await run({ ...env, COREPACK_ENABLE_DOWNLOAD_PROMPT: "0" }, "pnpm", ["install", "--frozen-lockfile"], { cwd });
+      }
       return { status: "updated", commit: await git("rev-parse", "--short", "HEAD") };
     } catch (error) {
       return { status: "failed", message: firstLine(error) };
     }
   }
+  const conventions = (env) => commitOf(env, "team-conventions");
+  const updateConventions = (env) => updateFolder(env, "team-conventions");
+  const website = (env) => commitOf(env, "every-website-main");
+  const updateWebsite = (env) => updateFolder(env, "every-website-main", { install: true });
 
-  return { tools, setUp, githubEnv, readToken, renewIfNeeded, forgetToken, conventions, updateConventions, readSettings, writeSettings };
+  return { tools, setUp, githubEnv, readToken, renewIfNeeded, forgetToken, conventions, updateConventions, website, updateWebsite, readSettings, writeSettings };
 }
 
 module.exports = { makeSetup };

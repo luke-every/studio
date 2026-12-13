@@ -11,6 +11,10 @@ export type StudioApp = {
   version: () => Promise<string | null>;
   /** Moves the studio to the newest main, fetching and rewriting only what changed. */
   update: () => Promise<UpdateResult>;
+  /** The commit the website's code (what prototypes take their components from) is on, short. Missing in an app built before it. */
+  website?: () => Promise<string | null>;
+  /** Pulls the website's newest main, and its packages if they changed; never over edits that aren't pushed. */
+  updateWebsite?: () => Promise<UpdateResult>;
   /** The commit team-conventions (the conventions and the team's skills) is on, short. */
   conventions: () => Promise<string | null>;
   /** Pulls the newest conventions and skills; never over edits that aren't pushed. */

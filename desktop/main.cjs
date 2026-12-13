@@ -533,6 +533,10 @@ ipcMain.handle("studio-app:sign-out", async (event) => {
   app.relaunch();
   app.exit(0);
 });
+ipcMain.handle("studio-app:website", async (event) => (fromStudio(event) ? setup.website(env) : null));
+ipcMain.handle("studio-app:update-website", async (event) =>
+  fromStudio(event) ? setup.updateWebsite(env) : { status: "failed", message: "Not from the studio." },
+);
 ipcMain.handle("studio-app:conventions", async (event) => (fromStudio(event) ? setup.conventions(env) : null));
 ipcMain.handle("studio-app:update-conventions", async (event) =>
   fromStudio(event) ? setup.updateConventions(env) : { status: "failed", message: "Not from the studio." },

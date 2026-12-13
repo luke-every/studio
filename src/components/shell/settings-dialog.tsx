@@ -166,6 +166,7 @@ function AppUpdateRows() {
     <>
       <UpdateRow label="App" version={studioApp.version} update={studioApp.update} />
       <UpdateRow label="Conventions" version={studioApp.conventions} update={studioApp.updateConventions} />
+      {studioApp.website && studioApp.updateWebsite ? <UpdateRow label="Website" version={studioApp.website} update={studioApp.updateWebsite} /> : null}
       {studioApp.mode && studioApp.setMode ? <ModeRow mode={studioApp.mode} setMode={studioApp.setMode} /> : null}
     </>
   );

@@ -7,6 +7,8 @@ contextBridge.exposeInMainWorld("studioApp", {
   stripControls: true,
   version: () => ipcRenderer.invoke("studio-app:version"),
   update: () => ipcRenderer.invoke("studio-app:update"),
+  website: () => ipcRenderer.invoke("studio-app:website"),
+  updateWebsite: () => ipcRenderer.invoke("studio-app:update-website"),
   conventions: () => ipcRenderer.invoke("studio-app:conventions"),
   updateConventions: () => ipcRenderer.invoke("studio-app:update-conventions"),
   mode: () => ipcRenderer.invoke("studio-app:mode"),
