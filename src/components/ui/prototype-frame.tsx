@@ -2,6 +2,8 @@
 
 import { Loading } from "@/components/prototype/canvas/component-sheet";
 import dynamic from "next/dynamic";
+import { createPortal } from "react-dom";
+import { PanelCloseContext } from "@/components/prototype/panel-close";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { ToolGroup } from "@/components/prototype/tool-group";
@@ -33,6 +35,7 @@ import { PREVIEW_QUERY } from "@/lib/preview-query";
 import { InAppChrome } from "@/components/prototype/in-app-chrome";
 import { DEFAULT_DEVICE, DEVICES, IN_APPS, barsOf, type Device, type InApp } from "@/lib/phone";
 import { useFlag, useSwitch } from "@/lib/use-flag";
+import { useShellRail } from "@/components/shell/shell-rail";
 import { useMediaQuery } from "@/lib/use-media-query";
 import { useUser } from "@/lib/use-user";
 import { editInPlace } from "@/lib/edit-dom";
@@ -70,7 +73,12 @@ const FlowCanvas = dynamic(() => import("@/components/prototype/flow-canvas").th
 // The comments code is fetched once the page has painted, so it is ready without being asked for and never holds the prototype up.
 const ExportImagesMenu = dynamic(() => import("@/components/prototype/export-images-menu").then((m) => m.ExportImagesMenu), { ssr: false });
 const PushDialog = dynamic(() => import("@/components/prototype/push-dialog").then((m) => m.PushDialog), { ssr: false });
-const TerminalDock = dynamic(() => import("@/components/prototype/terminal-dock").then((m) => m.TerminalDock), { ssr: false });
+/** The panel on the right: the least width it is let be, the least it leaves the prototype beside it (px), and where the width the person chose is kept. */
+const PANEL_MIN = 280;
+const PANEL_STAGE_MIN = 320;
+const PANEL_WIDTH_KEY = "panel:width";
+const TerminalPanel = dynamic(() => import("@/components/prototype/terminal-panel").then((m) => m.TerminalPanel), { ssr: false });
+const TerminalWindow = dynamic(() => import("@/components/prototype/terminal-window").then((m) => m.TerminalWindow), { ssr: false });
 const CommentsPanel = dynamic(() => import("@/components/prototype/comments-panel").then((m) => m.CommentsPanel), { ssr: false });
 const CommentLayer = dynamic(() => import("@/components/prototype/comment-layer").then((m) => m.CommentLayer), { ssr: false });
 const preloadComments = () => {
@@ -285,7 +293,7 @@ export function PrototypeFrame({
   /** A share page's menu for opening the prototype itself (in a new tab, or on a phone by its code): drawn in the bar, and ghost in the canvas's. */
   openMenu?: (options: { ghost?: boolean }) => ReactNode;
   /** A share page's link to the version's files on GitHub, for engineers. */
-  /** Beside the canvas button: the prototype's documents and links (a menu of its own). */
+  /** Beside the canvas button: a share page's links (a menu of its own). The prototype's own page has its documents in the name's menu. */
   docs?: ReactNode;
   /** Content mode: wording suggested for the page's text, drawn over it and chosen by clicking (see `ContentLayer`). */
   content?: ContentUi | null;
@@ -545,6 +553,8 @@ export function PrototypeFrame({
     setClaudeWorking(false);
     setClaudeEditing(null);
   }
+  // The agent's panel (Interact or Select, the choice, what Claude is doing): the same in the one panel on the right and in the canvas's column.
+  const terminalSelect = canSelect ? { picking: selecting, onPicking: setSelecting, chip: selected?.chip ?? null, onClear: () => setSelected(null), onWorking: (on: boolean) => (setClaudeWorking(on), on || setClaudeEditing(null)), onEditing: setClaudeEditing } : null;
   const told = useRef(false);
   useEffect(() => {
     if (!terminalSlug) return;
@@ -557,14 +567,61 @@ export function PrototypeFrame({
     }
   }, [terminalSlug, selected]);
   const narrow = useMediaQuery("(max-width: 639px)");
+  // From a laptop up, inside the studio's shell, the panels stand on its ground, on the right, as the nav does on the left (the canvas keeps its own, floating over it).
+  const rail = useShellRail();
+  const wide = useMediaQuery("(min-width: 768px)");
+  const railed = rail && wide ? rail : null;
   // The workflow is a panel of its own only while looking: any mode takes the side over, and on a phone it is a sheet.
   const workflowShown = !!workflow?.open && mode === "view";
-  const panelOpen = (workflowShown && !narrow) || (dev && !showingFlow) || (editing && showingFlow && !!part) || (devView && showingFlow && !!part) || (commenting && (listing || showingFlow)) || inspectShown;
-  const [panelKind, setPanelKind] = useState<"dev" | "edit" | "comments" | "workflow">("dev");
-  const wantedKind = workflowShown ? "workflow" : editing ? "edit" : dev ? "dev" : "comments";
-  if (panelOpen && panelKind !== wantedKind) setPanelKind(wantedKind);
-  // The comments and the workflow are wider than the panels for editing and for dev mode.
-  const panelWidth = panelKind === "comments" || panelKind === "workflow" ? "w-[var(--comments-panel-width)]" : "w-[var(--dev-panel-width)]";
+  // The agent is one of the things the panel holds (on the canvas it keeps its own column).
+  const agentShown = terminalShown && !showingFlow;
+  // One panel for the workflow, the agent and the comments: asking for one while another is open swaps them (below), and each one asked for closes the other's button.
+  const closeWorkflow = workflow?.onClose;
+  const closeAgent = terminal.close;
+  useEffect(() => {
+    if (terminalShown) closeWorkflow?.();
+  }, [terminalShown]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (workflowShown) closeAgent();
+  }, [workflowShown]); // eslint-disable-line react-hooks/exhaustive-deps
+  const panelOpen = (workflowShown && !narrow) || (agentShown && !narrow) || (dev && !showingFlow) || (editing && showingFlow && !!part) || (devView && showingFlow && !!part) || (commenting && (listing || showingFlow)) || inspectShown;
+  const [panelKind, setPanelKind] = useState<"dev" | "edit" | "comments" | "workflow" | "agent">("dev");
+  const wantedKind = workflowShown ? "workflow" : editing ? "edit" : dev ? "dev" : commenting && (listing || showingFlow) ? "comments" : agentShown ? "agent" : "comments";
+  // Opening takes what is asked for at once (the panel slides in with it); asked for another while open, what is held blurs out, then the new one blurs in.
+  const [wasOpen, setWasOpen] = useState(panelOpen);
+  const [swap, setSwap] = useState<"idle" | "out" | "in">("idle");
+  if (panelOpen !== wasOpen) {
+    setWasOpen(panelOpen);
+    setSwap("idle");
+    if (panelOpen && panelKind !== wantedKind) setPanelKind(wantedKind);
+  } else if (panelOpen && panelKind !== wantedKind && swap !== "out") setSwap("out");
+  else if (panelOpen && panelKind === wantedKind && swap === "out") setSwap("idle");
+  // The comments, the workflow and the agent are wider than the panels for editing and for dev mode.
+  const panelWidth = panelKind === "comments" || panelKind === "workflow" || panelKind === "agent" ? "w-[var(--comments-panel-width)]" : "w-[var(--dev-panel-width)]";
+  // On the ground the column is the box and the 12px to the window's edge, so the box is never drawn narrower than it will be and only travels (see the column below).
+  const groundWidth = panelKind === "comments" || panelKind === "workflow" || panelKind === "agent" ? "w-[calc(var(--comments-panel-width)+0.75rem)]" : "w-[calc(var(--dev-panel-width)+0.75rem)]";
+  const onGround = !!railed && !showingFlow;
+  // The width the person chose for the workflow, the comments and the agent (one panel, one width), kept in this browser; the grip on its left edge drags it, or the arrow keys do.
+  const [chosenWidth, setChosenWidth] = useState<number | null>(() => {
+    try {
+      const kept = Number(localStorage.getItem(PANEL_WIDTH_KEY));
+      return kept >= PANEL_MIN ? kept : null;
+    } catch {
+      return null;
+    }
+  });
+  const [dragWidth, setDragWidth] = useState<number | null>(null);
+  const dragFrom = useRef({ x: 0, width: 0 });
+  const panelBox = useRef<HTMLDivElement>(null);
+  const resizable = onGround && (panelKind === "comments" || panelKind === "workflow" || panelKind === "agent");
+  const ownWidth = resizable ? (dragWidth ?? chosenWidth) : null;
+  const clampWidth = (width: number) => Math.round(Math.max(PANEL_MIN, Math.min(width, window.innerWidth - PANEL_STAGE_MIN - 24)));
+  const keepWidth = (width: number) => {
+    setChosenWidth(width);
+    try {
+      localStorage.setItem(PANEL_WIDTH_KEY, String(width));
+    } catch {}
+  };
   // The frames the version is on screen in: the prototype's own, or on the canvas one a screen, and an edit is drawn in all of them (see `useEditSession`).
   const canvasBox = useRef<HTMLDivElement>(null);
   const editFrames = () => [...((showingFlow ? canvasBox.current : stage.current)?.querySelectorAll("iframe") ?? [])];
@@ -1041,7 +1098,7 @@ export function PrototypeFrame({
             }}
           />
         ) : (
-          <IconButton label="Comment (C)" onClick={() => { changeMode("comment"); setListing(true); setNoting(false); }}>
+          <IconButton label="Comment (C)" aria-pressed={commenting && listing} className={commenting && listing ? controlOn : undefined} onClick={() => { changeMode("comment"); setListing(true); setNoting(false); }}>
             <CommentIcon />
             {openCount ? <span>{openCount}</span> : null}
           </IconButton>
@@ -1078,10 +1135,23 @@ export function PrototypeFrame({
 
   /** What the side panel holds: what an engineer picked, the edit panel, the comments, or dev mode's. On the canvas it is in the card with the zoom and share. */
   const panelBody = (
-    <>
+    <PanelCloseContext value={panelKind === "workflow" ? (workflow?.onClose ?? null) : panelKind === "agent" ? terminal.close : panelKind === "comments" && commenting ? () => changeMode("view") : null}>
+    <div
+      key={panelKind}
+      className={`h-full ${swap === "out" ? "panel-swap-out" : swap === "in" ? "panel-swap-in" : ""}`}
+      onAnimationEnd={(event) => {
+        if (event.target !== event.currentTarget) return;
+        if (swap === "out") {
+          setPanelKind(wantedKind);
+          setSwap("in");
+        }
+      }}
+    >
       {inspectShown ? inspectPanel : null}
           {panelKind === "workflow" ? (
             workflow?.panel
+          ) : panelKind === "agent" && terminalSlug ? (
+            <TerminalPanel slug={terminalSlug} select={terminalSelect} />
           ) : devView && showingFlow ? (
             <DevProperties part={part} agentLink={agentLink ? (loc) => agentLink(loc, nearNotes) : undefined} />
           ) : inspectShown && !(editing && part) ? null : panelKind === "edit" && edit ? (
@@ -1095,12 +1165,13 @@ export function PrototypeFrame({
               <DevPanel picked={here.picked} motion={here.motion} />
             </div>
           )}
-    </>
+    </div>
+    </PanelCloseContext>
   );
 
   // A set height, the window's on a wide screen: a bigger phone scrolls inside the tile instead of stretching the page.
   return (
-    <div data-view={devView ? "dev" : undefined} className={`relative flex w-full gap-4 lg:h-full ${bare ? "h-[var(--bare-height,100dvh)]" : showingFlow ? "h-dvh" : "h-[var(--frame-height)]"}`}>
+    <div data-view={devView ? "dev" : undefined} className={`relative flex w-full gap-4 ${rail ? "md:h-full" : "lg:h-full"} ${bare ? "h-[var(--bare-height,100dvh)]" : showingFlow ? "h-dvh" : "h-[var(--frame-height)]"}`}>
     <div
       // Clicking the tile around the phone lets go of what was picked, unless it was a button that was pressed. A click inside the prototype never reaches here.
       // On the canvas that is the canvas's own to decide: a click there may be the picking itself.
@@ -1110,7 +1181,7 @@ export function PrototypeFrame({
         // Writing: the tile around the phone lets go of the line being edited.
         else if (content?.selected) content.onSelect(null);
       }}
-      className={`relative flex min-w-0 flex-1 flex-col rounded-[var(--r-tile)] bg-tile lg:rounded-none lg:bg-transparent transition-[border-radius] duration-[var(--dur-standard)] ease-[var(--curve-standard)] max-sm:rounded-none ${bare || showingFlow ? "" : "max-sm:px-6 max-sm:pb-14 max-sm:pt-8"} ${fullscreen || (minimal && showingFlow && !noCanvas) ? (terminalShown ? "lg:rounded-l-none" : "lg:rounded-none") : ""}`}
+      className={`relative flex min-w-0 flex-1 flex-col rounded-[var(--r-tile)] bg-tile ${rail ? "md:rounded-none md:bg-transparent" : "lg:rounded-none lg:bg-transparent"} transition-[border-radius] duration-[var(--dur-standard)] ease-[var(--curve-standard)] max-sm:rounded-none ${bare || showingFlow ? "" : "max-sm:px-6 max-sm:pb-14 max-sm:pt-8"} ${fullscreen || (minimal && showingFlow && !noCanvas) ? (terminalShown ? "lg:rounded-l-none" : "lg:rounded-none") : ""}`}
     >
       {/* Before the bar, at the same level, so the bar's menus (version, share) open over it. */}
       {SHOW_COMPONENTS && showingFlow && !minimal && componentsSeen && !dev && !commenting && !bare ? (
@@ -1143,7 +1214,7 @@ export function PrototypeFrame({
       {/* Not on a share page for now. */}
       {url && addressed && !bare && !noCanvas && !minimal ? <CanvasIntro quiet={showingFlow || introQuiet} always={minimal && ALWAYS_ON_SHARE_LINKS} onOpen={() => { if (!(minimal && ALWAYS_ON_SHARE_LINKS)) markCanvasHintSeen(); onFlowOpen(true); }} /> : null}
       {/* The bar lies over the top of the canvas: only its controls take a press, so a screen or button under the gaps between them can still be used. */}
-      <div key={modeBar ? "mode" : "view"} inert={uiHidden && showingFlow} style={bare ? { display: "none" } : undefined} className={`${uiHidden && showingFlow ? "!opacity-0 " : ""}transition-opacity duration-[var(--dur-standard)] ease-[var(--curve-standard)] bar-in pointer-events-none relative z-[var(--z-raised)] grid *:pointer-events-auto min-h-16 items-center gap-3 max-sm:mb-2 max-sm:grid-cols-[auto_1fr_auto] sm:grid-cols-[1fr_auto_1fr] sm:px-8 sm:py-8`}>
+      <div key={modeBar ? "mode" : "view"} inert={uiHidden && showingFlow} style={bare ? { display: "none" } : undefined} className={`${uiHidden && showingFlow ? "!opacity-0 " : ""}transition-opacity duration-[var(--dur-standard)] ease-[var(--curve-standard)] bar-in pointer-events-none relative z-[var(--z-sticky)] grid *:pointer-events-auto min-h-16 items-center gap-3 max-sm:mb-2 max-sm:grid-cols-[auto_1fr_auto] sm:grid-cols-[1fr_auto_1fr] sm:px-8 sm:py-8`}>
         {modeBar ? (
           // Editing, dev or comment mode is the only thing going on: a way out, how clicks behave, and (editing) undo, redo and Save.
           <>
@@ -1591,31 +1662,68 @@ export function PrototypeFrame({
     </div>
 
     {/* Its own panel beside the prototype, as tall as it without making it taller; over the canvas, which it never narrows, and starting below the bar so its buttons stay clear. It stays mounted so it can open and close. */}
+    {(node => (railed && !showingFlow ? createPortal(node, railed) : node))(
     <div
+      ref={panelBox}
       inert={!panelOpen}
-      className={`hidden transition-[width,margin,visibility] duration-[var(--dur-standard)] ease-[var(--curve-standard)] ${showingFlow ? "" : "sm:block"} ${panelKind === "workflow" ? "overflow-hidden" : ""} ${
+      // The chosen width, and the 12px to the window's edge; no easing while it is being dragged, which the column follows.
+      style={ownWidth && panelOpen ? { width: `calc(${ownWidth}px + 0.75rem)`, ...(dragWidth !== null ? { transition: "none" } : {}) } : undefined}
+      className={`hidden transition-[width,margin,visibility] duration-[var(--dur-standard)] ease-[var(--curve-standard)] ${showingFlow ? "" : "sm:block"} ${panelKind === "workflow" && !onGround ? "overflow-hidden" : ""} ${
         showingFlow ? `absolute bottom-4 right-4 top-26 z-[var(--z-raised)] ${panelWidth}` : "relative shrink-0"
       } ${
-        // Hidden outright once it has gone, not only moved out of sight.
-        panelOpen ? (showingFlow ? "" : panelWidth) : showingFlow ? "invisible" : "invisible -ml-4 w-0"
+        // Hidden outright once it has gone, not only moved out of sight. On the ground there is no gap of the row to take back: the box's own 12px go with it.
+        panelOpen ? (showingFlow ? "" : onGround ? groundWidth : panelWidth) : showingFlow ? "invisible" : onGround ? "invisible w-0" : "invisible -ml-4 w-0"
       }`}
     >
       {/* It slides in a short way (24px) from the right and fades in as the space opens for it, at the same pace as the left column goes. The workflow's travels its whole width from the window's edge instead, clipped by the room it opens into, so its left edge stays on the prototype's as that room opens. */}
       <div
-        className={`absolute inset-y-0 right-0 ${panelWidth} overflow-y-auto rounded-[var(--r-tile)] ${showingFlow ? "border border-border bg-surface-elevated shadow-floating" : `bg-tile ${fullscreen ? "lg:rounded-none" : ""}`} transition-[translate,opacity] duration-[var(--dur-standard)] ease-[var(--curve-standard)] [scrollbar-width:thin] ${
+        style={ownWidth ? { width: ownWidth } : undefined}
+        className={`absolute inset-y-0 ${onGround ? "right-3" : "right-0"} ${panelWidth} overflow-y-auto rounded-[var(--r-tile)] ${showingFlow ? "border border-border bg-surface-elevated shadow-floating" : railed ? "rounded-[var(--r-group)] border border-[var(--shell-border)] bg-[var(--shell-body)]" : `bg-tile ${fullscreen ? "lg:rounded-none" : ""}`} transition-[translate,opacity] duration-[var(--dur-standard)] ease-[var(--curve-standard)] [scrollbar-width:thin] ${
           // With reduced motion it only fades: the travel is left out.
-          panelOpen ? "" : panelKind === "workflow" ? "translate-x-full motion-reduce:translate-x-0 motion-reduce:opacity-0" : "translate-x-6 opacity-0 motion-reduce:translate-x-0"
+          panelOpen ? "" : onGround ? "translate-x-[calc(100%+0.75rem)] motion-reduce:translate-x-0 motion-reduce:opacity-0" : panelKind === "workflow" ? "translate-x-full motion-reduce:translate-x-0 motion-reduce:opacity-0" : "translate-x-6 opacity-0 motion-reduce:translate-x-0"
         }`}
       >
         {/* On the canvas the panel is in its properties card (`sidePanel`); this one is never shown there, so it isn't drawn a second time. */}
         {showingFlow ? null : panelBody}
       </div>
+      {resizable && panelOpen ? (
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Resize the panel"
+          aria-valuenow={ownWidth ?? undefined}
+          tabIndex={0}
+          data-dragging={dragWidth !== null || undefined}
+          onPointerDown={(event) => {
+            const width = panelBox.current ? panelBox.current.offsetWidth - 12 : PANEL_MIN;
+            dragFrom.current = { x: event.clientX, width };
+            event.currentTarget.setPointerCapture(event.pointerId);
+            setDragWidth(width);
+          }}
+          onPointerMove={(event) => dragWidth !== null && setDragWidth(clampWidth(dragFrom.current.width - (event.clientX - dragFrom.current.x)))}
+          onPointerUp={() => {
+            if (dragWidth !== null) keepWidth(dragWidth);
+            setDragWidth(null);
+          }}
+          onPointerCancel={() => setDragWidth(null)}
+          onKeyDown={(event) => {
+            const by = event.key === "ArrowLeft" ? 16 : event.key === "ArrowRight" ? -16 : 0;
+            if (!by) return;
+            event.preventDefault();
+            keepWidth(clampWidth((panelBox.current ? panelBox.current.offsetWidth - 12 : PANEL_MIN) + by));
+          }}
+          className="group/handle absolute inset-y-0 -left-1.5 z-[var(--z-raised)] flex w-3 cursor-ew-resize touch-none items-center justify-center outline-none"
+        >
+          <span className="h-12 w-1 rounded-[var(--r-full)] bg-foreground-muted opacity-0 transition-opacity duration-[var(--dur-standard)] ease-[var(--curve-standard)] group-hover/handle:opacity-100 group-focus-visible/handle:opacity-100 group-data-[dragging]/handle:opacity-100" />
+        </div>
+      ) : null}
     </div>
+    )}
 
 
-    {/* Claude Code in the prototype's folder: a column of its own on the right, for the canvas and the prototype alike, with a grip to resize it. Not when only the prototype is on screen. */}
+    {/* Claude Code in the prototype's folder: on the canvas, a chat window over the bottom right corner (the prototype's own page has it in the panel on the right). */}
     {pushOpen && terminalSlug ? <PushDialog slug={terminalSlug} onClose={() => setPushOpen(false)} /> : null}
-    {terminalSlug && terminal.available ? <TerminalDock slug={terminalSlug} open={terminalShown} onStop={terminal.stop} square={fullscreen} select={canSelect ? { picking: selecting, onPicking: setSelecting, chip: selected?.chip ?? null, onClear: () => setSelected(null), onWorking: (on) => (setClaudeWorking(on), on || setClaudeEditing(null)), onEditing: setClaudeEditing } : null} /> : null}
+    {terminalSlug && terminal.available && showingFlow ? <TerminalWindow slug={terminalSlug} open={terminalShown} onClose={terminal.close} select={terminalSelect} /> : null}
 
     {/* On a phone the list is a sheet over the prototype. */}
     <MotionSheet open={narrow && listOpen} onClose={() => setListOpen(false)} label="Comments">

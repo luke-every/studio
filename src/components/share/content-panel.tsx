@@ -139,7 +139,7 @@ export function ContentPanel({
     <div className="flex flex-col gap-6">
       {people && updatedAt ? (
         <PageHeading
-          className="mx-auto w-full max-w-3xl"
+          className="mx-auto w-full max-w-[var(--doc-max-width)]"
           name={title}
           versionLabel={versionLabel}
           people={people}
@@ -153,19 +153,19 @@ export function ContentPanel({
         </div>
       )}
       {asked?.message && doc && copy.status === "ready" ? (
-        <p className="mx-auto w-full max-w-3xl whitespace-pre-line text-14 text-foreground-muted">{asked.message}</p>
+        <p className="mx-auto w-full max-w-[var(--doc-max-width)] whitespace-pre-line text-14 text-foreground-muted">{asked.message}</p>
       ) : null}
 
-      {intro ? <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">{intro}</div> : null}
+      {intro ? <div className="mx-auto flex w-full max-w-[var(--doc-max-width)] flex-col gap-6">{intro}</div> : null}
 
       {/* Writing is in the design, with this panel showing what a line was; the document is the same words all at once, in a wider panel. */}
       {onView && readOnly && copy.status !== "none" ? (
-        <div className="mx-auto flex w-full max-w-3xl items-center justify-start gap-2">
+        <div className="mx-auto flex w-full max-w-[var(--doc-max-width)] items-center justify-start gap-2">
           <Button onClick={() => onView(doc ? "lines" : "doc")}>{doc ? "Hide copy doc" : "See copy doc"}</Button>
         </div>
       ) : null}
       {onView && !readOnly && copy.status !== "none" ? (
-        <div className="mx-auto w-full max-w-3xl flex items-center justify-start gap-2">
+        <div className="mx-auto w-full max-w-[var(--doc-max-width)] flex items-center justify-start gap-2">
           <Button onClick={() => onView(doc ? "lines" : "doc")}>{doc ? "Close doc" : "Open doc"}</Button>
           {doc && onShareDoc ? <Button onClick={onShareDoc}>Share doc</Button> : null}
         </div>
@@ -217,13 +217,13 @@ export function ContentPanel({
             // A table that is wider than the panel scrolls with it.
             <div className={copy.refreshing ? "pulse-soft" : undefined}>
               <div className="[container-type:inline-size]">
-                <div className="box-content pr-8 group-data-[shut]/doc:pr-0" style={{ minWidth: `${40 + 10 * columns.length}rem` }}>
+                <div className="mx-auto box-content pr-8 group-data-[shut]/doc:pr-0" style={{ width: `calc(var(--doc-max-width) + ${10 * columns.length}rem)`, minWidth: `calc(var(--doc-max-width) + ${10 * columns.length}rem)` }}>
                   <CopyDoc key={language} readOnly={readOnly} columns={columns} onSection={onSection} comments={docComments ?? null} sectionLink={sectionLink} language={languages.length && language !== "en" ? languageName(language) : null} sections={copy.sections} lines={lines} by={by} focus={readOnly ? null : (selected?.line ?? null)} onFocusLine={onFocusLine ?? (() => undefined)} onText={onText ?? (() => undefined)} onLive={onLive ?? (() => undefined)} />
                 </div>
               </div>
             </div>
           ) : (
-            <CopyDoc key={language} readOnly={readOnly} columns={columns} onSection={onSection} comments={docComments ?? null} sectionLink={sectionLink} language={languages.length && language !== "en" ? languageName(language) : null} sections={copy.sections} lines={lines} by={by} focus={readOnly ? null : (selected?.line ?? null)} onFocusLine={onFocusLine ?? (() => undefined)} onText={onText ?? (() => undefined)} onLive={onLive ?? (() => undefined)} />
+            <div className="mx-auto w-full max-w-[var(--doc-max-width)]"><CopyDoc key={language} readOnly={readOnly} columns={columns} onSection={onSection} comments={docComments ?? null} sectionLink={sectionLink} language={languages.length && language !== "en" ? languageName(language) : null} sections={copy.sections} lines={lines} by={by} focus={readOnly ? null : (selected?.line ?? null)} onFocusLine={onFocusLine ?? (() => undefined)} onText={onText ?? (() => undefined)} onLive={onLive ?? (() => undefined)} /></div>
           )
         ) : (
           <div aria-busy className="flex flex-col gap-2" role="status" aria-label="Loading the words">

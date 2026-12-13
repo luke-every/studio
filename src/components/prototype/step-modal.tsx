@@ -11,12 +11,13 @@ import { fieldClass } from "@/components/ui/dialog-form";
 import { Stamp } from "@/components/ui/stamp";
 import type { CopyRequestView } from "@/lib/copy-requests";
 import { languageName } from "@/lib/languages";
-import { deleteCopyRequest, deleteReview, deleteStep, editCopyRequest, editReview, renameStep, setCopyClosed, setReviewClosed, setStepClosed } from "@/lib/registry/actions";
+import { editCopyRequest, editReview, renameStep } from "@/lib/registry/actions";
 import type { ProcessStep } from "@/lib/process";
 import { dueLabel, pastDue, type Review } from "@/lib/reviews";
 
 import { RequestLinkButton } from "./request-link-button";
 import { ReviewState } from "./review-state";
+import { stepColour, TimelineRail } from "./step-timeline";
 
 /** The one step a modal is about: a review, a copy request, or a step named by hand. */
 export type StepTarget = { kind: "review"; review: Review } | { kind: "copy"; request: CopyRequestView } | { kind: "step"; step: ProcessStep };
@@ -28,9 +29,8 @@ type Event = { at: string; lead: string; detail?: string; done?: boolean };
  * A single step of a prototype's process, on its own: where it stands, who it is with, what happened and when, and the ways to change it: edit what was
  * said, put it away or take it back, or take it out. Taking it out can't be undone, so it asks once more.
  */
-export function StepModal({ slug, target, onClose, onChanged, onReadWords, onUpdate }: { slug: string; target: StepTarget; onClose: () => void; onChanged: () => void; onReadWords?: () => void; /** A handoff: goes through what changed since it was made. */ onUpdate?: () => void }) {
-  const [editing, setEditing] = useState(false);
-  const [confirming, setConfirming] = useState(false);
+export function StepModal({ slug, target, onClose, onChanged, onReadWords, onUpdate, startEditing = false }: { slug: string; target: StepTarget; /** Opens on the form to change what was said (from the step's menu). */ startEditing?: boolean; onClose: () => void; onChanged: () => void; onReadWords?: () => void; /** A handoff: goes through what changed since it was made. */ onUpdate?: () => void }) {
+  const [editing, setEditing] = useState(startEditing);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -56,9 +56,6 @@ export function StepModal({ slug, target, onClose, onChanged, onReadWords, onUpd
       () => (target.kind === "review" ? editReview(slug, target.review.id, { message: text, due: due || undefined }) : target.kind === "copy" ? editCopyRequest(slug, target.request.id, text) : renameStep(slug, target.step.id, text)),
       () => setEditing(false),
     );
-  const toggleClosed = () =>
-    run(() => (target.kind === "review" ? setReviewClosed(slug, target.review.id, !details.closed) : target.kind === "copy" ? setCopyClosed(slug, target.request.id, !details.closed) : setStepClosed(slug, target.step.id, !details.closed)));
-  const remove = () => run(() => (target.kind === "review" ? deleteReview(slug, target.review.id) : target.kind === "copy" ? deleteCopyRequest(slug, target.request.id) : deleteStep(slug, target.step.id)), onClose);
 
   return (
     <MotionModal open onClose={onClose} label={details.title} className="max-w-xl">
@@ -137,10 +134,10 @@ export function StepModal({ slug, target, onClose, onChanged, onReadWords, onUpd
         ) : null}
 
         <Section title="Timeline">
-          <ol className="relative flex flex-col gap-4 before:absolute before:bottom-2 before:left-[0.1875rem] before:top-2 before:w-px before:bg-border">
+          <ol className="flex flex-col">
             {details.events.map((event, index) => (
-              <li key={`${event.lead}:${index}`} className="relative flex gap-3">
-                <span aria-hidden className={`relative mt-1.5 size-2 shrink-0 rounded-full ${event.done ? "bg-border-strong" : "border-2 border-[var(--content)] bg-surface-elevated"}`} />
+              <li key={`${event.lead}:${index}`} className="group/step flex gap-3 pb-4 last:pb-0">
+                <TimelineRail colour={stepColour(target.kind)} hollow={!event.done} centre="0.625rem" />
                 <span className="flex min-w-0 flex-col">
                   <span className="flex items-baseline gap-2">
                     <span className={`text-14 font-medium ${event.done ? "text-foreground" : "text-foreground-muted"}`}>{event.lead}</span>
@@ -160,22 +157,8 @@ export function StepModal({ slug, target, onClose, onChanged, onReadWords, onUpd
         ) : null}
       </div>
 
-      <footer className="flex items-center justify-between gap-3 border-t border-border px-6 py-4">
-        {confirming ? (
-          <div className="flex items-center gap-2">
-            <Button variant="destructive" loading={busy} onClick={() => void remove()}>
-              {target.kind === "step" ? "Delete step" : "Delete for good"}
-            </Button>
-            <Button onClick={() => setConfirming(false)}>Keep</Button>
-          </div>
-        ) : (
-          <Button onClick={() => setConfirming(true)}>Delete</Button>
-        )}
-        <div className="flex items-center gap-2">
-          {!editing ? <Button onClick={() => setEditing(true)}>Edit</Button> : null}
-          <Button loading={busy && !editing && !confirming} onClick={() => void toggleClosed()}>
-            {details.closed ? "Reopen" : target.kind === "step" ? "Mark done" : "Close"}
-          </Button>
+      {(target.kind === "step" && target.step.kind === "handoff" && onUpdate) || (target.kind === "copy" && target.request.waiting && onReadWords) ? (
+        <footer className="flex items-center justify-end gap-2 border-t border-border px-6 py-4">
           {target.kind === "step" && target.step.kind === "handoff" && onUpdate ? (
             <Button variant="primary" onClick={onUpdate}>
               Update changes
@@ -186,8 +169,8 @@ export function StepModal({ slug, target, onClose, onChanged, onReadWords, onUpd
               Review {target.request.waiting} {target.request.waiting === 1 ? "line" : "lines"}
             </Button>
           ) : null}
-        </div>
-      </footer>
+        </footer>
+      ) : null}
     </MotionModal>
   );
 }

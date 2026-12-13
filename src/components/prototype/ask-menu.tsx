@@ -4,17 +4,20 @@ import { createContext, useCallback, useContext, useEffect, useState, type React
 import dynamic from "next/dynamic";
 import { createPortal } from "react-dom";
 
-import { CheckIcon, GlobeIcon, ImportIcon, PencilIcon, PlusIcon, ReviewIcon, UndoIcon } from "@/components/shell/nav-icons";
+import { CodeIcon, DocumentIcon, EllipsisIcon, EyeIcon, GlobeIcon, ImportIcon, PlusIcon, ReviewIcon } from "@/components/shell/nav-icons";
+import { MotionPopover } from "@/components/motion";
+import { menuItem } from "@/components/ui/menu-item";
 import { PrepareModal } from "@/components/prototype/prepare-modal";
 import { UnreadBadge } from "@/components/shell/notifications-menu";
 import { UserAvatar } from "@/components/shell/user-avatar";
-import { Button, IconButton } from "@/components/ui/button";
+import { Button, controlOn, IconButton } from "@/components/ui/button";
+import { PanelClose } from "./panel-close";
 import { Chip, type Tone } from "@/components/ui/chip";
 import { DialogForm } from "@/components/ui/dialog-form";
 import { Stamp } from "@/components/ui/stamp";
 import { languageName } from "@/lib/languages";
 import type { ProcessStep } from "@/lib/process";
-import { addStep, listSteps, setStepClosed, updateHandoffStep } from "@/lib/registry/actions";
+import { addStep, deleteCopyRequest, deleteReview, deleteStep, listSteps, setCopyClosed, setReviewClosed, setStepClosed, updateHandoffStep } from "@/lib/registry/actions";
 import { useUser } from "@/lib/use-user";
 import type { Prototype } from "@/lib/registry/types";
 import { dueLabel, pastDue } from "@/lib/reviews";
@@ -23,8 +26,11 @@ import { CopyReviewModal } from "./copy-review-modal";
 import { RequestReviewDialog } from "./request-review-dialog";
 import { keep, kept } from "@/lib/kept";
 import { StepModal, type StepTarget } from "./step-modal";
+import { useCopyLink } from "./request-link-button";
+import { stepColour, TimelineRail } from "./step-timeline";
 
 type RequestKind = "review" | "copy";
+type StepKind = "review" | "copy" | "step";
 const PushDialog = dynamic(() => import("./push-dialog").then((m) => m.PushDialog), { ssr: false });
 import { useReviews } from "./review-list";
 import { SendCopyDialog } from "./send-copy-dialog";
@@ -36,15 +42,13 @@ import { useReviewChoices } from "./use-review-choices";
 /** The steps read last, by prototype: shown at once when the menu is opened again, then brought up to date. */
 const lastSteps = new Map<string, ProcessStep[]>();
 
-const rowClass = "flex w-full items-center gap-2.5 rounded-[var(--r-control)] px-2.5 py-1.5 text-left text-14 text-foreground hover:bg-menu-hover";
-
-/** The kinds of step that can be added, and what each starts. */
+/** The kinds of step that can be added, and what each starts. The icon's colour says which kind of work it belongs to: copy (amber, as Content mode is), review (blue, as Design is), dev (green, as Dev is). */
 const ADD = [
-  { id: "copy", label: "Copy", icon: PencilIcon },
-  { id: "translations", label: "Translations", icon: GlobeIcon },
-  { id: "review", label: "Review", icon: ReviewIcon },
-  { id: "storyblok", label: "Storyblok", icon: ImportIcon },
-  { id: "handoff", label: "Handoff to dev", icon: CheckIcon },
+  { id: "copy", label: "Copy", icon: DocumentIcon, tone: "text-[var(--content)]" },
+  { id: "translations", label: "Translations", icon: GlobeIcon, tone: "text-[var(--content)]" },
+  { id: "review", label: "Review", icon: EyeIcon, tone: "text-[var(--selection)]" },
+  { id: "storyblok", label: "Storyblok", icon: ImportIcon, tone: "text-[var(--content)]" },
+  { id: "handoff", label: "Handoff to dev", icon: CodeIcon, tone: "text-[var(--dev)]" },
 ] as const;
 
 type Review = NonNullable<ReturnType<typeof useReviews>["reviews"]>[number];
@@ -59,6 +63,13 @@ type Flow = {
   trail: TrailItem[] | null;
   arrived: (id: string) => boolean;
   see: (kind: "review" | "copy" | "step", id: string) => void;
+  /** What a step's menu does: change what was said, put it away or take it back, copy a person's link, take it out (after asking). */
+  manage: {
+    edit: (kind: StepKind, id: string) => void;
+    setClosed: (kind: StepKind, id: string, closed: boolean) => Promise<void>;
+    copyLink: (kind: "review" | "copy", id: string, name: string) => Promise<boolean>;
+    remove: (kind: StepKind, id: string, title: string) => void;
+  };
   pick: (id: (typeof ADD)[number]["id"]) => void;
   adding: boolean;
   setAdding: (adding: boolean) => void;
@@ -82,7 +93,9 @@ export function WorkflowProvider({ prototype, version, open, children }: { proto
   const { name: me } = useUser();
   const [dialog, setDialog] = useState<RequestKind | null>(null);
   // The one step a tap on the trail opened, by what it is and its id.
-  const [focused, setFocused] = useState<{ kind: "review" | "copy" | "step"; id: string } | null>(null);
+  const [focused, setFocused] = useState<{ kind: StepKind; id: string; editing?: boolean } | null>(null);
+  // A step asked to be taken out, awaiting the answer.
+  const [deleting, setDeleting] = useState<{ kind: StepKind; id: string; title: string } | null>(null);
   // A copy request with words handed in opens on those words, to read.
   const [reading, setReading] = useState<{ version: string; languages: string[] } | null>(null);
   const [storyblok, setStoryblok] = useState(false);
@@ -151,6 +164,19 @@ export function WorkflowProvider({ prototype, version, open, children }: { proto
     setAdding(false);
     await loadSteps();
   };
+  const copyLink = useCopyLink(prototype.slug);
+  const reloadAll = () => Promise.all([reloadReviews(), reloadCopies(), loadSteps()]);
+  const manage: Flow["manage"] = {
+    edit: (kind, id) => setFocused({ kind, id, editing: true }),
+    setClosed: async (kind, id, closed) => {
+      setProblem(null);
+      const result = await (kind === "review" ? setReviewClosed(prototype.slug, id, closed) : kind === "copy" ? setCopyClosed(prototype.slug, id, closed) : setStepClosed(prototype.slug, id, closed));
+      if (!result.ok) setProblem(result.error);
+      await reloadAll();
+    },
+    copyLink,
+    remove: (kind, id, title) => setDeleting({ kind, id, title }),
+  };
   const pick = (id: (typeof ADD)[number]["id"]) => {
     // It works on the files here, so nothing has to be pushed first.
     if (id === "handoff") return setPreparing(true);
@@ -191,7 +217,7 @@ export function WorkflowProvider({ prototype, version, open, children }: { proto
   }, [keys]);
   const arrived = (id: string) => !!known && !known.has(id);
 
-  const value: Flow = { prototype, live: version === "", needsYou, trail, arrived, see, pick, adding, setAdding, problem, loadSteps };
+  const value: Flow = { prototype, live: version === "", needsYou, trail, arrived, see, manage, pick, adding, setAdding, problem, loadSteps };
   return (
     <Flow.Provider value={value}>
       {children}
@@ -222,7 +248,25 @@ export function WorkflowProvider({ prototype, version, open, children }: { proto
       ) : null}
       {storyblok ? createPortal(<StoryblokDialog slug={prototype.slug} onClose={() => setStoryblok(false)} />, document.body) : null}
       {reading ? createPortal(<CopyReviewModal slug={prototype.slug} version={reading.version} languages={reading.languages} onClose={() => setReading(null)} />, document.body) : null}
-      {focusedTarget ? createPortal(<StepModal key={`${focusedTarget.kind}:${focused?.id}`} slug={prototype.slug} target={focusedTarget} onClose={() => setFocused(null)} onChanged={() => void Promise.all([reloadReviews(), reloadCopies(), loadSteps()])} onUpdate={focusedTarget.kind === "step" && focusedTarget.step.kind === "handoff" ? () => (setFocused(null), setUpdating(focusedTarget.step.id)) : undefined} onReadWords={focusedTarget.kind === "copy" ? () => (setFocused(null), setReading({ version: focusedTarget.request.version, languages: focusedTarget.request.languages ?? [] })) : undefined} />, document.body) : null}
+      {deleting
+        ? createPortal(
+            <DialogForm
+              title={`Delete ${deleting.title.toLowerCase()}?`}
+              description="It is taken out of the workflow for good, with what came back from it."
+              submitLabel="Delete"
+              busyLabel="Deleting"
+              destructive
+              onSubmit={async () => {
+                const result = await (deleting.kind === "review" ? deleteReview(prototype.slug, deleting.id) : deleting.kind === "copy" ? deleteCopyRequest(prototype.slug, deleting.id) : deleteStep(prototype.slug, deleting.id));
+                if (!result.ok) return result.error;
+                await reloadAll();
+              }}
+              onClose={() => setDeleting(null)}
+            />,
+            document.body,
+          )
+        : null}
+      {focusedTarget ? createPortal(<StepModal key={`${focusedTarget.kind}:${focused?.id}`} slug={prototype.slug} target={focusedTarget} startEditing={focused?.editing} onClose={() => setFocused(null)} onChanged={() => void Promise.all([reloadReviews(), reloadCopies(), loadSteps()])} onUpdate={focusedTarget.kind === "step" && focusedTarget.step.kind === "handoff" ? () => (setFocused(null), setUpdating(focusedTarget.step.id)) : undefined} onReadWords={focusedTarget.kind === "copy" ? () => (setFocused(null), setReading({ version: focusedTarget.request.version, languages: focusedTarget.request.languages ?? [] })) : undefined} />, document.body) : null}
     </Flow.Provider>
   );
 }
@@ -232,7 +276,7 @@ export function WorkflowButton({ open, onToggle }: { open: boolean; onToggle: ()
   const { needsYou } = useFlow();
   return (
     <span className="relative inline-flex">
-      <IconButton label="Workflow" aria-haspopup="dialog" aria-expanded={open} onClick={onToggle}>
+      <IconButton label="Workflow" aria-haspopup="dialog" aria-expanded={open} className={open ? controlOn : undefined} onClick={onToggle}>
         <ReviewIcon />
       </IconButton>
       <UnreadBadge count={needsYou} className="pointer-events-none absolute -right-1 -top-1" />
@@ -242,34 +286,35 @@ export function WorkflowButton({ open, onToggle }: { open: boolean; onToggle: ()
 
 /** What the frame's side panel holds for the workflow: the trail, and the way to add to it. */
 export function WorkflowPanel() {
-  const { prototype, live, trail, arrived, see, pick, adding, setAdding, problem, loadSteps } = useFlow();
+  const { trail, arrived, see, pick, adding, setAdding, problem } = useFlow();
   return (
-    <div className="flex min-h-full flex-col gap-4 p-4 sm:p-6 sm:pt-8">
-      <p className="text-16 font-medium text-foreground">Workflow</p>
-        <div className="-mx-2.5 flex flex-col">
+    <div className="flex min-h-full flex-col gap-4 p-4 sm:px-8 sm:pb-6 sm:pt-10">
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-16 font-medium text-foreground">Workflow</p>
+        <PanelClose />
+      </div>
+        <div className="flex flex-col">
           {trail === null ? (
-            <p className="px-2.5 py-1.5 text-12 text-foreground-muted">Loading</p>
+            <p className="py-1.5 text-12 text-foreground-muted">Loading</p>
           ) : (
-            <ol className="relative flex flex-col before:absolute before:bottom-4 before:left-[1.125rem] before:top-4 before:w-px before:bg-border">
+            <ol className="flex flex-col">
               {trail.map((item) => {
                 const key = item.kind === "step" ? item.step.id : item.kind === "review" ? item.review.id : item.request.id;
                 if (item.kind === "step") {
                   const done = !!item.step.closedAt;
                   return (
-                    <li key={`step:${key}`} className={`flex items-start gap-1 pr-1 ${arrived(`step:${key}`) ? "trail-in" : ""}`}>
-                      <button type="button" aria-haspopup="dialog" onClick={() => see("step", key)} className="flex min-w-0 flex-1 gap-2.5 rounded-[var(--r-control)] px-2.5 py-2 text-left hover:bg-menu-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]">
-                        <Dot done={done} />
-                        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                          <span className="truncate text-14 font-medium text-foreground">{item.step.name}</span>
-                          <span className="text-12 text-foreground-subtle">
-                            {item.step.by} · <Stamp iso={item.step.at} relative />
-                            {done ? " · Done" : ""}
-                          </span>
-                        </div>
-                      </button>
-                      <IconButton variant="ghost" size="sm" label={done ? "Reopen" : "Mark done"} tooltipAlign="end" className="mt-1.5" onClick={async () => (await setStepClosed(prototype.slug, item.step.id, !done), void loadSteps())}>
-                        {done ? <UndoIcon className="size-3.5" /> : <CheckIcon className="size-3.5" />}
-                      </IconButton>
+                    <li key={`step:${key}`} className={`group/step flex gap-3 pb-3 last:pb-0 ${arrived(`step:${key}`) ? "trail-in" : ""}`}>
+                      <TimelineRail colour={stepColour("step")} hollow={done} centre="1.375rem" />
+                      <StepCard
+                        onOpen={() => see("step", key)}
+                        title={item.step.name}
+                        chip={done ? <Chip tone="match">Done</Chip> : null}
+                        menu={<StepMenu kind="step" id={key} title={item.step.name} closed={done} closeLabel="Mark done" people={[]} />}
+                      >
+                        <span className="text-12 text-foreground-subtle">
+                          {item.step.by} · <Stamp iso={item.step.at} relative />
+                        </span>
+                      </StepCard>
                     </li>
                   );
                 }
@@ -282,8 +327,6 @@ export function WorkflowPanel() {
                 const due = item.kind === "review" ? item.review.due : undefined;
                 const overdue = !!due && pastDue(due, item.kind === "review" ? item.review.dueBy : undefined) && done < people.length;
                 const closed = item.kind === "review" ? !!item.review.closedAt : !!item.request.closedAt;
-                // The same test as the count on the icon.
-                const attention = !closed && (item.kind === "copy" ? !!item.request.waiting : item.review.reviewers.some((one) => one.doneAt));
                 // One word for where the step is: the furthest-behind person decides it, and a closed one says so.
                 const opened = people.some((person) => person.state.openedAt || person.state.doneAt);
                 // Each state has a colour of its own: grey sent, blue opened, amber for you to take, green in, red late, and closed is an outline.
@@ -298,57 +341,53 @@ export function WorkflowPanel() {
                         : opened
                           ? { label: "Opened", tone: "existing" }
                           : { label: "Sent", tone: "quiet" };
+                const title = item.kind === "review" ? "Review" : item.request.languages?.length ? "Translations" : "Copy";
                 return (
-                  <li key={`${item.kind}:${key}`} className={arrived(`${item.kind}:${key}`) ? "trail-in" : undefined}>
+                  <li key={`${item.kind}:${key}`} className={`group/step flex gap-3 pb-3 last:pb-0 ${arrived(`${item.kind}:${key}`) ? "trail-in" : ""}`}>
+                    <TimelineRail colour={stepColour(item.kind)} hollow={closed} centre="1.375rem" />
                     {/* The step first, then who is in it and where each has got to, then the quiet line: who asked, when, and which version. */}
-                    <button
-                      type="button"
-                     
-                      aria-haspopup="dialog"
-                      onClick={() => see(item.kind, key)}
-                      className="flex w-full gap-2.5 rounded-[var(--r-control)] px-2.5 py-2 text-left hover:bg-menu-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+                    <StepCard
+                      onOpen={() => see(item.kind, key)}
+                      title={title}
+                      chip={<Chip tone={status.tone} hollow={status.hollow}>{status.label}</Chip>}
+                      menu={<StepMenu kind={item.kind} id={key} title={title} closed={closed} closeLabel="Close" people={people.map((person) => person.name)} />}
                     >
-                      <Dot done={closed} attention={attention} />
-                      <span className="flex min-w-0 flex-1 flex-col gap-1.5">
-                        <span className="flex items-baseline justify-between gap-3">
-                          <span className="text-14 font-medium text-foreground">{item.kind === "review" ? "Review" : item.request.languages?.length ? "Translations" : "Copy"}</span>
-                          <Chip tone={status.tone} hollow={status.hollow}>{status.label}</Chip>
-                        </span>
-                        <span className="flex flex-col gap-1">
-                          {people.map((person) => (
-                            <span key={person.name} className="flex items-center justify-between gap-3">
-                              <span className="flex min-w-0 items-center gap-2 text-14 text-foreground">
-                                <UserAvatar name={person.name} className="size-6" />
-                                <span className="truncate">{person.name}</span>
-                              </span>
-                              {people.length > 1 ? <ReviewState person={person.state} /> : null}
+                      <span className="flex flex-col gap-1">
+                        {people.map((person) => (
+                          <span key={person.name} className="flex items-center justify-between gap-3">
+                            <span className="flex min-w-0 items-center gap-2 text-14 text-foreground">
+                              <UserAvatar name={person.name} className="size-6" />
+                              <span className="truncate">{person.name}</span>
                             </span>
-                          ))}
-                        </span>
-                        <span className="text-12 text-foreground-subtle">
-                          {item.kind === "review" ? item.review.by : item.request.by} · <Stamp iso={item.at} relative /> · {at}{item.kind === "copy" && item.request.languages?.length ? ` · ${item.request.languages.map(languageName).join(", ")}` : ""}{due ? ` · ${dueLabel(due, item.kind === "review" ? item.review.dueBy : undefined)}` : ""}
-                        </span>
+                            {people.length > 1 ? <ReviewState person={person.state} /> : null}
+                          </span>
+                        ))}
                       </span>
-                    </button>
+                      <span className="text-12 text-foreground-subtle">
+                        {item.kind === "review" ? item.review.by : item.request.by} · <Stamp iso={item.at} relative /> · {at}{item.kind === "copy" && item.request.languages?.length ? ` · ${item.request.languages.map(languageName).join(", ")}` : ""}{due ? ` · ${dueLabel(due, item.kind === "review" ? item.review.dueBy : undefined)}` : ""}
+                      </span>
+                    </StepCard>
                   </li>
                 );
               })}
             </ol>
           )}
-          {problem ? <p role="alert" className="px-2.5 py-1.5 text-12 text-destructive">{problem}</p> : null}
+          {problem ? <p role="alert" className="py-1.5 text-12 text-destructive">{problem}</p> : null}
           {adding ? (
-            <div role="separator" className="my-1 h-px bg-border" />
-          ) : null}
-          {adding ? (
-            ADD.map((option) => (
-              <button key={option.id} type="button" onClick={() => pick(option.id)} className={rowClass}>
-                <option.icon />
-                {option.label}
-              </button>
-            ))
+            // Under the cards, in line with them.
+            <div className="ml-5 mt-3 flex flex-col gap-2">
+              {ADD.map((option) => (
+                <Button key={option.id} className="w-full !justify-start" icon={<span className={option.tone}><option.icon /></span>} onClick={() => pick(option.id)}>
+                  {option.label}
+                </Button>
+              ))}
+              <Button className="w-full" onClick={() => setAdding(false)}>
+                Cancel
+              </Button>
+            </div>
           ) : (
-            // The negative margin of the list is taken back, so the button runs the width of the title above it.
-            <Button icon={<PlusIcon />} className="mx-2.5 mt-2" onClick={() => setAdding(true)}>
+            // In line with the cards.
+            <Button icon={<PlusIcon />} className="ml-5 mt-3 w-fit" onClick={() => setAdding(true)}>
               Add step
             </Button>
           )}
@@ -357,7 +396,78 @@ export function WorkflowPanel() {
   );
 }
 
-/** A step's mark on the trail: filled when it is finished, a ring while it is open, and the red of the count on the icon when something in it is waiting for you. */
-function Dot({ done, attention = false }: { done: boolean; attention?: boolean }) {
-  return <span aria-hidden className={`mt-1.5 size-2 shrink-0 rounded-full ${attention ? "bg-destructive" : done ? "bg-border-strong" : "border-2 border-[var(--content)]"}`} />;
+/** One step in the trail: a card of its own, which opens its timeline when tapped. Nothing on it acts but the menu at the far right of its heading. */
+function StepCard({ onOpen, title, chip, menu, children }: { onOpen: () => void; title: string; chip: ReactNode; menu: ReactNode; children: ReactNode }) {
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      aria-haspopup="dialog"
+      onClick={onOpen}
+      onKeyDown={(event) => {
+        if (event.target !== event.currentTarget || (event.key !== "Enter" && event.key !== " ")) return;
+        event.preventDefault();
+        onOpen();
+      }}
+      className="flex min-w-0 flex-1 cursor-pointer flex-col gap-3 rounded-[var(--r-lg)] border border-border bg-surface p-3 text-left transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] hover:bg-[var(--control-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+    >
+      <span className="flex items-center justify-between gap-3">
+        <span className="min-w-0 truncate text-14 font-medium text-foreground">{title}</span>
+        <span className="-my-1.5 -mr-1 flex shrink-0 items-center gap-1">
+          {chip}
+          {menu}
+        </span>
+      </span>
+      {children}
+    </div>
+  );
 }
+
+/** What can be done to a step: see its timeline, change what was said, copy a person's link, put it away or take it back, take it out. */
+function StepMenu({ kind, id, title, closed, closeLabel, people }: { kind: StepKind; id: string; title: string; closed: boolean; closeLabel: string; people: string[] }) {
+  const { see, manage } = useFlow();
+  const [open, setOpen] = useState(false);
+  const then = (work: () => void) => () => {
+    setOpen(false);
+    work();
+  };
+  return (
+    // The card behind it opens on a press, so a press here stays here.
+    <span onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>
+      <MotionPopover
+        open={open}
+        onClose={() => setOpen(false)}
+        className="w-56"
+        trigger={
+          <IconButton variant="ghost" size="sm" label="Options" tooltipAlign="end" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((now) => !now)}>
+            <EllipsisIcon className="size-3.5" />
+          </IconButton>
+        }
+      >
+        <div role="menu" className="flex flex-col">
+          <button type="button" role="menuitem" className={`${menuItem} text-foreground`} onClick={then(() => see(kind, id))}>
+            See timeline
+          </button>
+          <button type="button" role="menuitem" className={`${menuItem} text-foreground`} onClick={then(() => manage.edit(kind, id))}>
+            {kind === "step" ? "Rename" : "Edit"}
+          </button>
+          {kind !== "step"
+            ? people.map((name) => (
+                <button key={name} type="button" role="menuitem" className={`${menuItem} text-foreground`} onClick={then(() => void manage.copyLink(kind, id, name))}>
+                  <span className="truncate">{people.length > 1 ? `Copy ${name}'s link` : "Copy link"}</span>
+                </button>
+              ))
+            : null}
+          <button type="button" role="menuitem" className={`${menuItem} text-foreground`} onClick={then(() => void manage.setClosed(kind, id, !closed))}>
+            {closed ? "Reopen" : closeLabel}
+          </button>
+          <div role="separator" className="-mx-1.5 my-1.5 h-px bg-border" />
+          <button type="button" role="menuitem" className={`${menuItem} text-destructive`} onClick={then(() => manage.remove(kind, id, title))}>
+            Delete
+          </button>
+        </div>
+      </MotionPopover>
+    </span>
+  );
+}
+

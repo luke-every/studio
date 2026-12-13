@@ -12,8 +12,8 @@ export type DeviceKind = "phone" | "tablet" | "desktop";
 export type Device = { id: string; name: string; kind: DeviceKind; width: number; height: number; /** Has a home button: a short status bar and no home-indicator strip, so an app's bars are shorter. */ homeButton?: boolean };
 
 export const DEVICES: Device[] = [
-  { id: "iphone-se", name: "Small phone", kind: "phone", width: 375, height: 667, homeButton: true },
-  { id: "iphone-14", name: "Large phone", kind: "phone", width: 390, height: 844 },
+  { id: "iphone-se", name: "Sm phone", kind: "phone", width: 375, height: 667, homeButton: true },
+  { id: "iphone-14", name: "Lg phone", kind: "phone", width: 390, height: 844 },
   { id: "tablet", name: "Tablet", kind: "tablet", width: 820, height: 1180 },
   { id: "desktop", name: "Desktop", kind: "desktop", width: 1440, height: 900 },
 ];

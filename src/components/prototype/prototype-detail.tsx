@@ -6,7 +6,6 @@ import { useAddTemplate } from "@/components/prototype/add-template";
 import { useEditComponent } from "@/components/prototype/use-fork";
 import { CanvasNameMenu } from "@/components/prototype/canvas-name-menu";
 import { usePrototypeServer } from "@/components/prototype/use-prototype-server";
-import { CopyDocsMenu } from "@/components/prototype/copy-docs-menu";
 import { useRouter } from "next/navigation";
 import { DialogForm } from "@/components/ui/dialog-form";
 import { ChevronRightIcon } from "@/components/shell/nav-icons";
@@ -539,13 +538,13 @@ export function PrototypeDetail({ prototype }: { prototype: Prototype }) {
   // Two columns that always fit the window; whatever is bigger scrolls inside its own column.
   return (
     <div
-      className={`flex w-full flex-col gap-6 pb-4 pt-4 sm:px-4 lg:p-0 ${hideAll || showingFlow ? "max-lg:!p-0" : ""} lg:relative lg:gap-4 lg:transition-[height,padding] lg:duration-[var(--dur-standard)] lg:ease-[var(--curve-standard)] overflow-x-clip lg:items-stretch ${
-        focus ? "lg:h-dvh lg:p-0" : "lg:h-dvh"
+      className={`flex w-full flex-col gap-6 pb-4 pt-4 sm:px-4 md:p-0 ${hideAll || showingFlow ? "max-md:!p-0" : ""} md:relative md:gap-4 md:transition-[height,padding] md:duration-[var(--dur-standard)] md:ease-[var(--curve-standard)] overflow-x-clip md:items-stretch ${
+        focus ? "md:h-dvh md:p-0" : "md:h-dvh"
       }`}
     >
 
       <div
-        className="stagger-in [--i:0] min-w-0 flex-1 lg:min-h-0"
+        className="stagger-in [--i:0] min-w-0 flex-1 md:min-h-0"
         // Opened in Instagram on a phone: the prototype has the screen less Instagram's bars, which are drawn over the room left for them.
         style={
           phoneBars.top
@@ -560,7 +559,7 @@ export function PrototypeDetail({ prototype }: { prototype: Prototype }) {
             <div className="flex items-center gap-2">
               {back}
               {/* The same name and menu as the canvas bar: versions, rename, move, delete. A design QA's build keeps its plain version list. */}
-              {prototype.slug.startsWith("qa-") ? versionMenu : <CanvasNameMenu prototype={prototype} selected={selected} onSelect={choose} variant="secondary" control={server} />}
+              {prototype.slug.startsWith("qa-") ? versionMenu : <CanvasNameMenu prototype={prototype} selected={selected} onSelect={choose} variant="secondary" control={server} docs={{ slug: prototype.slug, name: prototype.name, githubUrl, notionUrl: prototype.notionUrl, content: docsContent, readOrder: selected.live ? readLiveOrder : undefined }} />}
               {/* A design QA's build beside any prototype (see `CompareView`); its folder's name is what follows `qa-` in the slug. */}
               {prototype.slug.startsWith("qa-") ? <IconButton href={`/design-qa/${prototype.slug.slice(3)}/compare`}>Compare</IconButton> : null}
             </div>
@@ -570,7 +569,6 @@ export function PrototypeDetail({ prototype }: { prototype: Prototype }) {
           reload={reload}
           openUrl={address}
           content={contentUi}
-          docs={!prototype.slug.startsWith("qa-") ? <CopyDocsMenu slug={prototype.slug} name={prototype.name} githubUrl={githubUrl} notionUrl={prototype.notionUrl} content={docsContent} readOrder={selected.live ? readLiveOrder : undefined} /> : undefined}
           canvasName={({ onExport }) => <CanvasNameMenu prototype={prototype} selected={selected} onSelect={choose} onCanvas onExport={onExport} control={server} />}
           device={device}
           onDevice={chooseDevice}

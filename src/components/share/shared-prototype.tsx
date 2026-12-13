@@ -926,13 +926,13 @@ function Shared({
             } as React.CSSProperties)
           : undefined
       }
-      className={`flex w-full flex-col gap-6 overflow-x-clip py-4 sm:px-8 ${full || (flowOpen && !stage.noCanvas) ? "max-lg:!p-0" : ""} lg:h-dvh lg:flex-row lg:gap-4 lg:transition-[padding] lg:duration-[var(--dur-standard)] lg:ease-[var(--curve-standard)] ${full || (flowOpen && !stage.noCanvas) ? "lg:p-0" : "lg:p-4"}`}
+      className={`flex w-full flex-col gap-6 overflow-x-clip py-4 sm:px-8 ${full || (flowOpen && !stage.noCanvas) ? "max-lg:!p-0" : ""} lg:h-dvh lg:flex-row lg:transition-[padding] lg:duration-[var(--dur-standard)] lg:ease-[var(--curve-standard)] lg:gap-3 lg:bg-[var(--shell-ground)] ${full || (flowOpen && !stage.noCanvas) ? "lg:p-0" : "lg:p-3"}`}
     >
       {!request && columnOpen && !full && !protoShut ? (
         <ColumnHandle
           direction={docOpen ? "right" : "left"}
           // The column's width as the grip's own box measures it: the room less the page's 1rem margins, and half of that less half the gap.
-          width={docOpen ? "calc(50% - 1.5rem)" : undefined}
+          width={docOpen ? "calc(50% - 1.125rem)" : undefined}
           offset={drag}
           // The prototype's width is taken as the grip is pressed, so it never has a frame at another width.
           onStart={() => docOpen && setDragWidth(tile.current?.offsetWidth ?? null)}
@@ -991,7 +991,7 @@ function Shared({
           }
           // A document fills its column, which is a share of the room and so can't be named from inside it; the details keep the width they were given, and slide.
           data-shut={protoShut ? "" : undefined}
-          className={`group/doc flex min-w-0 flex-1 flex-col gap-6 ${docOpen ? "lg:w-full" : "lg:w-[var(--detail-side-width)]"} lg:flex-none lg:overflow-y-auto lg:[container-type:inline-size] lg:rounded-[var(--r-tile)] lg:bg-tile lg:p-8 lg:transition-[translate,opacity] lg:duration-[var(--dur-standard)] lg:ease-[var(--curve-standard)] ${columnOpen ? "" : "lg:-translate-x-full lg:opacity-0"}`}
+          className={`group/doc flex min-w-0 flex-1 flex-col gap-6 ${docOpen ? "lg:w-full" : "lg:w-[var(--detail-side-width)]"} lg:flex-none lg:overflow-y-auto lg:[container-type:inline-size] lg:rounded-[var(--r-group)] lg:border lg:border-[var(--shell-border)] lg:bg-[var(--shell-body)] lg:p-8 lg:transition-[translate,opacity] lg:duration-[var(--dur-standard)] lg:ease-[var(--curve-standard)] ${columnOpen ? "" : "lg:-translate-x-full lg:opacity-0"}`}
         >
           {info}
         </div>
@@ -1009,7 +1009,7 @@ function Shared({
               }
             : undefined
         }
-        className={`flex min-w-0 flex-1 lg:min-h-0 lg:transition-[margin,opacity] lg:duration-[var(--dur-standard)] lg:ease-[var(--curve-standard)] ${dragWidth && docOpen ? "overflow-hidden" : ""} ${protoShut ? "lg:-ml-4 lg:opacity-0" : ""}`}
+        className={`flex min-w-0 flex-1 lg:min-h-0 lg:transition-[margin,opacity] lg:duration-[var(--dur-standard)] lg:ease-[var(--curve-standard)] ${dragWidth && docOpen ? "overflow-hidden" : ""} ${protoShut ? "lg:-ml-3 lg:opacity-0" : ""}`}
       >
         <div
           ref={tile}
@@ -1022,7 +1022,7 @@ function Shared({
                 }
               : undefined
           }
-          className="stagger-in [--i:1] relative min-w-0 flex-1 lg:min-h-0"
+          className={`stagger-in [--i:1] relative min-w-0 flex-1 lg:min-h-0 ${!full ? "lg:rounded-[var(--r-group)] lg:border lg:border-[var(--shell-border)] lg:bg-[var(--shell-body)]" : ""}`}
         >
           {finding > 0 || nowhere ? (
             <p role="status" className="pointer-events-none absolute inset-x-0 top-3 z-30 mx-auto w-fit rounded-[var(--r-full)] border border-border bg-surface px-3 py-1.5 text-12 text-foreground-muted">

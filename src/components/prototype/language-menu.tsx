@@ -25,7 +25,8 @@ export function LanguageMenu({ value, onChange, only }: { value?: LanguageId; on
       className="w-44"
       trigger={
         <IconButton onClick={() => setOpen((value) => canHover() || !value)} aria-haspopup="menu" aria-expanded={open} aria-label={`Language, ${LANGUAGES.find((one) => one.id === language)?.name}`}>
-          <GlobeIcon className="size-4" />
+          {/* From a tablet down there is no room for it: the code says it. */}
+          <GlobeIcon className="size-4 max-lg:hidden" />
           <span className="uppercase">{language}</span>
           <ChevronDownIcon className="size-3.5 text-foreground-subtle" />
         </IconButton>

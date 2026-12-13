@@ -977,3 +977,52 @@
     animation: none;
   }
 }
+
+/* ---------------------------------------------------------------------------
+ * panel-swap-out / panel-swap-in — the right-hand panel holds one thing at a
+ * time (the workflow, the comments, the agent, an edit); when it is asked for
+ * another while open, what it holds blurs and fades out, and the new one blurs
+ * and fades in, with no movement. Timing is `--swap-out` / `--swap-in`, the
+ * blur `--swap-blur`. With reduced motion they only fade.
+ * ------------------------------------------------------------------------- */
+:root {
+  --swap-out: var(--dur-fast);
+  --swap-in: var(--dur-standard);
+  --swap-blur: 6px;
+}
+
+@keyframes panel-swap-out {
+  to {
+    opacity: 0;
+    filter: blur(var(--swap-blur));
+  }
+}
+
+@keyframes panel-swap-in {
+  from {
+    opacity: 0;
+    filter: blur(var(--swap-blur));
+  }
+}
+
+@keyframes panel-swap-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@utility panel-swap-out {
+  animation: panel-swap-out var(--swap-out) var(--curve-exit) both;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: tip-out-fade var(--swap-out) var(--curve-exit) both;
+  }
+}
+
+@utility panel-swap-in {
+  animation: panel-swap-in var(--swap-in) var(--curve-standard) backwards;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: panel-swap-fade-in var(--swap-in) var(--curve-standard) backwards;
+  }
+}

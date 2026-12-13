@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
-import { canHover, MotionPopover } from "@/components/motion";
 import {
   CheckIcon,
   CloseIcon,
@@ -63,8 +62,11 @@ type Props = {
   name: string;
   githubUrl?: string;
   notionUrl?: string;
-  /** On the canvas it is drawn as the buttons beside it are: ghost, with its label below. */
-  variant?: "ghost";
+  /** The page of the name's menu that holds it is showing; what it opens is closed with `close`, which shuts the whole menu. */
+  open: boolean;
+  close: () => void;
+  /** Where the page's body goes: the page of the name's menu that is showing it (null while it isn't), so what it opens stays mounted when the menu is shut. */
+  slot: HTMLElement | null;
   /** Opens the export of the prototype's images, a row at the foot of the menu. */
   onExport?: () => void;
   /** Content mode (writing the copy in the design): its row, with how many submitted changes wait to be looked at. */
@@ -76,20 +78,22 @@ type Props = {
   readOrder?: () => Promise<number[] | null>;
 };
 
-/** Only where documents can be made (on this machine, in development): there it is always in the bar, from the first paint; elsewhere it isn't built in. */
-export function CopyDocsMenu(props: Props) {
+export type DocsProps = Omit<Props, "open" | "close" | "slot">;
+
+/** Only where documents can be made (on this machine, in development); elsewhere it isn't built in. */
+export function CopyDocs(props: Props) {
   if (!LOCAL_STUDIO) return null;
   return <Menu {...props} />;
 }
 
 /**
- * The prototype's copy documents, beside the canvas button: a Claude doc and a Notion copy, each made, linked (one made already, somewhere),
- * opened and taken away on its own, and the links the prototype has (its design, its source, its write-up).
+ * The prototype's copy documents, a page of the name's menu: a Claude doc and a Notion copy, each made, linked (one made already, somewhere),
+ * opened and taken away on its own, and the links the prototype has (its design, its source, its write-up). It is always mounted, so what it opens
+ * (the dialogs) outlives the menu; its body is drawn into the page by `slot`.
  */
-function Menu({ slug, name, githubUrl, notionUrl, variant, onExport, content, readOrder }: Props) {
+function Menu({ slug, name, notionUrl, onExport, content, readOrder, open, close, slot }: Props) {
   const [docs, setDocs] = useState<CopyDocs | null>(() => lastDocs.get(slug) ?? null);
   const [here, setHere] = useState(true);
-  const [open, setOpen] = useState(false);
   const [dialog, setDialog] = useState<{
     kind: CopyKind;
     mode: "create" | "link";
@@ -225,7 +229,7 @@ function Menu({ slug, name, githubUrl, notionUrl, variant, onExport, content, re
   };
   const ask = (kind: CopyKind, mode: "create" | "link") => {
     setAddress(kind === "notion" && mode === "create" ? (notionUrl ?? "") : "");
-    setOpen(false);
+    close();
     setDialog({ kind, mode });
   };
 
@@ -270,7 +274,7 @@ function Menu({ slug, name, githubUrl, notionUrl, variant, onExport, content, re
                     : "Push changed copy to the doc"
                 }
                 onClick={() => {
-                  setOpen(false);
+                  close();
                   setUpdating(true);
                 }}
               >
@@ -424,29 +428,7 @@ function Menu({ slug, name, githubUrl, notionUrl, variant, onExport, content, re
     );
   };
 
-  return (
-    <>
-      <MotionPopover
-        open={open}
-        onClose={() => setOpen(false)}
-        onOpen={() => setOpen(true)}
-        align="start"
-        // Not clipped to the menu: an icon's label (what it does, on hover) hangs below and beside it, past the menu's edge.
-        className="w-64 !overflow-visible"
-        trigger={
-          <IconButton
-            label="Docs"
-            variant={variant}
-            tooltip={false}
-            loading={busy}
-            aria-haspopup="menu"
-            aria-expanded={open}
-            onClick={() => setOpen((now) => canHover() || !now)}
-          >
-            <DocumentIcon />
-          </IconButton>
-        }
-      >
+  const body = (
         <div role="menu" aria-label="Docs" className="flex flex-col">
           {problem ? (
             <p role="alert" className={`${note} text-destructive`}>
@@ -466,7 +448,7 @@ function Menu({ slug, name, githubUrl, notionUrl, variant, onExport, content, re
                 label="Choose the lines in the doc"
                 aria-haspopup="dialog"
                 onClick={() => {
-                  setOpen(false);
+                  close();
                   setChoosing(true);
                 }}
               >
@@ -490,7 +472,7 @@ function Menu({ slug, name, githubUrl, notionUrl, variant, onExport, content, re
                 role="menuitem"
                 className={row}
                 onClick={() => {
-                  setOpen(false);
+                  close();
                   content.onToggle?.();
                 }}
               >
@@ -506,7 +488,7 @@ function Menu({ slug, name, githubUrl, notionUrl, variant, onExport, content, re
                 aria-haspopup="dialog"
                 className={row}
                 onClick={() => {
-                  setOpen(false);
+                  close();
                   setReviewing(true);
                 }}
               >
@@ -532,7 +514,7 @@ function Menu({ slug, name, githubUrl, notionUrl, variant, onExport, content, re
               role="menuitem"
               className={row}
               onClick={() => {
-                setOpen(false);
+                close();
                 setImporting(true);
               }}
             >
@@ -540,20 +522,8 @@ function Menu({ slug, name, githubUrl, notionUrl, variant, onExport, content, re
               Update copy
             </button>
           </div>
-          {githubUrl || onExport ? (
+          {onExport ? (
             <div className="mt-1 flex flex-col border-t border-divider pt-1">
-              {githubUrl ? (
-                <a
-                  href={githubUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  role="menuitem"
-                  className={row}
-                >
-                  GitHub source
-                  <ExternalIcon className="ml-auto text-foreground-subtle" />
-                </a>
-              ) : null}
               {onExport ? (
                 <button
                   type="button"
@@ -561,7 +531,7 @@ function Menu({ slug, name, githubUrl, notionUrl, variant, onExport, content, re
                   aria-haspopup="dialog"
                   className={row}
                   onClick={() => {
-                    setOpen(false);
+                    close();
                     onExport();
                   }}
                 >
@@ -572,7 +542,11 @@ function Menu({ slug, name, githubUrl, notionUrl, variant, onExport, content, re
             </div>
           ) : null}
         </div>
-      </MotionPopover>
+  );
+
+  return (
+    <>
+      {slot ? createPortal(body, slot) : null}
 
       {/* On the page itself, not in the bar: a dialog is as large as the window, and the bar's own animation would hold it inside the bar. */}
       {/* On the page itself, not in the bar: a dialog is as large as the window, and the bar's own animation would hold it inside the bar. */}

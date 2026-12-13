@@ -34,7 +34,8 @@ const controlBase =
 
 /** The two sizes of control: the one on a prototype's page, and a mini one for inside a list or a card. */
 const controlSize = {
-  md: "h-9 min-w-10 rounded-[var(--r-control)] px-3",
+  // Larger where the page is touched (a tablet), as a finger needs more than a pointer.
+  md: "h-9 min-w-10 rounded-[var(--r-control)] px-3 sm:pointer-coarse:h-11 sm:pointer-coarse:min-w-12 sm:pointer-coarse:px-4",
   // Corners scale down with it, so a mini one stays a rounded rectangle and doesn't turn into a circle.
   sm: "h-7 min-w-8 rounded-[var(--r-xl)] px-2",
 } as const;

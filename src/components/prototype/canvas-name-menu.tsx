@@ -3,13 +3,15 @@
 import { useEffect, useState } from "react";
 
 import { MotionPopover } from "@/components/motion";
-import { ArchiveIcon, CheckIcon, ChevronDownIcon, FolderIcon, ImageIcon, PencilIcon, PlayIcon, SendIcon, StopIcon, TrashIcon, UndoIcon } from "@/components/shell/nav-icons";
+import { ArchiveIcon, CheckIcon, ChevronDownIcon, ExternalIcon, FolderIcon, ImageIcon, PencilIcon, PlayIcon, SendIcon, StopIcon, TrashIcon, UndoIcon } from "@/components/shell/nav-icons";
 import { IconButton } from "@/components/ui/button";
 import { menuItem } from "@/components/ui/menu-item";
 import { useStudioStatus, useStudioActions } from "@/lib/data/studio-store";
+import { LOCAL_STUDIO } from "@/lib/local-mode";
 import { useScreenKindLabels } from "@/lib/screen-copies";
 import type { Prototype, PrototypeVersion } from "@/lib/registry/types";
 
+import { CopyDocs, type DocsProps } from "./copy-docs-menu";
 import { ArchiveDialog, DeletePrototypeDialog, DeleteVersionDialog, MoveDialog, ReadyForDevItem, RenameDialog } from "./prototype-menu";
 import type { PrototypeServer } from "./use-prototype-server";
 import { VersionList } from "./version-menu";
@@ -23,12 +25,14 @@ const item = `${menuItem} text-foreground`;
  * (a row that opens the list in place of the menu, with a way back), rename, move, delete the version, archive, delete the
  * prototype. The dialogs are the detail page's menu's own.
  */
-export function CanvasNameMenu({ prototype, selected, onSelect, variant = "ghost", onCanvas = false, onExport, control }: { /** Whether its dev server is running, and how to start or stop it. */ control: PrototypeServer; /** Export images (on the canvas, on this Mac). */ onExport?: () => void; prototype: Prototype; selected: PrototypeVersion; onSelect: (version: PrototypeVersion) => void; /** The canvas bar's quiet button, or (`secondary`) the outlined one of the prototype page's bar. */ variant?: "ghost" | "secondary"; /** In the canvas's bar: it offers what only the canvas shows. */ onCanvas?: boolean }) {
+export function CanvasNameMenu({ prototype, selected, onSelect, variant = "ghost", onCanvas = false, onExport, control, docs }: { /** Whether its dev server is running, and how to start or stop it. */ control: PrototypeServer; /** Export images (on the canvas, on this Mac). */ onExport?: () => void; prototype: Prototype; selected: PrototypeVersion; onSelect: (version: PrototypeVersion) => void; /** The canvas bar's quiet button, or (`secondary`) the outlined one of the prototype page's bar. */ variant?: "ghost" | "secondary"; /** In the canvas's bar: it offers what only the canvas shows. */ onCanvas?: boolean; /** The copy documents and the prototype's links, a page of this menu: given where they are offered (not the canvas). */ docs?: DocsProps }) {
   const { isSaving } = useStudioStatus();
   const { updatePrototype, notify } = useStudioActions();
   const [open, setOpen] = useState(false);
   const [taking, setTaking] = useState(false);
-  const [view, setView] = useState<"menu" | "versions">("menu");
+  const [view, setView] = useState<"menu" | "versions" | "docs">("menu");
+  // Where the docs page draws its body, so what it opens stays mounted when the menu is shut.
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const { server, setServer } = control;
   const [kindLabels, setKindLabels] = useScreenKindLabels();
@@ -87,7 +91,8 @@ export function CanvasNameMenu({ prototype, selected, onSelect, variant = "ghost
         onClose={close}
         align="start"
         rootClassName="relative min-w-0"
-        className="w-64"
+        // The docs page is not clipped to the menu: an icon's label (what it does, on hover) hangs below and beside it, past the menu's edge.
+        className={`w-64 ${view === "docs" ? "!overflow-visible" : ""}`}
         trigger={
           <IconButton variant={variant} loading={isSaving("prototype")} className="max-w-full" onClick={() => (open ? close() : setOpen(true))} aria-haspopup="menu" aria-expanded={open}>
             <span className="min-w-0 max-w-48 truncate">{prototype.name}</span>
@@ -95,7 +100,16 @@ export function CanvasNameMenu({ prototype, selected, onSelect, variant = "ghost
           </IconButton>
         }
       >
-        {view === "versions" ? (
+        {view === "docs" ? (
+          <div className="flex flex-col">
+            <button type="button" onClick={() => setView("menu")} className={item}>
+              <ChevronDownIcon className="size-3.5 rotate-90 text-foreground-subtle" />
+              Docs
+            </button>
+            <div role="separator" className="my-1 h-px bg-border" />
+            <div ref={setSlot} />
+          </div>
+        ) : view === "versions" ? (
           <div className="flex flex-col">
             <button type="button" onClick={() => setView("menu")} className={item}>
               <ChevronDownIcon className="size-3.5 rotate-90 text-foreground-subtle" />
@@ -150,11 +164,18 @@ export function CanvasNameMenu({ prototype, selected, onSelect, variant = "ghost
                     {server === "stopped" ? "Start server" : server === "starting" ? "Starting" : server === "stopping" ? "Stopping" : server === "restarting" ? "Restarting" : "Stop server"}
                   </button>
                 ) : null}
-                {control.folder ? (
-                  <button type="button" role="menuitem" disabled={taking || server !== "running"} onClick={() => void refreshThumbnail()} className={item}>
-                    <ImageIcon />
-                    {taking ? "Refreshing thumbnail" : "Refresh thumbnail"}
+                <div role="separator" className="my-1 h-px bg-border" />
+                {docs && LOCAL_STUDIO ? (
+                  <button type="button" role="menuitem" aria-haspopup="menu" onClick={() => setView("docs")} className={`${item} justify-between`}>
+                    Docs
+                    <ChevronDownIcon className="size-3.5 -rotate-90 text-foreground-subtle" />
                   </button>
+                ) : null}
+                {docs?.githubUrl ? (
+                  <a href={docs.githubUrl} target="_blank" rel="noreferrer" role="menuitem" className={`${item} justify-between`}>
+                    GitHub source
+                    <ExternalIcon className="size-3.5 text-foreground-subtle" />
+                  </a>
                 ) : null}
                 <div role="separator" className="my-1 h-px bg-border" />
                 <button type="button" role="menuitem" onClick={() => choose("rename")} className={item}>
@@ -189,6 +210,12 @@ export function CanvasNameMenu({ prototype, selected, onSelect, variant = "ghost
                     </button>
                     {finder.problem ? <p role="alert" className="px-3 pb-1 text-12 text-destructive">{finder.problem}</p> : null}
                   </>
+                ) : null}
+                {control.folder ? (
+                  <button type="button" role="menuitem" disabled={taking || server !== "running"} onClick={() => void refreshThumbnail()} className={item}>
+                    <ImageIcon />
+                    {taking ? "Refreshing thumbnail" : "Refresh thumbnail"}
+                  </button>
                 ) : null}
                 {onCanvas ? (
                   <>
@@ -226,6 +253,7 @@ export function CanvasNameMenu({ prototype, selected, onSelect, variant = "ghost
         )}
       </MotionPopover>
 
+      {docs ? <CopyDocs {...docs} open={open && view === "docs"} close={close} slot={view === "docs" ? slot : null} /> : null}
       {dialog === "rename" ? <RenameDialog prototype={prototype} onClose={() => setDialog(null)} /> : null}
       {dialog === "move" ? <MoveDialog prototype={prototype} onClose={() => setDialog(null)} /> : null}
       {dialog === "delete" ? <DeleteVersionDialog prototype={prototype} version={version} onClose={() => setDialog(null)} /> : null}

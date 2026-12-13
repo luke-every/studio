@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { CloseIcon, TerminalIcon } from "@/components/shell/nav-icons";
 
 import { Button } from "@/components/ui/button";
+import { PanelClose } from "./panel-close";
 import type { Editing } from "@/lib/edit-target";
 import { begun, TERMINAL_HOST } from "@/lib/terminal";
 
@@ -26,11 +27,12 @@ type State = "starting" | "running" | "closed";
  */
 export function TerminalPanel({
   slug,
-  onStop,
   select,
+  floating = false,
 }: {
   slug: string;
-  onStop: () => void;
+  /** In its own window (the canvas): the window has the heading and the way out, so the panel has neither, and less room round it. */
+  floating?: boolean;
   /** Choosing an element in the prototype for Claude: whether that is on (`picking`), what is chosen (`chip`), and how to change either. Null where it can't be done (the canvas, a mode of its own). `onWorking` hears whether Claude is working. */
   select: { picking: boolean; onPicking: (on: boolean) => void; chip: string | null; onClear: () => void; onWorking: (working: boolean) => void; /** What Claude is about to change in a file, or null when that is over. */ onEditing: (editing: Editing | null) => void } | null;
 }) {
@@ -150,10 +152,17 @@ export function TerminalPanel({
   }, [slug, attempt, started]);
 
   return (
-    <div className="relative flex h-full min-h-64 flex-col bg-[var(--terminal-background)]">
-      <div className="flex shrink-0 items-center justify-between px-3 pt-3">
-        {select ? (
-          <div role="group" aria-label="Pointer" className="flex h-8 items-center rounded-[var(--r-full)] border border-[var(--terminal-muted)] p-0.5">
+    <div className={`relative flex h-full flex-col gap-3 ${floating ? "px-3 pb-3" : "min-h-64 p-4 sm:px-8 sm:pb-6 sm:pt-10"}`}>
+      {/* In its window there is nothing above the screen unless there is something to put there. */}
+      {!floating || (select && started && state === "running") ? <div className="flex shrink-0 flex-col gap-2">
+        {floating ? null : (
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-16 font-medium text-foreground">Agent</p>
+            <PanelClose />
+          </div>
+        )}
+        {select && started && state === "running" ? (
+          <div role="group" aria-label="Pointer" className={`flex h-8 w-fit items-center rounded-[var(--r-full)] border p-0.5 ${floating ? "border-[var(--terminal-muted)]" : "border-border"}`}>
             {([false, true] as const).map((on) => (
               <button
                 key={String(on)}
@@ -161,29 +170,31 @@ export function TerminalPanel({
                 aria-pressed={select.picking === on}
                 onClick={() => select.onPicking(on)}
                 className={`h-6 rounded-[var(--r-full)] px-3 text-14 transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] ${
-                  select.picking === on ? "bg-[var(--terminal-foreground)] text-[var(--terminal-background)]" : "text-[var(--terminal-muted)] hover:text-[var(--terminal-foreground)]"
+                  floating
+                    ? select.picking === on
+                      ? "bg-[var(--terminal-foreground)] text-[var(--terminal-background)]"
+                      : "text-[var(--terminal-muted)] hover:text-[var(--terminal-foreground)]"
+                    : select.picking === on
+                      ? "bg-foreground text-background"
+                      : "text-foreground-muted hover:text-foreground"
                 }`}
               >
                 {on ? "Select" : "Interact"}
               </button>
             ))}
           </div>
-        ) : (
-          <span />
-        )}
-        <Button onClick={onStop}>Stop</Button>
-      </div>
-      {select?.chip ? (
-        <div className="flex shrink-0 px-3 pt-2">
-          <span className="inline-flex h-6 max-w-full items-center gap-1 rounded-[var(--r-full)] border border-[var(--terminal-muted)] pl-2.5 pr-1 text-14 text-[var(--terminal-foreground)]">
+        ) : null}
+        {select?.chip && started && state === "running" ? (
+          <span className={`inline-flex h-6 w-fit max-w-full items-center gap-1 rounded-[var(--r-full)] border pl-2.5 pr-1 text-14 ${floating ? "border-[var(--terminal-muted)] text-[var(--terminal-foreground)]" : "border-border text-foreground"}`}>
             <span className="truncate">{select.chip}</span>
-            <button type="button" aria-label="Clear the selection" onClick={select.onClear} className="grid size-4 shrink-0 place-items-center rounded-[var(--r-full)] text-[var(--terminal-muted)] hover:text-[var(--terminal-foreground)]">
+            <button type="button" aria-label="Clear the selection" onClick={select.onClear} className={`grid size-4 shrink-0 place-items-center rounded-[var(--r-full)] ${floating ? "text-[var(--terminal-muted)] hover:text-[var(--terminal-foreground)]" : "text-foreground-muted hover:text-foreground"}`}>
               <CloseIcon className="size-3" />
             </button>
           </span>
-        </div>
-      ) : null}
-      <div className="relative min-h-0 flex-1 p-3">
+        ) : null}
+      </div> : null}
+      {/* The screen is the one dark thing in the panel; in its window the window is the same colour, so the two are one. */}
+      <div className={`relative min-h-0 flex-1 overflow-hidden rounded-[var(--r-tile)] bg-[var(--terminal-background)] ${floating ? "" : "p-3"}`}>
         <div ref={host} className="h-full w-full" />
         {!started ? (
           <div className="absolute inset-0 grid place-items-center">
@@ -205,7 +216,7 @@ export function TerminalPanel({
         {started && state === "starting" ? <p className="pointer-events-none absolute left-4 top-3 text-14 text-[var(--terminal-muted)] pulse-soft">Starting Claude</p> : null}
       </div>
       {state === "closed" ? (
-        <div className="absolute inset-x-0 bottom-0 flex items-center justify-between gap-3 border-t border-border bg-[var(--terminal-background)] p-3">
+        <div className={`absolute flex items-center justify-between gap-3 rounded-b-[var(--r-tile)] border-t border-border bg-[var(--terminal-background)] p-3 ${floating ? "inset-x-3 bottom-3" : "inset-x-4 bottom-4 sm:inset-x-8 sm:bottom-6"}`}>
           <p className={`text-14 text-[var(--terminal-muted)] ${helper === "starting" ? "pulse-soft" : ""}`}>
             {helper === "starting" ? "Starting the terminal" : helper === "failed" ? "It didn't start. In the studio's folder, run npm run terminal." : "The terminal isn't running."}
           </p>

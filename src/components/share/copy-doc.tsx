@@ -124,7 +124,7 @@ function Row({ node }: NodeViewProps) {
       <span
         contentEditable={false}
         data-static
-        className="select-text px-3 py-2 text-12 text-foreground-subtle transition-shadow duration-[var(--dur-fast)] ease-[var(--curve-standard)] data-[on]:shadow-[inset_0_0_0_2px_var(--content)]"
+        className="select-text px-3 py-2 text-14 text-foreground-subtle transition-shadow duration-[var(--dur-fast)] ease-[var(--curve-standard)] data-[on]:shadow-[inset_0_0_0_2px_var(--content)]"
       >
         {node.attrs.what}
       </span>
@@ -132,7 +132,7 @@ function Row({ node }: NodeViewProps) {
         <span
           contentEditable={false}
           data-static
-          className={`select-text whitespace-pre-wrap ${CELL} text-14 text-foreground-muted`}
+          className={`select-text whitespace-pre-wrap ${CELL} text-16 text-foreground-muted`}
         >
           <Marked
             text={node.attrs.english as string}
@@ -143,7 +143,7 @@ function Row({ node }: NodeViewProps) {
       <span
         contentEditable={false}
         data-static
-        className={`select-text whitespace-pre-wrap ${CELL} text-14 text-foreground-muted`}
+        className={`select-text whitespace-pre-wrap ${CELL} text-16 text-foreground-muted`}
       >
         <Marked
           text={(translating ? node.attrs.other : node.attrs.was) as string}
@@ -151,7 +151,7 @@ function Row({ node }: NodeViewProps) {
         />
       </span>
       <NodeViewContent
-        className={`min-h-6 whitespace-pre-wrap ${CELL} text-14 text-foreground outline-none transition-shadow duration-[var(--dur-fast)] ease-[var(--curve-standard)] group-data-[cursor]/row:shadow-[inset_0_0_0_2px_var(--content)]`}
+        className={`min-h-6 whitespace-pre-wrap ${CELL} text-16 text-foreground outline-none transition-shadow duration-[var(--dur-fast)] ease-[var(--curve-standard)] group-data-[cursor]/row:shadow-[inset_0_0_0_2px_var(--content)]`}
       />
       {!translating
         ? columns.map((column) => (
@@ -159,7 +159,7 @@ function Row({ node }: NodeViewProps) {
               key={column.id}
               contentEditable={false}
               data-static
-              className={`select-text whitespace-pre-wrap ${CELL} text-14 text-foreground-muted`}
+              className={`select-text whitespace-pre-wrap ${CELL} text-16 text-foreground-muted`}
             >
               {column.words.get(node.attrs.index as number) ?? ""}
             </span>
@@ -188,9 +188,9 @@ const Section = Node.create({
     { class: "contents", contenteditable: "false" },
     [
       "div",
-      // In a document with its own scroll (the one on its own page, which says so by offering section actions) the heading stays as wide as what is seen of it, not as the table is.
+      // In a document with its own scroll (the one on its own page, which says so by offering section actions) the heading is as wide as the table, or as what is seen of it when the table is wider.
       {
-        class: `${node.attrs.id !== "" ? "mt-4 pt-4" : "mt-8"} flex justify-between gap-3 [.ProseMirror>:first-child>&]:mt-0 ${node.attrs.id !== "" ? "sticky left-0 top-0 z-20 w-[100cqw] items-baseline bg-tile pb-3 lg:-left-8 lg:-top-8 lg:-ml-8 lg:w-[calc(100cqw+4rem)] lg:px-8" : "items-baseline pb-3"}`,
+        class: `${node.attrs.id !== "" ? "mt-4 pt-4" : "mt-8"} flex justify-between gap-3 [.ProseMirror>:first-child>&]:mt-0 ${node.attrs.id !== "" ? "sticky left-0 top-0 z-20 w-[min(100%,100cqw)] items-baseline bg-[var(--shell-body)] pb-3 lg:-top-8" : "items-baseline pb-3"}`,
       },
       [
         "h2",
@@ -246,7 +246,7 @@ const Section = Node.create({
       ? [
           "div",
           {
-            class: `${GRID_TRANSLATING} border border-border text-12 text-foreground-subtle`,
+            class: `${GRID_TRANSLATING} border border-border bg-tile text-16 text-foreground-subtle`,
           },
           ["span", { class: "px-3 py-2" }, "What"],
           ["span", { class: "border-l border-border px-3 py-2" }, "English"],
@@ -265,7 +265,7 @@ const Section = Node.create({
         ? [
             "div",
             {
-              class: `grid border border-border text-12 text-foreground-subtle`,
+              class: `grid border border-border bg-tile text-16 text-foreground-subtle`,
               style: `grid-template-columns: ${templateFor((node.attrs.columns as string).split("\n").length, "minmax(0,8rem)")}`,
             },
             ["span", { class: "px-3 py-2" }, "What"],
@@ -290,7 +290,7 @@ const Section = Node.create({
         : [
             "div",
             {
-              class: `${GRID} border border-border text-12 text-foreground-subtle`,
+              class: `${GRID} border border-border bg-tile text-16 text-foreground-subtle`,
             },
             ["span", { class: "px-3 py-2" }, "What"],
             [
@@ -599,6 +599,18 @@ export function CopyDoc({
     editorRef.current = editor;
     return () => flush();
   }, [editor, flush]);
+
+  // A language turned on or off changes the header row over each section's table: the editor was made with the columns it had, so they are put in the sections again.
+  const columnLabels = columns.map((one) => one.label).join("\n");
+  useEffect(() => {
+    if (!editor) return;
+    let tr = editor.state.tr;
+    editor.state.doc.forEach((node, offset) => {
+      if (node.type.name !== "section" || node.attrs.columns === columnLabels) return;
+      tr = tr.setNodeMarkup(offset, undefined, { ...node.attrs, columns: columnLabels });
+    });
+    if (tr.docChanged) editor.view.dispatch(tr.setMeta("addToHistory", false));
+  }, [editor, columnLabels]);
 
   // What this person has suggested is put in the lines (on opening, and when a line is changed in the design); the line being typed in is left as it is.
   const suggested = useMemo(

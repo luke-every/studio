@@ -119,6 +119,8 @@
   --tile-height: 37.5rem;
   /* The phone in a feed tile: 85% of the tile's height, at phone proportions. */
   --tile-device-width: calc(var(--tile-height) * 0.85 * 9 / 19.5);
+  /* The copy document's column: its heading, its words and its table are never wider than this. */
+  --doc-max-width: 45rem;
   /* The prototype on its own page: never taller than the window, so all of it is in view. */
   --frame-height: 90svh;
   /* The column beside a prototype: its name, description, variants and links. */
@@ -145,7 +147,7 @@
   --layers-min-width: 230px;
   --layers-max-width: 400px;
   /* The comments panel reads like a conversation, so it keeps the wider column the side panels used to share. */
-  --comments-panel-width: 20rem;
+  --comments-panel-width: 22rem;
   /* The terminal needs room for a Claude Code screen: about 80 columns at its size. */
   --terminal-panel-width: 36rem;
 

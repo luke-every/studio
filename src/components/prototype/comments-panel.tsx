@@ -15,6 +15,7 @@ import { CommentMenu, ResolveToggle, WhileWorking } from "./comment-parts";
 import { KindChip } from "./comment-kind";
 import { useSharedComments } from "./shared-comments";
 import { PanelEmpty } from "./panel-empty";
+import { PanelClose } from "./panel-close";
 import { menuItem } from "@/components/ui/menu-item";
 
 type Show = "open" | "resolved" | "all";
@@ -92,7 +93,7 @@ export function CommentsPanel({
     });
 
   return (
-    <div className="flex min-h-full flex-col gap-4 p-4 sm:p-6 sm:pt-8">
+    <div className="flex min-h-full flex-col gap-4 p-4 sm:px-8 sm:pb-6 sm:pt-10">
       <div className="flex items-center justify-between gap-3">
         <p className="text-16 font-medium text-foreground">Comments</p>
         <div className="flex items-center gap-2">
@@ -140,6 +141,7 @@ export function CommentsPanel({
             {selecting ? "Done" : "Select"}
           </IconButton>
           )}
+          <PanelClose />
         </div>
       </div>
 

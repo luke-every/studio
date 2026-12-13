@@ -92,6 +92,8 @@ export function useTerminal(slug: string | null) {
     if (slug && openSlug !== slug) void fetch(`/api/dev-server?slug=${encodeURIComponent(slug)}&action=start`, { method: "POST" }).then(() => router.refresh(), () => {});
     set(openSlug === slug ? null : slug);
   }, [slug, router]);
+  // Closes the panel and leaves the session running (the workflow taking its place).
+  const close = useCallback(() => set(null), []);
   // Ends the session in the folder, not only the panel: a closed panel leaves it running, and this is how it is let go.
   const stop = useCallback(() => {
     set(null);
@@ -99,7 +101,7 @@ export function useTerminal(slug: string | null) {
   }, [slug]);
   // `ready`: the helper answered and has the folder, which is what pushing needs (`available` also holds while the helper is down, for the panel to start it).
   const ready = !!slug && probe?.slug === slug && probe.status === "ready";
-  return { available, ready, open: available && !!slug && current === slug, toggle, stop };
+  return { available, ready, open: available && !!slug && current === slug, toggle, close, stop };
 }
 
 /** Tells the helper what is chosen in the prototype (or nothing, with null), for Claude to be told as the next prompt is sent. */
