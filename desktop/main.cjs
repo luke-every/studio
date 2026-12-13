@@ -14,7 +14,7 @@
  * The first time, the workspace and the settings are copied from where the studio ran before (~/Claude). They are only ever read
  * there: that studio may still be running from them.
  */
-const { app, BrowserWindow, dialog, ipcMain, nativeTheme, shell, WebContentsView } = require("electron");
+const { app, BrowserWindow, dialog, ipcMain, nativeTheme, powerMonitor, shell, WebContentsView } = require("electron");
 const { execFile, spawn } = require("node:child_process");
 const fs = require("node:fs");
 const { homedir } = require("node:os");
@@ -551,13 +551,30 @@ function startNotifications() {
   });
 }
 
+let quitting = false;
+
+/**
+ * GitHub's sign-in runs out after 8 hours, and the studio (and git) were started with the one the app had then. Renewed before it does,
+ * the studio is started again with the new one, and the open windows load it afresh.
+ */
+async function renewSignIn() {
+  if (!studioUrl || quitting || env.STUDIO_GITHUB_TOKEN === undefined) return;
+  const token = await setup.renewIfNeeded().catch(() => null);
+  if (!token || token === env.STUDIO_GITHUB_TOKEN) return;
+  Object.assign(env, setup.githubEnv(token));
+  await startStudio(() => {}).catch(() => {});
+  for (const page of pages.values()) if (!page.isDestroyed()) void page.loadURL(studioUrl);
+}
+setInterval(() => void renewSignIn(), 30 * 60 * 1000);
+app.whenReady().then(() => powerMonitor.on("resume", () => void renewSignIn()));
+
 // Closing the window leaves the studio running, as a Mac app does; the Dock icon opens it again.
 app.on("window-all-closed", () => {});
 app.on("activate", () => {
+  void renewSignIn();
   if (studioUrl && BrowserWindow.getAllWindows().length === 0) void makeWindow().loadURL(studioUrl);
 });
 
-let quitting = false;
 app.on("before-quit", (event) => {
   if (quitting) return;
   event.preventDefault();

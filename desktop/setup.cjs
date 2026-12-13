@@ -100,18 +100,33 @@ function makeSetup({ ROOT, STUDIO, WORKSPACE, SETTINGS, NODE, LOGS }) {
     }
   };
 
-  function readToken() {
+  /** The saved sign-in: { access, refresh, expiresAt }. One saved before refresh tokens were kept is just the access token. */
+  function readAuth() {
     if (!fs.existsSync(TOKEN)) return null;
     try {
-      return safeStorage.decryptString(fs.readFileSync(TOKEN));
+      const text = safeStorage.decryptString(fs.readFileSync(TOKEN));
+      return text.startsWith("{") ? JSON.parse(text) : { access: text, refresh: null, expiresAt: null };
     } catch (error) {
       note(`the saved sign-in couldn't be read from the Keychain (${error?.message ?? error})`);
       return null;
     }
   }
+  const readToken = () => readAuth()?.access ?? null;
   /** Signs the app out of GitHub: the saved sign-in goes, and the next setup asks for one. */
   const forgetToken = () => fs.rmSync(TOKEN, { force: true });
-  const saveToken = (token) => fs.writeFileSync(TOKEN, safeStorage.encryptString(token), { mode: 0o600 });
+  /** GitHub's answer to a sign-in or a refresh, kept: GitHub's tokens run out after 8 hours, and the refresh token renews them. */
+  const saveAnswer = (answer) =>
+    fs.writeFileSync(
+      TOKEN,
+      safeStorage.encryptString(
+        JSON.stringify({
+          access: answer.access_token,
+          refresh: answer.refresh_token ?? null,
+          expiresAt: answer.expires_in ? Date.now() + answer.expires_in * 1000 : null,
+        }),
+      ),
+      { mode: 0o600 },
+    );
 
   const github = (path, token) =>
     fetch(`https://api.github.com${path}`, {
@@ -125,6 +140,42 @@ function makeSetup({ ROOT, STUDIO, WORKSPACE, SETTINGS, NODE, LOGS }) {
       body: new URLSearchParams(body),
       signal: AbortSignal.timeout(15_000),
     }).then((response) => response.json());
+
+  /**
+   * Swaps the saved refresh token for a new sign-in (GitHub rotates the refresh token each time, so only one runs at a time). Returns the
+   * access token, null when GitHub says the refresh token is no good (a real sign-in is needed), and the saved one when GitHub can't be
+   * reached.
+   */
+  let refreshing = null;
+  function refresh() {
+    refreshing ??= (async () => {
+      const auth = readAuth();
+      if (!auth?.refresh) return null;
+      try {
+        const answer = await githubForm("/login/oauth/access_token", { client_id: GITHUB_CLIENT_ID, grant_type: "refresh_token", refresh_token: auth.refresh });
+        if (answer.access_token) {
+          saveAnswer(answer);
+          note("refreshed the sign-in");
+          return answer.access_token;
+        }
+        if (answer.error === "bad_refresh_token") {
+          note("GitHub says the refresh token is no longer good");
+          return null;
+        }
+        note(`refreshing the sign-in failed (${answer.error ?? "no answer"}); keeping it`);
+        return auth.access;
+      } catch {
+        return auth.access;
+      }
+    })().finally(() => (refreshing = null));
+    return refreshing;
+  }
+  /** Renews the sign-in if it runs out within the hour. Returns the token now in use, which differs from the old one if it was renewed. */
+  async function renewIfNeeded() {
+    const auth = readAuth();
+    if (!auth?.refresh || !auth.expiresAt || auth.expiresAt - Date.now() > 60 * 60 * 1000) return auth?.access ?? null;
+    return (await refresh()) ?? auth.access;
+  }
 
   /**
    * What everything the app starts is given for GitHub: the studio reads and writes prototypes with it, and git (the app's clones and
@@ -279,7 +330,7 @@ function makeSetup({ ROOT, STUDIO, WORKSPACE, SETTINGS, NODE, LOGS }) {
     },
 
     async github(ui, env, done) {
-      let token = readToken();
+      let token = await renewIfNeeded();
       // Until Studio has its GitHub app, a Mac that already has a token in its settings goes on using it.
       if (!token && !GITHUB_CLIENT_ID && readSettings().STUDIO_GITHUB_TOKEN) token = readSettings().STUDIO_GITHUB_TOKEN;
       let login = null;
@@ -291,8 +342,11 @@ function makeSetup({ ROOT, STUDIO, WORKSPACE, SETTINGS, NODE, LOGS }) {
             // When GitHub says the sign-in runs out, and when: the log tells why it was asked for again later.
             const expires = response.headers.get("github-authentication-token-expiration");
             note(expires ? `the saved sign-in is good until ${expires}` : "the saved sign-in has no expiry");
-          }
-          else if (response.status === 401) {
+          } else if (response.status === 401 && (token = await refresh())) {
+            // Run out, and renewed: checked again by the next launch.
+            done(token);
+            return undefined;
+          } else if (response.status === 401) {
             // Only GitHub saying the sign-in is no longer good (revoked, or the app's access removed) asks for it again.
             note("GitHub says the saved sign-in is no longer good (401); asking again");
             token = null;
@@ -313,7 +367,6 @@ function makeSetup({ ROOT, STUDIO, WORKSPACE, SETTINGS, NODE, LOGS }) {
         if (!token) {
           await ui.show();
           token = await signIn(ui);
-          saveToken(token);
           login = (await (await github("/user", token)).json()).login;
         }
         const missing = await cannotOpen(token);
@@ -491,6 +544,7 @@ function makeSetup({ ROOT, STUDIO, WORKSPACE, SETTINGS, NODE, LOGS }) {
           }).catch(() => ({ error: "authorization_pending" }));
           if (answer.access_token) {
             note(answer.expires_in ? `GitHub gave a sign-in that runs out in ${answer.expires_in}s${answer.refresh_token ? " (with a refresh token)" : ""}` : "GitHub gave a sign-in with no expiry");
+            saveAnswer(answer);
             return answer.access_token;
           }
           if (answer.error === "slow_down") interval += 5000;
@@ -562,7 +616,7 @@ function makeSetup({ ROOT, STUDIO, WORKSPACE, SETTINGS, NODE, LOGS }) {
     }
   }
 
-  return { tools, setUp, githubEnv, readToken, forgetToken, conventions, updateConventions, readSettings, writeSettings };
+  return { tools, setUp, githubEnv, readToken, renewIfNeeded, forgetToken, conventions, updateConventions, readSettings, writeSettings };
 }
 
 module.exports = { makeSetup };
