@@ -9,11 +9,12 @@ import { TeamView } from "./team-view";
  * has. `dynamicParams` keeps a team created after the last deploy working
  * until the next one.
  */
-export async function generateStaticParams() {
-  // On a Mac every page is made when it is asked for (see the layout): nothing to make ahead, and no reading GitHub while building.
-  if (workingCopiesOn()) return [];
-  return (await getTeams()).map((team) => ({ slug: team.slug }));
-}
+// Not declared at all on a Mac, where every page is made when it is asked for (see the layout): a route that declares params is treated as prerendered and could not be.
+export const generateStaticParams = workingCopiesOn()
+  ? undefined
+  : async () => {
+      return (await getTeams()).map((team) => ({ slug: team.slug }));
+    };
 
 export const dynamicParams = true;
 
