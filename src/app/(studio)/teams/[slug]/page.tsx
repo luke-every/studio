@@ -1,3 +1,4 @@
+import { workingCopiesOn } from "@/lib/local-mode";
 import { getTeams } from "@/lib/registry";
 
 import { TeamView } from "./team-view";
@@ -9,6 +10,8 @@ import { TeamView } from "./team-view";
  * until the next one.
  */
 export async function generateStaticParams() {
+  // On a Mac every page is made when it is asked for (see the layout): nothing to make ahead, and no reading GitHub while building.
+  if (workingCopiesOn()) return [];
   return (await getTeams()).map((team) => ({ slug: team.slug }));
 }
 

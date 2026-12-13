@@ -7,6 +7,7 @@ import { isStoreConfigured, readRegistryDocument, REGISTRY_TAG, type RegistryDoc
 import { contentRepoUrl, isContentRepoConfigured } from "./github";
 import { versionSegment } from "./version";
 import { linkProblem } from "@/lib/links";
+import { workingCopiesOn } from "@/lib/local-mode";
 import { readStudioFile, WORKING_VERSION, workingCopies } from "./local-prototypes";
 import { aliased } from "./people";
 import { prototypeSchema, teamsFileSchema, versionSchema } from "./schema";
@@ -323,7 +324,8 @@ const STALE_MS = 5_000;
  * read last, and the one after it what has changed since. Anything that changes the registry forgets it (`forgetRegistry`).
  */
 export async function readRegistry(): Promise<RegistrySnapshot> {
-  if (process.env.NODE_ENV === "production") return sharedRegistry();
+  // A build of the Mac app is production too, but its registry moves with working copies and dev servers: read as in development.
+  if (process.env.NODE_ENV === "production" && !workingCopiesOn()) return sharedRegistry();
 
   const refresh = () => {
     const generation = registryCache.generation;

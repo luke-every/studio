@@ -5,9 +5,10 @@ import { Fragment, useMemo, useState, type DragEvent } from "react";
 import { SearchIcon } from "@/components/shell/nav-icons";
 import { useCatalogue, type CatalogueItem } from "@/lib/use-catalogue";
 import { useProjectForks, type ProjectFork } from "@/lib/use-forks";
+import { LOCAL_STUDIO } from "@/lib/local-mode";
 
 /** The panel reads pictures kept on this machine, so like Storybook it is for the studio running locally only. */
-export const SHOW_COMPONENTS = process.env.NODE_ENV === "development";
+export const SHOW_COMPONENTS = LOCAL_STUDIO;
 
 /** What a component carries while it is dragged, for whatever it is dropped on to read. */
 export const COMPONENT_DRAG_TYPE = "application/x-studio-component";

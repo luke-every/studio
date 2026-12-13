@@ -1,5 +1,3 @@
-import html2canvas from "html2canvas-pro";
-
 import { largestOf } from "@/lib/export-images";
 
 /** Safari's canvas is the smallest of the browsers': 16384 pixels on a side. */
@@ -13,6 +11,8 @@ const MOST = 16384;
  */
 export async function rasterise(node: HTMLElement, { width, height, pixelRatio, swaps }: { width: number; height: number; pixelRatio: number; /** Pictures kept shrunk, by their stored address, and what to draw in their place. */ swaps?: Map<string, string> }) {
   const base = node.ownerDocument.baseURI;
+  // Loaded when a picture is first drawn, not with every page that could draw one.
+  const { default: html2canvas } = await import("html2canvas-pro");
   const canvas = await html2canvas(node, {
     width,
     height,

@@ -21,6 +21,7 @@ import { useDevice, useFit, useZoom } from "@/lib/use-device";
 import { ContentLayer } from "./content-layer";
 import { Marked } from "./copy-import-dialog";
 import { ViewMenu } from "./view-menu";
+import { LOCAL_STUDIO } from "@/lib/local-mode";
 
 const PushDialog = dynamic(() => import("./push-dialog").then((m) => m.PushDialog), { ssr: false });
 
@@ -117,7 +118,7 @@ export function CopyReviewModal({ slug, version, languages = [], onClose }: { sl
     }
     return () => off.forEach((undo) => undo());
   }, [split, arrived, url]);
-  const dev = process.env.NODE_ENV === "development";
+  const dev = LOCAL_STUDIO;
 
   const load = useCallback(async () => {
     const found = await copyToReview(slug, version, language);

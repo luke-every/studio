@@ -1,5 +1,6 @@
 import "server-only";
 
+import { workingCopiesOn } from "@/lib/local-mode";
 import { WORKING_SEGMENT, workingFile } from "./local-prototypes";
 import { versionSegment } from "./version";
 import { InfraError } from "./errors";
@@ -116,7 +117,7 @@ export async function fetchPrototypeFile(
   if (path.some((segment) => !segment || segment === "." || segment === "..")) return null;
 
   // A working copy (v0.0) is on this machine: what its folder has built is what it is, whether or not a content repository is connected (which never has a v0.0).
-  if (versionSegment === WORKING_SEGMENT && process.env.NODE_ENV !== "production") {
+  if (versionSegment === WORKING_SEGMENT && workingCopiesOn()) {
     const local = await workingFile(slug, path);
     if (local) return local;
   }

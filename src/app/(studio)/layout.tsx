@@ -1,8 +1,10 @@
+import { connection } from "next/server";
 import { Suspense, type ReactNode } from "react";
 
 import { AppShell } from "@/components/shell/app-shell";
 import { ShellSkeleton } from "@/components/shell/shell-skeleton";
 import { StudioProvider } from "@/lib/data/studio-store";
+import { workingCopiesOn } from "@/lib/local-mode";
 import { MotionProvider } from "@/lib/motion";
 import { getRegistrySnapshot } from "@/lib/registry";
 
@@ -30,6 +32,9 @@ export default function StudioLayout({ children }: LayoutProps<"/">) {
 }
 
 async function Studio({ children }: { children: ReactNode }) {
+  // The studio on a Mac (also as a production build) shows what the machine has now (working copies, dev servers), so its pages are made when asked for.
+  // Never on a deployment, which stays prerendered.
+  if (workingCopiesOn()) await connection();
   const snapshot = await getRegistrySnapshot();
 
   return (

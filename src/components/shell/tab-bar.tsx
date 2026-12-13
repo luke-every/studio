@@ -9,9 +9,10 @@ import { useUser } from "@/lib/use-user";
 import { BellIcon, HomeIcon, LiveIcon, SearchIcon } from "./nav-icons";
 import { UnreadBadge } from "./notifications-menu";
 import { UserAvatar } from "./user-avatar";
+import { LOCAL_STUDIO } from "@/lib/local-mode";
 
 /** Local only: the tab is not built into the live studio, which has no dev servers to show. */
-export const SHOW_LIVE = process.env.NODE_ENV === "development";
+export const SHOW_LIVE = LOCAL_STUDIO;
 
 const tab = "relative z-10 flex flex-1 flex-col items-center justify-center gap-1 rounded-[var(--r-full)] text-11 font-medium";
 

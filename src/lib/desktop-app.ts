@@ -15,6 +15,10 @@ export type StudioApp = {
   conventions: () => Promise<string | null>;
   /** Pulls the newest conventions and skills; never over edits that aren't pushed. */
   updateConventions: () => Promise<UpdateResult>;
+  /** How the studio runs: a finished build (the default) or in development. Missing in an app built before it. */
+  mode?: () => Promise<"production" | "development" | null>;
+  /** Changes how the studio runs: builds it if it needs to, starts it again and reloads the page. */
+  setMode?: (mode: "production" | "development") => Promise<{ status: "changed" | "current"; mode: "production" | "development" } | { status: "failed"; message: string } | { status: "busy" }>;
   /** The GitHub account the app is signed in as. Missing in an app built before it could say. */
   github?: () => Promise<{ login: string; avatar: string | null } | null>;
   /** Forgets the GitHub sign-in and starts the app again, to sign in as someone (or the same person) afresh. Missing in an app built before it. */

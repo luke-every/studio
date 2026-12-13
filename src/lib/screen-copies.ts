@@ -7,6 +7,7 @@ import { snapshotOf, snapshotOfDocument, type Snapshot } from "@/lib/dom-snapsho
 import { TERMINAL_HOST } from "@/lib/terminal";
 import type { Step } from "@/lib/state-replay";
 import { loadQueue } from "@/lib/load-queue";
+import { LOCAL_STUDIO } from "@/lib/local-mode";
 
 /**
  * Static copies of the canvas's screens (see dom-snapshot.ts).
@@ -433,7 +434,7 @@ export function useLoadTurn(src: string, wants: boolean, rank: () => number) {
  * developing; `COPIES_ENABLED` false takes copies away entirely (every screen is its page).
  */
 export const COPIES_ENABLED = true;
-export const COPIES_OFFERED = COPIES_ENABLED && process.env.NODE_ENV === "development";
+export const COPIES_OFFERED = COPIES_ENABLED && LOCAL_STUDIO;
 /** A switch remembered for this person in this browser (`localStorage`), the same in every tab and every part of the page that reads it. */
 function useRememberedSwitch(flag: string, fallback: boolean): [boolean, (on: boolean) => void] {
   const changed = `${flag}:changed`;

@@ -64,6 +64,7 @@ const DevPanel = dynamic(() => import("@/components/prototype/dev-panel").then((
 const EditBar = dynamic(() => import("@/components/prototype/edit-bar").then((m) => m.EditBar), { ssr: false });
 // Not loaded on demand: it is what a pick on the canvas opens, and loading it then held the first pick up.
 import { EditPanel } from "@/components/prototype/edit-panel";
+import { LOCAL_STUDIO } from "@/lib/local-mode";
 const DevProperties = dynamic(() => import("@/components/prototype/dev-properties").then((m) => m.DevProperties), { ssr: false });
 const FlowCanvas = dynamic(() => import("@/components/prototype/flow-canvas").then((m) => m.FlowCanvas), { ssr: false });
 // The comments code is fetched once the page has painted, so it is ready without being asked for and never holds the prototype up.
@@ -584,7 +585,7 @@ export function PrototypeFrame({
     return (list.length ? list : single.screens).map((screen) => ({ name: screen.name, src: `${withParams(screen.url ?? base, screen.params)}${Object.keys(screen.params).length ? "&" : "?"}${PREVIEW_QUERY}` }));
   };
   // Export images is a row of the Docs menu; this is where its dialog lives, and whether there is anything to export.
-  const exportable = process.env.NODE_ENV !== "production" && !!terminalSlug && !minimal;
+  const exportable = LOCAL_STUDIO && !!terminalSlug && !minimal;
   const exportRef = useRef<{ show: () => void }>(null);
   const openExport = useCallback(() => exportRef.current?.show(), []);
   // The bar of Cancel, undo, redo and Save is for a mode being worked in. On the canvas, picking an element is only looking at it: the bar comes once a change is made.

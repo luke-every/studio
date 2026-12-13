@@ -4,16 +4,18 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 
 import { ModalStep, MotionStepModal } from "@/components/motion";
 import { Button, IconButton } from "@/components/ui/button";
+import { Dropdown } from "@/components/ui/dropdown";
 import { Switch } from "@/components/ui/switch";
-import { useDesktopApp, type UpdateResult } from "@/lib/desktop-app";
+import { useDesktopApp, type StudioApp, type UpdateResult } from "@/lib/desktop-app";
 import { blockedMessage, usePush } from "@/lib/use-push";
 import { signOut, useAccount, useCanSignOut } from "@/lib/use-account";
 import { useUser } from "@/lib/use-user";
 
-import { ChevronRightIcon } from "./nav-icons";
+import { ChevronDownIcon, ChevronRightIcon } from "./nav-icons";
 import { EditProfileModal } from "./profile-modal";
 import { UserAvatar } from "./user-avatar";
 import { ThemeRow } from "./theme-row";
+import { LOCAL_STUDIO } from "@/lib/local-mode";
 
 /** A row's line: its name on the left, its control on the right. */
 const row = "flex min-h-8 items-center justify-between gap-3";
@@ -164,7 +166,56 @@ function AppUpdateRows() {
     <>
       <UpdateRow label="App" version={studioApp.version} update={studioApp.update} />
       <UpdateRow label="Conventions" version={studioApp.conventions} update={studioApp.updateConventions} />
+      {studioApp.mode && studioApp.setMode ? <ModeRow mode={studioApp.mode} setMode={studioApp.setMode} /> : null}
     </>
+  );
+}
+
+const MODES = [
+  { value: "production", label: "Production", note: "Faster" },
+  { value: "development", label: "Development", note: "Edits show at once" },
+];
+
+/** How the studio runs on this Mac. Changing it builds the studio if it needs to and starts it again: the window shows how far that has got, then comes back here. */
+function ModeRow({ mode, setMode }: { mode: NonNullable<StudioApp["mode"]>; setMode: NonNullable<StudioApp["setMode"]> }) {
+  const [current, setCurrent] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    void mode().then((found) => live && setCurrent(found));
+    return () => {
+      live = false;
+    };
+  }, [mode]);
+
+  async function pick(next: string) {
+    if (next !== "production" && next !== "development") return;
+    setProblem(null);
+    const result = await setMode(next).catch(() => ({ status: "failed" as const, message: "The app didn't answer. Try again." }));
+    if (result.status === "failed") setProblem(result.message);
+    if (result.status === "changed" || result.status === "current") setCurrent(result.mode);
+  }
+
+  return (
+    <div className={block}>
+      <div className={row}>
+        <span className="text-14 text-foreground">Mode</span>
+        <Dropdown
+          label="Mode"
+          value={current}
+          options={MODES}
+          onPick={(next) => void pick(next)}
+          align="end"
+          disabled={!current}
+          className="flex h-8 items-center gap-2 rounded-[var(--r-md)] border border-border bg-surface px-3 text-left text-14 text-foreground"
+        >
+          <span>{MODES.find((one) => one.value === current)?.label ?? ""}</span>
+          <ChevronDownIcon className="size-4 shrink-0 text-foreground-subtle" />
+        </Dropdown>
+      </div>
+      {problem ? <p className="text-12 text-destructive">{problem}</p> : null}
+    </div>
   );
 }
 
@@ -329,7 +380,7 @@ export function SettingsBody() {
         <AppUpdateRows />
         <VersionRow />
       </Group>
-      {process.env.NODE_ENV !== "production" ? (
+      {LOCAL_STUDIO ? (
         <Group title="Services">
           <ServicesList open />
         </Group>
@@ -348,7 +399,7 @@ export function SettingsDialog({ open, onClose }: { open: boolean; onClose: () =
     if (open) setStep(0);
   }
   // Only the studio running on this machine has services; a deployed one doesn't (the endpoint says the same).
-  const hasServices = process.env.NODE_ENV !== "production";
+  const hasServices = LOCAL_STUDIO;
 
   return (
     <MotionStepModal open={open} onClose={onClose} label="Settings" step={step} tallSteps={[0, 1]}>

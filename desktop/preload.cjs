@@ -9,6 +9,8 @@ contextBridge.exposeInMainWorld("studioApp", {
   update: () => ipcRenderer.invoke("studio-app:update"),
   conventions: () => ipcRenderer.invoke("studio-app:conventions"),
   updateConventions: () => ipcRenderer.invoke("studio-app:update-conventions"),
+  mode: () => ipcRenderer.invoke("studio-app:mode"),
+  setMode: (mode) => ipcRenderer.invoke("studio-app:set-mode", mode),
   github: () => ipcRenderer.invoke("studio-app:github"),
   signOut: () => ipcRenderer.invoke("studio-app:sign-out"),
 });

@@ -9,6 +9,7 @@ import { useStudioData } from "@/lib/data/studio-store";
 import { useHoverOpen } from "@/lib/use-hover-open";
 
 import { CheckIcon, ChevronDownIcon } from "./nav-icons";
+import { LOCAL_STUDIO } from "@/lib/local-mode";
 
 const item =
   "flex w-full items-center justify-between gap-3 rounded-[var(--r-control)] px-2.5 py-2 text-left text-14 hover:bg-surface-hover";
@@ -64,7 +65,7 @@ const PULSE_HREF = "/pulse";
 const STORYBOOK_HREF = "/storybook";
 const DESIGN_QA_HREF = "/design-qa";
 /** Local only: the tab is not built into the live studio. */
-const SHOW_STORYBOOK = process.env.NODE_ENV === "development";
+const SHOW_STORYBOOK = LOCAL_STUDIO;
 
 /** Design QA, beside Prototypes. On this machine only. */
 export function DesignQaLink() {

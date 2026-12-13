@@ -16,6 +16,7 @@
  */
 const { app, BrowserWindow, dialog, ipcMain, nativeTheme, powerMonitor, shell, WebContentsView } = require("electron");
 const { execFile, spawn } = require("node:child_process");
+const { createHash } = require("node:crypto");
 const fs = require("node:fs");
 const { homedir } = require("node:os");
 const { join } = require("node:path");
@@ -177,7 +178,12 @@ const answers = (port) =>
 
 /** Runs a script with the app's Node in a process group of its own, so quitting stops all of it. */
 function run(name, args) {
-  const log = fs.openSync(join(LOGS, `${name}.log`), "a");
+  // A log that has grown past 5 MB is kept as `.1` (the one before it goes), and a new one is started.
+  const file = join(LOGS, `${name}.log`);
+  try {
+    if (fs.statSync(file).size > 5_000_000) fs.renameSync(file, `${file}.1`);
+  } catch {}
+  const log = fs.openSync(file, "a");
   const child = spawn(NODE, args, { cwd: STUDIO, env, detached: true, stdio: ["ignore", log, log] });
   children.push(child);
   return child;
@@ -217,17 +223,54 @@ async function warm() {
   })();
 }
 
+const NEXT = join(STUDIO, "node_modules", "next", "dist", "bin", "next");
+
+/** Settings' Mode: the studio as a finished build (the default: light and fast) or in development (every change to its own code shows at once). */
+const mode = () => (setup.readSettings().STUDIO_MODE === "development" ? "development" : "production");
+
+/**
+ * Builds the studio for production unless the build here is already of this code (the commit, what is changed in the folder, and the settings the
+ * build bakes in). Returns whether there is a build to run. One that fails is written to build.log, the app goes back to development (and Settings
+ * says so), so it never stops the studio from opening.
+ */
+async function build(say) {
+  const stamp = join(STUDIO, ".next", "studio-built");
+  const state = await Promise.all([git("rev-parse", "HEAD"), git("status", "--porcelain"), fs.promises.readFile(join(STUDIO, ".env.local"), "utf8").catch(() => "")]).then(
+    (parts) => createHash("sha256").update(parts.join("\n")).digest("hex"),
+    () => null,
+  );
+  if (state && fs.existsSync(stamp) && fs.readFileSync(stamp, "utf8") === state) return true;
+  say("Building the studio", "Takes a minute or two, and only after an update");
+  try {
+    fs.rmSync(stamp, { force: true });
+    await exec(NODE, [NEXT, "build"]);
+    if (state) fs.writeFileSync(stamp, state);
+    return true;
+  } catch (error) {
+    fs.appendFileSync(join(LOGS, "build.log"), `${new Date().toISOString()} ${error instanceof Error ? error.message : error}\n`);
+    setup.writeSettings({ STUDIO_MODE: "development" });
+    void dialog.showMessageBox({
+      type: "warning",
+      message: "Production mode didn't build",
+      detail: `Studio is running in development mode instead. What happened is in ${join(LOGS, "build.log").replace(HOME, "~")}. Choose Production in Settings to try again.`,
+    });
+    return false;
+  }
+}
+
 async function startStudio(say) {
   await stopAll();
   if (await answers(STUDIO_PORT)) throw new Error(`Something else is using port ${STUDIO_PORT}. Quit it, then open Studio again.`);
+  const production = mode() === "production" && (await build(say));
   say("Starting the studio", "");
-  const studio = run("studio", [join(STUDIO, "node_modules", "next", "dist", "bin", "next"), "dev", "-p", String(STUDIO_PORT)]);
+  const studio = run("studio", [NEXT, production ? "start" : "dev", "-p", String(STUDIO_PORT)]);
   run("terminal", [join(STUDIO, "scripts", "terminal-server.mjs")]);
   let exited = false;
   studio.once("exit", () => (exited = true));
   for (let waited = 0; waited < 120_000 && !exited; waited += 500) {
     if (await answers(STUDIO_PORT)) {
-      await warm();
+      // A development server makes each kind of page when it is first asked for; a build has nothing to warm.
+      if (!production) await warm();
       return `http://localhost:${STUDIO_PORT}/`;
     }
     await pause(500);
@@ -442,6 +485,30 @@ ipcMain.handle("studio-app:update", async (event) => {
   const page = pages.get(event.sender.id);
   return page ? update(page) : { status: "failed", message: "No window." };
 });
+ipcMain.handle("studio-app:mode", (event) => (fromStudio(event) ? mode() : null));
+// Settings' Mode: remembered, then the studio is built if it needs to be and started again, with the window showing how far it has got.
+ipcMain.handle("studio-app:set-mode", async (event, next) => {
+  if (!fromStudio(event) || (next !== "production" && next !== "development")) return { status: "failed", message: "Not from the studio." };
+  const win = pages.get(event.sender.id);
+  if (!win) return { status: "failed", message: "No window." };
+  if (updating) return { status: "busy" };
+  if (next === mode()) return { status: "current", mode: next };
+  updating = true;
+  try {
+    const back = win.webContents.getURL();
+    setup.writeSettings({ STUDIO_MODE: next });
+    await showPage(win);
+    await startStudio(sayIn(win));
+    await win.loadURL(back);
+    return { status: "changed", mode: mode() };
+  } catch (error) {
+    const message = error instanceof Error ? error.message.split("\n")[0] : String(error);
+    sayIn(win)("Studio couldn't open", message, true);
+    return { status: "failed", message };
+  } finally {
+    updating = false;
+  }
+});
 // Who the app is signed in to GitHub as, for Settings: the account's name and picture, never the token.
 ipcMain.handle("studio-app:github", async (event) => {
   if (!fromStudio(event)) return null;
@@ -511,6 +578,8 @@ app.whenReady().then(async () => {
       STUDIO_DATA: join(WORKSPACE, "catalogue"),
       STUDIO_PORT: String(STUDIO_PORT),
       TERMINAL_PORT: String(TERMINAL_PORT),
+      // Put into the page when it is built, so a production build knows it is the studio on a Mac (see lib/local-mode.ts).
+      NEXT_PUBLIC_STUDIO_LOCAL: "1",
       NEXT_PUBLIC_STUDIO_PORT: String(STUDIO_PORT),
       NEXT_PUBLIC_TERMINAL_PORT: String(TERMINAL_PORT),
     };

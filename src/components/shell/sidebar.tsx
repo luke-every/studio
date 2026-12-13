@@ -19,9 +19,10 @@ import { UserAvatar } from "./user-avatar";
 import { UserMenu } from "./user-menu";
 import { useDesktopApp } from "@/lib/desktop-app";
 import { SIDEBAR_STORAGE_KEY } from "@/lib/theme";
+import { LOCAL_STUDIO } from "@/lib/local-mode";
 
 /** Local only: design QA works on the every-website checkout on this machine. */
-const DESIGN_QA = process.env.NODE_ENV === "development";
+const DESIGN_QA = LOCAL_STUDIO;
 
 // Open or collapsed is the person's, kept in this browser. It is drawn from <html data-sidebar>, which FirstPaintScript sets before
 // the first paint and toggling keeps in step; this state is only what the collapse control says and whether rows show tips.

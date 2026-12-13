@@ -175,6 +175,8 @@ the page out of static generation and puts a server round trip in front of
 every navigation. The door is checked in middleware for this reason, and the
 version parameter is read through `useSyncExternalStore`.
 
+**The Mac app runs a production build by default** (Settings → Mode switches to development; `desktop/main.cjs`). A part of the studio that belongs to a machine (Live, Storybook, design QA, copies, export, services) is gated on `LOCAL_STUDIO` (`src/lib/local-mode.ts`), never on `NODE_ENV`, which is `production` in that build. On a Mac the layout makes pages on request (`connection()`); a deployment stays prerendered.
+
 ---
 
 ## Data rules

@@ -15,8 +15,17 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ name: session.name, image: session.avatar, login: session.login, signedIn: true }, { headers: { "cache-control": "no-store" } });
   }
   const token = process.env.STUDIO_GITHUB_TOKEN?.trim();
-  const account = token ? await githubAccount(token) : null;
-  if (!account) return none();
-  const person = await studioPerson(account);
+  if (!token) return none();
+  // Every page asks, and GitHub's answer takes half a second: kept for a few minutes, per token (a renewed sign-in is a new token).
+  const kept = known.get(token);
+  let person = kept && kept.until > Date.now() ? kept.person : null;
+  if (!person) {
+    const account = await githubAccount(token);
+    if (!account) return none();
+    person = await studioPerson(account);
+    known.set(token, { person, until: Date.now() + 5 * 60_000 });
+  }
   return NextResponse.json({ name: person.name, image: person.avatar, login: person.login, signedIn: false }, { headers: { "cache-control": "no-store" } });
 }
+
+const known = ((globalThis as { __studioWho?: Map<string, { person: Awaited<ReturnType<typeof studioPerson>>; until: number }> }).__studioWho ??= new Map());

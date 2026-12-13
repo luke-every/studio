@@ -40,6 +40,7 @@ import {
   readCopyDocs,
 } from "@/lib/registry/actions";
 import type { CopyDocs, CopyKind, DocChange } from "@/lib/registry/copy-docs";
+import { LOCAL_STUDIO } from "@/lib/local-mode";
 
 // What each prototype's menu showed last, so it opens with that and only changes if something has: no waiting on a read each time it is opened.
 const lastDocs = new Map<string, CopyDocs>();
@@ -77,7 +78,7 @@ type Props = {
 
 /** Only where documents can be made (on this machine, in development): there it is always in the bar, from the first paint; elsewhere it isn't built in. */
 export function CopyDocsMenu(props: Props) {
-  if (process.env.NODE_ENV !== "development") return null;
+  if (!LOCAL_STUDIO) return null;
   return <Menu {...props} />;
 }
 
