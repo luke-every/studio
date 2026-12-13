@@ -142,7 +142,7 @@ export function useComments(slug: string | undefined, version: string | undefine
     const read = () => {
       if (document.visibilityState === "hidden") return;
       const before = started;
-      void (sharedAs ? listSharedComments(sharedAs.token) : listComments(slug, version)).then((result) => {
+      void (sharedAs ? listSharedComments(sharedAs.token, version === "doc") : listComments(slug, version)).then((result) => {
         // One that overlapped a save of ours would put back what the save has just changed; the next one will be right.
         if (!current || inflight || started !== before) return;
         if (result.ok) {
@@ -188,7 +188,7 @@ export function useComments(slug: string | undefined, version: string | undefine
       return { key, list: [...list, pending] };
     });
     setWorking(pendingId, true);
-    const result = await track(sharedAs ? addSharedComment(sharedAs.token, { text, anchor, variant: kept, device, note, kind, by, avatar, review: reviewOpened() }) : addComment({ ...target, text, anchor, variant: kept, device, note, kind, by, avatar, review: reviewOpened() })).finally(() => setWorking(pendingId, false));
+    const result = await track(sharedAs ? addSharedComment(sharedAs.token, { text, anchor, variant: kept, device, note, kind, by, avatar, review: reviewOpened() }, version === "doc") : addComment({ ...target, text, anchor, variant: kept, device, note, kind, by, avatar, review: reviewOpened() })).finally(() => setWorking(pendingId, false));
     if (!result.ok) {
       setLoaded((now) => (now && now.key === key ? { key, list: now.list.filter((item) => item.id !== pendingId) } : now));
       setError(result.error);
@@ -208,7 +208,7 @@ export function useComments(slug: string | undefined, version: string | undefine
 
   const reply = async (parent: Comment, text: string) => {
     if (!target) return false;
-    const result = await track(sharedAs ? addSharedComment(sharedAs.token, { text, parentId: parent.id, by, avatar }) : addComment({ ...target, text, parentId: parent.id, by, avatar }));
+    const result = await track(sharedAs ? addSharedComment(sharedAs.token, { text, parentId: parent.id, by, avatar }, version === "doc") : addComment({ ...target, text, parentId: parent.id, by, avatar }));
     if (!result.ok) {
       setError(result.error);
       return false;
@@ -224,7 +224,7 @@ export function useComments(slug: string | undefined, version: string | undefine
     if (!target || !by) return;
     const others = (comment.likes ?? []).filter((name) => name !== by);
     replace({ ...comment, likes: liked ? [...others, by] : others });
-    const result = await track(sharedAs ? likeSharedComment(sharedAs.token, { id: comment.id, by, liked, avatar }) : likeComment({ ...target, id: comment.id, by, liked, avatar }));
+    const result = await track(sharedAs ? likeSharedComment(sharedAs.token, { id: comment.id, by, liked, avatar }, version === "doc") : likeComment({ ...target, id: comment.id, by, liked, avatar }));
     if (result.ok) replace(result.value);
     else {
       replace(comment);

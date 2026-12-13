@@ -2,9 +2,11 @@
 
 import { Switch } from "@/components/ui/switch";
 import dynamic from "next/dynamic";
-import { useState, type ReactNode } from "react";
+import { createContext, useContext, useState, type ReactNode } from "react";
 
-import { CloseIcon } from "@/components/shell/nav-icons";
+import { Composer } from "@/components/prototype/comment-parts";
+
+import { CloseIcon, LinkIcon } from "@/components/shell/nav-icons";
 import { Button, IconButton } from "@/components/ui/button";
 import { fieldClass } from "@/components/ui/dialog-form";
 import { Stamp } from "@/components/ui/stamp";
@@ -12,6 +14,7 @@ import { languageName } from "@/lib/languages";
 import { Toggle } from "@/components/ui/toggle";
 import { drafted, keyOf, newContentId, ownOption, ownText, type ContentLine, type ContentOp, type Where } from "@/lib/content";
 
+import type { Comment } from "@/lib/comments";
 import type { Person } from "@/lib/registry/types";
 
 import type { LanguageColumn, SharedCopy } from "./shared-copy";
@@ -32,6 +35,28 @@ const CopyDoc = dynamic(() => import("./copy-doc").then((module) => module.CopyD
 
 export type ContentView = "doc" | "lines";
 const NO_DOC: SharedCopy = { status: "none", sections: [], news: null, markSeen: () => {} };
+
+/** The way to leave a comment on a line of the copy document, by its number: comments are the document's, and what a person says about a line goes there. Null where there is no document. */
+const LineCommentContext = createContext<{ add: (line: number, text: string) => Promise<boolean>; on: (line: number) => Comment[] } | null>(null);
+
+/** What has been said about a line as a whole (left from here), oldest first: so a comment that was posted is there to be seen. */
+function LineComments({ line }: { line: number | null }) {
+  const comment = useContext(LineCommentContext);
+  const said = line === null ? [] : (comment?.on(line) ?? []);
+  if (!said.length) return null;
+  return (
+    <ul className="flex flex-col gap-2">
+      {said.map((one) => (
+        <li key={one.id} className="flex flex-col gap-0.5">
+          <p className="text-12 text-foreground-subtle">
+            {one.author.name} · <Stamp iso={one.at} relative />
+          </p>
+          <p className="whitespace-pre-wrap text-14 text-foreground">{one.text}</p>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 /** What changed in the copy since this person last marked it as seen. */
 function WhatsNew({ news, onSeen }: { news: NonNullable<SharedCopy["news"]>; onSeen: () => void }) {
@@ -147,169 +172,182 @@ export function ContentPanel({
   const changed = lines.filter((one) => ownText(one, by) !== null || one.notes.some((note) => note.by === by));
   const doc = view === "doc" && copy.status !== "none" && copy.status !== "idle";
 
-  return (
-    <div className="relative flex flex-col gap-6">
-      {/* The document is opened from the Doc button in the bar; it is put away from the corner, as a panel is. */}
-      {doc && onView ? (
-        <span className="absolute right-0 top-0 z-[var(--z-raised)]">
-          <IconButton label="Close" tooltipAlign="end" onClick={() => onView("lines")}>
-            <CloseIcon />
+  const commentOnLine = docComments
+    ? {
+        add: (index: number, text: string) => docComments.onAdd(text, { screen: docComments.screen, selector: `line:${docComments.keyAt(index) ?? index}`, x: 0, y: 0, fx: 0, fy: 0 }),
+        on: (index: number) =>
+          docComments.list
+            .filter((one) => one.anchor.screen === docComments.screen && one.anchor.selector === `line:${docComments.keyAt(index) ?? index}` && !one.anchor.text && !one.resolvedAt)
+            .sort((a, b) => a.at.localeCompare(b.at)),
+      }
+    : null;
+  // The document's languages, then its close button, at the end of the heading's row: it is put away from there, as a panel is.
+  const corner =
+    doc && onView ? (
+      <>
+        {columnToggles && columns ? <DocLanguageColumns languages={columnToggles} /> : null}
+        {onShareDoc ? (
+          <IconButton label="Copy link" tooltipAlign="end" onClick={onShareDoc}>
+            <LinkIcon />
           </IconButton>
-        </span>
-      ) : null}
-      {people && updatedAt ? (
-        <PageHeading
-          className={`mx-auto w-full max-w-[var(--doc-max-width)] ${doc && onView ? "@max-[50rem]:pr-10" : ""}`}
-          name={title}
-          versionLabel={versionLabel}
-          people={people}
-          updatedAt={updatedAt}
-          trailing={doc && columnToggles && columns ? <DocLanguageColumns languages={columnToggles} /> : undefined}
-        />
-      ) : (
-        <div className="flex items-baseline justify-between gap-3">
-          <h1 className="min-w-0 text-24 font-medium tracking-[var(--tracking-tight)] text-foreground">{title}</h1>
-          <span className="shrink-0 text-14 text-foreground-subtle">{versionLabel}</span>
-        </div>
-      )}
-      {asked?.message && doc && copy.status === "ready" ? (
-        <p className="mx-auto w-full max-w-[var(--doc-max-width)] whitespace-pre-line text-14 text-foreground-muted">{asked.message}</p>
-      ) : null}
+        ) : null}
+        <IconButton label="Close" tooltipAlign="end" onClick={() => onView("lines")}>
+          <CloseIcon />
+        </IconButton>
+      </>
+    ) : undefined;
 
-      {intro ? <div className="mx-auto flex w-full max-w-[var(--doc-max-width)] flex-col gap-6">{intro}</div> : null}
+  return (
+    <LineCommentContext value={commentOnLine}>
+      <div className="relative flex flex-col gap-6">
+        {people && updatedAt ? (
+          <PageHeading
+            className="mx-auto w-full max-w-[var(--doc-max-width)]"
+            name={title}
+            versionLabel={versionLabel}
+            people={people}
+            updatedAt={updatedAt}
+            corner={corner}
+          />
+        ) : (
+          <div className={`flex gap-3 ${corner ? "items-center" : "items-baseline justify-between"}`}>
+            <h1 className="min-w-0 text-24 font-medium tracking-[var(--tracking-tight)] text-foreground">{title}</h1>
+            <span className="shrink-0 text-14 text-foreground-subtle">{versionLabel}</span>
+            {corner ? <span className="ml-auto flex shrink-0 items-center gap-2">{corner}</span> : null}
+          </div>
+        )}
+        {asked?.message && doc && copy.status === "ready" ? (
+          <p className="mx-auto w-full max-w-[var(--doc-max-width)] whitespace-pre-line text-14 text-foreground-muted">{asked.message}</p>
+        ) : null}
 
-      {/* Opening and closing the document is the Doc button's, in the bar above the prototype. */}
-      {onView && !readOnly && doc && onShareDoc ? (
-        <div className="mx-auto w-full max-w-[var(--doc-max-width)] flex items-center justify-start gap-2">
-          <Button onClick={onShareDoc}>Share doc</Button>
-        </div>
-      ) : null}
+        {intro && !doc ? <div className="flex w-full flex-col gap-6">{intro}</div> : null}
 
-      {onPicking ? (
+        {onPicking ? (
+          <Toggle
+            label="What a click does"
+            value={picking ? "text" : "use"}
+            onChange={(next) => onPicking(next === "text")}
+            options={[
+              { id: "text", label: "Edit text", showLabel: true },
+              { id: "use", label: "Use prototype", showLabel: true },
+            ]}
+          />
+        ) : null}
+
+        {/* The studio's own view of a version keeps its two controls. */}
+        {onView ? null : (
+          <>
         <Toggle
-          label="What a click does"
-          value={picking ? "text" : "use"}
-          onChange={(next) => onPicking(next === "text")}
+          label="Version shown"
+          value={show ? "mine" : "original"}
+          onChange={(next) => onShow(next === "mine")}
           options={[
-            { id: "text", label: "Edit text", showLabel: true },
-            { id: "use", label: "Use prototype", showLabel: true },
+            { id: "mine", label: "My version", showLabel: true },
+            { id: "original", label: "Original", showLabel: true },
           ]}
         />
-      ) : null}
 
-      {/* The studio's own view of a version keeps its two controls. */}
-      {onView ? null : (
-        <>
-      <Toggle
-        label="Version shown"
-        value={show ? "mine" : "original"}
-        onChange={(next) => onShow(next === "mine")}
-        options={[
-          { id: "mine", label: "My version", showLabel: true },
-          { id: "original", label: "Original", showLabel: true },
-        ]}
-      />
+        {onMarks ? (
+        <label className="flex items-center justify-between gap-3 text-14 text-foreground">
+          <span>Highlight changes</span>
+          <Switch label="Highlight changes" on={!!marks} onChange={onMarks} />
+        </label>
+        ) : null}
+          </>
+        )}
 
-      {onMarks ? (
-      <label className="flex items-center justify-between gap-3 text-14 text-foreground">
-        <span>Highlight changes</span>
-        <Switch label="Highlight changes" on={!!marks} onChange={onMarks} />
-      </label>
-      ) : null}
-        </>
-      )}
+        {error || docComments?.error ? (
+          <p role="alert" className="text-12 text-destructive">
+            {error || docComments?.error}
+          </p>
+        ) : null}
 
-      {error ? (
-        <p role="alert" className="text-12 text-destructive">
-          {error}
-        </p>
-      ) : null}
+        {doc && copy.news ? <WhatsNew news={copy.news} onSeen={copy.markSeen} /> : null}
 
-      {doc && copy.news ? <WhatsNew news={copy.news} onSeen={copy.markSeen} /> : null}
-
-      {doc ? (
-        copy.status === "ready" ? (
-          columns ? (
-            // A table that is wider than the panel scrolls with it.
-            <div className={copy.refreshing ? "pulse-soft" : undefined}>
-              <div className="[container-type:inline-size]">
-                <div className="mx-auto box-content pr-8 group-data-[shut]/doc:pr-0" style={{ width: `calc(var(--doc-max-width) + ${10 * columns.length}rem)`, minWidth: `calc(var(--doc-max-width) + ${10 * columns.length}rem)` }}>
-                  <CopyDoc key={language} readOnly={readOnly} columns={columns} onSection={onSection} comments={docComments ?? null} sectionLink={sectionLink} language={languages.length && language !== "en" ? languageName(language) : null} sections={copy.sections} lines={lines} by={by} focus={readOnly ? null : (selected?.line ?? null)} onFocusLine={onFocusLine ?? (() => undefined)} onText={onText ?? (() => undefined)} onLive={onLive ?? (() => undefined)} />
+        {doc ? (
+          copy.status === "ready" ? (
+            columns ? (
+              // A table that is wider than the panel scrolls with it.
+              <div className={copy.refreshing ? "pulse-soft" : undefined}>
+                <div className="[container-type:inline-size]">
+                  <div className="mx-auto w-full" style={{ maxWidth: `calc(var(--doc-max-width) + ${10 * columns.length}rem)`, minWidth: `calc(var(--doc-max-width) + ${10 * columns.length}rem)` }}>
+                    <CopyDoc key={language} readOnly={readOnly} columns={columns} onSection={onSection} comments={docComments ?? null} sectionLink={sectionLink} language={languages.length && language !== "en" ? languageName(language) : null} sections={copy.sections} lines={lines} by={by} focus={readOnly ? null : (selected?.line ?? null)} onFocusLine={onFocusLine ?? (() => undefined)} onText={onText ?? (() => undefined)} onLive={onLive ?? (() => undefined)} />
+                  </div>
                 </div>
               </div>
-            </div>
+            ) : (
+              <div className="mx-auto w-full max-w-[var(--doc-max-width)]"><CopyDoc key={language} readOnly={readOnly} columns={columns} onSection={onSection} comments={docComments ?? null} sectionLink={sectionLink} language={languages.length && language !== "en" ? languageName(language) : null} sections={copy.sections} lines={lines} by={by} focus={readOnly ? null : (selected?.line ?? null)} onFocusLine={onFocusLine ?? (() => undefined)} onText={onText ?? (() => undefined)} onLive={onLive ?? (() => undefined)} /></div>
+            )
           ) : (
-            <div className="mx-auto w-full max-w-[var(--doc-max-width)]"><CopyDoc key={language} readOnly={readOnly} columns={columns} onSection={onSection} comments={docComments ?? null} sectionLink={sectionLink} language={languages.length && language !== "en" ? languageName(language) : null} sections={copy.sections} lines={lines} by={by} focus={readOnly ? null : (selected?.line ?? null)} onFocusLine={onFocusLine ?? (() => undefined)} onText={onText ?? (() => undefined)} onLive={onLive ?? (() => undefined)} /></div>
+            <div aria-busy className="flex flex-col gap-2" role="status" aria-label="Loading the words">
+              {[0, 1, 2, 3, 4].map((row) => (
+                <div key={row} className="h-14 animate-pulse rounded-[var(--r-control)] bg-surface-hover" />
+              ))}
+            </div>
           )
-        ) : (
-          <div aria-busy className="flex flex-col gap-2" role="status" aria-label="Loading the words">
-            {[0, 1, 2, 3, 4].map((row) => (
-              <div key={row} className="h-14 animate-pulse rounded-[var(--r-control)] bg-surface-hover" />
-            ))}
-          </div>
-        )
-      ) : onView ? (
-        readOnly ? null : (
+        ) : onView ? (
+          readOnly ? null : (
+            <>
+              {asked && copy.status === "loading" ? (
+                <div aria-busy role="status" aria-label="Loading the sections" className="flex flex-col gap-3">
+                  <div className="h-4 w-32 animate-pulse rounded-[var(--r-control)] bg-surface-hover" />
+                  {[0, 1, 2].map((row) => (
+                    <div key={row} className="h-10 animate-pulse rounded-[var(--r-control)] bg-surface-hover" />
+                  ))}
+                </div>
+              ) : null}
+              {asked && copy.status === "ready" ? <AskedSections sections={copy.sections} lines={lines} by={by} message={asked.message} onShowSection={onShowSection} /> : null}
+              <ChangeList lines={changed} line={line} selected={selected} by={by} onChange={onChange} onSelect={onSelect} onReveal={onReveal} />
+            </>
+          )
+        ) : selected ? (
           <>
-            {asked && copy.status === "loading" ? (
-              <div aria-busy role="status" aria-label="Loading the sections" className="flex flex-col gap-3">
-                <div className="h-4 w-32 animate-pulse rounded-[var(--r-control)] bg-surface-hover" />
-                {[0, 1, 2].map((row) => (
-                  <div key={row} className="h-10 animate-pulse rounded-[var(--r-control)] bg-surface-hover" />
-                ))}
+            {onView ? null : (
+              <div>
+                <Button onClick={() => onSelect(null)}>All changes</Button>
               </div>
-            ) : null}
-            {asked && copy.status === "ready" ? <AskedSections sections={copy.sections} lines={lines} by={by} message={asked.message} onShowSection={onShowSection} /> : null}
-            <ChangeList lines={changed} line={line} selected={selected} by={by} onChange={onChange} onSelect={onSelect} onReveal={onReveal} />
+            )}
+            {/* Keyed by the line, so each line's drafts start from what is kept. */}
+            <LineEditor key={keyOf(selected)} where={selected} line={line} by={by} onChange={onChange} />
           </>
-        )
-      ) : selected ? (
-        <>
-          {onView ? null : (
-            <div>
-              <Button onClick={() => onSelect(null)}>All changes</Button>
-            </div>
-          )}
-          {/* Keyed by the line, so each line's drafts start from what is kept. */}
-          <LineEditor key={keyOf(selected)} where={selected} line={line} by={by} onChange={onChange} />
-        </>
-      ) : (
-        <div className="flex flex-col gap-3">
-          <h2 className="text-12 font-medium text-foreground-muted">Your changes{changed.length ? ` · ${changed.length}` : ""}</h2>
-          {changed.length ? (
-            <ul className="flex flex-col divide-y divide-border rounded-[var(--r-control)] border border-border">
-              {changed.map((one) => {
-                const now = ownText(one, by);
-                const sent = one.options.every((option) => option.by !== by || option.sent) && one.notes.every((note) => note.by !== by || note.sent);
-                return (
-                  <li key={keyOf(one)}>
-                    <button type="button" onClick={() => onSelect({ line: one.line, selector: one.selector, node: one.node, was: one.was })} className="flex w-full flex-col gap-1 px-3 py-2.5 text-left hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]">
-                      <span className="line-clamp-2 text-12 text-foreground-subtle line-through">{one.was}</span>
-                      <span className="line-clamp-3 text-14 text-foreground">{now ?? "Note only"}</span>
-                      <span className="text-12 text-foreground-subtle">{sent ? "Submitted" : "Draft"}</span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          ) : (
-            <p className="text-12 text-foreground-muted">Click any text in the design and type the new copy.</p>
-          )}
-        </div>
-      )}
+        ) : (
+          <div className="flex flex-col gap-3">
+            <h2 className="text-12 font-medium text-foreground-muted">Your changes{changed.length ? ` · ${changed.length}` : ""}</h2>
+            {changed.length ? (
+              <ul className="flex flex-col divide-y divide-border rounded-[var(--r-control)] border border-border">
+                {changed.map((one) => {
+                  const now = ownText(one, by);
+                  const sent = one.options.every((option) => option.by !== by || option.sent) && one.notes.every((note) => note.by !== by || note.sent);
+                  return (
+                    <li key={keyOf(one)}>
+                      <button type="button" onClick={() => onSelect({ line: one.line, selector: one.selector, node: one.node, was: one.was })} className="flex w-full flex-col gap-1 px-3 py-2.5 text-left hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]">
+                        <span className="line-clamp-2 text-12 text-foreground-subtle line-through">{one.was}</span>
+                        <span className="line-clamp-3 text-14 text-foreground">{now ?? "Comment only"}</span>
+                        <span className="text-12 text-foreground-subtle">{sent ? "Submitted" : "Draft"}</span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <p className="text-12 text-foreground-muted">Click any text in the design and type the new copy.</p>
+            )}
+          </div>
+        )}
 
-      {/* A writer submits from the bar above the prototype. */}
-      {onView ? null : (
-        <>
-      {/* Stays in reach however far down the document is. */}
-      <div className="flex flex-col gap-2 lg:sticky lg:bottom-0 lg:-mx-8 lg:bg-tile lg:px-8 lg:py-4">
-        <Button variant="primary" className="w-full" disabled={!waiting} onClick={() => onChange({ kind: "submit" })}>
-          {waiting ? `Submit ${waiting} ${waiting === 1 ? "change" : "changes"}` : changed.length ? "All submitted" : "Submit"}
-        </Button>
+        {/* A writer submits from the bar above the prototype. */}
+        {onView ? null : (
+          <>
+        {/* Stays in reach however far down the document is. */}
+        <div className="flex flex-col gap-2 lg:sticky lg:bottom-0 lg:-mx-8 lg:bg-tile lg:px-8 lg:py-4">
+          <Button variant="primary" className="w-full" disabled={!waiting} onClick={() => onChange({ kind: "submit" })}>
+            {waiting ? `Submit ${waiting} ${waiting === 1 ? "change" : "changes"}` : changed.length ? "All submitted" : "Submit"}
+          </Button>
+        </div>
+          </>
+        )}
       </div>
-        </>
-      )}
-    </div>
+    </LineCommentContext>
   );
 }
 
@@ -368,6 +406,7 @@ function ChangeRow({ line, open, by, where, onChange, onToggle }: { line: Conten
   const others = mine.filter((option) => option !== shown);
   const [fresh, setFresh] = useState<string | null>(null);
   const [noting, setNoting] = useState(false);
+  const comment = useContext(LineCommentContext);
   const addAlternative = () => {
     const id = newContentId();
     setFresh(id);
@@ -384,7 +423,7 @@ function ChangeRow({ line, open, by, where, onChange, onToggle }: { line: Conten
           <EditableText value={shown.text} editable={open} onCommit={save(shown)} />
         ) : (
           <button type="button" aria-expanded={open} className="text-left text-14 text-foreground-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]">
-            {line.notes.length ? "Note only" : "No new copy yet"}
+            {line.notes.length ? "Comment only" : "No new copy yet"}
           </button>
         )}
       </div>
@@ -423,18 +462,13 @@ function ChangeRow({ line, open, by, where, onChange, onToggle }: { line: Conten
                 ))}
               </ul>
             ) : null}
-            {noting ? (
-              <NoteComposer
-                onCancel={() => setNoting(false)}
-                onAdd={(text, question) => {
-                  onChange({ kind: "note", ...where, id: newContentId(), text, question });
-                  setNoting(false);
-                }}
-              />
+            <LineComments line={where.line} />
+            {noting && comment ? (
+              <Composer onCancel={() => setNoting(false)} onPost={(text) => { void comment.add(where.line!, text); setNoting(false); }} />
             ) : (
               <div className="flex gap-2">
                 {shown ? <Button onClick={addAlternative}>+ Alternative</Button> : null}
-                <Button onClick={() => setNoting(true)}>+ Note</Button>
+                {comment && where.line !== null ? <Button onClick={() => setNoting(true)}>+ Comment</Button> : null}
               </div>
             )}
           </div>
@@ -490,6 +524,7 @@ function LineEditor({ where, line, by, onChange }: { where: Where; line: Content
   // The one just made, to put the cursor in.
   const [fresh, setFresh] = useState<string | null>(null);
   const [noting, setNoting] = useState(false);
+  const comment = useContext(LineCommentContext);
 
   const add = () => {
     const id = newContentId();
@@ -560,19 +595,14 @@ function LineEditor({ where, line, by, onChange }: { where: Where; line: Content
             ))}
           </ul>
         ) : null}
-        {noting ? (
-          <NoteComposer
-            onCancel={() => setNoting(false)}
-            onAdd={(text, question) => {
-              onChange({ kind: "note", ...where, id: newContentId(), text, question });
-              setNoting(false);
-            }}
-          />
-        ) : (
+        <LineComments line={where.line} />
+        {noting && comment ? (
+          <Composer onCancel={() => setNoting(false)} onPost={(text) => { void comment.add(where.line!, text); setNoting(false); }} />
+        ) : comment && where.line !== null ? (
           <div>
-            <Button onClick={() => setNoting(true)}>+ Add note</Button>
+            <Button onClick={() => setNoting(true)}>+ Add comment</Button>
           </div>
-        )}
+        ) : null}
       </div>
     </div>
   );
@@ -603,31 +633,6 @@ function Draft({ value, onCommit, placeholder, autoFocus, onRemove }: { value: s
           <span aria-hidden>×</span>
         </button>
       ) : null}
-    </div>
-  );
-}
-
-function NoteComposer({ onAdd, onCancel }: { onAdd: (text: string, question: boolean) => void; onCancel: () => void }) {
-  const [text, setText] = useState("");
-  const [question, setQuestion] = useState(false);
-  return (
-    <div className="flex flex-col gap-2">
-      <Toggle
-        label="Kind of note"
-        value={question ? "question" : "note"}
-        onChange={(next) => setQuestion(next === "question")}
-        options={[
-          { id: "note", label: "Note", showLabel: true },
-          { id: "question", label: "Question", showLabel: true },
-        ]}
-      />
-      <textarea value={text} rows={3} maxLength={2000} autoFocus placeholder={question ? "Ask a question" : "Add a note"} onChange={(event) => setText(event.target.value)} className={`${fieldClass} resize-none`} />
-      <div className="flex gap-2">
-        <Button variant="primary" disabled={!text.trim()} onClick={() => onAdd(text.trim(), question)}>
-          Add
-        </Button>
-        <Button onClick={onCancel}>Cancel</Button>
-      </div>
     </div>
   );
 }

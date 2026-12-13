@@ -44,6 +44,7 @@ import {
   markRanges,
   quotesOf,
   SelectionComment,
+  useWholeLineComment,
   type DocComments,
   type Quote,
 } from "./doc-comments";
@@ -110,6 +111,7 @@ function Row({ node }: NodeViewProps) {
   const columns = useContext(ColumnsContext);
   const kept = useContext(LinesContext);
   const flag = node.attrs.flag as string;
+  const whole = useWholeLineComment(node.attrs.index as number);
   return (
     <NodeViewWrapper
       data-row={node.attrs.index}
@@ -156,7 +158,8 @@ function Row({ node }: NodeViewProps) {
         />
       </span>
       <NodeViewContent
-        className={`min-h-6 whitespace-pre-wrap ${CELL} text-16 text-foreground outline-none transition-shadow duration-[var(--dur-fast)] ease-[var(--curve-standard)] group-data-[cursor]/row:shadow-[inset_0_0_0_2px_var(--content)]`}
+        data-comment={whole?.id}
+        className={`min-h-6 whitespace-pre-wrap ${whole ? MARK : ""} ${CELL} text-16 text-foreground outline-none transition-shadow duration-[var(--dur-fast)] ease-[var(--curve-standard)] group-data-[cursor]/row:shadow-[inset_0_0_0_2px_var(--content)]`}
       />
       {!translating
         ? columns.map((column) => (

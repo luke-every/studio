@@ -17,12 +17,17 @@ import type { Anchor, Comment } from "@/lib/comments";
 
 /**
  * Comments on the copy document are the studio's own comments (see `lib/comments.ts`), left on a line of it instead of an element of the prototype: the
- * anchor's screen is `copy/<language>` and its selector `line:<index>`, so they are kept with the version's others, can be answered and liked the same way,
- * and show in the list of comments, and anywhere the document is shown (to a writer, and by itself to somebody reading it) they are the same.
+ * anchor's screen is `copy/<language>` and its selector `line:<key>`, the line's key in the copy file. The document is the prototype's, not a version's, so
+ * they are kept for it (`DOC` in `registry/comments.ts`) and are there on every version; they can be answered and liked as any comment, and anywhere the
+ * document is shown (to a writer, and by itself to somebody reading it) they are the same. A comment on the words highlighted is on those words; one left from the writer's list of changes is on the line's suggested words as a whole.
  */
 export type DocComments = {
   /** Which document the comments belong to: `copy/` and the language, so another language has its own. */
   screen: string;
+  /** Why the last thing posted could not be saved, in words. */
+  error: string | null;
+  /** The key in the copy file of a line, by its number in the version being shown. */
+  keyAt: (index: number) => string | undefined;
   list: Comment[];
   replies: Record<string, Comment[]>;
   by: string;
@@ -38,12 +43,14 @@ export type DocComments = {
 const DocCommentsContext = createContext<DocComments | null>(null);
 export const DocCommentsProvider = DocCommentsContext.Provider;
 
-/** The comments of one version, as the document takes them. `onName` is for a page whose reader has not said who they are. */
-export function useDocComments({ slug, version, by, language, active, onName }: { slug: string; version: string; by: string; language: string; active: boolean; onName: (name: string) => void }): DocComments {
-  const { everything, replies, add, reply, like } = useComments(slug, version, by, undefined, active);
+/** The document's comments, as it takes them. `onName` is for a page whose reader has not said who they are. */
+export function useDocComments({ slug, keys, by, language, active, onName }: { slug: string; /** Each line's key in the copy file, by its number. */ keys: ReadonlyMap<number, string>; by: string; language: string; active: boolean; onName: (name: string) => void }): DocComments {
+  const { everything, replies, add, reply, like, error } = useComments(slug, "doc", by, undefined, active);
   const { profileOf } = useUser();
   return {
     screen: `copy/${language}`,
+    error,
+    keyAt: (index) => keys.get(index),
     list: everything,
     replies,
     by,
@@ -74,9 +81,16 @@ export function markRanges(text: string, quotes: Quote[]) {
   return found.filter((range, place) => place === 0 || range[0] >= found[place - 1][1]);
 }
 
+/** The comments on a line as a whole (unresolved ones): left without words highlighted. The first is the one its suggested words are marked for. */
+export function useWholeLineComment(index: number) {
+  const comments = useContext(DocCommentsContext);
+  const key = comments?.keyAt(index) ?? String(index);
+  return comments?.list.find((one) => one.anchor.screen === comments.screen && lineOf(one) === key && !one.resolvedAt && !one.note && !one.anchor.text);
+}
+
 /** The comments on a line (unresolved ones): the words each was left on. */
 export function quotesOf(comments: DocComments | null, index: number): Quote[] {
-  return comments ? comments.list.filter((one) => one.anchor.screen === comments.screen && lineOf(one) === String(index) && !one.resolvedAt && !one.note && one.anchor.text).map((one) => {
+  return comments ? comments.list.filter((one) => one.anchor.screen === comments.screen && lineOf(one) === (comments.keyAt(index) ?? String(index)) && !one.resolvedAt && !one.note && one.anchor.text).map((one) => {
         return { id: one.id, text: one.anchor.text!, by: one.author.name, line: index };
       }) : [];
 }
@@ -243,7 +257,7 @@ export function HoverComment({ container, comments }: { container: RefObject<HTM
   );
 }
 
-const lineOf = (comment: Comment) => /^line:(\d+)$/.exec(comment.anchor.selector ?? "")?.[1];
+const lineOf = (comment: Comment) => /^line:(.+)$/.exec(comment.anchor.selector ?? "")?.[1];
 const elementOf = (node: Node | null) => (node && node.nodeType === 1 ? (node as Element) : (node?.parentElement ?? null));
 
 /** Words highlighted in the document offer a way to comment on them, as in Notion: a button over the words, which opens a box for the comment. */
@@ -302,7 +316,7 @@ export function SelectionComment({ container, comments }: { container: RefObject
     window.getSelection()?.removeAllRanges();
   };
   const post = async (text: string) => {
-    const anchor: Anchor = { screen: comments.screen, selector: `line:${picked.line}`, text: picked.quote.slice(0, 80), x: 0, y: 0, fx: 0, fy: 0 };
+    const anchor: Anchor = { screen: comments.screen, selector: `line:${comments.keyAt(picked.line) ?? picked.line}`, ...(picked.quote ? { text: picked.quote.slice(0, 80) } : {}), x: 0, y: 0, fx: 0, fy: 0 };
     close();
     await comments.onAdd(text, anchor);
   };
@@ -317,7 +331,7 @@ export function SelectionComment({ container, comments }: { container: RefObject
     >
       {writing ? (
         <div className="flex w-72 flex-col gap-2 rounded-[var(--r-lg)] border border-border bg-surface p-3 shadow-[var(--shadow-popover,0_8px_24px_rgb(0_0_0/0.12))]">
-          <p className="line-clamp-2 border-l-2 border-border-strong pl-2 text-12 text-foreground-subtle">{picked.quote}</p>
+          {picked.quote ? <p className="line-clamp-2 border-l-2 border-border-strong pl-2 text-12 text-foreground-subtle">{picked.quote}</p> : null}
           {asking ? (
             <>
               <input

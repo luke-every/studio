@@ -48,6 +48,11 @@ function readable(text: string | null): ContentLine[] {
 /** A line as it is kept: with its key in the copy file, which is what it is found by in any version. */
 type Stored = ContentLine & { key?: string };
 
+/** The copy file's key for each line number of a version, or null when it carries no copy file. What a comment on the copy document is kept under. */
+export async function keysOf(slug: string, version: string) {
+  return (await numbering(slug, version))?.keyAt ?? null;
+}
+
 /** A version's copy file as numbers and keys, or null when it carries none (its words are then kept by number, in a file of its own, as they always were). */
 async function numbering(slug: string, version: string) {
   const sections = await readCopyFile(slug, version).catch(() => null);

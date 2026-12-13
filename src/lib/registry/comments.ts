@@ -7,6 +7,8 @@ import * as claude from "./claude-runs";
 import { readStudioFile, updateStudioFile, workingCopiesOn, WORKING_VERSION } from "./local-prototypes";
 import { isStoreConfigured, readStoreFileShared, updateStoreFile } from "./store";
 import { VERSION_PATTERN, versionSegment } from "./version";
+import { getPrototype } from "@/lib/registry";
+import { keysOf } from "./content";
 import { tellWritersOfDocComment } from "./copy-requests";
 import { announceComment, announceLike } from "./push";
 import { reviewFor, tellReviewReply } from "./reviews";
@@ -23,11 +25,18 @@ import { named } from "./write";
 
 const working = (version: string) => version === WORKING_VERSION && workingCopiesOn();
 
+/**
+ * What the copy document's comments are kept under: the document is the prototype's, not a version's, so what is said in it is there on every version.
+ * Each is on a line by its key in the copy file (selector `line:<key>`). Made from the comments the versions have kept on the document before this.
+ */
+export const DOC = "doc";
+
 function pathFor(slug: string, version: string) {
   // These come from the browser and become a path, so they are checked here.
-  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || !VERSION_PATTERN.test(version)) {
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || (version !== DOC && !VERSION_PATTERN.test(version))) {
     throw new Error("That isn't a prototype version.");
   }
+  if (version === DOC) return `comments/${slug}/doc.json`;
   return `comments/${slug}/${versionSegment(version)}.json`;
 }
 
@@ -39,6 +48,29 @@ const readable = (text: string | null): Comment[] => {
   const items: unknown = text ? JSON.parse(text) : [];
   return Array.isArray(items) ? items.flatMap((item) => { const comment = commentSchema.safeParse(item); return comment.success ? [comment.data] : []; }) : [];
 };
+
+/** The version people are sent to for a comment: the copy document is the prototype's, so its comments open on the current one. */
+async function shownVersion(slug: string, version: string) {
+  return version === DOC ? ((await getPrototype(slug).catch(() => undefined))?.current.key ?? version) : version;
+}
+
+/** What the versions kept on the copy document, put under the lines' keys: the document's comments from before it had a file of its own. */
+async function docFromVersions(slug: string): Promise<Comment[]> {
+  const prototype = await getPrototype(slug);
+  const found = [prototype?.current, ...(prototype?.versions ?? [])].filter((one): one is NonNullable<typeof one> => !!one && !one.live);
+  const versions = [...new Map(found.map((one) => [one.key, one])).values()].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  const out: Comment[] = [];
+  for (const version of versions) {
+    const keys = await keysOf(slug, version.key).catch(() => null);
+    for (const item of readable(await readStoreFileShared(pathFor(slug, version.key)).catch(() => null))) {
+      if (!item.anchor.screen.startsWith("copy/")) continue;
+      const at = /^line:(\d+)$/.exec(item.anchor.selector ?? "")?.[1];
+      const key = at !== undefined ? keys?.get(Number(at)) : undefined;
+      out.push(key ? { ...item, anchor: { ...item.anchor, selector: `line:${key}` } } : item);
+    }
+  }
+  return out;
+}
 
 async function load(slug: string, version: string) {
   const path = pathFor(slug, version);
@@ -52,6 +84,11 @@ async function load(slug: string, version: string) {
     );
   }
   const text = await readStoreFileShared(path);
+  if (text === null && version === DOC) {
+    const made = await docFromVersions(slug);
+    if (made.length && isStoreConfigured()) await updateStoreFile(path, (now) => ({ content: now ?? JSON.stringify(made), message: `Comments: one file for the copy document of ${slug}` })).catch(() => undefined);
+    return made;
+  }
   return readable(text);
 }
 
@@ -68,8 +105,8 @@ async function update<T>(
 ): Promise<T> {
   const path = pathFor(slug, version);
   let result!: T;
-  const write = (text: string | null) => {
-    const done = change(text ? commentsFileSchema.parse(JSON.parse(text)) : []);
+  const write = (text: string | null, earlier: Comment[] = []) => {
+    const done = change(text ? commentsFileSchema.parse(JSON.parse(text)) : earlier);
     result = done.result;
     return { content: JSON.stringify(done.comments), message: done.message };
   };
@@ -80,7 +117,9 @@ async function update<T>(
   if (!isStoreConfigured()) {
     throw new Error("No content repository is connected, so nothing can be saved.");
   }
-  await updateStoreFile(path, write);
+  // The copy document starts from what the versions kept on it, so the first comment after the change doesn't hide them.
+  const earlier = version === DOC ? await docFromVersions(slug) : [];
+  await updateStoreFile(path, (text) => write(text, earlier));
   return result;
 }
 
@@ -154,10 +193,11 @@ async function post(input: CommentInput) {
     // A comment for Claude starts it in the background; whatever happens to that, the comment itself is saved.
     await claude.ask(input.slug, comment).catch(() => {});
   } else {
-    await announceComment({ slug: input.slug, version: input.version, comment, avatar: input.avatar, thread });
+    const shown = await shownVersion(input.slug, input.version);
+    await announceComment({ slug: input.slug, version: shown, comment, avatar: input.avatar, thread, doc: input.version === DOC });
     // A comment in the copy document is also for the copywriters, who are not in the studio to be told there.
     if (comment.anchor.screen.startsWith("copy/")) await tellWritersOfDocComment(input.slug, { by: comment.author.name, text: comment.text, quote: comment.anchor.text, reply: !!parent, thread });
-    if (parent) await tellReviewReply({ slug: input.slug, version: input.version, parent, reply: comment });
+    if (parent) await tellReviewReply({ slug: input.slug, version: shown, parent, reply: comment });
   }
   return comment;
 }
@@ -198,7 +238,7 @@ export async function setLiked(input: { slug: string; version: string; id: strin
   });
   // Only a new like of somebody else's comment is news.
   if (!working(input.version) && input.liked && !found.likes?.includes(by) && by.toLowerCase() !== found.author.name.toLowerCase()) {
-    await announceLike({ slug: input.slug, version: input.version, comment: next, by, avatar: input.avatar });
+    await announceLike({ slug: input.slug, version: await shownVersion(input.slug, input.version), comment: next, by, avatar: input.avatar });
   }
   return next;
 }

@@ -711,9 +711,10 @@ function Shared({
   const [full, setFull] = useState(false);
   // Full screen is the prototype alone: nothing of the studio comes back over it.
   const { notify } = useStudioActions();
+  const docKeys = useMemo(() => new Map(copy.sections.flatMap((group) => group.entries.map((entry) => [entry.index, entry.key] as const))), [copy.sections]);
   const docComments = useDocComments({
     slug,
-    version: versionKey,
+    keys: docKeys,
     by: author ?? "",
     language,
     active: docShown && contentOn,

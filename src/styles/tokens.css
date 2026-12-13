@@ -120,7 +120,7 @@
   /* The phone in a feed tile: 85% of the tile's height, at phone proportions. */
   --tile-device-width: calc(var(--tile-height) * 0.85 * 9 / 19.5);
   /* The copy document's column: its heading, its words and its table are never wider than this. */
-  --doc-max-width: 45rem;
+  --doc-max-width: 55.625rem;
   /* The prototype on its own page: never taller than the window, so all of it is in view. */
   --frame-height: 90svh;
   /* The column beside a prototype: its name, description, variants and links. */

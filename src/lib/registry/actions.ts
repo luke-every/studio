@@ -223,16 +223,17 @@ async function shared<T>(token: string, work: (at: { slug: string; version: stri
   }
 }
 
-export async function listSharedComments(token: string) {
-  return shared(token, (at) => comments.readComments(at.slug, at.version));
+/** `doc`: the comments of the copy document, which belongs to the prototype, not to the version the link opens. */
+export async function listSharedComments(token: string, doc = false) {
+  return shared(token, (at) => comments.readComments(at.slug, doc ? comments.DOC : at.version));
 }
 
-export async function addSharedComment(token: string, input: Omit<Parameters<typeof comments.addComment>[0], "slug" | "version">) {
-  return shared(token, (at) => comments.addComment({ ...input, ...at }));
+export async function addSharedComment(token: string, input: Omit<Parameters<typeof comments.addComment>[0], "slug" | "version">, doc = false) {
+  return shared(token, (at) => comments.addComment({ ...input, ...at, version: doc ? comments.DOC : at.version }));
 }
 
-export async function likeSharedComment(token: string, input: Omit<Parameters<typeof comments.setLiked>[0], "slug" | "version">) {
-  return shared(token, (at) => comments.setLiked({ ...input, ...at }));
+export async function likeSharedComment(token: string, input: Omit<Parameters<typeof comments.setLiked>[0], "slug" | "version">, doc = false) {
+  return shared(token, (at) => comments.setLiked({ ...input, ...at, version: doc ? comments.DOC : at.version }));
 }
 
 /** The wording suggested for a version's text (Content mode), by someone with its share link: read it, change it. It is kept beside the version, never in it. */

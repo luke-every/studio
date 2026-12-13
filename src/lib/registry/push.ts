@@ -133,7 +133,7 @@ async function announce(input: { activity: Activity; title: string; icon: string
       title: input.title,
       body: activity.text,
       icon: input.icon,
-      url: `/prototypes/${activity.slug}?v=${activity.version}${activity.content || activity.note ? "&content=1" : `&comment=${activity.comment}`}`,
+      url: `/prototypes/${activity.slug}?v=${activity.version}${activity.content || activity.note || activity.doc ? "&content=1" : `&comment=${activity.comment}`}`,
     });
 
     const gone: string[] = [];
@@ -152,7 +152,7 @@ async function announce(input: { activity: Activity; title: string; icon: string
 }
 
 /** A comment or reply was left: everyone but its author hears. */
-export async function announceComment(input: { slug: string; version: string; comment: Comment; avatar?: number; thread?: string[] }) {
+export async function announceComment(input: { slug: string; version: string; comment: Comment; avatar?: number; thread?: string[]; doc?: boolean }) {
   const { comment } = input;
   const found = await getPrototype(input.slug).catch(() => undefined);
   const prototype = found?.name ?? input.slug;
@@ -167,6 +167,7 @@ export async function announceComment(input: { slug: string; version: string; co
       text: comment.text,
       reply: !!comment.parentId,
       comment: comment.parentId ?? comment.id,
+      ...(input.doc ? { doc: true } : {}),
       for: hearing(comment.author.name, found?.owner, input.thread),
     },
     title: `${comment.author.name} ${comment.parentId ? "replied" : "commented"} on ${prototype}`,

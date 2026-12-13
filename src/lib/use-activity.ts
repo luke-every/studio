@@ -39,7 +39,7 @@ const entryOf = (item: Activity): Entry => ({
   prototype: item.prototype,
   kind: item.content ? "copy" : item.note ? "note" : item.like ? "like" : item.reply ? "reply" : "comment",
   text: item.text,
-  href: `/prototypes/${item.slug}?v=${item.version}${item.content || item.note ? "&content=1" : item.comment ? `&comment=${item.comment}` : ""}`,
+  href: `/prototypes/${item.slug}?v=${item.version}${item.content || item.note || item.doc ? "&content=1" : item.comment ? `&comment=${item.comment}` : ""}`,
   ...(item.content ? { reviewHref: `/prototypes/${item.slug}?v=${item.version}&review-copy=${item.version}` } : {}),
 });
 

@@ -25,6 +25,8 @@ export type Activity = {
   content?: number;
   /** Not a comment: a note left on a line of copy (the rebrief of a line). Opens the prototype in Content mode. */
   note?: boolean;
+  /** A comment on the copy document, which is kept for the prototype: it opens the prototype in Content mode, as a note does. */
+  doc?: boolean;
 };
 
 /** Whether an entry is for this person (`me`: their name, and their GitHub login when known): never their own doing. */
