@@ -130,7 +130,6 @@ export function PrototypeFrame({
   zoom = 1,
   fit = false,
   inApp = IN_APPS[0],
-  poster,
   edit,
   comments: givenComments,
   flow,
@@ -210,8 +209,6 @@ export function PrototypeFrame({
   fit?: boolean;
   /** The app a phone is previewed inside: its bars take height from the page. Only a phone, and not on the canvas or in full screen. */
   inApp?: InApp;
-  /** A picture of the prototype, shown while the real one loads. */
-  poster?: string;
   /** Which version edits are made on. Without it there is no Edit mode. */
   edit?: { slug: string; versionId: string; variantId?: string; /** A live version: there is no version to save, its edits are a preview on the running page. */ live?: boolean };
   /** Which version comments are left on. Without it there are no comments. */
@@ -1363,7 +1360,6 @@ export function PrototypeFrame({
               key={`${url.split("?")[0]}#${restarts}.${reload}`}
               url={url}
               title={title}
-              poster={screen || bars ? undefined : poster}
               scale={scale}
               device={shown}
               inset={bars}
@@ -1704,7 +1700,6 @@ function watchPlace(win: Window, told: (search: string) => void) {
 function FrameBody({
   url,
   title,
-  poster,
   scale,
   device,
   inset,
@@ -1728,7 +1723,6 @@ function FrameBody({
   registers?: boolean;
   url: string;
   title: string;
-  poster?: string;
   scale: number | null;
   device: Device;
   /** Page height an app's bars take at the top and bottom, in the device's own pixels; the prototype is laid out in what is left. */
@@ -1752,14 +1746,6 @@ function FrameBody({
   comments: CommentsUi | null;
   onPlace?: (search: string) => void;
 }) {
-  const [posterFailed, setPosterFailed] = useState(false);
-  // The picture only shows once it has loaded: until then (or if it never does) a broken image would be drawn in its place.
-  const [posterReady, setPosterReady] = useState(false);
-  const posterImage = useRef<HTMLImageElement>(null);
-  useEffect(() => {
-    // A picture already in the browser's cache can finish before React is listening.
-    if (posterImage.current?.complete && posterImage.current.naturalWidth > 0) setPosterReady(true);
-  }, []);
   const [loaded, setLoaded] = useState(false);
   // Counts every document the frame has loaded, so a link inside the
   // prototype to another page is styled too.
@@ -1959,7 +1945,7 @@ function FrameBody({
   const top = inset ? inset.top * (scale ?? 1) : 0;
   const bottom = inset ? inset.bottom * (scale ?? 1) : 0;
   return (
-    // The page's own box: the bars sit above and below it, and pins and the poster are measured from it.
+    // The page's own box: the bars sit above and below it, and and pins are measured from it.
     <div className="absolute inset-x-0 transition-[top,bottom] duration-[var(--dur-standard)] ease-[var(--curve-standard)] motion-reduce:transition-none" style={{ top, bottom }}>
       {scale
         ? [{ ...shown, active: true }, ...(incoming ? [{ ...incoming, active: false }] : [])].map((entry) => (
@@ -1995,23 +1981,10 @@ function FrameBody({
       {scale && select ? <SelectLayer frame={frame} scale={scale} {...select} /> : null}
       {scale && content ? <ContentLayer frame={frame} scale={scale} {...content} /> : null}      {scale && across && elsewhere ? <EditLayer frame={frame} scale={scale} part={across.part} onPick={across.onPick} onText={across.onText} onMove={across.onMove} onRefuse={across.onRefuse} /> : null}
       {scale && comments ? <CommentLayer key={comments.placing ? "placing" : "looking"} frame={frame} scale={scale} comments={comments} /> : null}
-      {/* Eases away when the prototype has loaded, not cut: a page that is still painting is never seen as a blank frame. */}
-      <div aria-hidden data-ready={loaded ? undefined : ""} className={`fade-in pointer-events-none absolute inset-0 bg-surface ${posterReady || loaded ? "" : "pulse-soft"}`} />
-      {/* The same picture the tile shows, so the page looks right at once; once the prototype has loaded it eases out over
-          the prototype rather than being cut away, so whatever the page is still painting is never seen as a blank. */}
-      {poster && !posterFailed ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          ref={posterImage}
-          src={poster}
-          alt=""
-          draggable={false}
-          onLoad={() => setPosterReady(true)}
-          onError={() => setPosterFailed(true)}
-          data-ready={(posterReady && !loaded) || undefined}
-          className="fade-in pointer-events-none absolute inset-0 size-full bg-surface object-cover object-top"
-        />
-      ) : null}
+      {/* The loading state: a spinner on the page's own colour, which eases away when the prototype has loaded, not cut, so a page that is still painting is never seen as a blank frame. No picture of the prototype stands in for it. */}
+      <div aria-hidden={loaded} data-ready={loaded ? undefined : ""} className="fade-in pointer-events-none absolute inset-0 bg-surface">
+        <Loading />
+      </div>
     </div>
   );
 }

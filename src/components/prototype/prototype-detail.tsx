@@ -38,7 +38,6 @@ import { applyControls, controlParams, controlsInWords, defaultValues, keepValid
 import { withParams, type Flow } from "@/lib/flow";
 import { VARIANT_PARAM } from "@/lib/edits";
 import { useStudioData, useStudioActions } from "@/lib/data/studio-store";
-import { DEFAULT_DEVICE } from "@/lib/phone";
 import { useDevice, useFit, useInApp, useZoom } from "@/lib/use-device";
 import { SelectionPanel } from "@/components/handoff/part-panel";
 import { useHandoffData } from "@/components/handoff/use-handoff-data";
@@ -584,14 +583,6 @@ export function PrototypeDetail({ prototype }: { prototype: Prototype }) {
               {selected.live ? <LanguageMenu /> : null}
             </>
           )}
-          // The tile's picture is of the default phone and setup, so it is only
-          // the placeholder while the prototype is shown that way.
-          poster={
-            // A running working copy has no picture to wait behind: its page is there, and the one the studio took may be old or broken.
-            selected.url && !selected.live && address === selected.url && device.id === DEFAULT_DEVICE.id
-              ? `${selected.url}/studio-preview.jpg`
-              : undefined
-          }
           // A live version has no version to save: its edits are only a preview on the running page.
           edit={selected.live ? { slug: prototype.slug, versionId: selected.id, live: true } : { slug: prototype.slug, versionId: selected.id, variantId: variant ?? undefined }}
           // A live version's comments are kept in its own folder on this machine, not pushed anywhere (see `registry/comments.ts`).
