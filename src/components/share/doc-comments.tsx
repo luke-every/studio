@@ -11,7 +11,7 @@ import { IconButton } from "@/components/ui/button";
 import { UserAvatar } from "@/components/shell/user-avatar";
 import { LinkedText } from "@/components/ui/linked-text";
 import { Stamp } from "@/components/ui/stamp";
-import { avatarSrc, colorVar, type Profile } from "@/lib/avatars";
+import type { Profile } from "@/lib/avatars";
 import { useUser } from "@/lib/use-user";
 import type { Anchor, Comment } from "@/lib/comments";
 
@@ -58,38 +58,8 @@ export function useDocComments({ slug, version, by, language, active, onName }: 
 /** How words that have been commented on are marked: the orange of Content mode as a ground and as a line under them. */
 export const MARK = "text-inherit rounded-[var(--r-xs)] bg-[color-mix(in_oklab,var(--content)_28%,transparent)] data-[hot]:bg-[color-mix(in_oklab,var(--content)_55%,transparent)] transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] underline decoration-[var(--content)] decoration-1 underline-offset-[3px]";
 
-/** The little pin beside commented words: the author's face on their colour, pointing back at the words. */
-const MINI = "mini-pin-in ml-1 inline-flex size-4 max-w-4 shrink-0 select-none items-center justify-center overflow-hidden rounded-full rounded-bl-none align-middle shadow-[0_0_0_1px_var(--pin-stroke)]";
-
-function MiniPin({ quote }: { quote: Quote }) {
-  return (
-    <span contentEditable={false} data-mini="" data-line={quote.line} data-quote={quote.text} style={{ background: quote.tint }} className={MINI}>
-      {/* eslint-disable-next-line @next/next/no-img-element -- a face a few pixels across */}
-      <img src={quote.face} alt="" draggable={false} className="size-full object-cover" />
-    </span>
-  );
-}
-
-/** The same pin as an element, for the cells the editor draws. Made once for a comment's words, not again each time the editor redraws. */
-export function miniPinElement(quote: Quote) {
-  const pin = document.createElement("span");
-  pin.contentEditable = "false";
-  pin.className = MINI;
-  pin.setAttribute("data-mini", "");
-  pin.setAttribute("data-line", String(quote.line));
-  pin.setAttribute("data-quote", quote.text);
-  pin.style.background = quote.tint;
-  const face = document.createElement("img");
-  face.src = quote.face;
-  face.alt = "";
-  face.draggable = false;
-  face.className = "size-full object-cover";
-  pin.append(face);
-  return pin;
-}
-
 /** The words of a comment, as they were highlighted, and which comment they are. */
-export type Quote = { id: string; text: string; by: string; line: number; /** The commenter's face and the colour it sits on. */ face: string; tint: string };
+export type Quote = { id: string; text: string; by: string; line: number };
 
 /** Where in `text` each of the quotes is (the first time it is there), as ranges that don't overlap, in order. A quote is the words as they were highlighted, with their spaces run together. */
 export function markRanges(text: string, quotes: Quote[]) {
@@ -107,8 +77,7 @@ export function markRanges(text: string, quotes: Quote[]) {
 /** The comments on a line (unresolved ones): the words each was left on. */
 export function quotesOf(comments: DocComments | null, index: number): Quote[] {
   return comments ? comments.list.filter((one) => one.anchor.screen === comments.screen && lineOf(one) === String(index) && !one.resolvedAt && !one.note && one.anchor.text).map((one) => {
-        const who = comments.profileOf(one.author.name);
-        return { id: one.id, text: one.anchor.text!, by: one.author.name, line: index, face: who.image ?? avatarSrc(who.avatar), tint: colorVar(who.color) };
+        return { id: one.id, text: one.anchor.text!, by: one.author.name, line: index };
       }) : [];
 }
 
@@ -120,7 +89,7 @@ export function Marked({ text, index }: { text: string; index: number }) {
   const out: React.ReactNode[] = [];
   let from = 0;
   ranges.forEach(([start, end, quote], place) => {
-    out.push(text.slice(from, start), <mark key={place} data-comment={quote.id} className={MARK}>{text.slice(start, end)}</mark>, <MiniPin key={`pin${place}`} quote={quote} />);
+    out.push(text.slice(from, start), <mark key={place} data-comment={quote.id} className={MARK}>{text.slice(start, end)}</mark>);
     from = end;
   });
   out.push(text.slice(from));
@@ -128,18 +97,15 @@ export function Marked({ text, index }: { text: string; index: number }) {
 }
 
 /**
- * Hovering words that have been commented on shows the comment under them, and the little pin beside them lights up with them. Choosing the words (or the
- * pin) opens that same card where it is, to read, like and answer.
+ * Hovering words that have been commented on shows the comment under them. Choosing the words opens that same card where it is, to read, like and answer.
  */
 export function HoverComment({ container, comments }: { container: RefObject<HTMLElement | null>; comments: DocComments }) {
   const [over, setOver] = useState<{ id: string; left: number; top: number } | null>(null);
   const [open, setOpen] = useState(false);
   const [chosen, setChosen] = useState(false);
   const card = useRef<HTMLDivElement>(null);
-  const known = useRef(comments.list);
   const held = useRef(chosen);
   useEffect(() => {
-    known.current = comments.list;
     held.current = chosen;
   });
   // Moving from the words to the card passes over a gap: it goes a moment after the pointer has left either, unless it is on the other by then.
@@ -153,8 +119,8 @@ export function HoverComment({ container, comments }: { container: RefObject<HTM
     if (held.current) return;
     window.clearTimeout(gone.current);
     gone.current = window.setTimeout(() => {
-      // Where the pointer is now decides, not the order the events came in: on the card, or on the words (or their pin), it stays.
-      if (card.current?.matches(":hover") || container.current?.querySelector("[data-comment]:hover, [data-mini]:hover")) return;
+      // Where the pointer is now decides, not the order the events came in: on the card, or on the words, it stays.
+      if (card.current?.matches(":hover") || container.current?.querySelector("[data-comment]:hover")) return;
       setOver(null);
       light(null);
     }, 240);
@@ -165,10 +131,8 @@ export function HoverComment({ container, comments }: { container: RefObject<HTM
   useEffect(() => {
     const root = container.current;
     if (!root) return undefined;
-    const WORDS = "[data-comment], [data-mini]";
-    // Which comment words or a little pin stand for: the words say it, a pin says the line and the words (it outlives the comment's id being made).
-    const idOf = (one: Element) =>
-      one.getAttribute("data-comment") ?? known.current.find((item) => lineOf(item) === one.getAttribute("data-line") && item.anchor.text === one.getAttribute("data-quote"))?.id ?? null;
+    const WORDS = "[data-comment]";
+    const idOf = (one: Element) => one.getAttribute("data-comment");
     const place = (words: Element, id: string) => {
       window.clearTimeout(gone.current);
       const box = words.getBoundingClientRect();

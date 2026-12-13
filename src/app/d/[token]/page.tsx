@@ -47,9 +47,9 @@ export default async function CopyDocumentPage({ params }: Props) {
       people={collaborators(prototype)}
       updatedAt={prototype.updatedAt}
       version={{
-        // The live version (on this machine, never pushed) is its running dev server, as the prototype's page shows it.
+        // The live version (on this machine, never pushed) is its running dev server: the studio's address for it sends the page there, under the name the studio was opened by.
         label: version.live ? "Live" : version.version,
-        url: version.live && version.liveUrl ? version.liveUrl : version.url,
+        url: version.url,
         readyForDev: !!version.readyForDev,
       }}
       slug={prototype.slug}

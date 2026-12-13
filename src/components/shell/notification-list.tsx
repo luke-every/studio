@@ -22,6 +22,7 @@ const ICONS: Record<Kind, React.ReactNode> = {
   reply: <ReplyIcon className="size-3.5" />,
   like: <HeartIcon className="size-3.5" />,
   copy: <PencilIcon className="size-3.5" />,
+  note: <PencilIcon className="size-3.5" />,
   review: <CheckIcon className="size-3.5" />,
   ask: <PlusIcon className="size-3.5" />,
 };
@@ -70,6 +71,7 @@ function whatOf(kind: Entry["kind"], count: number, text?: string) {
   if (kind === "reply") return count > 1 ? `${count} replies` : "Replied";
   if (kind === "like") return count > 1 ? `Liked ${count} of your comments` : "Liked your comment";
   if (kind === "copy") return "Submitted copy";
+  if (kind === "note") return "Left a note on the copy";
   return text ? `Reviewed: ${text}` : "Finished reviewing";
 }
 

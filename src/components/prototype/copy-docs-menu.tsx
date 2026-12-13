@@ -114,6 +114,10 @@ function Menu({ slug, name, notionUrl, onExport, content, readOrder, open, close
       setMapping(null);
       return setProblem("The prototype's page couldn't be read. Wait for it to finish loading, then try again.");
     }
+    if (!lines.length) {
+      setMapping(null);
+      return setProblem("The page shows no tagged copy lines. Restart the prototype's server from the name menu, then try again.");
+    }
     const result = await saveCopyOrder(slug, lines);
     if (result.ok) return setMapping(result.value.lines);
     setMapping(null);

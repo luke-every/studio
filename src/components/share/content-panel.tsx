@@ -4,7 +4,8 @@ import { Switch } from "@/components/ui/switch";
 import dynamic from "next/dynamic";
 import { useState, type ReactNode } from "react";
 
-import { Button } from "@/components/ui/button";
+import { CloseIcon } from "@/components/shell/nav-icons";
+import { Button, IconButton } from "@/components/ui/button";
 import { fieldClass } from "@/components/ui/dialog-form";
 import { Stamp } from "@/components/ui/stamp";
 import { languageName } from "@/lib/languages";
@@ -30,7 +31,18 @@ const CopyDoc = dynamic(() => import("./copy-doc").then((module) => module.CopyD
 });
 
 export type ContentView = "doc" | "lines";
-const NO_DOC: SharedCopy = { status: "none", sections: [] };
+const NO_DOC: SharedCopy = { status: "none", sections: [], news: null, markSeen: () => {} };
+
+/** What changed in the copy since this person last marked it as seen. */
+function WhatsNew({ news, onSeen }: { news: NonNullable<SharedCopy["news"]>; onSeen: () => void }) {
+  const said = [news.added ? `${news.added} new ${news.added === 1 ? "line" : "lines"}` : "", news.changed ? `${news.changed} changed` : ""].filter(Boolean).join(" · ");
+  return (
+    <div role="status" className="mx-auto flex w-full max-w-[var(--doc-max-width)] items-center justify-between gap-3 rounded-[var(--r-lg)] border border-[var(--shell-border)] py-2 pl-4 pr-2 text-14 text-foreground">
+      <span>{said} since {news.since.replace("-", ".")}</span>
+      <Button variant="secondary" onClick={onSeen}>Mark as seen</Button>
+    </div>
+  );
+}
 
 /**
  * The side column in Content mode: what the words say now, what has been suggested for them, and a way to add another way of saying
@@ -136,10 +148,18 @@ export function ContentPanel({
   const doc = view === "doc" && copy.status !== "none" && copy.status !== "idle";
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="relative flex flex-col gap-6">
+      {/* The document is opened from the Doc button in the bar; it is put away from the corner, as a panel is. */}
+      {doc && onView ? (
+        <span className="absolute right-0 top-0 z-[var(--z-raised)]">
+          <IconButton label="Close" tooltipAlign="end" onClick={() => onView("lines")}>
+            <CloseIcon />
+          </IconButton>
+        </span>
+      ) : null}
       {people && updatedAt ? (
         <PageHeading
-          className="mx-auto w-full max-w-[var(--doc-max-width)]"
+          className={`mx-auto w-full max-w-[var(--doc-max-width)] ${doc && onView ? "@max-[50rem]:pr-10" : ""}`}
           name={title}
           versionLabel={versionLabel}
           people={people}
@@ -158,16 +178,10 @@ export function ContentPanel({
 
       {intro ? <div className="mx-auto flex w-full max-w-[var(--doc-max-width)] flex-col gap-6">{intro}</div> : null}
 
-      {/* Writing is in the design, with this panel showing what a line was; the document is the same words all at once, in a wider panel. */}
-      {onView && readOnly && copy.status !== "none" ? (
-        <div className="mx-auto flex w-full max-w-[var(--doc-max-width)] items-center justify-start gap-2">
-          <Button onClick={() => onView(doc ? "lines" : "doc")}>{doc ? "Hide copy doc" : "See copy doc"}</Button>
-        </div>
-      ) : null}
-      {onView && !readOnly && copy.status !== "none" ? (
+      {/* Opening and closing the document is the Doc button's, in the bar above the prototype. */}
+      {onView && !readOnly && doc && onShareDoc ? (
         <div className="mx-auto w-full max-w-[var(--doc-max-width)] flex items-center justify-start gap-2">
-          <Button onClick={() => onView(doc ? "lines" : "doc")}>{doc ? "Close doc" : "Open doc"}</Button>
-          {doc && onShareDoc ? <Button onClick={onShareDoc}>Share doc</Button> : null}
+          <Button onClick={onShareDoc}>Share doc</Button>
         </div>
       ) : null}
 
@@ -210,6 +224,8 @@ export function ContentPanel({
           {error}
         </p>
       ) : null}
+
+      {doc && copy.news ? <WhatsNew news={copy.news} onSeen={copy.markSeen} /> : null}
 
       {doc ? (
         copy.status === "ready" ? (

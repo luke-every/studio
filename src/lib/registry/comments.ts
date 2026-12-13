@@ -7,6 +7,7 @@ import * as claude from "./claude-runs";
 import { readStudioFile, updateStudioFile, workingCopiesOn, WORKING_VERSION } from "./local-prototypes";
 import { isStoreConfigured, readStoreFileShared, updateStoreFile } from "./store";
 import { VERSION_PATTERN, versionSegment } from "./version";
+import { tellWritersOfDocComment } from "./copy-requests";
 import { announceComment, announceLike } from "./push";
 import { reviewFor, tellReviewReply } from "./reviews";
 import { named } from "./write";
@@ -154,6 +155,8 @@ async function post(input: CommentInput) {
     await claude.ask(input.slug, comment).catch(() => {});
   } else {
     await announceComment({ slug: input.slug, version: input.version, comment, avatar: input.avatar, thread });
+    // A comment in the copy document is also for the copywriters, who are not in the studio to be told there.
+    if (comment.anchor.screen.startsWith("copy/")) await tellWritersOfDocComment(input.slug, { by: comment.author.name, text: comment.text, quote: comment.anchor.text, reply: !!parent, thread });
     if (parent) await tellReviewReply({ slug: input.slug, version: input.version, parent, reply: comment });
   }
   return comment;

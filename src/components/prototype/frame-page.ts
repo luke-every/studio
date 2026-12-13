@@ -1,5 +1,6 @@
 import { watchHolds } from "@/lib/long-press";
 import { linesInPage } from "@/lib/copy-order";
+import { tagsIn, type Place } from "@/lib/content-find";
 import { anchorAt, anchorOf, elementAt, ownedBy, revealAnchor, scrollAt, spotOf, WAIT_FOR, type Box, type Reach, type Spot } from "@/lib/anchor";
 import type { Anchor } from "@/lib/comments";
 import { describePart, facesFor, hideWords, hoverBox, partIn, reachFrom, type From, type Face, type painter, type Part, captureOf, type Capture } from "@/lib/edit-part";
@@ -57,6 +58,10 @@ export type FramePage = {
   partNow?: (selector: string) => Part | null;
   /** Where the element a selector names is, in the page's own pixels. Null when it isn't there. */
   boxOf(selector: string): Promise<Box | null>;
+  /** Where each of these lines of the copy file is on the page, read off its tag; a line the page doesn't show is left out. */
+  placesOf?: (lines: number[]) => Promise<Map<number, Place>>;
+  /** Brings the element a selector names into view, if it isn't. */
+  show?: (selector: string) => Promise<void>;
   /** Where the element Claude is about to change is, in the page's own pixels (see `targetOf`). Null when it can't be told which. */
   editTarget(hint: EditHint): Promise<Box | null>;
   /** The element a selector names, read as it looks into a tree of layers (see `readInstance`): its frames, words and pictures. Null when it isn't there. */
@@ -254,6 +259,16 @@ function near(frame: HTMLIFrameElement): FramePage {
       const rect = (page ? partIn(page, selector) : null)?.getBoundingClientRect();
       return rect ? { left: rect.left, top: rect.top, width: rect.width, height: rect.height } : null;
     },
+    placesOf: async (lines) => {
+      const page = doc();
+      return page ? tagsIn(page, new Set(lines)) : new Map<number, Place>();
+    },
+    show: async (selector) => {
+      const page = doc();
+      const element = page ? partIn(page, selector) : null;
+      const rect = element?.getBoundingClientRect();
+      if (element && rect && (rect.bottom < 0 || rect.top > (frame.contentWindow?.innerHeight ?? 0))) element.scrollIntoView({ block: "center", behavior: "smooth" });
+    },
     snapshot: async (selector) => {
       const page = doc();
       const element = page ? partIn(page, selector) : null;
@@ -333,7 +348,7 @@ function near(frame: HTMLIFrameElement): FramePage {
 /** How long a question is waited for before the page is taken not to know (it may not have the helper). */
 const ASK_MS = 1500;
 
-type Ask = { id: number; /** For a snapshot of a state of a screen: what is pressed in the page before it is read. */ steps?: { click: string; words?: string }[]; what: "snapshot" | "tree" | "partOf" | "capture" | "anchor" | "box" | "fonts" | "reveal" | "part" | "anchorOf" | "clip" | "mark" | "sourceAt" | "handoffPartBox" | "selectorBox" | "editTarget" | "raster" | "drag" | "detach" | "play" | "copyOrder"; phase?: "start" | "end"; ratio?: number; x?: number; y?: number; deep?: boolean; groups?: boolean; from?: From; owns?: string[]; anchor?: Anchor; selector?: string; components?: string[]; css?: Record<string, string>; find?: Find; finds?: Find[]; colour?: string | null; elements?: SourceEl[]; part?: Find; index?: number; hint?: EditHint };
+type Ask = { id: number; /** For a snapshot of a state of a screen: what is pressed in the page before it is read. */ steps?: { click: string; words?: string }[]; /** For the lines of the copy file whose places are asked (`tagPlaces`). */ lines?: number[]; what: "snapshot" | "tree" | "partOf" | "capture" | "anchor" | "box" | "fonts" | "reveal" | "part" | "anchorOf" | "clip" | "mark" | "sourceAt" | "handoffPartBox" | "selectorBox" | "editTarget" | "raster" | "drag" | "detach" | "play" | "copyOrder" | "tagPlaces" | "selectorShow"; phase?: "start" | "end"; ratio?: number; x?: number; y?: number; deep?: boolean; groups?: boolean; from?: From; owns?: string[]; anchor?: Anchor; selector?: string; components?: string[]; css?: Record<string, string>; find?: Find; finds?: Find[]; colour?: string | null; elements?: SourceEl[]; part?: Find; index?: number; hint?: EditHint };
 type Link = {
   /** The page's own address, once it has said hello; questions wait until then. */
   origin: string | null;
@@ -608,6 +623,8 @@ function across(frame: HTMLIFrameElement, plain = false): FramePage {
     fonts: (css) => ask<Face[]>({ what: "fonts", css }, 8000, []),
     tree: () => ask<PageTree | null>({ what: "tree", components: names }, 5000, null),
     boxOf: (selector) => ask<Box | null>({ what: "selectorBox", selector }, ASK_MS, null),
+    placesOf: (lines) => ask<[number, Place][]>({ what: "tagPlaces", lines }, ASK_MS, []).then((found) => new Map(found)),
+    show: (selector) => ask<boolean>({ what: "selectorShow", selector }, ASK_MS, false).then(() => undefined),
     editTarget: (hint) => ask<Box | null>({ what: "editTarget", hint }, ASK_MS, null),
     snapshot: (selector) => ask<{ tree: Detached; theme?: "light" | "dark" } | null>({ what: "detach", selector }, 20_000, null),
     dragStart: (selector, x, y) => ask<{ why: string | null }>({ what: "drag", phase: "start", selector, x, y }, ASK_MS, { why: "The page didn't answer." }).then((answer) => answer.why),

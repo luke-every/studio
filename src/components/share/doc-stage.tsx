@@ -3,7 +3,8 @@
 import { useMemo, useState, type ReactNode } from "react";
 
 import { LanguageMenu } from "@/components/prototype/language-menu";
-import { Toggle } from "@/components/ui/toggle";
+import { FlowIcon } from "@/components/shell/nav-icons";
+import { controlOn, IconButton } from "@/components/ui/button";
 import type { LanguageId } from "@/lib/languages";
 import { DEVICES, type Device } from "@/lib/phone";
 
@@ -11,7 +12,7 @@ const LARGE_PHONE: Device = DEVICES.find((one) => one.id === "iphone-14")!;
 
 /**
  * What the prototype beside a document is set up with, in one place: it opens on the large phone every time (not remembered, and changed from the view menu for
- * as long as the page is open), has a Prototype | Canvas switch at the top left in place of the canvas button, a language menu in the middle that changes only the
+ * as long as the page is open), has the canvas button at the top left (it opens and closes the canvas, and is on while it is open), a language menu in the middle that changes only the
  * prototype, and the canvas takes the same bar. Spread over the frame; with the document closed (`on` false) it hands back what the page already had.
  */
 export function useDocStage({
@@ -23,7 +24,7 @@ export function useDocStage({
   remembered,
 }: {
   on: boolean;
-  /** The Prototype | Canvas switch (and the bar that goes with it) for a page that is writing but has its document closed. */
+  /** The canvas button (and the bar that goes with it) for a page that is writing but has its document closed. */
   switcher?: boolean;
   url: string | null | undefined;
   canvasOpen: boolean;
@@ -43,15 +44,10 @@ export function useDocStage({
   }, [url, on, language]);
 
   const leading: ReactNode = on || switcher ? (
-    <Toggle
-      label="Show"
-      value={canvasOpen ? "canvas" : "prototype"}
-      onChange={(next) => onCanvasOpen(next === "canvas")}
-      options={[
-        { id: "prototype", label: "Prototype", showLabel: true },
-        { id: "canvas", label: "Canvas", showLabel: true },
-      ]}
-    />
+    <IconButton label="Canvas" aria-pressed={canvasOpen} className={canvasOpen ? controlOn : undefined} onClick={() => onCanvasOpen(!canvasOpen)}>
+      <FlowIcon />
+      Canvas
+    </IconButton>
   ) : null;
 
   return {

@@ -312,6 +312,7 @@ export function ContentLayer({ frame, scale, picking, show, by, marks, lines, se
   useEffect(() => {
     if (!frame.current || (!own.length && focus === null && !typingAt)) return undefined;
     let heard: Document | null = null;
+    let gone = false;
     let queued = 0;
     let latest = 0;
     const onMove = (event: PointerEvent) => {
@@ -359,6 +360,22 @@ export function ContentLayer({ frame, scale, picking, show, by, marks, lines, se
       if (doc && !rescan) return;
       const page = pageOf(element);
       const at = placer(doc, lines, found.current, [focus], rescan);
+      // A page on another address can't have its tags read from here: it is asked where the lines are, and looked at again once it has said.
+      if (!doc && page.placesOf) {
+        const need = [...lines.filter((one) => !one.selector).map((one) => one.line), focus].filter((one): one is number => one !== null && (rescan || !found.current.has(one)));
+        if (need.length)
+          void page.placesOf(need).then((places) => {
+            let fresh = false;
+            places.forEach((place, line) => {
+              const was = found.current.get(line);
+              if (was?.selector !== place.selector || was?.node !== place.node) {
+                found.current.set(line, place);
+                fresh = true;
+              }
+            });
+            if (fresh && !gone) look(false);
+          });
+      }
       const shown = own.flatMap((line) => {
         const place = at(line);
         return place && (!doc || here(doc, { ...line, ...place }, known.current)) ? [{ key: keyOf(line), selector: place.selector }] : [];
@@ -379,6 +396,9 @@ export function ContentLayer({ frame, scale, picking, show, by, marks, lines, se
         if (target) {
           scrolledTo.current = focus;
           if (!isShown(target)) target.scrollIntoView({ block: "center", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+        } else if (!doc && place && page.show) {
+          scrolledTo.current = focus;
+          void page.show(place.selector);
         }
       }
       if (doc) {
@@ -407,6 +427,7 @@ export function ContentLayer({ frame, scale, picking, show, by, marks, lines, se
     look(true);
     const timer = window.setInterval(() => document.hidden || look(true), 500);
     return () => {
+      gone = true;
       window.clearInterval(timer);
       window.cancelAnimationFrame(queued);
       heard?.removeEventListener("scroll", onScroll, true);

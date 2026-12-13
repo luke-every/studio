@@ -54,15 +54,7 @@ export function ViewMenu({
 }) {
   const [open, setOpen] = useState(false);
 
-  // What is on screen now, whether chosen or fitted; a step goes from there to the next size in that direction.
   const now = fit && fitted ? fitted : zoom;
-  const smaller = [...ZOOMS].reverse().find((size) => size < now - 0.005);
-  const larger = ZOOMS.find((size) => size > now + 0.005);
-  const go = (size: number | undefined) => {
-    if (size === undefined) return;
-    onZoom(size);
-    onFit(false);
-  };
 
   return (
     <MotionPopover
@@ -95,6 +87,46 @@ export function ViewMenu({
         </IconButton>
       }
     >
+      <ViewControls device={device} zoom={zoom} fit={fit} fitted={fitted} inApp={inApp} onInApp={onInApp} onDevice={onDevice} onZoom={onZoom} onFit={onFit} onDone={() => setOpen(false)} />
+    </MotionPopover>
+  );
+}
+
+/** How the prototype is previewed, as the body of a menu: the size (a step down or up, or fitted to the room), the device, and what a phone is opened in. `onDone` is called when a choice should close the menu. */
+export function ViewControls({
+  device,
+  zoom,
+  fit,
+  fitted,
+  inApp,
+  onInApp,
+  onDevice,
+  onZoom,
+  onFit,
+  onDone,
+}: {
+  device: Device;
+  zoom: number;
+  fit: boolean;
+  fitted: number | null;
+  inApp?: InApp;
+  onInApp?: (app: InApp) => void;
+  onDevice: (device: Device) => void;
+  onZoom: (zoom: number) => void;
+  onFit: (fit: boolean) => void;
+  onDone: () => void;
+}) {
+  // What is on screen now, whether chosen or fitted; a step goes from there to the next size in that direction.
+  const now = fit && fitted ? fitted : zoom;
+  const smaller = [...ZOOMS].reverse().find((size) => size < now - 0.005);
+  const larger = ZOOMS.find((size) => size > now + 0.005);
+  const go = (size: number | undefined) => {
+    if (size === undefined) return;
+    onZoom(size);
+    onFit(false);
+  };
+
+  return (
       <div className="flex flex-col gap-3 p-1.5">
         {/* Size: a step down, the size, a step up, and fitting to the room. */}
         <div className="flex items-center justify-between gap-2">
@@ -114,7 +146,7 @@ export function ViewMenu({
             aria-pressed={fit}
             onClick={() => {
               onFit(true);
-              setOpen(false);
+              onDone();
             }}
             className={`inline-flex h-9 items-center justify-center gap-1.5 rounded-[var(--r-control)] border px-4 text-12 font-medium transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] ${
               fit ? "border-transparent bg-accent text-accent-foreground" : "border-border bg-surface text-foreground hover:bg-[var(--control-hover)]"
@@ -139,7 +171,7 @@ export function ViewMenu({
                 title={`${option.width} × ${option.height}`}
                 onClick={() => {
                   onDevice(option);
-                  setOpen(false);
+                  onDone();
                 }}
                 className={`flex flex-col items-center gap-1.5 rounded-[var(--r-lg)] px-1 py-2.5 text-center transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] ${
                   on ? "bg-surface-inset text-foreground ring-1 ring-border-strong" : "text-foreground-muted hover:bg-surface-hover hover:text-foreground"
@@ -167,7 +199,7 @@ export function ViewMenu({
                     aria-checked={on}
                     onClick={() => {
                       onInApp(option);
-                      setOpen(false);
+                      onDone();
                     }}
                     className={`h-8 rounded-[var(--r-lg)] px-2 text-11 font-medium transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] ${
                       on ? "bg-surface-inset text-foreground ring-1 ring-border-strong" : "text-foreground-muted hover:bg-surface-hover hover:text-foreground"
@@ -181,6 +213,5 @@ export function ViewMenu({
           </div>
         ) : null}
       </div>
-    </MotionPopover>
   );
 }

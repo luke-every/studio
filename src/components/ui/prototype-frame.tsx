@@ -168,6 +168,7 @@ export function PrototypeFrame({
   bare = false,
   onHold,
   noCanvas = false,
+  collapsed,
   alongside = null,
   afterComments,
   onBare,
@@ -285,6 +286,8 @@ export function PrototypeFrame({
   onHold?: () => void;
   /** Without the canvas: no button for it and no card announcing it (a prototype shown beside a document). */
   noCanvas?: boolean;
+  /** From a laptop up, the left of the bar, the comment button and the view menu as one menu in place of their buttons (the prototype is too narrow for them: the document is open beside it). Given the comment button as a row. */
+  collapsed?: (more: { comment?: { label: string; icon: ReactNode; on: boolean; onSelect: () => void } }) => ReactNode;
   /** A second copy of the prototype shown beside it (side by side, for comparing languages): the address it loads. Both are fitted to the room together and centred. */
   alongside?: { url: string; /** Whether it has its room beside the first; until then it is only loaded. */ open: boolean } | null;
   /** What follows the comment buttons, at the right of the bar. */
@@ -1264,7 +1267,16 @@ export function PrototypeFrame({
         ) : (
           <>
             {/* On the left, the version and how it is looked at; in the middle, the phone it is shown on; on the right, what to do with it. */}
-            <div className={`flex min-w-0 items-center gap-2 justify-self-start max-sm:contents ${barFlow ? "sm:hidden" : ""}`}>
+            {collapsed ? (
+              <div className="hidden justify-self-start lg:block">
+                {collapsed({
+                  comment: commentsOf
+                    ? { label: "Comments", icon: <CommentIcon />, on: commenting && listing, onSelect: () => { changeMode("comment"); setListing(true); setNoting(false); } }
+                    : undefined,
+                })}
+              </div>
+            ) : null}
+            <div className={`flex min-w-0 items-center gap-2 justify-self-start max-sm:contents ${barFlow ? "sm:hidden" : ""} ${collapsed ? "lg:hidden" : ""}`}>
               <div className="max-sm:[grid-area:1/1]">{leading}</div>
               {side && !showingFlow ? (
                 <span className="max-sm:hidden">
@@ -1304,7 +1316,7 @@ export function PrototypeFrame({
                   />
                 </span>
               ) : null}
-              {docs && url && addressed && !barFlow ? <span className="max-sm:hidden">{docs}</span> : null}
+              {docs && url && addressed && !barFlow ? <span className="flex items-center gap-2 max-sm:hidden">{docs}</span> : null}
             </div>
             {/* Picking a phone makes no sense on a phone. */}
             <div className={`hidden justify-self-center ${barFlow ? "" : "sm:block"}`}>
@@ -1364,14 +1376,14 @@ export function PrototypeFrame({
             {bottom ? <div className="justify-self-center sm:hidden max-sm:[grid-area:1/2]">{bottom}</div> : null}
             {url ? (
               <div className={`flex items-center gap-2 [grid-column:3] justify-self-end max-sm:contents ${barFlow ? "sm:hidden" : ""}`}>
-                {pinButtons && !barFlow ? <div className="flex items-center gap-2 max-sm:hidden">{pinButtons}</div> : null}
+                {pinButtons && !barFlow ? <div className={`flex items-center gap-2 max-sm:hidden ${collapsed ? "lg:hidden" : ""}`}>{pinButtons}</div> : null}
                 {showingFlow && noCanvas ? (
                   // In the canvas the one menu for the phone is the canvas's: it turns each device's screens on and off.
                   <div className="max-sm:hidden">
                     <CanvasViewMenu devices={DEVICES} on={canvasOn.ids} onDevice={toggleDevice} kind={flow && variants ? (showingVariants ? "variants" : "flow") : undefined} onKind={setCanvasKind} fold={fold} onFold={() => setFold((now) => !now)} />
                   </div>
                 ) : afterComments && !barFlow ? (
-                  <div className="max-sm:hidden">{afterComments}</div>
+                  <div className={`max-sm:hidden ${collapsed ? "lg:hidden" : ""}`}>{afterComments}</div>
                 ) : null}
                 {submit && !barFlow ? <div className="max-sm:hidden">{submit}</div> : null}
                 {minimal && openMenu && !fullscreen && !writing ? <span className="hidden lg:block">{openMenu({})}</span> : null}

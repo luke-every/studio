@@ -245,8 +245,13 @@ export async function changeSharedContent(token: string, op: unknown, by: string
 }
 
 /** The words of the version a share link opens, for the document in Content mode (null when it carries none). */
-export async function listSharedCopy(token: string, language = "en", scoped = false) {
-  return shared(token, (at) => content.readCopyLines(at.slug, at.version, language, scoped ? "asked" : "doc"));
+export async function listSharedCopy(token: string, language = "en", scoped = false, since?: string) {
+  return shared(token, (at) => content.readCopyLines(at.slug, at.version, language, scoped ? "asked" : "doc", since));
+}
+
+/** The version a share link opens now (a link to the latest moves on at each push): what a reader has seen once they have read the document. */
+export async function sharedCopyVersion(token: string) {
+  return shared(token, async (at) => at.version);
 }
 
 /** The words writers have handed in for a pushed version, as the rows the copy review takes (see `suggestedCopyRows`), and which suggestion each is. */

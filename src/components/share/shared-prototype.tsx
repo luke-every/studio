@@ -9,12 +9,12 @@ import type { Selection } from "@/lib/handoff-selection";
 
 import { SharedCommentsContext } from "@/components/prototype/shared-comments";
 import { ColumnHandle, RevealTab } from "@/components/prototype/column-handle";
-import { ViewMenu } from "@/components/prototype/view-menu";
+import { ViewControls, ViewMenu } from "@/components/prototype/view-menu";
 import {
   LanguageMenu,
   LanguageToggle,
 } from "@/components/prototype/language-menu";
-import { SideBySideIcon } from "@/components/shell/nav-icons";
+import { DocumentIcon, FlowIcon, GithubIcon, SideBySideIcon, TapIcon, WriteIcon } from "@/components/shell/nav-icons";
 import { PrototypeFrame, SIDE_GAP } from "@/components/ui/prototype-frame";
 import { StudioProvider, useStudioActions } from "@/lib/data/studio-store";
 import { hintFullscreen } from "@/lib/fullscreen-hint";
@@ -43,6 +43,8 @@ import { HoldMenu, PhoneComposer } from "./phone-comment";
 import { ReviewTip, ReviewWelcome } from "./review-welcome";
 import { REVIEW_COMMENTED } from "@/lib/review-events";
 import { ReviewPanel } from "./review-panel";
+import { ShellRailContext } from "@/components/shell/shell-rail";
+import { BarMenu } from "./bar-menu";
 import { SharedDocsMenu, type DocLinks } from "./shared-docs-menu";
 
 import { MotionProvider } from "@/lib/motion";
@@ -220,6 +222,7 @@ function Shared({
   const phone = useMediaQuery("(max-width: 639px)");
   // What the iframe is given: `studio=1` added, held still once the prototype can take control changes as messages.
   const [flowOpen, setFlowOpen] = useState(false);
+  const [rail, setRail] = useState<HTMLElement | null>(null);
   // Lines of one section of the copy (a link from a copy doc): the canvas opens zoomed to them.
   const findParam = useUrlParam("find");
   // The lines of a section whose canvas was asked for in the document win over the link's own.
@@ -440,6 +443,11 @@ function Shared({
   // The version's words are a document beside the prototype, and the line its cursor is in is the one the prototype shows.
   const [view, setView] = useState<ContentView>(stakeholder ? "doc" : "lines");
   const [docFocus, setDocFocus] = useState<number | null>(null);
+  // A link that says so (a Slack message about a comment) opens on the document: read in the browser, as the page stays prerendered.
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the address is read after the page is there
+    if (new URLSearchParams(window.location.search).has("doc")) setView("doc");
+  }, []);
   // The line chosen in the list of changes: the prototype is scrolled to it, as it is for the line the document's cursor is in.
   const [revealed, setRevealed] = useState<number | null>(null);
   const [shownSection, setShownSection] = useState<{ lines: number[]; nonce: number } | null>(null);
@@ -469,7 +477,7 @@ function Shared({
     () => sharedContent(token, language),
     [token, language],
   );
-  const content = useContent(contentApi, author ?? "", mine);
+  const content = useContent(contentApi, author ?? "", mine || viewerDoc);
   // Command Z takes back the last words suggested, Command Y (or Shift Command Z) puts them again. A field being typed in has its own, so it is left to.
   const { undo, redo } = content;
   useEffect(() => {
@@ -615,7 +623,8 @@ function Shared({
       text,
     });
   };
-  const contentUi: ContentUi | null = mine
+  // Someone reading the document without a name (a viewer) writes nothing, but the line they tap is still shown in the prototype, as it is for a writer.
+  const contentUi: ContentUi | null = mine || (viewerDoc && docOpen)
     ? {
         picking: contentOn && picking && allowed.write,
         // W and I, and the switch beside the Canvas button, choose between writing over words and using the prototype.
@@ -915,7 +924,10 @@ function Shared({
     );
   }
 
+  // Comments stand in a column on the right, on the page's ground, as they do beside a prototype in the studio (see `ShellFrame`); the page has no nav, so its rail is its own.
+  const framed = !(full || (flowOpen && !stage.noCanvas));
   return (
+    <ShellRailContext value={wide ? rail : null}>
     <div
       style={
         docOpen
@@ -932,7 +944,7 @@ function Shared({
         <ColumnHandle
           direction={docOpen ? "right" : "left"}
           // The column's width as the grip's own box measures it: the room less the page's 1rem margins, and half of that less half the gap.
-          width={docOpen ? "calc(50% - 1.125rem)" : undefined}
+          width={docOpen ? "calc(65% - 1.4625rem)" : undefined}
           offset={drag}
           // The prototype's width is taken as the grip is pressed, so it never has a frame at another width.
           onStart={() => docOpen && setDragWidth(tile.current?.offsetWidth ?? null)}
@@ -989,9 +1001,9 @@ function Shared({
               ? { translate: `${drag}px 0`, transition: "none" }
               : undefined
           }
-          // A document fills its column, which is a share of the room and so can't be named from inside it; the details keep the width they were given, and slide.
+          // The box is as wide as its column at every moment, so as the column opens or closes for the document it travels with the prototype's edge, on the same timing and easing (the comments panel's); only a column being put away keeps the width it had, and slides.
           data-shut={protoShut ? "" : undefined}
-          className={`group/doc flex min-w-0 flex-1 flex-col gap-6 ${docOpen ? "lg:w-full" : "lg:w-[var(--detail-side-width)]"} lg:flex-none lg:overflow-y-auto lg:[container-type:inline-size] lg:rounded-[var(--r-group)] lg:border lg:border-[var(--shell-border)] lg:bg-[var(--shell-body)] lg:p-8 lg:transition-[translate,opacity] lg:duration-[var(--dur-standard)] lg:ease-[var(--curve-standard)] ${columnOpen ? "" : "lg:-translate-x-full lg:opacity-0"}`}
+          className={`group/doc flex min-w-0 flex-1 flex-col gap-6 ${docOpen || columnOpen ? "lg:w-full" : "lg:w-[var(--detail-side-width)]"} lg:flex-none lg:overflow-y-auto lg:[container-type:inline-size] lg:rounded-[var(--r-group)] lg:border lg:border-[var(--shell-border)] lg:bg-[var(--shell-body)] lg:p-8 lg:transition-[translate,opacity] lg:duration-[var(--dur-standard)] lg:ease-[var(--curve-standard)] ${columnOpen ? "" : "lg:-translate-x-full lg:opacity-0"}`}
         >
           {info}
         </div>
@@ -1034,6 +1046,36 @@ function Shared({
             title={`${name} ${version.label}`}
             leading={stage.leading}
             noCanvas={stage.noCanvas}
+            // The prototype is the narrow column while the document is open: the buttons on the left of its bar are one menu then.
+            collapsed={
+              docOpen && !request
+                ? ({ comment }) => (
+                    <BarMenu
+                      items={[
+                        { label: "Canvas", icon: <FlowIcon />, on: flowOpen, onSelect: () => setFlowOpen(!flowOpen) },
+                        ...(contentUi?.onPicking
+                          ? [
+                              { label: "Write", icon: <WriteIcon />, on: contentUi.picking, onSelect: () => contentUi.onPicking?.(true) },
+                              { label: "Interact", icon: <TapIcon />, on: !contentUi.picking, onSelect: () => contentUi.onPicking?.(false) },
+                            ]
+                          : []),
+                        { label: "Doc", icon: <DocumentIcon />, on: true, onSelect: () => setView("lines") },
+                        ...(comment ? [comment] : []),
+                        ...(allowed.write
+                          ? []
+                          : [
+                              ...(docs.claude ? [{ label: "Claude doc", icon: <DocumentIcon />, href: docs.claude }] : []),
+                              ...(docs.notionCopy ? [{ label: "Notion page", icon: <DocumentIcon />, href: docs.notionCopy }] : []),
+                              ...(docs.github ? [{ label: "GitHub", icon: <GithubIcon />, href: docs.github }] : []),
+                            ]),
+                      ]}
+                      view={(done) => (
+                        <ViewControls device={stage.device} zoom={zoom} fit={fit} fitted={null} inApp={inApp} onInApp={chooseInApp} onDevice={stage.onDevice} onZoom={chooseZoom} onFit={chooseFit} onDone={done} />
+                      )}
+                    />
+                  )
+                : undefined
+            }
             center={
               languages.length && wide
                 ? ({ scale, device: shown }) => {
@@ -1203,8 +1245,17 @@ function Shared({
             content={contentUi}
             // A copywriting link (Content mode, always on there) is for writing: the prototype's other documents aren't offered.
             docs={
-              request || allowed.write ? undefined : (
-                <SharedDocsMenu links={docs} copyDoc={docOpen ? undefined : `/d/${token}`} />
+              request ? undefined : (
+                <>
+                  {/* The copy document: swaps the column beside the prototype to the document, which takes the larger share, and back. */}
+                  {contentOn && copy.status !== "none" ? (
+                    <IconButton label={docOpen ? "Hide doc" : "Doc"} aria-pressed={docOpen} className={docOpen ? controlOn : undefined} onClick={() => setView(docOpen ? "lines" : "doc")}>
+                      <DocumentIcon />
+                      Doc
+                    </IconButton>
+                  ) : null}
+                  {allowed.write ? null : <SharedDocsMenu links={docs} />}
+                </>
               )
             }
             minimal
@@ -1288,7 +1339,10 @@ function Shared({
           }
         }}
       />
+      {/* Its 12px above and below are its own, so a panel only ever moves sideways; it takes the page's own margin on the right, so with the panel closed it takes no room, and open the page's own gap is the space between it and the prototype. */}
+      <div ref={setRail} className={framed ? "hidden lg:-my-3 lg:-mr-3 lg:flex lg:py-3" : "hidden"} />
     </div>
+    </ShellRailContext>
   );
 }
 

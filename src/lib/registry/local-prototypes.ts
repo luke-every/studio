@@ -219,7 +219,8 @@ export async function startDevServer(slug: string): Promise<{ ok: true } | { ok:
   const failed = await new Promise<string | null>((resolve) => {
     // Not the studio's own environment as it is: it carries the studio's port (`PORT`), Next's settings, and `NODE_ENV=production` when the studio is a build, which a dev server
     // would run under and draw a blank page.
-    const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(__NEXT_|NEXT_|TURBOPACK|NODE_ENV$|PORT$|INIT_CWD$|npm_)/.test(key))) as NodeJS.ProcessEnv;
+    // `NEXT_PUBLIC_STUDIO_TAGS` is what keeps each line of copy tagged (see the starter's `studio-copy.ts`, and what /push builds with), whatever environment the server ends up in: the document finds a line in the page by its tag.
+    const env = Object.fromEntries([...Object.entries(process.env).filter(([key]) => !/^(__NEXT_|NEXT_|TURBOPACK|NODE_ENV$|PORT$|INIT_CWD$|npm_)/.test(key)), ["NEXT_PUBLIC_STUDIO_TAGS", "1"]]) as NodeJS.ProcessEnv;
     const child: ChildProcess = spawn("pnpm", ["dev"], { cwd: folder, detached: true, stdio: ["ignore", log, log], env });
     child.once("error", () => resolve("pnpm isn't available to the studio. Start it in a terminal in the prototype's folder: pnpm dev"));
     child.once("spawn", () => {

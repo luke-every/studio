@@ -221,6 +221,32 @@ export async function writerLink(slug: string, id: string, name: string) {
   return liveUrl(path) ?? path;
 }
 
+/**
+ * Tells the copywriters on Slack about a comment on the copy document: a new one reaches every writer on an open request for the prototype, a reply
+ * the writers who are in its thread, never whoever wrote it. Each gets their own link to the document. Never the reason a comment is lost.
+ */
+export async function tellWritersOfDocComment(slug: string, input: { by: string; text: string; quote?: string; reply: boolean; thread: string[] }) {
+  try {
+    const open = (await readRequests(slug)).filter((request) => !request.closedAt);
+    const seen = new Set<string>();
+    const prototype = await getPrototype(slug);
+    for (const request of open) {
+      for (const writer of request.writers) {
+        const id = writer.name.trim().toLowerCase();
+        if (!writer.key || seen.has(id) || same(writer.name, input.by)) continue;
+        if (input.reply && !input.thread.some((name) => same(name, writer.name))) continue;
+        seen.add(id);
+        const link = linkLine(`/c/${slug}/${request.id}?k=${writer.key}&content=1&doc=1`, "Open the doc");
+        const quote = input.quote ? `\n>${input.quote.replace(/\n/g, "\n>")}` : "";
+        const text = `*${named(input.by).name}* ${input.reply ? "replied in" : "commented on"} the copy doc for *${prototype?.name ?? slug}*:${quote}\n${input.text.trim()}${link}`;
+        await (writer.slackId ? tellSlackId(writer.slackId, text) : tellOnSlack(writer.name, text));
+      }
+    }
+  } catch (error) {
+    console.error("telling the writers of a comment failed", error);
+  }
+}
+
 /** Tells a writer on Slack that the person looking after the copy commented on one of their lines, with their own link back to it. Nothing is said when they weren't asked through a request. */
 export async function tellWriterOfComment(slug: string, version: string, writerName: string, was: string, comment: string, by: string) {
   const request = (await readRequests(slug)).find((item) => item.version === version && item.writers.some((person) => same(person.name, writerName)));

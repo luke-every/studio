@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { kept, keep } from "@/lib/kept";
-import { listSharedCopy } from "@/lib/registry/actions";
+import { listSharedCopy, sharedCopyVersion } from "@/lib/registry/actions";
 import type { CopySection } from "@/lib/registry/content";
 
 /**
@@ -16,6 +16,10 @@ export type SharedCopy = {
   status: "idle" | "loading" | "ready" | "none";
   sections: CopySection[];
   refreshing?: boolean;
+  /** What changed in the copy since this browser last marked the document as seen: lines it didn't have and lines whose English is different. Null when nothing has. */
+  news: { since: string; added: number; changed: number } | null;
+  /** Takes what is there as seen: the marks go until the words change again. */
+  markSeen: () => void;
 };
 
 export function useSharedCopy(
@@ -25,7 +29,25 @@ export function useSharedCopy(
   /** Only the lines a copywriter was asked for, not every line of the copy. */
   scoped = false,
 ): SharedCopy {
-  const key = `copy-doc:${token}:${language}${scoped ? ":asked" : ""}`;
+  // The version this person last read to its end: what is marked is what changed since. Kept in this browser; a first visit has nothing to be told about.
+  const seenKey = `copy-seen:${token}`;
+  const [looked, setLooked] = useState(0);
+  const [since, setSince] = useState<string | null>(null);
+  const key = `copy-doc:${token}:${language}${scoped ? ":asked" : ""}:${since ?? ""}`;
+  useEffect(() => {
+    if (!on) return undefined;
+    let stale = false;
+    const seen = kept<string>(seenKey);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- what this browser kept is read after the page is there
+    setSince(seen);
+    if (!seen)
+      void sharedCopyVersion(token).then((result) => {
+        if (!stale && result.ok) keep(seenKey, result.value);
+      });
+    return () => {
+      stale = true;
+    };
+  }, [token, on, seenKey, looked]);
   const [loaded, setLoaded] = useState<{
     key: string;
     sections: CopySection[] | null;
@@ -41,7 +63,7 @@ export function useSharedCopy(
       setLoaded((now) =>
         now?.key === key ? now : { key, sections: before, fresh: false },
       );
-    void listSharedCopy(token, language, scoped).then((result) => {
+    void listSharedCopy(token, language, scoped, since ?? undefined).then((result) => {
       if (stale) return;
       const sections = result.ok ? result.value : null;
       if (sections?.length && !scoped) keep(key, sections);
@@ -56,12 +78,23 @@ export function useSharedCopy(
     return () => {
       stale = true;
     };
-  }, [token, on, language, key, scoped]);
-  if (!on) return { status: "idle", sections: [] };
-  if (loaded?.key !== key) return { status: "loading", sections: [] };
+  }, [token, on, language, key, scoped, since]);
+  const markSeen = useCallback(() => {
+    void sharedCopyVersion(token).then((result) => {
+      if (!result.ok) return;
+      keep(seenKey, result.value);
+      setLooked((one) => one + 1);
+    });
+  }, [token, seenKey]);
+  if (!on) return { status: "idle", sections: [], news: null, markSeen };
+  if (loaded?.key !== key) return { status: "loading", sections: [], news: null, markSeen };
+  const entries = (loaded.sections ?? []).flatMap((group) => group.entries);
+  const added = entries.filter((entry) => entry.flag === "new").length;
+  const changed = entries.filter((entry) => entry.flag === "changed").length;
+  const news = since && (added || changed) ? { since, added, changed } : null;
   return loaded.sections?.length
-    ? { status: "ready", sections: loaded.sections, refreshing: !loaded.fresh }
-    : { status: "none", sections: [] };
+    ? { status: "ready", sections: loaded.sections, refreshing: !loaded.fresh, news, markSeen }
+    : { status: "none", sections: [], news: null, markSeen };
 }
 
 /** The languages shown as columns after English's: one column each, headed with its name and code, holding its words for each line (by the line's number). */

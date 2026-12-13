@@ -14,6 +14,7 @@ import { recordPage } from "@/lib/record-page";
 import { playSteps, type Step } from "@/lib/state-replay";
 import { watchHolds } from "@/lib/long-press";
 import { linesInPage } from "@/lib/copy-order";
+import { tagsIn } from "@/lib/content-find";
 
 /**
  * Comments on, and edits to, a prototype the studio can't see into: a live version, running on its own dev server at
@@ -293,6 +294,18 @@ const ANYWAY_MS = 1000;
         if (data.what === "drag" && document.body) {
           if (data.phase === "start") return answer({ why: typeof data.selector === "string" && point ? dragStart(document, data.selector, data.x, data.y) : "Nothing was named." });
           return answer({ end: dragEnd(document) });
+        }
+        // Where each wanted line of the copy file is on this page, read off its tag: what the document's cursor needs to outline a line in a prototype on another address.
+        if (data.what === "tagPlaces") {
+          const wanted = new Set<number>((Array.isArray(data.lines) ? (data.lines as unknown[]) : []).filter((one): one is number => typeof one === "number"));
+          return answer(document.body ? [...tagsIn(document, wanted)] : []);
+        }
+        // Brings the element a selector names into view, if it isn't.
+        if (data.what === "selectorShow") {
+          const element = typeof data.selector === "string" && document.body ? partIn(document, data.selector) : null;
+          const rect = element?.getBoundingClientRect();
+          if (element && rect && (rect.bottom < 0 || rect.top > window.innerHeight)) element.scrollIntoView({ block: "center", behavior: "smooth" });
+          return answer(!!element);
         }
         if (data.what === "selectorBox") {
           const element = typeof data.selector === "string" && document.body ? partIn(document, data.selector) : null;

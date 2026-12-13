@@ -22,7 +22,7 @@ export type Entry = {
   author: string;
   slug: string;
   prototype: string;
-  kind: "comment" | "reply" | "like" | "copy" | "review";
+  kind: "comment" | "reply" | "like" | "copy" | "note" | "review";
   text?: string;
   href: string;
   /** Where its Review button goes, when it has one: copy opens its words to be read, as the workflow menu's Review X lines does. */
@@ -37,9 +37,9 @@ const entryOf = (item: Activity): Entry => ({
   author: item.author,
   slug: item.slug,
   prototype: item.prototype,
-  kind: item.content ? "copy" : item.like ? "like" : item.reply ? "reply" : "comment",
+  kind: item.content ? "copy" : item.note ? "note" : item.like ? "like" : item.reply ? "reply" : "comment",
   text: item.text,
-  href: `/prototypes/${item.slug}?v=${item.version}${item.content ? "&content=1" : item.comment ? `&comment=${item.comment}` : ""}`,
+  href: `/prototypes/${item.slug}?v=${item.version}${item.content || item.note ? "&content=1" : item.comment ? `&comment=${item.comment}` : ""}`,
   ...(item.content ? { reviewHref: `/prototypes/${item.slug}?v=${item.version}&review-copy=${item.version}` } : {}),
 });
 

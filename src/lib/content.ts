@@ -1,7 +1,8 @@
 import { z } from "zod";
 
 /**
- * Content mode: wording suggested for a version's text, kept beside the version and never in its files.
+ * Content mode: wording suggested for a prototype's text, kept beside it and never in a version's files. It is kept once for the prototype, each line under its
+ * key in the copy file (see `registry/content.ts`); `line` is the number the version being read gives it.
  *
  * A line is one line of the version's `src/lib/copy.ts`, found on the page by the invisible tag a pushed build keeps on it (`copy`). Its
  * `options` are what people suggested for it: the first is the suggestion, the others its alternatives, and `shown` is the one placed in
@@ -85,6 +86,13 @@ export const ownText = (line: ContentLine, by: string) => {
   const option = ownOption(line, by);
   return option && option.text.trim() ? option.text : null;
 };
+
+/** The words handed in for a line, by whoever: the one shown if it was handed in, else the latest. Null when nothing has been (a draft is its writer's alone). */
+export function sentText(line: ContentLine) {
+  const sent = line.options.filter((option) => option.sent && option.text.trim());
+  const pick = sent.find((option) => option.id === line.shown) ?? [...sent].sort((a, b) => b.at.localeCompare(a.at))[0];
+  return pick?.text ?? null;
+}
 
 /** The words to place in the design for a line, or null when there are none yet (an alternative still being written is not drawn). */
 export function shownText(line: ContentLine) {

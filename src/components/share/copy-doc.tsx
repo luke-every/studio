@@ -30,8 +30,9 @@ import {
   type NodeViewProps,
 } from "@tiptap/react";
 
-import { ownText, type ContentLine } from "@/lib/content";
+import { ownText, sentText, type ContentLine } from "@/lib/content";
 import type { LanguageColumn } from "./shared-copy";
+import { LineHistory } from "./line-history";
 import { inlineOf } from "@/lib/copy-text";
 import type { CopySection } from "@/lib/registry/content";
 
@@ -41,7 +42,6 @@ import {
   MARK,
   Marked,
   markRanges,
-  miniPinElement,
   quotesOf,
   SelectionComment,
   type DocComments,
@@ -95,6 +95,8 @@ const CELL =
 
 const NO_COLUMNS: readonly LanguageColumn[] = [];
 const ColumnsContext = createContext<readonly LanguageColumn[]>(NO_COLUMNS);
+/** Each line's kept words and notes, by its number: what its history is told from. */
+const LinesContext = createContext<ReadonlyMap<number, ContentLine>>(new Map());
 
 /** The grid of a table with a column for each language after the three it always has. */
 const templateFor = (extra: number, first: string) =>
@@ -106,6 +108,8 @@ const quotesFor = new WeakMap<Editor, Map<number, Quote[]>>();
 function Row({ node }: NodeViewProps) {
   const translating = node.attrs.english !== null;
   const columns = useContext(ColumnsContext);
+  const kept = useContext(LinesContext);
+  const flag = node.attrs.flag as string;
   return (
     <NodeViewWrapper
       data-row={node.attrs.index}
@@ -124,9 +128,10 @@ function Row({ node }: NodeViewProps) {
       <span
         contentEditable={false}
         data-static
-        className="select-text px-3 py-2 text-14 text-foreground-subtle transition-shadow duration-[var(--dur-fast)] ease-[var(--curve-standard)] data-[on]:shadow-[inset_0_0_0_2px_var(--content)]"
+        className="flex select-text flex-col items-start gap-1 px-3 py-2 text-16 text-foreground-subtle transition-shadow duration-[var(--dur-fast)] ease-[var(--curve-standard)] data-[on]:shadow-[inset_0_0_0_2px_var(--content)]"
       >
-        {node.attrs.what}
+        <LineHistory name={node.attrs.what as string} line={kept.get(node.attrs.index as number)} />
+        {flag ? <span className="rounded-[var(--r-xs)] bg-[color-mix(in_oklab,var(--content)_28%,transparent)] px-1 text-12 text-foreground">{flag === "new" ? "New" : "Changed"}</span> : null}
       </span>
       {translating ? (
         <span
@@ -329,6 +334,7 @@ const Line = Node.create({
   addAttributes: () => ({
     index: { default: 0 },
     what: { default: "" },
+    flag: { default: "" },
     was: { default: "" },
     english: { default: null },
     other: { default: "" },
@@ -362,19 +368,7 @@ const Line = Node.create({
                       { class: MARK, "data-comment": quote.id },
                     ),
                   );
-                  // Keyed by the words, so the pin made when the comment was posted is the one kept when it is saved: it springs in once.
-                  marks.push(
-                    Decoration.widget(
-                      at + 1 + inside + to,
-                      () => miniPinElement(quote),
-                      {
-                        side: 1,
-                        key: `pin:${quote.line}:${quote.text}`,
-                        stopEvent: () => true,
-                        ignoreSelection: true,
-                      },
-                    ),
-                  );
+
                 }
               });
               return false;
@@ -493,6 +487,7 @@ export function CopyDoc({
   /** The words in the cell being typed in, as they are typed (before they are kept), and null once the cursor is out of it. */
   onLive: (words: { line: number; was: string; text: string } | null) => void;
 }) {
+  const byLine = useMemo(() => new Map(lines.flatMap((one) => (one.line === null ? [] : [[one.line, one] as const]))), [lines]);
   const content = useMemo(
     () => ({
       type: "doc",
@@ -515,11 +510,12 @@ export function CopyDoc({
             ? {
                 index: entry.index,
                 what: entry.what,
+                flag: entry.flag ?? "",
                 was: entry.other || entry.value,
                 english: entry.value,
                 other: entry.other ?? "",
               }
-            : { index: entry.index, what: entry.what, was: entry.value },
+            : { index: entry.index, what: entry.what, flag: entry.flag ?? "", was: entry.value },
         })),
       ]),
     }),
@@ -612,17 +608,17 @@ export function CopyDoc({
     if (tr.docChanged) editor.view.dispatch(tr.setMeta("addToHistory", false));
   }, [editor, columnLabels]);
 
-  // What this person has suggested is put in the lines (on opening, and when a line is changed in the design); the line being typed in is left as it is.
+  // What this person has suggested is put in the lines (on opening, and for somebody only reading, what has been handed in by anyone; and when a line is changed in the design); the line being typed in is left as it is.
   const suggested = useMemo(
     () =>
       new Map(
         lines.flatMap((one) =>
-          one.line !== null && ownText(one, by) !== null
-            ? [[one.line, ownText(one, by)!] as const]
+          one.line !== null && (readOnly ? sentText(one) : ownText(one, by)) !== null
+            ? [[one.line, (readOnly ? sentText(one) : ownText(one, by))!] as const]
             : [],
         ),
       ),
-    [lines, by],
+    [lines, by, readOnly],
   );
   useEffect(() => {
     if (!editor) return;
@@ -682,6 +678,7 @@ export function CopyDoc({
   const wrap = useRef<HTMLDivElement>(null);
   return (
     <DocCommentsProvider value={comments}>
+      <LinesContext.Provider value={byLine}>
       <ColumnsContext.Provider value={columns}>
         <div
           ref={wrap}
@@ -730,6 +727,7 @@ export function CopyDoc({
           <HoverComment container={wrap} comments={comments} />
         ) : null}
       </ColumnsContext.Provider>
+      </LinesContext.Provider>
     </DocCommentsProvider>
   );
 }

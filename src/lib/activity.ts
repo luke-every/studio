@@ -23,6 +23,8 @@ export type Activity = {
   comment?: string;
   /** Not a comment: somebody submitted this many changes of copy (Content mode) for review. Opens the prototype in Content mode. */
   content?: number;
+  /** Not a comment: a note left on a line of copy (the rebrief of a line). Opens the prototype in Content mode. */
+  note?: boolean;
 };
 
 /** Whether an entry is for this person (`me`: their name, and their GitHub login when known): never their own doing. */

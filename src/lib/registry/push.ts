@@ -133,7 +133,7 @@ async function announce(input: { activity: Activity; title: string; icon: string
       title: input.title,
       body: activity.text,
       icon: input.icon,
-      url: `/prototypes/${activity.slug}?v=${activity.version}${activity.content ? "&content=1" : `&comment=${activity.comment}`}`,
+      url: `/prototypes/${activity.slug}?v=${activity.version}${activity.content || activity.note ? "&content=1" : `&comment=${activity.comment}`}`,
     });
 
     const gone: string[] = [];
@@ -192,6 +192,17 @@ export async function announceContent(input: { slug: string; version: string; by
       for: hearing(input.by, found?.owner),
     },
     title: `${input.by} submitted copy for ${prototype}`,
+    icon: faceOf(input.by),
+  });
+}
+
+/** Somebody left a note on a line of copy: the prototype's owner hears, never whoever left it. */
+export async function announceNote(input: { id: string; slug: string; version: string; by: string; text: string; at: string }) {
+  const found = await getPrototype(input.slug).catch(() => undefined);
+  const prototype = found?.name ?? input.slug;
+  await announce({
+    activity: { id: `note:${input.id}`, at: input.at, author: input.by, slug: input.slug, version: input.version, prototype, text: input.text, reply: false, note: true, for: hearing(input.by, found?.owner) },
+    title: `${input.by} left a note on the copy of ${prototype}`,
     icon: faceOf(input.by),
   });
 }

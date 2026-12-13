@@ -457,11 +457,13 @@ export function PrototypeDetail({ prototype }: { prototype: Prototype }) {
 
   // Map copy order: the live prototype's frame on screen (the biggest one showing it, so the prototype rather than a canvas screen), read as drawn.
   const readLiveOrder = async () => {
-    // By its port: the studio frames the dev server under whichever name the studio itself was opened by.
+    // The frame the prototype is shown in: the dev server by its port (the studio frames it under whichever name the studio itself was opened by), or the studio's own address for it (`/p/<slug>/v0-0`), which is how it is framed when it is served through the studio.
     const port = selected.liveUrl ? new URL(selected.liveUrl).port : null;
     const frames = [...document.querySelectorAll("iframe")].filter((frame) => {
       try {
-        return !!port && new URL(frame.src, window.location.href).port === port && frame.getBoundingClientRect().width > 0;
+        const at = new URL(frame.src, window.location.href);
+        const mine = (!!port && at.port === port) || (!!selected.url && at.origin === window.location.origin && at.pathname.startsWith(selected.url));
+        return mine && frame.getBoundingClientRect().width > 0;
       } catch {
         return false;
       }
