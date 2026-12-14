@@ -1414,7 +1414,7 @@ export function PrototypeFrame({
 
       <div
         ref={stage}
-        className={`flex min-h-0 flex-1 overflow-auto px-0 [scrollbar-width:thin] sm:px-8 sm:pb-10 ${fill ? "!p-0" : bare ? "pt-10" : ""} ${clearOfSide ? "sm:!pl-[288px]" : ""} ${sideMoving ? "transition-[padding] duration-[var(--dur-standard)] ease-[var(--curve-spatial)]" : ""} pb-0 ${showingFlow ? "invisible" : ""}`}>
+        className={`flex min-h-0 flex-1 overflow-clip px-0 sm:px-8 sm:pb-10 ${fill ? "!p-0" : bare ? "pt-10" : ""} ${clearOfSide ? "sm:!pl-[288px]" : ""} ${sideMoving ? "transition-[padding] duration-[var(--dur-standard)] ease-[var(--curve-spatial)]" : ""} pb-0 ${showingFlow ? "invisible" : ""}`}>
         {/* Clipped, not hidden: below 100% the frame's full-size layout box sticks out of this one, and a hidden box can still be scrolled by the prototype (a modal taking focus), which slid the whole phone sideways in Safari. A clipped box can't be scrolled at all. */}
         {/* The prototype, and beside it a second when there is one: together they are what is centred in the room. */}
         <div className={fill ? "flex size-full" : `m-auto flex shrink-0 items-start ${scale ? "" : "h-full"}`}>
