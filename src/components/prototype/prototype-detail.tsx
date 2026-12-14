@@ -541,7 +541,7 @@ export function PrototypeDetail({ prototype }: { prototype: Prototype }) {
   return (
     <div
       className={`flex w-full flex-col gap-6 pb-4 pt-4 sm:px-4 md:p-0 ${hideAll || showingFlow ? "max-md:!p-0" : ""} md:relative md:gap-4 md:transition-[height,padding] md:duration-[var(--dur-standard)] md:ease-[var(--curve-standard)] overflow-x-clip md:items-stretch ${
-        focus ? "md:h-dvh md:p-0" : "md:h-dvh"
+        focus ? "md:h-full md:p-0" : "md:h-full"
       }`}
     >
 

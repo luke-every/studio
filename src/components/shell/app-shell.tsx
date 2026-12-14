@@ -74,7 +74,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </button>
         ) : null}
 
-        <main className={`min-w-0 flex-1 ${bare ? "" : "lg:pt-6"}`}>
+        <main className={`min-w-0 flex-1 ${bare ? "md:min-h-0" : "lg:pt-6"}`}>
           {pending ? <PageSkeleton path={pending} /> : null}
           {/* Kept while a click is on its way, only hidden: a move that doesn't happen leaves the page as it was. */}
           <div className={pending ? "hidden" : "contents"}>
