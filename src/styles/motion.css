@@ -1000,3 +1000,112 @@
     animation: panel-swap-fade-in var(--swap-in) var(--curve-standard) backwards;
   }
 }
+
+/* The welcome's first step arrives piece by piece (`welcome-in`), this long after the one before. */
+:root {
+  --welcome-modal-stagger: 60ms;
+}
+
+/* ---------------------------------------------------------------------------
+ * caret-blink — the cursor left after a headline: on for half of
+ * `--caret-blink` and off for the other half, for as long as it is there. It
+ * is the welcome's copywriting mode. Reduced motion shows no cursor (see
+ * `Underlined`).
+ * ------------------------------------------------------------------------- */
+:root {
+  --caret-blink: 1s;
+}
+
+@keyframes caret-blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+@utility caret-blink {
+  animation: caret-blink var(--caret-blink) step-end infinite;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+ * stroke-draw — a hand-drawn line laid down as with a pen: each stroke (a path
+ * of length 1) over `--stroke-duration`, the first `--stroke-wait` after the
+ * headline is there and each next `--stroke-stagger` after the one before
+ * (`--stroke-index`). It underlines "copywriting". Reduced motion leaves it
+ * drawn.
+ * ------------------------------------------------------------------------- */
+:root {
+  --stroke-duration: 0.45s;
+  --stroke-wait: 0.5s;
+  --stroke-stagger: 0.18s;
+}
+
+@keyframes stroke-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+
+@utility stroke-draw {
+  stroke-dasharray: 1;
+  animation: stroke-draw var(--stroke-duration) var(--curve-standard) calc(var(--stroke-wait) + var(--stroke-index, 0) * var(--stroke-stagger)) backwards;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+ * bubble-pop — a comment bubble pops in between a headline's words: it grows
+ * past its size and settles, tilted by `--pop-tilt`, each `--pop-stagger`
+ * after the one before (`--pop-index`), the first `--pop-wait` after the
+ * headline, and its slot (`bubble-room`) opens with it to push the words
+ * apart. It is the welcome's review mode. Reduced motion only fades it in.
+ * ------------------------------------------------------------------------- */
+:root {
+  --pop-duration: 0.5s;
+  --pop-wait: 1.1s;
+  --pop-stagger: 0.16s;
+  --pop-overshoot: 1.2;
+  /* The room a bubble takes between two words once it is there: its size and a little air each side. */
+  --pop-room: 2.75rem;
+}
+
+@keyframes bubble-room {
+  from {
+    width: 0;
+  }
+}
+
+/* The slot a bubble pops in: it opens with the bubble, so the words either side are pushed apart. */
+@utility bubble-room {
+  width: var(--pop-room);
+  animation: bubble-room var(--pop-duration) var(--curve-spatial) calc(var(--pop-wait) + var(--pop-index) * var(--pop-stagger)) backwards;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
+@keyframes bubble-pop {
+  from {
+    opacity: 0;
+    transform: scale(0) rotate(calc(var(--pop-tilt) * -3));
+  }
+  60% {
+    opacity: 1;
+    transform: scale(var(--pop-overshoot)) rotate(calc(var(--pop-tilt) * 0.5));
+  }
+}
+
+@utility bubble-pop {
+  transform: rotate(var(--pop-tilt));
+  animation: bubble-pop var(--pop-duration) var(--curve-spatial) calc(var(--pop-wait) + var(--pop-index) * var(--pop-stagger)) backwards;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: tip-fade var(--dur-standard) var(--curve-standard) calc(var(--pop-wait) + var(--pop-index) * var(--pop-stagger)) backwards;
+  }
+}

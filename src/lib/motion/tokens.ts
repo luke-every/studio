@@ -25,6 +25,11 @@ export const welcomeHold = 0.5;
 /** The least time the door spends checking a password, in seconds. Mirrors `--welcome-check`. */
 export const welcomeCheck = 1;
 
+/** The welcome's dev headline, decrypting: how often the letters not yet found change, how long each takes to be found after the one before, and the wait before it starts, in seconds. JS only (there is no CSS for it to mirror). */
+export const decryptTick = 0.03;
+export const decryptStep = 0.025;
+export const decryptWait = 0.3;
+
 /** Cubic-bézier control points, matching --curve-* in motion.css. */
 export const easing = {
   standard: [0.32, 0.72, 0, 1],

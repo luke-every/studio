@@ -40,7 +40,8 @@ import { useDocColumns } from "./use-doc-columns";
 import { findScreen } from "@/lib/find-screen";
 import { OpenMenu } from "./open-menu";
 import { HoldMenu, PhoneComposer } from "./phone-comment";
-import { ReviewTip, ReviewWelcome } from "./review-welcome";
+import { ReviewTip } from "./review-welcome";
+import { WelcomeModal, type WelcomeMode } from "./welcome-modal";
 import { REVIEW_COMMENTED } from "@/lib/review-events";
 import { ReviewPanel } from "./review-panel";
 import { ShellRailContext } from "@/components/shell/shell-rail";
@@ -317,18 +318,17 @@ function Shared({
     }, 800);
     return () => window.clearTimeout(timer);
   }, [phone, request]);
-  // A review opens with a welcome, once per request on this device; then, on a computer, a tip beside the prototype (how to leave feedback
-  // with the keyboard), and on a phone the instruction for press and hold.
+  // Every way in opens with a welcome, once on this device (a review once per request): which one, and so what it says, is how they came. Then,
+  // on a review, a tip beside the prototype on a computer (how to leave feedback with the keyboard), and on a phone the instruction for press
+  // and hold. A phone is welcomed on a review only: the other links move it on to the prototype's own page, or are for a computer.
   const requestId = request?.id;
-  // Whether this is somebody's first time on this review, as the page loads: the welcome is theirs to take in, so the canvas card (a second
+  const welcomeMode: WelcomeMode = request ? "review" : dev ? "dev" : reviewer ? "copy" : "share";
+  const welcomeKey = request ? `studio.review.welcome.${request.id}` : `studio.welcome.${welcomeMode}`;
+  // Whether this is somebody's first time, as the page loads: the welcome is theirs to take in, so the canvas card (a second
   // thing to read, and one that isn't for a first look) is held back for the whole of that visit, and comes on a later one.
   const [firstVisit] = useState(() => {
-    if (!requestId) return false;
     try {
-      return (
-        typeof window === "undefined" ||
-        !localStorage.getItem(`studio.review.welcome.${requestId}`)
-      );
+      return typeof window === "undefined" || !localStorage.getItem(welcomeKey);
     } catch {
       return true;
     }
@@ -337,24 +337,24 @@ function Shared({
   const [welcomeOpen, setWelcomeOpen] = useState(false);
   const [tipOpen, setTipOpen] = useState(false);
   useEffect(() => {
-    if (!requestId) return undefined;
+    if (phone && !requestId) return undefined;
     try {
-      if (localStorage.getItem(`studio.review.welcome.${requestId}`))
-        return undefined;
+      if (localStorage.getItem(welcomeKey)) return undefined;
     } catch {
       return undefined;
     }
     // Marked as seen when it is let go of, not when it shows: a development build runs this twice.
     const timer = window.setTimeout(() => setWelcomeOpen(true), 500);
     return () => window.clearTimeout(timer);
-  }, [requestId]);
+  }, [welcomeKey, phone, requestId]);
   const continueFromWelcome = () => {
     setWelcomeOpen(false);
     try {
-      localStorage.setItem(`studio.review.welcome.${requestId}`, "1");
+      localStorage.setItem(welcomeKey, "1");
     } catch {
       // Shown again next time without storage.
     }
+    if (!requestId) return;
     // A beat after the dialog has gone, so the next thing arrives on its own.
     window.setTimeout(() => {
       if (!phone) return setTipOpen(true);
@@ -367,6 +367,7 @@ function Shared({
       setIntroOpen(true);
     }, 400);
   };
+  const welcome = <WelcomeModal open={welcomeOpen} mode={welcomeMode} request={request} steps={!phone} onContinue={continueFromWelcome} />;
   // A press and hold goes on past the moment the menu appears over the finger, onto this page: which must not start selecting text any more
   // than the prototype's own does (public/studio-review.js). Fields excepted, so typing still works.
   useEffect(() => {
@@ -912,13 +913,7 @@ function Shared({
             <div className="flex flex-col gap-6">{info}</div>
           </AboutSheet>
         )}
-        {request ? (
-          <ReviewWelcome
-            open={welcomeOpen}
-            request={request}
-            onContinue={continueFromWelcome}
-          />
-        ) : null}
+        {welcome}
         {/* How to use it, said once, in the screen rather than in the prototype's own page. */}
         <HoldIntro open={introOpen} onClose={() => setIntroOpen(false)} does="to comment or open controls" />
       </>
@@ -1209,7 +1204,7 @@ function Shared({
               ) : undefined
             }
             flowOpen={flowOpen}
-            introQuiet={firstVisit}
+            introQuiet={firstVisit && (!phone || !!request)}
             onFlowOpen={setFlowOpen}
             focusFind={focusFind}
             focusId={focusId}
@@ -1294,19 +1289,13 @@ function Shared({
         </div>
       </div>
 
+      {welcome}
       {request ? (
-        <>
-          <ReviewWelcome
-            open={welcomeOpen}
-            request={request}
-            onContinue={continueFromWelcome}
-          />
-          <ReviewTip
-            open={tipOpen}
-            anchor={tile}
-            onClose={() => setTipOpen(false)}
-          />
-        </>
+        <ReviewTip
+          open={tipOpen}
+          anchor={tile}
+          onClose={() => setTipOpen(false)}
+        />
       ) : null}
 
       {thanked ? (

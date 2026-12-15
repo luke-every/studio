@@ -86,6 +86,7 @@ export const STUDIO_COMPONENTS: StudioComponent[] = [
   { id: "setup-dialog", label: "SetupDialog", group: "Dialogs", file: "src/components/onboarding/setup-dialog.tsx", size: { width: 112, height: 40 } },
   { id: "remix-dialog", label: "RemixDialog", group: "Dialogs", file: "src/components/prototype/remix-dialog.tsx", size: { width: 96, height: 40 } },
   { id: "edit-profile-modal", label: "EditProfileModal", group: "Dialogs", file: "src/components/shell/profile-modal.tsx", size: { width: 128, height: 40 } },
+  { id: "welcome-modal", label: "WelcomeModal", group: "Dialogs", file: "src/components/share/welcome-modal.tsx", size: { width: 96, height: 40 } },
   { id: "user-picker", label: "UserPicker", group: "Dialogs", file: "src/components/shell/user-picker.tsx", size: { width: 160, height: 40 } },
   { id: "search-dialog", label: "SearchDialog", group: "Dialogs", file: "src/components/shell/search-dialog.tsx", size: { width: 96, height: 40 } },
   { id: "copy-doc-dialog", label: "CopyDocDialog", group: "Dialogs", file: "src/components/prototype/copy-doc-dialog.tsx", size: { width: 112, height: 40 } },

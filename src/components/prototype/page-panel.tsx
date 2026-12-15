@@ -1,11 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 
 import { EyeIcon, EyeOffIcon } from "@/components/shell/nav-icons";
 import type { CanvasPage } from "@/lib/canvas-saved";
 
 import { ColorField, Section } from "./edit-fields";
+
+const noSubscription = () => () => {};
 
 /**
  * The properties of the canvas itself, shown when nothing is selected, as Figma's page has: the colour behind everything, how see-through it is,
@@ -14,7 +16,8 @@ import { ColorField, Section } from "./edit-fields";
  */
 export function PagePanel({ page, onChange }: { page: CanvasPage | undefined; onChange: (next: CanvasPage) => void }) {
   const [draft, setDraft] = useState<string | null>(null);
-  const studio = typeof document === "undefined" ? "" : getComputedStyle(document.documentElement).getPropertyValue("--background").trim();
+  // Read in the browser only: during hydration it is what the server drew, so the swatch doesn't disagree with it.
+  const studio = useSyncExternalStore(noSubscription, () => getComputedStyle(document.documentElement).getPropertyValue("--background").trim(), () => "");
   const color = page?.color ?? (studio || "#ffffff");
   const percent = Math.round((page?.opacity ?? 1) * 100);
   const hidden = !!page?.hidden;

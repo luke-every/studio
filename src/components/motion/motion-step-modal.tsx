@@ -34,6 +34,7 @@ export function MotionStepModal({
   formSteps = [],
   fillSteps = [],
   hug = false,
+  className = "",
   successor,
   children,
 }: {
@@ -49,19 +50,21 @@ export function MotionStepModal({
   fillSteps?: number[];
   /** As tall as the step showing, instead of the fixed heights. */
   hug?: boolean;
+  /** Added to the dialog's card: its width, say. */
+  className?: string;
   /** Handing over to another modal as this closes: the backdrop stays for it (see `MotionModal`). */
   successor?: boolean;
   children: ReactNode[];
 }) {
   if (hug) {
     return (
-      <MotionModal open={open} onClose={onClose} label={label} successor={successor} className="!overflow-hidden !rounded-[var(--r-modal-steps)]">
+      <MotionModal open={open} onClose={onClose} label={label} successor={successor} className={`!overflow-hidden !rounded-[var(--r-modal-steps)] ${className}`}>
         <HugSteps step={step}>{children}</HugSteps>
       </MotionModal>
     );
   }
   return (
-    <MotionModal open={open} onClose={onClose} label={label} successor={successor} className={stepsPanelClass(step, tallSteps, formSteps, fillSteps)}>
+    <MotionModal open={open} onClose={onClose} label={label} successor={successor} className={`${stepsPanelClass(step, tallSteps, formSteps, fillSteps)} ${className}`}>
       <MotionSteps step={step}>{children}</MotionSteps>
     </MotionModal>
   );
@@ -79,7 +82,8 @@ function contentHeight(step: HTMLElement) {
   const inBody = [...body.children] as HTMLElement[];
   const fixed = [...form.children].filter((child) => child.hasAttribute("data-step-fixed")) as HTMLElement[];
   const bodyHeight = inBody.reduce((sum, child) => sum + child.offsetHeight, 0) + gap(body) * Math.max(0, inBody.length - 1);
-  return bodyHeight + fixed.reduce((sum, child) => sum + child.offsetHeight + gap(form), 0);
+  const padding = parseFloat(getComputedStyle(form).paddingTop) + parseFloat(getComputedStyle(form).paddingBottom);
+  return padding + bodyHeight + fixed.reduce((sum, child) => sum + child.offsetHeight + gap(form), 0);
 }
 
 /** The steps in a box as tall as the one showing: measured before it is painted, and again whenever what it holds changes size. */
@@ -162,6 +166,8 @@ export function ModalStep({
   problem,
   footer,
   onSubmit,
+  className = "",
+  centered = false,
   children,
 }: {
   title: string;
@@ -169,12 +175,16 @@ export function ModalStep({
   problem?: string | null;
   footer?: ReactNode;
   onSubmit?: (event: FormEvent) => void;
+  /** Added to the step's form: a width it keeps while the dialog around it is still changing size, say. */
+  className?: string;
+  /** The headline (and its line) in the middle, not at the left. */
+  centered?: boolean;
   children: ReactNode;
 }) {
   return (
-    <form onSubmit={onSubmit ?? ((event) => event.preventDefault())} className="flex h-full flex-col gap-5">
+    <form onSubmit={onSubmit ?? ((event) => event.preventDefault())} className={`flex h-full flex-col gap-5 ${className}`}>
       <div data-step-body className="-mx-1 flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-1 [scrollbar-width:thin]">
-        <div>
+        <div className={centered ? "text-center" : ""}>
           <h2 className="text-24 font-medium tracking-[var(--tracking-tight)]">{title}</h2>
           {subtitle ? <p className="mt-1 text-12 text-foreground-muted">{subtitle}</p> : null}
         </div>

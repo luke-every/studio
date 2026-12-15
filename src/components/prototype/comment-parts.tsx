@@ -246,7 +246,7 @@ function PinPill({
 }
 
 /** A pin is its author's face in a circle with one square corner, which is where it points. */
-function PinFace({ name, selected }: { name: string; selected?: boolean }) {
+export function PinFace({ name, selected }: { name: string; selected?: boolean }) {
   return (
     <span
       className={`block rounded-full rounded-bl-none bg-surface p-0.5 shadow-[0_0_0_1px_var(--pin-stroke),0_1px_3px_var(--alpha-ink-08),0_4px_10px_var(--alpha-ink-08)] ${

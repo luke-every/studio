@@ -9,7 +9,7 @@ import { qrPath } from "@/lib/qr";
  * A QR code for this very page, so a phone that scans it opens the shared prototype; it sits in the Open menu. Themed with the `--qr-*` tokens.
  * `setup` (a review's) is the screen the prototype is on, as its query: the code carries it, so the phone opens on that screen.
  */
-export function ShareQr({ setup }: { setup?: string }) {
+export function ShareQr({ setup, caption = true }: { setup?: string; /** The line above the code (it is left out where the code is shown as a picture). */ caption?: boolean }) {
   const href = useSyncExternalStore(
     () => () => {},
     () => {
@@ -30,7 +30,7 @@ export function ShareQr({ setup }: { setup?: string }) {
 
   return (
     <div className="flex flex-col items-center gap-1.5 px-2 pb-2">
-      <p className="text-11 text-foreground-subtle">Scan to open on mobile</p>
+      {caption ? <p className="text-11 text-foreground-subtle">Scan to open on mobile</p> : null}
       <div className="rounded-[var(--r-control)] bg-[var(--qr-bg)] p-2">
         <div className="relative size-20 text-[var(--qr-fg)]">
           {href ? (

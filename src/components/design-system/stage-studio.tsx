@@ -17,6 +17,7 @@ import { ShareMenu } from "@/components/prototype/share-menu";
 import { VersionMenu } from "@/components/prototype/version-menu";
 import { SetupDialog } from "@/components/onboarding/setup-dialog";
 import { SharedDocsMenu } from "@/components/share/shared-docs-menu";
+import { WelcomeModal, type WelcomeMode } from "@/components/share/welcome-modal";
 import { NewPrototypeDialog } from "@/components/shell/new-prototype-dialog";
 import { NotificationsMenu } from "@/components/shell/notifications-menu";
 import { EditProfileModal } from "@/components/shell/profile-modal";
@@ -150,6 +151,12 @@ export const STUDIO_STAGE: StageEntry[] = [
   { id: "setup-dialog", props: {}, render: () => <Studio><Launcher label="Get set up">{(open, close) => <SetupDialog open={open} onClose={close} />}</Launcher></Studio> },
   { id: "remix-dialog", props: {}, render: () => <Studio><Launcher label="Remix">{(open, close) => <RemixDialog slug="sample" version="v1.1" name="Sample prototype" open={open} onClose={close} />}</Launcher></Studio> },
   { id: "edit-profile-modal", props: {}, render: () => <Studio><Launcher label="Your profile">{(open, close) => <EditProfileModal open={open} onClose={close} />}</Launcher></Studio> },
+  {
+    id: "welcome-modal",
+    props: { mode: "copy", steps: true },
+    options: { mode: ["copy", "review", "dev", "share"] },
+    render: ({ mode, steps }) => <Studio><Launcher label="Welcome">{(open, close) => <WelcomeModal open={open} mode={mode as WelcomeMode} steps={!!steps} onContinue={close} />}</Launcher></Studio>,
+  },
   { id: "user-picker", props: {}, render: () => <Studio><Launcher label="Who is using it">{(open, close) => <UserPicker open={open} onClose={close} />}</Launcher></Studio> },
   { id: "search-dialog", props: {}, render: () => <Studio><Launcher label="Search">{(open, close) => <SearchDialog open={open} onClose={close} onOpen={() => undefined} />}</Launcher></Studio> },
   { id: "copy-doc-dialog", props: { kind: "claude" }, options: { kind: ["claude", "notion"] }, render: ({ kind }) => <Studio><Dialog label="Copy doc">{(close) => <CopyDocDialog slug="sample" name="Sample prototype" kind={kind as "claude" | "notion"} address="" onClose={close} onDone={close} />}</Dialog></Studio> },

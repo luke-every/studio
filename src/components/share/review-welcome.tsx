@@ -3,40 +3,7 @@
 import { useEffect, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 
-import { MotionModal } from "@/components/motion";
-import { ReviewIcon } from "@/components/shell/nav-icons";
-import { UserAvatar } from "@/components/shell/user-avatar";
 import { Button } from "@/components/ui/button";
-import { dueLabel, type ReviewRequest } from "@/lib/reviews";
-
-/**
- * The first thing somebody sees on a review: who is asking, and by when, said the way a person would. It is let go of with Continue (or by
- * leaving it), and what comes next is the page's: a tip beside the prototype on a computer, how to press and hold on a phone.
- */
-export function ReviewWelcome({ open, request, onContinue }: { open: boolean; request: ReviewRequest; onContinue: () => void }) {
-  return (
-    <MotionModal open={open} onClose={onContinue} label="Welcome to review mode">
-      <div className="flex flex-col items-center gap-6 pt-2 text-center">
-        <span aria-hidden className="grid size-20 place-items-center rounded-[var(--r-tile)] bg-surface-inset text-foreground">
-          <ReviewIcon className="size-10" />
-        </span>
-        <div className="flex flex-col items-center gap-2">
-          <h2 className="text-24 font-medium tracking-[var(--tracking-tight)]">Welcome to review mode</h2>
-          <p className="flex flex-wrap items-center justify-center gap-x-1.5 gap-y-1 text-16 text-foreground-muted">
-            <UserAvatar name={request.by} className="size-5" />
-            <span>
-              {request.by} has requested your feedback
-              {request.due ? ` by ${dueLabel(request.due, request.dueBy)}` : ""}.
-            </span>
-          </p>
-        </div>
-        <Button variant="primary" className="w-full" onClick={onContinue}>
-          Continue
-        </Button>
-      </div>
-    </MotionModal>
-  );
-}
 
 const key = "inline-flex min-w-7 items-center justify-center rounded-[var(--r-xs)] border border-border bg-surface-inset px-1.5 py-0.5 text-11 font-medium text-foreground";
 

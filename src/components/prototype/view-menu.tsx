@@ -104,6 +104,7 @@ export function ViewControls({
   onZoom,
   onFit,
   onDone,
+  sizing = true,
 }: {
   device: Device;
   zoom: number;
@@ -115,6 +116,8 @@ export function ViewControls({
   onZoom: (zoom: number) => void;
   onFit: (fit: boolean) => void;
   onDone: () => void;
+  /** The size (a step down or up, and Fit): left out where only the device and what a phone is opened in are of interest. */
+  sizing?: boolean;
 }) {
   // What is on screen now, whether chosen or fitted; a step goes from there to the next size in that direction.
   const now = fit && fitted ? fitted : zoom;
@@ -129,6 +132,7 @@ export function ViewControls({
   return (
       <div className="flex flex-col gap-3 p-1.5">
         {/* Size: a step down, the size, a step up, and fitting to the room. */}
+        {sizing ? (
         <div className="flex items-center justify-between gap-2">
           <div role="group" aria-label="Zoom" className="inline-flex h-9 items-center rounded-[var(--r-control)] border border-border bg-surface p-0.5">
             <button type="button" aria-label="Zoom out" disabled={smaller === undefined} onClick={() => go(smaller)} className={step}>
@@ -156,6 +160,7 @@ export function ViewControls({
             Fit
           </button>
         </div>
+        ) : null}
 
         {/* Device: a tile each, drawn to its proportions. */}
         <div role="radiogroup" aria-label="Device" className="grid grid-cols-4 gap-1.5">
