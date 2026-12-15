@@ -13,7 +13,7 @@ import type { Device } from "@/lib/phone";
 import type { Offsets, CanvasFrame } from "@/lib/canvas-saved";
 
 /** Pulling an element out of a screen with Alt: finding it, its outline following the pointer, and the piece it is made into where it is let go. */
-export function usePullOut({ camera, editComponent, frameAt, ghostAt: ghostAtRef, newId, picked, picking, pointIn, pullFind: pullFindRef, putDown, rand, setBunch, setOffsets, setPieces, setSelected, setShape, setShapes, storeDataUrl, worldAt }: {
+export function usePullOut({ camera, editComponent, frameAt, ghostAt: ghostAtRef, newId, picked, picking, pointIn, pullFind: pullFindRef, putDown, rand, setBunch, setOffsets, setPickedOn, setPieces, setSelected, setShape, setShapes, storeDataUrl, worldAt }: {
   camera: CanvasCamera;
   editComponent: EditComponent | null;
   frameAt: (x: number, y: number) => string | undefined;
@@ -27,6 +27,7 @@ export function usePullOut({ camera, editComponent, frameAt, ghostAt: ghostAtRef
   rand: (prefix: string) => string;
   setBunch: React.Dispatch<React.SetStateAction<{ copies: string[]; frames: string[]; }>>;
   setOffsets: React.Dispatch<React.SetStateAction<Offsets>>;
+  setPickedOn: React.Dispatch<React.SetStateAction<{ selector: string; copyId: string; } | null>>;
   setPieces: React.Dispatch<React.SetStateAction<Piece[]>>;
   setSelected: React.Dispatch<React.SetStateAction<string | null>>;
   setShape: React.Dispatch<React.SetStateAction<string | null>>;
@@ -62,6 +63,8 @@ export function usePullOut({ camera, editComponent, frameAt, ghostAt: ghostAtRef
     setPieces((was) => [...was, ...made.pieces.map((one) => one.piece)]);
     setOffsets((was) => ({ ...was, ...Object.fromEntries(made.pieces.map((one) => [copyKey("stage", one.piece.id), { x: one.x, y: one.y - LABEL_HEIGHT }])) }));
     setBunch({ copies: [], frames: [] });
+    // The element pulled out is no longer the one picked in its screen: left picked, the screen's own element panel shows over the new frame's.
+    setPickedOn(null);
     setSelected(null);
     setShape(made.root);
   };

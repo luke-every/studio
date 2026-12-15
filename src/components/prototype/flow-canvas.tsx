@@ -2454,7 +2454,7 @@ export function FlowCanvas({
     const spot = at(copy.id);
     return { copy, frame, page, x: (world.x - spot.x) / SCREEN_SCALE, y: (world.y - spot.y) / SCREEN_SCALE };
   };
-  const { endLift, findPulled, finishPull, pulling, setPulling } = usePullOut({ camera, editComponent, frameAt, ghostAt, newId, picked, picking, pointIn, pullFind, putDown, rand, setBunch, setOffsets, setPieces, setSelected, setShape, setShapes, storeDataUrl, worldAt });
+  const { endLift, findPulled, finishPull, pulling, setPulling } = usePullOut({ camera, editComponent, frameAt, ghostAt, newId, picked, picking, pointIn, pullFind, putDown, rand, setBunch, setOffsets, setPickedOn, setPieces, setSelected, setShape, setShapes, storeDataUrl, worldAt });
   const place = async (event: React.MouseEvent<HTMLDivElement>) => {
     // Letting go of a drag isn't a click on anything.
     if (drag.current?.moved || !comments) return;
