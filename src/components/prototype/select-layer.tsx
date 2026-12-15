@@ -58,7 +58,7 @@ export function SelectLayer({
     const element = frame.current;
     if (!element) return;
     const tree = await pageOf(element).tree();
-    onSelect({ part, ...selectionLine(tree, part.selector, part.tag, part.inside ?? part.component?.name), n: ++count.current });
+    onSelect({ part, ...selectionLine(tree, part.selector, part.tag, part.inside ?? part.component?.name, { loc: part.loc, usedAt: part.usedAt }), n: ++count.current });
   };
 
   // Where the choice is now, as its page says (a live version tells us whenever it moves; a page the studio can read is looked at).
