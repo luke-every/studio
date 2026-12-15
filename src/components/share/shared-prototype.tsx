@@ -40,7 +40,6 @@ import { useDocColumns } from "./use-doc-columns";
 import { findScreen } from "@/lib/find-screen";
 import { OpenMenu } from "./open-menu";
 import { HoldMenu, PhoneComposer } from "./phone-comment";
-import { ReviewTip } from "./review-welcome";
 import { WelcomeModal, type WelcomeMode } from "./welcome-modal";
 import { REVIEW_COMMENTED } from "@/lib/review-events";
 import { ReviewPanel } from "./review-panel";
@@ -319,8 +318,7 @@ function Shared({
     return () => window.clearTimeout(timer);
   }, [phone, request]);
   // Every way in opens with a welcome, once on this device (a review once per request): which one, and so what it says, is how they came. Then,
-  // on a review, a tip beside the prototype on a computer (how to leave feedback with the keyboard), and on a phone the instruction for press
-  // and hold. A phone is welcomed on a review only: the other links move it on to the prototype's own page, or are for a computer.
+  // on a review on a phone, the instruction for press and hold. A phone is welcomed on a review only: the other links move it on to the prototype's own page, or are for a computer.
   const requestId = request?.id;
   const welcomeMode: WelcomeMode = request ? "review" : dev ? "dev" : reviewer ? "copy" : "share";
   const welcomeKey = request ? `studio.review.welcome.${request.id}` : `studio.welcome.${welcomeMode}`;
@@ -335,7 +333,6 @@ function Shared({
   });
   const tile = useRef<HTMLDivElement>(null);
   const [welcomeOpen, setWelcomeOpen] = useState(false);
-  const [tipOpen, setTipOpen] = useState(false);
   useEffect(() => {
     if (phone && !requestId) return undefined;
     try {
@@ -354,10 +351,9 @@ function Shared({
     } catch {
       // Shown again next time without storage.
     }
-    if (!requestId) return;
+    if (!requestId || !phone) return;
     // A beat after the dialog has gone, so the next thing arrives on its own.
     window.setTimeout(() => {
-      if (!phone) return setTipOpen(true);
       try {
         if (localStorage.getItem("studio.review.intro")) return;
         localStorage.setItem("studio.review.intro", "1");
@@ -367,7 +363,7 @@ function Shared({
       setIntroOpen(true);
     }, 400);
   };
-  const welcome = <WelcomeModal open={welcomeOpen} mode={welcomeMode} request={request} steps={!phone} onContinue={continueFromWelcome} />;
+  const welcome = <WelcomeModal open={welcomeOpen} mode={welcomeMode} steps={!phone} onContinue={continueFromWelcome} />;
   // A press and hold goes on past the moment the menu appears over the finger, onto this page: which must not start selecting text any more
   // than the prototype's own does (public/studio-review.js). Fields excepted, so typing still works.
   useEffect(() => {
@@ -732,7 +728,6 @@ function Shared({
   const columnOpen = !((hidden || full || (flowOpen && !stage.noCanvas)) && wide);
   // Somebody has to say who they are before commenting, once, on this browser.
   const changeMode = (next: "view" | "dev" | "edit" | "comment") => {
-    if (next === "comment") setTipOpen(false);
     if (next === "comment" && !user.name && !reviewer) {
       setNaming(true);
       return;
@@ -1290,13 +1285,6 @@ function Shared({
       </div>
 
       {welcome}
-      {request ? (
-        <ReviewTip
-          open={tipOpen}
-          anchor={tile}
-          onClose={() => setTipOpen(false)}
-        />
-      ) : null}
 
       {thanked ? (
         <ThanksDialog

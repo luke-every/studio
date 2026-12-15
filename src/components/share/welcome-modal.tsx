@@ -6,10 +6,8 @@ import { MotionStepModal, ModalStep } from "@/components/motion";
 import { PinFace } from "@/components/prototype/comment-parts";
 import { ViewControls } from "@/components/prototype/view-menu";
 import { CodeIcon, ExternalIcon, ReviewIcon, WriteIcon } from "@/components/shell/nav-icons";
-import { UserAvatar } from "@/components/shell/user-avatar";
 import { Button, IconButton } from "@/components/ui/button";
 import { DEFAULT_DEVICE, IN_APPS } from "@/lib/phone";
-import { dueLabel, type ReviewRequest } from "@/lib/reviews";
 
 import { OpenMenuBody } from "./open-menu";
 import { WelcomeTitle } from "./welcome-title";
@@ -27,7 +25,7 @@ const BREAKPOINTS: Card = { title: "Preview any breakpoint", visual: "view" };
  * What each way in says. `tile` is the colour behind the icon and `wash` the tint of each card's picture, both from the tokens the page already
  * uses for that mode (Content is amber, Dev green, Design blue); sharing has no mode of its own, so it is ink.
  */
-const modes: Record<WelcomeMode, { title: string; line: string; icon: ReactNode; tile: string; wash: string; cards: Card[] }> = {
+const modes: Record<WelcomeMode, { title: string; /** Under the title; a review has none. */ line?: string; icon: ReactNode; tile: string; wash: string; cards: Card[] }> = {
   copy: {
     title: "Welcome to copywriting mode",
     line: "Write the words right in the prototype.",
@@ -42,8 +40,6 @@ const modes: Record<WelcomeMode, { title: string; line: string; icon: ReactNode;
   },
   review: {
     title: "Welcome to review mode",
-    // A review shows who asked instead (see `request`).
-    line: "Take a look and say what you think.",
     icon: <ReviewIcon className="size-10" />,
     tile: "bg-[var(--selection)] text-[var(--selection-foreground)]",
     wash: "bg-[var(--selection-muted)]",
@@ -106,19 +102,17 @@ function Visual({ kind }: { kind?: Card["visual"] }) {
  * The first thing somebody sees on a link: a welcome, then, with Continue, three things to know. The same dialog for every way in; only the
  * words, the icon and the colour change. It is let go of with the last button, or by leaving it, and what that does is the page's.
  *
- * `request` makes the welcome's line the review's own (who asked, and by when). `steps={false}` is the welcome alone, for a phone, where the
+ * `steps={false}` is the welcome alone, for a phone, where the
  * cards are about a keyboard and a window.
  */
 export function WelcomeModal({
   open,
   mode,
-  request,
   steps = true,
   onContinue,
 }: {
   open: boolean;
   mode: WelcomeMode;
-  request?: ReviewRequest;
   steps?: boolean;
   onContinue: () => void;
 }) {
@@ -151,17 +145,7 @@ export function WelcomeModal({
               <h2 style={{ "--i": 1 } as CSSProperties} className="welcome-in text-balance text-32 font-medium tracking-[var(--tracking-tight)]">
                 <WelcomeTitle mode={mode} text={title} />
               </h2>
-              {request ? (
-                <p style={{ "--i": 3 } as CSSProperties} className="welcome-in flex flex-wrap items-center justify-center gap-x-1.5 gap-y-1 text-16 text-foreground-muted">
-                  <UserAvatar name={request.by} className="size-5" />
-                  <span>
-                    {request.by} has requested your feedback
-                    {request.due ? ` by ${dueLabel(request.due, request.dueBy)}` : ""}.
-                  </span>
-                </p>
-              ) : (
-                <p style={{ "--i": 3 } as CSSProperties} className="welcome-in text-16 text-foreground-muted">{line}</p>
-              )}
+              {line ? <p style={{ "--i": 3 } as CSSProperties} className="welcome-in text-16 text-foreground-muted">{line}</p> : null}
             </div>
           </div>
           <div data-step-fixed style={{ "--i": 4 } as CSSProperties} className="welcome-in flex justify-center">
