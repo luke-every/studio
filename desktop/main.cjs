@@ -197,6 +197,16 @@ async function stopAll() {
   }
   // Also one left running by an app that didn't get to quit (it crashed, or was forced to).
   await new Promise((resolve) => execFile("/usr/bin/pkill", ["-f", `${STUDIO}/`], () => resolve()));
+  // A running Next server renames itself ("next-server (v16…)"), so the path above doesn't match it: find it by the port it holds and the folder it runs from.
+  const holders = await new Promise((resolve) => execFile("/usr/sbin/lsof", ["-nP", "-t", `-iTCP:${STUDIO_PORT}`, "-sTCP:LISTEN"], (_error, out) => resolve(String(out ?? "").split("\n").filter(Boolean))));
+  for (const pid of holders) {
+    const cwd = await new Promise((resolve) => execFile("/usr/sbin/lsof", ["-a", "-p", pid, "-d", "cwd", "-Fn"], (_error, out) => resolve(/^n(.*)$/m.exec(String(out ?? ""))?.[1] ?? "")));
+    if (cwd === STUDIO) {
+      try {
+        process.kill(Number(pid), "SIGTERM");
+      } catch {}
+    }
+  }
   for (let tries = 0; tries < 40 && (await answers(STUDIO_PORT)); tries++) await pause(250);
 }
 
