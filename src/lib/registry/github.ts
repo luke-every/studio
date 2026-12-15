@@ -213,18 +213,36 @@ async function api(path: string, cfg: Config, init: RequestInit = {}) {
  */
 export async function readRepoFile(path: string): Promise<string | null> {
   const cfg = requireConfig();
+  const url = `${API}/repos/${cfg.owner}/${cfg.name}/contents/${path}?ref=${cfg.branch}`;
+  // What was read last, with its ETag: asked again with `If-None-Match`, an unchanged file answers 304, which GitHub doesn't count against
+  // the hour's allowance. Everything that polls (the registry's stamp, comments, the bell) reads through here, so this is where it is saved.
+  const kept = etags.get(url);
   const response = await fetch(
-    `${API}/repos/${cfg.owner}/${cfg.name}/contents/${path}?ref=${cfg.branch}`,
+    url,
     // No `cache` option, on purpose. Next doesn't cache a fetch by default, so
     // this is read fresh whenever a page is generated — but `cache: "no-store"`
     // would also opt every page that reads the registry out of prerendering,
     // and turn each navigation into a server round trip.
-    { headers: { authorization: `Bearer ${cfg.token}`, accept: "application/vnd.github.raw+json" } },
+    { headers: { authorization: `Bearer ${cfg.token}`, accept: "application/vnd.github.raw+json", ...(kept ? { "if-none-match": kept.etag } : {}) } },
   );
-  if (response.status === 404) return null;
+  if (response.status === 304 && kept) return kept.text;
+  if (response.status === 404) {
+    etags.delete(url);
+    return null;
+  }
   if (!response.ok) throw new InfraError(`Could not read ${path} (${response.status}).`);
-  return response.text();
+  const text = await response.text();
+  const etag = response.headers.get("etag");
+  if (etag) {
+    // Oldest out first, so a long-running server doesn't keep every file it has ever read.
+    if (etags.size >= ETAGS_KEPT) etags.delete(etags.keys().next().value!);
+    etags.set(url, { etag, text });
+  }
+  return text;
 }
+
+const ETAGS_KEPT = 200;
+const etags = new Map<string, { etag: string; text: string }>();
 
 /** A write lost a race: the file changed after it was read. */
 export class RepoConflict extends Error {}
