@@ -1,11 +1,12 @@
 import "server-only";
 
 import { existsSync } from "node:fs";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { basename, dirname, join, relative } from "node:path";
 
 import { diffProps, lineDiff, offSystemOf, sameCode, statesOf, stringsOf, traitsOf, usageOf, usesOf, type ComponentState, type DiffLine, type OffSystem, type PropsDiff, type Strings, type Usage } from "@/lib/component-analysis";
 import { propsOf, type PropSpec } from "@/lib/design-system/props";
+import { sampleSeeds } from "@/lib/design-system/samples";
 import { variantControl, controlsSchema } from "@/lib/controls";
 import { CONVENTIONS } from "@/lib/paths.mjs";
 import { STUDIO_PORT, TERMINAL_PORT } from "@/lib/ports.mjs";
@@ -35,6 +36,8 @@ export type ComponentRecord = {
   /** Production's file it extends, from production's folder. */
   against?: string;
   props: PropSpec[];
+  /** Dummy content for the props that are more than a word, a number or an option (objects, lists), made from the component's types, so the stage can draw it alone. */
+  sample?: Record<string, unknown>;
   /** How the props differ from production's, for an extended one. */
   diff?: PropsDiff;
   states: ComponentState[];
@@ -170,6 +173,18 @@ async function madeHere(folder: string) {
   return byPath;
 }
 
+const sampled = new Map<string, { key: string; at: number; value: Record<string, Record<string, unknown>> }>();
+/** The dummy content of each component, kept for half a minute while none of the files has changed: the types it is read from may sit in other files, so a longer wait could show a stale one. */
+async function samplesFor(slug: string, folder: string, rows: ComponentRecord[]) {
+  const stamps = await Promise.all(rows.map((one) => stat(join(folder, one.file)).then((s) => `${one.file}:${s.mtimeMs}`).catch(() => one.file)));
+  const key = stamps.join("|");
+  const kept = sampled.get(slug);
+  if (kept && kept.key === key && Date.now() - kept.at < 30_000) return kept.value;
+  const value = await sampleSeeds(folder, rows.map((one) => ({ name: one.name, file: one.file }))).catch(() => ({}) as Record<string, Record<string, unknown>>);
+  sampled.set(slug, { key, at: Date.now(), value });
+  return value;
+}
+
 export async function componentsOf(slug: string, chosen?: string[]): Promise<Components> {
   const folder = workingFolder(slug);
   const [own, production, kept] = await Promise.all([ownFiles(folder), files(PRODUCTION), madeHere(folder)]);
@@ -222,6 +237,9 @@ export async function componentsOf(slug: string, chosen?: string[]): Promise<Com
       ...(await addedBy(source, against ? await text(against) : null, folder)),
     });
   }
+  // What each can be drawn with on its own. Worked out from the types, which takes a moment, so it is kept while the files stand as they are.
+  const samples = await samplesFor(slug, folder, out);
+  for (const one of out) if (samples[one.name]) one.sample = samples[one.name];
   // The components the prototype draws and left alone: named in its files, and the website's or its own untouched ones.
   const named = new Set(usedBy.keys());
   const listed = new Set(out.map((one) => one.name));

@@ -31,9 +31,14 @@ function required(props: PropSpec[]): Record<string, unknown> {
   return values;
 }
 
-/** What a component is drawn with when nothing else is given. */
-export function stageSeed(props: PropSpec[]) {
-  return { ...required(props), ...Object.fromEntries(props.filter((prop) => prop.kind === "boolean" && OPENERS.test(prop.name)).map((prop) => [prop.name, true])) };
+/**
+ * What a component is drawn with when its page doesn't say: the dummy content made from its own types (every required prop, objects and lists too), then a value for the required
+ * props the list of props can fill, and any prop that opens it set to open.
+ */
+export function stageSeed({ props, sample }: { props: PropSpec[]; sample?: Record<string, unknown> }) {
+  const seed = { ...required(props), ...sample };
+  for (const key of Object.keys(seed)) if (OPENERS.test(key) && typeof seed[key] === "boolean") seed[key] = true;
+  return seed;
 }
 
 /** Where the prototype's stage draws a component alone (on its dev server, or a pushed version's own site). */
@@ -98,7 +103,7 @@ export function ComponentPlayground({ component, slug, base, built = false, list
   const { diff, props, states, uses } = component;
   // What was changed here; the rest is what its page gives it (the stage says what that is), or a placeholder where the page does not draw it.
   const [values, setValues] = useState<Record<string, unknown>>({});
-  const seed = useMemo(() => stageSeed(props), [props]);
+  const seed = useMemo(() => stageSeed(component), [component]);
   const [captured, setCaptured] = useState<Record<string, string | number | boolean>>({});
   const frame = useRef<HTMLIFrameElement>(null);
   // The preview is shown once the stage has what its page gives the component (it says so), or after a while if it never does; until then a spinner.

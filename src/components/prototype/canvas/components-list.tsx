@@ -29,6 +29,17 @@ export function useComponents(slug: string | undefined, enabled: boolean, pushed
       .then((response) => response.json())
       .then((body: { ok?: boolean } & Partial<Components>) => !stale && setRows(pushed || body.ok ? { changed: body.changed ?? [], used: body.used ?? [] } : NONE))
       .catch(() => !stale && setRows(NONE));
+    // A version pushed before dummy content was made holds none. On the machine that made it, the working folder's types give it: the same component by name.
+    if (pushed) {
+      fetch(`/api/components?slug=${encodeURIComponent(slug)}`)
+        .then((response) => response.json())
+        .then((body: { ok?: boolean } & Partial<Components>) => {
+          if (stale || !body.ok) return;
+          const samples = new Map((body.changed ?? []).flatMap((one) => (one.sample ? [[one.name, one.sample] as const] : [])));
+          setRows((now) => ({ ...now, changed: now.changed.map((one) => (one.sample || !samples.has(one.name) ? one : { ...one, sample: samples.get(one.name) })) }));
+        })
+        .catch(() => undefined);
+    }
     return () => {
       stale = true;
     };
@@ -87,7 +98,7 @@ export function ComponentsList({ components, stage, open, onToggle }: { componen
               >
                 <span className="relative size-16 shrink-0 overflow-hidden rounded-[var(--r-sm)] border border-border bg-surface-inset">
                   {stage.base && listed && (settled.has(row.name) || (!shown && (index === 0 || settled.has(rows[index - 1].name)))) ? (
-                    <ComponentThumb src={stageAddress(stage.base, row.name, stageSeed(row.props))} title={row.label ?? row.name} priority={index} onSettled={() => setSettled((now) => new Set(now).add(row.name))} />
+                    <ComponentThumb src={stageAddress(stage.base, row.name, stageSeed(row))} title={row.label ?? row.name} priority={index} onSettled={() => setSettled((now) => new Set(now).add(row.name))} />
                   ) : null}
                 </span>
                 <span className="flex min-w-0 flex-col items-start gap-1">
