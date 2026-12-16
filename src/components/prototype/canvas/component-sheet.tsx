@@ -42,8 +42,9 @@ export function stageSeed({ props, sample }: { props: PropSpec[]; sample?: Recor
 }
 
 /** Where the prototype's stage draws a component alone (on its dev server, or a pushed version's own site). */
-export function stageAddress(base: string, name: string, seed: Record<string, unknown>) {
-  return `${base.replace(/\/$/, "")}/studio-stage?own=${encodeURIComponent(name)}&page=1&reveal=1&seed=${encodeURIComponent(JSON.stringify(seed))}`;
+export function stageAddress(base: string, name: string, seed: Record<string, unknown>, file?: string) {
+  // The file is for a stage that can't tell the component by its name or itself (a built site): it finds it by where it is written.
+  return `${base.replace(/\/$/, "")}/studio-stage?own=${encodeURIComponent(name)}&page=1&reveal=1&seed=${encodeURIComponent(JSON.stringify(seed))}${file ? `&file=${encodeURIComponent(file)}` : ""}`;
 }
 
 /**
@@ -148,7 +149,7 @@ export function ComponentPlayground({ component, slug, base, built = false, list
       return next;
     });
   // The address stays as it is while props are changed (they are sent to the stage), so the page it draws from is not loaded again for each one.
-  const src = useMemo(() => (base && ready ? stageAddress(base, component.name, seed) : null), [base, ready, component.name, seed]);
+  const src = useMemo(() => (base && ready ? stageAddress(base, component.name, seed, component.file) : null), [base, ready, component.name, component.file, seed]);
   useEffect(() => {
     const take = (event: MessageEvent) => {
       const data = event.data as { type?: string; name?: string; props?: Record<string, string | number | boolean> } | null;

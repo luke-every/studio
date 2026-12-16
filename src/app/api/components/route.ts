@@ -43,6 +43,8 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ ok: true, at: handoff.at });
     }
     await writeStageList(slug);
+    // `?list` is the whole list as it is now, for a push that was not prepared: it takes it along, with each component's dummy content.
+    if (request.nextUrl.searchParams.has("list")) return NextResponse.json({ ok: true, components: { at: new Date().toISOString(), ...(await componentsOf(slug)) } });
     if (!request.nextUrl.searchParams.has("prepare")) return NextResponse.json({ ok: true });
     const chosen = (request.nextUrl.searchParams.get("only") ?? "").split(",").filter(Boolean);
     const components = { at: new Date().toISOString(), ...(await componentsOf(slug, chosen)) };

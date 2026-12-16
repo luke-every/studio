@@ -25,21 +25,19 @@ export function useComponents(slug: string | undefined, enabled: boolean, pushed
   useEffect(() => {
     if (!slug || !enabled) return undefined;
     let stale = false;
-    fetch(pushed ? `${pushed}/components.json` : `/api/components?slug=${encodeURIComponent(slug)}`)
-      .then((response) => response.json())
-      .then((body: { ok?: boolean } & Partial<Components>) => !stale && setRows(pushed || body.ok ? { changed: body.changed ?? [], used: body.used ?? [] } : NONE))
-      .catch(() => !stale && setRows(NONE));
-    // A version pushed before dummy content was made holds none. On the machine that made it, the working folder's types give it: the same component by name.
-    if (pushed) {
-      fetch(`/api/components?slug=${encodeURIComponent(slug)}`)
-        .then((response) => response.json())
-        .then((body: { ok?: boolean } & Partial<Components>) => {
-          if (stale || !body.ok) return;
-          const samples = new Map((body.changed ?? []).flatMap((one) => (one.sample ? [[one.name, one.sample] as const] : [])));
-          setRows((now) => ({ ...now, changed: now.changed.map((one) => (one.sample || !samples.has(one.name) ? one : { ...one, sample: samples.get(one.name) })) }));
-        })
-        .catch(() => undefined);
-    }
+    const read = (address: string) =>
+      fetch(address)
+        .then((response) => response.json() as Promise<{ ok?: boolean } & Partial<Components>>)
+        .catch(() => ({}) as { ok?: boolean } & Partial<Components>);
+    // A version pushed before dummy content was made holds none. On the machine that made it, the working folder's types give it: the same component by name. Both are waited for,
+    // so neither can arrive after the other and undo it.
+    void Promise.all([read(pushed ? `${pushed}/components.json` : `/api/components?slug=${encodeURIComponent(slug)}`), pushed ? read(`/api/components?slug=${encodeURIComponent(slug)}`) : Promise.resolve(null)]).then(([body, here]) => {
+      if (stale) return;
+      if (!(pushed || body.ok)) return setRows(NONE);
+      const samples = new Map((here?.ok ? here.changed ?? [] : []).flatMap((one) => (one.sample ? [[one.name, one.sample] as const] : [])));
+      const changed = (body.changed ?? []).map((one) => (one.sample || !samples.has(one.name) ? one : { ...one, sample: samples.get(one.name) }));
+      setRows({ changed, used: body.used ?? [] });
+    });
     return () => {
       stale = true;
     };
@@ -98,7 +96,7 @@ export function ComponentsList({ components, stage, open, onToggle }: { componen
               >
                 <span className="relative size-16 shrink-0 overflow-hidden rounded-[var(--r-sm)] border border-border bg-surface-inset">
                   {stage.base && listed && (settled.has(row.name) || (!shown && (index === 0 || settled.has(rows[index - 1].name)))) ? (
-                    <ComponentThumb src={stageAddress(stage.base, row.name, stageSeed(row))} title={row.label ?? row.name} priority={index} onSettled={() => setSettled((now) => new Set(now).add(row.name))} />
+                    <ComponentThumb src={stageAddress(stage.base, row.name, stageSeed(row), row.file)} title={row.label ?? row.name} priority={index} onSettled={() => setSettled((now) => new Set(now).add(row.name))} />
                   ) : null}
                 </span>
                 <span className="flex min-w-0 flex-col items-start gap-1">

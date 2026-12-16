@@ -268,6 +268,14 @@ if (appMode) {
   } catch {
     // Not prepared, or not a working copy the studio holds.
   }
+  // The stage page that draws a component alone, and the list it draws from, are made new by the studio before the build, so a version is pushed with the current ones and not
+  // with whichever the folder last had (a built site can't be given them later). The list of components, with the dummy content each is drawn with, is asked for at the same
+  // time. Soft: a studio that can't (the deployed one has no working folder) leaves it as it was.
+  let listed = null;
+  {
+    const made = await studio(`/api/components?slug=${encodeURIComponent(start.slug)}&list`, {}, { soft: true });
+    if (made.components?.changed?.length) listed = made.components;
+  }
   const config = studioConfig(root);
   config.apply();
   let built;
@@ -289,9 +297,14 @@ if (appMode) {
     process.exit(1);
   }
   lap("build");
-  if (prepared?.changed?.length) {
-    writeFileSync(join(out, "components.json"), JSON.stringify(prepared));
-    console.log(`Components: ${prepared.changed.length} prepared ${prepared.at ? `on ${prepared.at.slice(0, 10)}` : "earlier"}`);
+  // Kept beside the site for the engineers who open the version: what was prepared (its scope and date), else the list as it is now. Each component carries the dummy content
+  // it is drawn with on its own, from its types, so a preview of it never depends on the page.
+  const list = prepared ?? listed;
+  if (list?.changed?.length) {
+    const samples = new Map((listed?.changed ?? []).flatMap((one) => (one.sample ? [[one.name, one.sample]] : [])));
+    const kept = { ...list, changed: list.changed.map((one) => (one.sample || !samples.has(one.name) ? one : { ...one, sample: samples.get(one.name) })) };
+    writeFileSync(join(out, "components.json"), JSON.stringify(kept));
+    console.log(`Components: ${kept.changed.length} ${prepared ? `prepared ${prepared.at ? `on ${prepared.at.slice(0, 10)}` : "earlier"}` : "listed now"}`);
   }
   // Paths that start with "/" ignore the studio's address, so they load from the wrong place. Next's own links and
   // <Image> add it; a plain <img src="/logo.png"> or CSS url(/bg.png) doesn't. Fix the ones that name a file in the

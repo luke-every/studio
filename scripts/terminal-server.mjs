@@ -583,12 +583,29 @@ const fiberName = (type: unknown) => {
   return named?.displayName || named?.name || named?.render?.name || named?.type?.name || "";
 };
 // Which fiber is the component: the very function or object the studio's list points at (a built site has no names to go by, and one export may go by two), else its name.
-type Fiber = FiberNode & { alternate?: Fiber | null; elementType?: unknown };
+type Fiber = FiberNode & { alternate?: Fiber | null; elementType?: unknown; return?: Fiber | null };
 function isComponent(at: Fiber, name: string, target: unknown) {
   const type = at.type as { type?: unknown; render?: unknown } | string | null | undefined;
   if (!type || typeof type === "string") return false;
   if (target && (type === target || type.type === target || type.render === target || (type.type as { render?: unknown } | undefined)?.render === target)) return true;
   return fiberName(type) === name;
+}
+// Where a component is written is the one thing a built site keeps of it: each element in the project's own files is marked with its file and line (a pushed version is built with
+// the marks on). So the component is the nearest one above an element written in its file, when neither the function nor the name can be matched.
+function findByFile(roots: (Fiber | null | undefined)[], file: string) {
+  const stack: Fiber[] = roots.filter((one): one is Fiber => !!one);
+  const seen = new Set<Fiber>();
+  while (stack.length) {
+    const at = stack.pop() as Fiber;
+    if (seen.has(at)) continue;
+    seen.add(at);
+    if (at.sibling) stack.push(at.sibling as Fiber);
+    if (at.child) stack.push(at.child as Fiber);
+    const mark = typeof at.type === "string" ? (at.memoizedProps?.["data-studio-loc"] as unknown) : undefined;
+    if (typeof mark !== "string" || !mark.startsWith(file + ":")) continue;
+    for (let up = at.return; up; up = up.return) if (typeof up.type === "function" || (up.type && typeof up.type === "object")) return up.memoizedProps ?? null;
+  }
+  return null;
 }
 function findProps(roots: (Fiber | null | undefined)[], name: string, target: unknown) {
   const seen = new Set<Fiber>();
@@ -607,7 +624,7 @@ const loadPage = () => import("@/app/page");
 // How long the page is looked in for the component once its code is here, before it is drawn with placeholders; and how long it is looked in at all, since it may draw the component later.
 const GIVE_UP_MS = 6000;
 const STOP_LOOKING_MS = 30000;
-function FromPage({ name, seed, over }: { name: string; seed: Record<string, unknown>; over: Record<string, unknown> }) {
+function FromPage({ name, file, seed, over }: { name: string; file: string; seed: Record<string, unknown>; over: Record<string, unknown> }) {
   const Page = useMemo(() => lazy(loadPage as never) as ComponentType, []);
   const hidden = useRef<HTMLDivElement>(null);
   const target = useRef<unknown>(null);
@@ -636,14 +653,15 @@ function FromPage({ name, seed, over }: { name: string; seed: Record<string, unk
       const key = node ? Object.keys(node).find((one) => one.startsWith("__reactFiber$")) : undefined;
       // React keeps two copies of the tree and the element points at whichever it first made: both are looked in.
       const root = node && key ? node[key] : null;
-      const found = findProps([root?.child, root?.alternate?.child], name, target.current);
+      const roots = [root?.child, root?.alternate?.child];
+      const found = findProps(roots, name, target.current) ?? (file ? findByFile(roots, file) : null);
       if (found) setGiven(found);
       else if (Date.now() - started > STOP_LOOKING_MS) setStopped(true);
       else if (Date.now() - started > GIVE_UP_MS) setGaveUp(true);
     };
     const timer = window.setInterval(look, 250);
     return () => window.clearInterval(timer);
-  }, [given, stopped, arrived, name]);
+  }, [given, stopped, arrived, name, file]);
   useEffect(() => {
     if (!given) return;
     const simple: Record<string, string | number | boolean> = {};
@@ -796,7 +814,7 @@ function Stage() {
               <Suspense>
                 {/* Own is the cached component for its name, the same on every render. */}
                 {/* eslint-disable-next-line react-hooks/static-components */}
-                {fromPage ? <FromPage name={params.get("own") ?? ""} seed={seed} over={over} /> : <Own {...over} />}
+                {fromPage ? <FromPage name={params.get("own") ?? ""} file={params.get("file") ?? ""} seed={seed} over={over} /> : <Own {...over} />}
               </Suspense>
             </Boundary>
           </div>
