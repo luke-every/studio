@@ -9,6 +9,7 @@ import { CodeIcon, ExternalIcon, ReviewIcon, WriteIcon } from "@/components/shel
 import { Button, IconButton } from "@/components/ui/button";
 import { DEFAULT_DEVICE, IN_APPS } from "@/lib/phone";
 
+import { BreakpointsVisual, DocVisual, EditVisual } from "./copy-visuals";
 import { AgentVisual, FlowVisual, InspectVisual } from "./dev-visuals";
 import { OpenMenuBody } from "./open-menu";
 import { WelcomeTitle } from "./welcome-title";
@@ -17,7 +18,7 @@ import { WelcomeTitle } from "./welcome-title";
 export type WelcomeMode = "copy" | "review" | "dev" | "share";
 
 /** What a card says is its title alone: it says it all. `visual` is the picture under it, made of the real thing (see `Visual`); none yet is a plain box. */
-type Card = { title: string; visual?: "pin" | "view" | "share" | "flow" | "inspect" | "agent" };
+type Card = { title: string; visual?: "pin" | "view" | "share" | "flow" | "inspect" | "agent" | "edit" | "doc" | "breakpoints" };
 
 const COMMENT: Card = { title: "Press C to leave a comment", visual: "pin" };
 const BREAKPOINTS: Card = { title: "Preview any breakpoint", visual: "view" };
@@ -34,9 +35,9 @@ const modes: Record<WelcomeMode, { title: string; /** Under the title; a review 
     tile: "bg-[var(--content)] text-[var(--content-foreground)]",
     wash: "bg-[var(--content-muted)]",
     cards: [
-      { title: "Edit copy in the design" },
-      { title: "Open the doc for an overview" },
-      { title: "See every breakpoint on canvas" },
+      { title: "Edit copy in the design", visual: "edit" },
+      { title: "Open the doc for an overview", visual: "doc" },
+      { title: "See every breakpoint on canvas", visual: "breakpoints" },
     ],
   },
   review: {
@@ -81,6 +82,12 @@ function Visual({ kind }: { kind?: Card["visual"] }) {
         <div className="shrink-0 scale-150">
           <PinFace name="Sam" />
         </div>
+      ) : kind === "edit" ? (
+        <EditVisual />
+      ) : kind === "doc" ? (
+        <DocVisual />
+      ) : kind === "breakpoints" ? (
+        <BreakpointsVisual />
       ) : kind === "flow" ? (
         <FlowVisual />
       ) : kind === "inspect" ? (
