@@ -61,7 +61,7 @@ export function Loading() {
 /** A prop that opens or shows the component: it is drawn open, so what it holds can be looked at (the stage does the same). */
 const OPENERS = /^(open|isOpen|opened|isOpened|visible|isVisible|show|shown|showing|expanded|isExpanded)$/;
 
-export function ComponentPlayground({ component, slug, base, built = false, onLoad }: { component: ComponentRecord; slug: string; /** The address of the prototype's dev server, or of a pushed version. */ base?: string; /** A pushed version draws from its own build, whose list was written when it was pushed. */ built?: boolean; /** Told when the preview has loaded, so the next can be started. */ onLoad?: () => void }) {
+export function ComponentPlayground({ component, slug, base, built = false, listed = false, onLoad }: { component: ComponentRecord; slug: string; /** The address of the prototype's dev server, or of a pushed version. */ base?: string; /** A pushed version draws from its own build, whose list was written when it was pushed. */ built?: boolean; /** The list the stage draws from was written just now by whoever opened this, so it is not written again. */ listed?: boolean; /** Told when the preview has loaded, so the next can be started. */ onLoad?: () => void }) {
   const { diff, props, states, uses } = component;
   // What was changed here; the rest is what its page gives it (the stage says what that is), or a placeholder where the page does not draw it.
   const [values, setValues] = useState<Record<string, unknown>>({});
@@ -86,11 +86,11 @@ export function ComponentPlayground({ component, slug, base, built = false, onLo
   }, []);
   const room = { width: Math.max(0, space.width - 48), height: Math.max(0, space.height - 48) };
   const fit = room.width > 0 ? Math.min(1, room.width / width) : 1;
-  const ready = built || prepared;
+  const ready = built || listed || prepared;
 
   // The stage draws only what the prototype's list names, so the list is written (with this component in it) before the first draw.
   useEffect(() => {
-    if (built) return undefined;
+    if (built || listed) return undefined;
     let stale = false;
     fetch(`/api/components?slug=${encodeURIComponent(slug)}`, { method: "POST" })
       .then(() => !stale && setPrepared(true))
@@ -98,7 +98,7 @@ export function ComponentPlayground({ component, slug, base, built = false, onLo
     return () => {
       stale = true;
     };
-  }, [slug, built]);
+  }, [slug, built, listed]);
 
   // A typed value is kept as it is, empty too: an empty text is what was asked for, not the page's own.
   const type = (name: string, value: unknown) => setValues((now) => ({ ...now, [name]: value }));

@@ -15,6 +15,15 @@ import type { Components, VariantOption } from "@/lib/registry/components";
 
 type Done = Components & { at: string };
 
+/** What was read the last time this prototype's handoff was opened in this session, so opening it again shows that at once and checks it in the background. */
+const session = new Map<string, { components: Done; only: string[] }>();
+const sessionKey = (slug: string, update: boolean) => `${slug}|${update ? "update" : "handoff"}`;
+/** The same components as before: only the time it was read differs. */
+const sameRead = (a: Done, b: Done) => JSON.stringify({ ...a, at: "" }) === JSON.stringify({ ...b, at: "" });
+
+/** How many previews ahead of the one that has just loaded are started: the first one compiles the stage, the rest are quick, so they load side by side. */
+const PRELOAD = 3;
+
 const rowClass = "flex h-10 cursor-default items-center gap-3 rounded-[var(--r-control)] px-3 text-14 text-foreground hover:bg-surface-inset";
 
 /**
@@ -29,7 +38,8 @@ export function PrepareModal({ slug, version, base, update = false, onClose, onC
   // How many previews, from the first, have been started: the next starts when the last one has loaded (or after a while if it never says).
   const [loaded, setLoaded] = useState(0);
   const [server, setServer] = useState<Server>("stopped");
-  const [done, setDone] = useState<Done | null>(null);
+  const key = sessionKey(slug, update);
+  const [done, setDone] = useState<Done | null>(() => session.get(key)?.components ?? null);
   const [problem, setProblem] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
 
@@ -41,7 +51,7 @@ export function PrepareModal({ slug, version, base, update = false, onClose, onC
   // Cleanup comes after the scan, so it looks only at what the handoff covers (new and extended components, in the variants chosen); what is already in the code is left for the developers.
   const [cleaning, setCleaning] = useState(false);
   const cleaned = useRef(false);
-  const variants = useRef<string[]>([]);
+  const variants = useRef<string[]>(session.get(key)?.only ?? []);
   const ask = useCallback((only: string[]) => {
     setStarted(true);
     variants.current = only;
@@ -49,12 +59,16 @@ export function PrepareModal({ slug, version, base, update = false, onClose, onC
       .then((response) => response.json())
       .then(async (body: { ok?: boolean; error?: string; components?: Done }) => {
         if (!(body.ok && body.components)) return setProblem(body.error ?? "It didn't work. Try again.");
+        // Nothing changed since it was last read: what is on screen (its previews drawn) stays as it is.
+        const before = session.get(key)?.components;
+        if (before && sameRead(before, body.components)) return;
         const found = body.components.changed.length && !cleaned.current ? await scanCleanup(slug, body.components.changed.map((one) => one.file)) : null;
         setDone(body.components);
-        if (found?.ok && found.value.findings.length) setCleaning(true);
+        if (found?.ok && found.value.findings.length) return setCleaning(true);
+        session.set(key, { components: body.components, only });
       })
       .catch(() => setProblem("The studio didn't answer. Try again."));
-  }, [slug, update]);
+  }, [slug, update, key]);
   // The prototype's server compiles the stage on its first request, which is the slow part: ask for it as soon as the dialog opens, behind the first step.
   useEffect(() => {
     if (!base) return;
@@ -81,6 +95,12 @@ export function PrepareModal({ slug, version, base, update = false, onClose, onC
         .catch(() => setProblem("The studio didn't answer. Try again."));
       return;
     }
+    // Read before in this session: shown as it was, and read again behind it.
+    const before = session.get(key);
+    if (before) {
+      void Promise.resolve().then(() => ask(before.only));
+      return;
+    }
     fetch(`/api/components?slug=${encodeURIComponent(slug)}&variants`)
       .then((response) => response.json())
       .then((body: { variants?: VariantOption[] }) => {
@@ -90,7 +110,7 @@ export function PrepareModal({ slug, version, base, update = false, onClose, onC
         if (!list.length) ask([]);
       })
       .catch(() => setProblem("The studio didn't answer. Try again."));
-  }, [slug, ask, update]);
+  }, [slug, ask, update, key]);
   useEffect(() => {
     if (!done || loaded >= done.changed.length - 1) return undefined;
     const timer = window.setTimeout(() => setLoaded((now) => now + 1), 10_000);
@@ -156,9 +176,8 @@ export function PrepareModal({ slug, version, base, update = false, onClose, onC
                   component={changed}
                   slug={slug}
                   base={base}
-                  onLoad={() => {
-                    if (index >= loaded) window.setTimeout(() => setLoaded((now) => Math.max(now, index + 1)), 500);
-                  }}
+                  listed
+                  onLoad={() => setLoaded((now) => Math.max(now, index + PRELOAD))}
                 />
               </div>
             ) : null,
