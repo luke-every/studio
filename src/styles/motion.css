@@ -111,6 +111,11 @@
   --float-distance: 4px;
   --float-duration: 4s;
   --float-curve: cubic-bezier(0.37, 0, 0.63, 1);
+  /* data-stream: bits of data leaving a button, up and down, how far, how long for each, and how late each starts (`--i`). */
+  --stream-distance: 56px;
+  --stream-duration: 1.6s;
+  --stream-stagger: 0.28s;
+  --stream-curve: cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 /* Reduced motion collapses distance and shortens duration, but never removes
@@ -646,6 +651,37 @@
   animation: float var(--float-duration) var(--float-curve) infinite;
   @media (prefers-reduced-motion: reduce) {
     animation: none;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+ * data-stream — a short bar leaves the middle of its room, up or down (`--dir`
+ * is -1 or 1), growing out of nothing, then fading as it goes. Each starts
+ * `--i` staggers after the last, so a column of them reads as data flowing.
+ * Decoration, so with reduced motion the bars are still, half shown.
+ * ------------------------------------------------------------------------- */
+@keyframes data-stream {
+  0% {
+    opacity: 0;
+    translate: 0 0;
+    scale: 1 0.3;
+  }
+  20% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    translate: 0 calc(var(--stream-distance) * var(--dir));
+    scale: 1 1;
+  }
+}
+
+@utility data-stream {
+  animation: data-stream var(--stream-duration) var(--stream-curve) calc(var(--i) * var(--stream-stagger)) infinite backwards;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+    opacity: 0.5;
+    translate: 0 calc(var(--stream-distance) * var(--dir) * 0.5);
   }
 }
 

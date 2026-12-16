@@ -9,6 +9,7 @@ import { CodeIcon, ExternalIcon, ReviewIcon, WriteIcon } from "@/components/shel
 import { Button, IconButton } from "@/components/ui/button";
 import { DEFAULT_DEVICE, IN_APPS } from "@/lib/phone";
 
+import { AgentVisual, FlowVisual, InspectVisual } from "./dev-visuals";
 import { OpenMenuBody } from "./open-menu";
 import { WelcomeTitle } from "./welcome-title";
 
@@ -16,7 +17,7 @@ import { WelcomeTitle } from "./welcome-title";
 export type WelcomeMode = "copy" | "review" | "dev" | "share";
 
 /** What a card says is its title alone: it says it all. `visual` is the picture under it, made of the real thing (see `Visual`); none yet is a plain box. */
-type Card = { title: string; visual?: "pin" | "view" | "share" };
+type Card = { title: string; visual?: "pin" | "view" | "share" | "flow" | "inspect" | "agent" };
 
 const COMMENT: Card = { title: "Press C to leave a comment", visual: "pin" };
 const BREAKPOINTS: Card = { title: "Preview any breakpoint", visual: "view" };
@@ -52,9 +53,9 @@ const modes: Record<WelcomeMode, { title: string; /** Under the title; a review 
     tile: "bg-[var(--dev)] text-[var(--dev-foreground)]",
     wash: "bg-[var(--dev-muted)]",
     cards: [
-      { title: "Follow the flows" },
-      { title: "Inspect components" },
-      { title: "Copy for your agent" },
+      { title: "Follow the flows", visual: "flow" },
+      { title: "Inspect components", visual: "inspect" },
+      { title: "Copy for your agent", visual: "agent" },
     ],
   },
   share: {
@@ -80,6 +81,12 @@ function Visual({ kind }: { kind?: Card["visual"] }) {
         <div className="shrink-0 scale-150">
           <PinFace name="Sam" />
         </div>
+      ) : kind === "flow" ? (
+        <FlowVisual />
+      ) : kind === "inspect" ? (
+        <InspectVisual />
+      ) : kind === "agent" ? (
+        <AgentVisual />
       ) : kind === "view" ? (
         <div className={`${menu} w-72 shrink-0 scale-75 p-1`}>
           <ViewControls device={DEFAULT_DEVICE} zoom={1} fit={false} fitted={null} inApp={IN_APPS[0]} onInApp={nothing} onDevice={nothing} onZoom={nothing} onFit={nothing} onDone={nothing} sizing={false} />
