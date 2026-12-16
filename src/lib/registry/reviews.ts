@@ -1,5 +1,7 @@
 import "server-only";
 
+import { after } from "next/server";
+
 import type { Comment } from "@/lib/comments";
 import { dueLabel, reviewsFileSchema, variantSchema, type FeedbackReview, type Review } from "@/lib/reviews";
 import { z } from "zod";
@@ -133,33 +135,42 @@ export async function requestReview(input: Request) {
     content: JSON.stringify([review, ...(text ? reviewsFileSchema.parse(JSON.parse(text)) : [])]),
     message: `Review of ${input.slug} ${review.version} requested of ${people.map((one) => one.name).join(", ")}`,
   }));
-  await noteChange(input.slug, review.id);
 
-  // Everybody on it joins the studio's people, with their Slack photo if they have one. Like the messages, never the reason a request fails.
-  try {
-    const workspace = await slackMembers().catch(() => []);
-    const photo = (id?: string) => workspace.find((member) => member.id === id)?.image;
-    const asking = matchMember(by.name, workspace);
-    await rememberPeople([...review.reviewers.map((one) => ({ name: one.name, slackId: one.slackId, image: photo(one.slackId) })), { name: by.name, slackId: asking?.id, image: asking?.image }]);
-  } catch (error) {
-    console.error("remembering people failed", error);
-  }
+  // Everybody on it joins the studio's people, with their Slack photo if they have one, and the change is noted. Like the messages, never the reason a request fails,
+  // and not waited for by the links: each is a round trip of its own.
+  const bookkeeping = (async () => {
+    try {
+      const workspace = await slackMembers().catch(() => []);
+      const photo = (id?: string) => workspace.find((member) => member.id === id)?.image;
+      const asking = matchMember(by.name, workspace);
+      await Promise.all([
+        noteChange(input.slug, review.id),
+        rememberPeople([...review.reviewers.map((one) => ({ name: one.name, slackId: one.slackId, image: photo(one.slackId) })), { name: by.name, slackId: asking?.id, image: asking?.image }]),
+      ]);
+    } catch (error) {
+      console.error("remembering people failed", error);
+    }
+  })();
 
   const links = review.reviewers.map((one) => {
     const path = `/r/${input.slug}/${review.id}?k=${one.key}`;
     return { name: one.name, url: liveUrl(path) ?? path };
   });
-  if (input.quiet) return { id: review.id, links };
+  if (input.quiet) {
+    after(() => bookkeeping);
+    return { id: review.id, links };
+  }
 
   // Saved first: whether anybody hears about it is a separate matter.
   const due = review.due ? ` by ${dueLabel(review.due, review.dueBy)}` : "";
-  await Promise.all(
-    review.reviewers.map((one) => {
+  await Promise.all([
+    bookkeeping,
+    ...review.reviewers.map((one) => {
       const link = linkLine(`/r/${input.slug}/${review.id}?k=${one.key}`, "Open the review");
       const text = `*${by.name}* asked you to review *${prototype.name}* ${review.version}${due}.${review.message ? `\n>${review.message.replace(/\n/g, "\n>")}` : ""}${review.variants ? `\nLook at: ${review.variants.map((one) => one.label).join(", ")}` : ""}${link}`;
       return one.slackId ? tellSlackId(one.slackId, text) : tellOnSlack(one.name, text);
     }),
-  );
+  ]);
   return { id: review.id, links };
 }
 

@@ -1,5 +1,7 @@
 import "server-only";
 
+import { after } from "next/server";
+
 import { copyRequestsFileSchema, type CopyRequest, type CopyRequestView, type CopyStage } from "@/lib/copy-requests";
 import { isLanguage, languageName } from "@/lib/languages";
 import { getPrototype } from "@/lib/registry";
@@ -119,7 +121,7 @@ type Input = { slug: string; keys: string[]; /** Languages to translate into, be
 
 /** Asks people to write the chosen lines of the latest pushed version. Saved first; Slack tells them after. */
 export async function requestCopy(input: Input) {
-  const prototype = await getPrototype(input.slug);
+  const [prototype, chosenLines] = await Promise.all([getPrototype(input.slug), chooseCopyLines(input.slug, input.keys)]);
   if (!prototype) throw new Error("That prototype isn't here any more.");
   const by = named(input.by);
   // Each person once, by who they are on Slack when that is known, else by name.
@@ -134,7 +136,7 @@ export async function requestCopy(input: Input) {
     return [{ name, slackId }];
   });
   if (!people.length) throw new Error("Choose who should write it.");
-  const { version, keys } = await chooseCopyLines(input.slug, input.keys);
+  const { version, keys } = chosenLines;
   const languages = [...new Set((input.languages ?? []).filter(isLanguage).filter((one) => one !== "en"))];
 
   const request: CopyRequest = {
@@ -152,31 +154,38 @@ export async function requestCopy(input: Input) {
     message: `Copy of ${input.slug} ${request.version} requested of ${people.map((one) => one.name).join(", ")}`,
   }));
 
-  await noteIndexed(input.slug);
-
-  // Everybody on it joins the studio's people, like a review's. Never the reason a request fails.
-  try {
-    const workspace = await slackMembers().catch(() => []);
-    const photo = (id?: string) => workspace.find((member) => member.id === id)?.image;
-    const asking = matchMember(by.name, workspace);
-    await rememberPeople([...people.map((one) => ({ name: one.name, slackId: one.slackId, image: photo(one.slackId) })), { name: by.name, slackId: asking?.id, image: asking?.image }]);
-  } catch (error) {
-    console.error("remembering people failed", error);
-  }
+  // Everybody on it joins the studio's people, like a review's, and the prototype is indexed. Never the reason a request fails, and not waited for by the links.
+  const bookkeeping = (async () => {
+    try {
+      const workspace = await slackMembers().catch(() => []);
+      const photo = (id?: string) => workspace.find((member) => member.id === id)?.image;
+      const asking = matchMember(by.name, workspace);
+      await Promise.all([
+        noteIndexed(input.slug),
+        rememberPeople([...people.map((one) => ({ name: one.name, slackId: one.slackId, image: photo(one.slackId) })), { name: by.name, slackId: asking?.id, image: asking?.image }]),
+      ]);
+    } catch (error) {
+      console.error("remembering people failed", error);
+    }
+  })();
 
   const links = request.writers.map((one) => {
     const path = `/c/${input.slug}/${request.id}?k=${one.key}&content=1`;
     return { name: one.name, url: liveUrl(path) ?? path };
   });
-  if (input.quiet) return { id: request.id, links };
+  if (input.quiet) {
+    after(() => bookkeeping);
+    return { id: request.id, links };
+  }
 
-  await Promise.all(
-    request.writers.map((one) => {
+  await Promise.all([
+    bookkeeping,
+    ...request.writers.map((one) => {
       const link = linkLine(`/c/${input.slug}/${request.id}?k=${one.key}&content=1`, "Open the copy");
       const text = `*${by.name}* asked you to ${languages.length ? `translate the copy into ${languages.map(languageName).join(", ")} for` : "write the copy for"} *${prototype.name}* ${request.version} (${keys.length} ${keys.length === 1 ? "line" : "lines"}).${request.message ? `\n>${request.message.replace(/\n/g, "\n>")}` : ""}${link}`;
       return one.slackId ? tellSlackId(one.slackId, text) : tellOnSlack(one.name, text);
     }),
-  );
+  ]);
   return { id: request.id, links };
 }
 
