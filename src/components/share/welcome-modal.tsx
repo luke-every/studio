@@ -27,10 +27,9 @@ const BREAKPOINTS: Card = { title: "Preview any breakpoint", visual: "view" };
  * What each way in says. `tile` is the colour behind the icon and `wash` the tint of each card's picture, both from the tokens the page already
  * uses for that mode (Content is amber, Dev green, Design blue); sharing has no mode of its own, so it is ink.
  */
-const modes: Record<WelcomeMode, { title: string; /** Under the title; a review has none. */ line?: string; icon: ReactNode; tile: string; wash: string; cards: Card[] }> = {
+const modes: Record<WelcomeMode, { title: string; icon: ReactNode; tile: string; wash: string; cards: Card[] }> = {
   copy: {
     title: "Welcome to copywriting mode",
-    line: "Write the words right in the prototype.",
     icon: <WriteIcon className="size-10" />,
     tile: "bg-[var(--content)] text-[var(--content-foreground)]",
     wash: "bg-[var(--content-muted)]",
@@ -49,7 +48,6 @@ const modes: Record<WelcomeMode, { title: string; /** Under the title; a review 
   },
   dev: {
     title: "Welcome to dev mode",
-    line: "Everything you need to build it.",
     icon: <CodeIcon className="size-10" />,
     tile: "bg-[var(--dev)] text-[var(--dev-foreground)]",
     wash: "bg-[var(--dev-muted)]",
@@ -61,7 +59,6 @@ const modes: Record<WelcomeMode, { title: string; /** Under the title; a review 
   },
   share: {
     title: "Welcome to the studio",
-    line: "A look at the prototype, while it's still being made.",
     // The studio's star, not a glyph: the tile is plain.
     icon: <img src="/studio-mark.png" alt="" className="size-12" />,
     tile: "bg-surface-inset",
@@ -137,7 +134,7 @@ export function WelcomeModal({
     setWasOpen(open);
     if (open) setStep(0);
   }
-  const { line, icon, tile, wash, cards } = modes[mode];
+  const { icon, tile, wash, cards } = modes[mode];
   const { title } = modes[mode];
 
   return (
@@ -159,7 +156,6 @@ export function WelcomeModal({
               <h2 style={{ "--i": 1 } as CSSProperties} className="welcome-in text-balance text-32 font-medium tracking-[var(--tracking-tight)]">
                 <WelcomeTitle mode={mode} text={title} />
               </h2>
-              {line ? <p style={{ "--i": 3 } as CSSProperties} className="welcome-in text-16 text-foreground-muted">{line}</p> : null}
             </div>
           </div>
           <div data-step-fixed style={{ "--i": 4 } as CSSProperties} className="welcome-in flex justify-center">
