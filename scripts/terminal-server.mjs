@@ -568,6 +568,8 @@ function FromPage({ name, seed, over }: { name: string; seed: Record<string, unk
   const Own = ownComponent(name);
   if (!Own) return null;
   const shown = Object.fromEntries(Object.entries(given ?? seed).map(([key, value]) => [key, OPENERS.test(key) && typeof value === "boolean" ? true : value]));
+  // Own is looked up in ownCache, so it is the same component on every render, not a new one.
+  // eslint-disable-next-line react-hooks/static-components
   if (given || gaveUp) return <Own {...shown} {...over} />;
   return (
     <>
@@ -694,6 +696,8 @@ function Stage() {
           <div data-stage ref={box} style={{ display: "block", maxWidth: "100%" }}>
             <Boundary>
               <Suspense>
+                {/* Own is the cached component for its name, the same on every render. */}
+                {/* eslint-disable-next-line react-hooks/static-components */}
                 {fromPage ? <FromPage name={params.get("own") ?? ""} seed={seed} over={over} /> : <Own {...over} />}
               </Suspense>
             </Boundary>
