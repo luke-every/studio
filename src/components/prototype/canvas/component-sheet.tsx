@@ -94,7 +94,7 @@ export function Loading() {
 /** A prop that opens or shows the component: it is drawn open, so what it holds can be looked at (the stage does the same). */
 const OPENERS = /^(open|isOpen|opened|isOpened|visible|isVisible|show|shown|showing|expanded|isExpanded)$/;
 
-export function ComponentPlayground({ component, slug, base, built = false, listed = false, onLoad }: { component: ComponentRecord; slug: string; /** The address of the prototype's dev server, or of a pushed version. */ base?: string; /** A pushed version draws from its own build, whose list was written when it was pushed. */ built?: boolean; /** The list the stage draws from was written just now by whoever opened this, so it is not written again. */ listed?: boolean; /** Told when the preview has loaded, so the next can be started. */ onLoad?: () => void }) {
+export function ComponentPlayground({ component, slug, base, built = false, listed = false, onLoad }: { component: ComponentRecord; slug: string; /** The address of the prototype's dev server, or of a pushed version. */ base?: string; /** A pushed version draws from its own build, whose list was written when it was pushed. */ built?: boolean; /** The list the stage draws from was written just now by whoever opened this, so it is not written again. */ listed?: boolean; /** Told when the preview has drawn (not merely when its frame has loaded), so the next can be started. */ onLoad?: () => void }) {
   const { diff, props, states, uses } = component;
   // What was changed here; the rest is what its page gives it (the stage says what that is), or a placeholder where the page does not draw it.
   const [values, setValues] = useState<Record<string, unknown>>({});
@@ -165,6 +165,11 @@ export function ComponentPlayground({ component, slug, base, built = false, list
     if (src) frame.current?.contentWindow?.postMessage({ type: "studio:stage-set", props: values }, "*");
   }, [values, src]);
   const presets = states.filter((state) => !state.pseudo);
+  // Told once, when it has drawn: the frame loading says only that the page has begun looking for the component's props.
+  useEffect(() => {
+    if (drawn) onLoad?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [drawn]);
 
   return (
       <div className="flex min-h-0 flex-1">
@@ -175,7 +180,6 @@ export function ComponentPlayground({ component, slug, base, built = false, list
               <div className="mx-auto overflow-hidden transition-[width] duration-[var(--dur-standard)] ease-[var(--curve-standard)] motion-reduce:transition-none" style={{ width: width * fit, height: room.height }}>
                 <iframe
                   ref={frame}
-                  onLoad={onLoad}
                   title={component.label ?? component.name}
                   src={src}
                   style={{ width, height: room.height / fit, transform: `scale(${fit})` }}
@@ -337,7 +341,7 @@ export function ComponentPlayground({ component, slug, base, built = false, list
 }
 
 /** One component as a modal of its own: the playground under a title. */
-export function ComponentSheet({ component, slug, base, built = false, onClose }: { component: ComponentRecord; slug: string; /** The address of the prototype's dev server, or of a pushed version. */ base?: string; /** A pushed version has its list already written. */ built?: boolean; onClose: () => void }) {
+export function ComponentSheet({ component, slug, base, built = false, listed = false, onClose }: { component: ComponentRecord; slug: string; /** The address of the prototype's dev server, or of a pushed version. */ base?: string; /** A pushed version has its list already written. */ built?: boolean; /** The list was written just now by whoever opened this. */ listed?: boolean; onClose: () => void }) {
   return (
     <MotionModal open onClose={onClose} label={component.label ?? component.name} fill>
       <header className="flex h-14 shrink-0 items-center justify-between border-b border-border pl-6 pr-3">
@@ -349,7 +353,7 @@ export function ComponentSheet({ component, slug, base, built = false, onClose }
           <CloseIcon />
         </IconButton>
       </header>
-      <ComponentPlayground component={component} slug={slug} base={base} built={built} />
+      <ComponentPlayground component={component} slug={slug} base={base} built={built} listed={listed} />
     </MotionModal>
   );
 }

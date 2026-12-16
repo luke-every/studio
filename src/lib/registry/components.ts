@@ -269,7 +269,9 @@ export async function componentsOf(slug: string, chosen?: string[]): Promise<Com
  */
 export async function writeStageList(slug: string) {
   // The page that draws a component alone, and the registry it reads, are made by the helper when the project doesn't have them yet.
-  await fetch(`http://127.0.0.1:${TERMINAL_PORT}/stage?slug=${slug}`, { method: "POST", headers: { Origin: `http://localhost:${STUDIO_PORT}` }, signal: AbortSignal.timeout(5000) }).catch(() => {});
+  await fetch(`http://127.0.0.1:${TERMINAL_PORT}/stage?slug=${slug}`, { method: "POST", headers: { Origin: `http://localhost:${STUDIO_PORT}` }, signal: AbortSignal.timeout(5000) })
+    .then((response) => !response.ok && console.warn(`writing the stage for ${slug} failed: ${response.status}`))
+    .catch((error: unknown) => console.warn(`writing the stage for ${slug} failed:`, error));
   const { changed } = await componentsOf(slug);
   const rows = changed.map((one) => `  ${JSON.stringify(one.name)}: () => import(${JSON.stringify("@/" + one.file.replace(/^src\//, "").replace(/\.tsx$/, ""))}),`);
   const next = `// Written by the studio: the components this prototype changes, so the stage can draw one alone.\nexport const own: Record<string, () => Promise<Record<string, unknown>>> = {\n${rows.join("\n")}\n};\n`;

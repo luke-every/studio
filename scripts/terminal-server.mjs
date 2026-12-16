@@ -453,13 +453,26 @@ function revive(value: unknown): unknown {
 }
 
 // A copy that can't be drawn alone (it needs something its parent gave it, such as a context) says so, and does not take the page down with it.
-class Boundary extends ReactComponent<{ children: ReactNode }, { problem: string | null }> {
+class Boundary extends ReactComponent<{ children: ReactNode; quiet?: boolean }, { problem: string | null }> {
   state = { problem: null as string | null };
   static getDerivedStateFromError(error: unknown) {
     return { problem: error instanceof Error ? error.message : "It stopped." };
   }
+  componentDidCatch(error: unknown) {
+    if (this.props.quiet) return;
+    window.parent.postMessage({ type: "studio:stage-error", message: error instanceof Error ? error.message : "It stopped." }, "*");
+  }
   render() {
-    return this.state.problem ? <p style={{ padding: 24, font: "14px system-ui" }}>This copy can&apos;t be drawn on its own: {this.state.problem}</p> : this.props.children;
+    if (!this.state.problem) return this.props.children;
+    // The page held out of sight, which is only looked in, never shown: its own trouble is not the component's.
+    if (this.props.quiet) return null;
+    return (
+      <p style={{ padding: 24, font: "14px system-ui" }}>
+        This component can&apos;t be drawn on its own yet.
+        <br />
+        <span style={{ opacity: 0.6 }}>{this.state.problem}</span>
+      </p>
+    );
   }
 }
 
@@ -475,6 +488,8 @@ function useReportSize(box: React.RefObject<HTMLDivElement | null>) {
       let right = rect.right;
       let bottom = rect.bottom;
       for (const inner of Array.from(node.querySelectorAll("*"))) {
+        // What is in the page held out of sight (see FromPage) is not the component, though it has a size.
+        if (inner.closest("[data-stage-hidden]")) continue;
         const inside = inner.getBoundingClientRect();
         if (inside.width && inside.height) {
           right = Math.max(right, inside.right);
@@ -483,7 +498,7 @@ function useReportSize(box: React.RefObject<HTMLDivElement | null>) {
       }
       // Where the component is drawn on the page, wherever it is: inside the box, fixed to the window (a bar, a sheet), or put on the body by a portal (a modal). Its own size above is
       // measured from the box, which a fixed or portalled component is not in; this is the rectangle that holds all of it, for something that shows it (a thumbnail) to crop to.
-      const parts: Element[] = [node, ...Array.from(node.querySelectorAll("*"))];
+      const parts: Element[] = [node, ...Array.from(node.querySelectorAll("*"))].filter((one) => !one.closest("[data-stage-hidden]"));
       for (const top of Array.from(document.body.children)) {
         if (top.contains(node) || /^(SCRIPT|STYLE|NEXT-ROUTE-ANNOUNCER|NEXTJS-PORTAL)$/.test(top.tagName)) continue;
         parts.push(top, ...Array.from(top.querySelectorAll("*")));
@@ -567,54 +582,99 @@ const fiberName = (type: unknown) => {
   const named = type as { displayName?: string; name?: string; render?: { name?: string }; type?: { name?: string } } | null;
   return named?.displayName || named?.name || named?.render?.name || named?.type?.name || "";
 };
-function findProps(root: FiberNode | null | undefined, name: string) {
-  const stack: FiberNode[] = root ? [root] : [];
+// Which fiber is the component: the very function or object the studio's list points at (a built site has no names to go by, and one export may go by two), else its name.
+type Fiber = FiberNode & { alternate?: Fiber | null; elementType?: unknown };
+function isComponent(at: Fiber, name: string, target: unknown) {
+  const type = at.type as { type?: unknown; render?: unknown } | string | null | undefined;
+  if (!type || typeof type === "string") return false;
+  if (target && (type === target || type.type === target || type.render === target || (type.type as { render?: unknown } | undefined)?.render === target)) return true;
+  return fiberName(type) === name;
+}
+function findProps(roots: (Fiber | null | undefined)[], name: string, target: unknown) {
+  const seen = new Set<Fiber>();
+  const stack: Fiber[] = roots.filter((one): one is Fiber => !!one);
   while (stack.length) {
-    const at = stack.pop() as FiberNode;
-    if (at.sibling) stack.push(at.sibling);
-    if (at.child) stack.push(at.child);
-    if (at.type && typeof at.type !== "string" && fiberName(at.type) === name && at.memoizedProps) return at.memoizedProps;
+    const at = stack.pop() as Fiber;
+    if (seen.has(at)) continue;
+    seen.add(at);
+    if (at.sibling) stack.push(at.sibling as Fiber);
+    if (at.child) stack.push(at.child as Fiber);
+    if (isComponent(at, name, target) && at.memoizedProps) return at.memoizedProps;
   }
   return null;
 }
 const loadPage = () => import("@/app/page");
+// How long the page is looked in for the component once its code is here, before it is drawn with placeholders; and how long it is looked in at all, since it may draw the component later.
+const GIVE_UP_MS = 6000;
+const STOP_LOOKING_MS = 30000;
 function FromPage({ name, seed, over }: { name: string; seed: Record<string, unknown>; over: Record<string, unknown> }) {
   const Page = useMemo(() => lazy(loadPage as never) as ComponentType, []);
   const hidden = useRef<HTMLDivElement>(null);
+  const target = useRef<unknown>(null);
   const [given, setGiven] = useState<Record<string, unknown> | null>(null);
   const [gaveUp, setGaveUp] = useState(false);
+  const [stopped, setStopped] = useState(false);
+  // The page's code, and the component's, have arrived: the clock starts then, not while a dev server is still compiling them.
+  const [arrived, setArrived] = useState(false);
   useEffect(() => {
-    if (given || gaveUp) return undefined;
+    let stale = false;
+    const load = Object.prototype.hasOwnProperty.call(own, name) ? own[name] : undefined;
+    void Promise.all([loadPage().catch(() => null), load ? load().then((mod) => mod[name] ?? mod.default).catch(() => null) : null]).then(([, found]) => {
+      if (stale) return;
+      target.current = found;
+      setArrived(true);
+    });
+    return () => {
+      stale = true;
+    };
+  }, [name]);
+  useEffect(() => {
+    if (given || stopped || !arrived) return undefined;
     const started = Date.now();
     const look = () => {
-      const node = hidden.current as unknown as Record<string, FiberNode> | null;
+      const node = hidden.current as unknown as Record<string, Fiber> | null;
       const key = node ? Object.keys(node).find((one) => one.startsWith("__reactFiber$")) : undefined;
-      const found = findProps(node && key ? node[key].child : null, name);
+      // React keeps two copies of the tree and the element points at whichever it first made: both are looked in.
+      const root = node && key ? node[key] : null;
+      const found = findProps([root?.child, root?.alternate?.child], name, target.current);
       if (found) setGiven(found);
-      else if (Date.now() - started > 6000) setGaveUp(true);
+      else if (Date.now() - started > STOP_LOOKING_MS) setStopped(true);
+      else if (Date.now() - started > GIVE_UP_MS) setGaveUp(true);
     };
     const timer = window.setInterval(look, 250);
     return () => window.clearInterval(timer);
-  }, [given, gaveUp, name]);
+  }, [given, stopped, arrived, name]);
   useEffect(() => {
     if (!given) return;
     const simple: Record<string, string | number | boolean> = {};
     for (const [key, value] of Object.entries(given)) if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") simple[key] = value;
     window.parent.postMessage({ type: "studio:stage-props", name, props: simple }, "*");
   }, [given, name]);
+  // Drawn with placeholders, it says so too: nothing was found to show in the fields, but it is drawn.
+  useEffect(() => {
+    if (gaveUp && !given) window.parent.postMessage({ type: "studio:stage-props", name, props: {} }, "*");
+  }, [gaveUp, given, name]);
   const Own = ownComponent(name);
   if (!Own) return null;
   const shown = Object.fromEntries(Object.entries(given ?? seed).map(([key, value]) => [key, OPENERS.test(key) && typeof value === "boolean" ? true : value]));
-  // Own is looked up in ownCache, so it is the same component on every render, not a new one.
-  // eslint-disable-next-line react-hooks/static-components
-  if (given || gaveUp) return <Own {...shown} {...over} />;
   return (
     <>
-      <div ref={hidden} aria-hidden style={{ position: "absolute", visibility: "hidden", pointerEvents: "none", height: 0, overflow: "hidden" }}>
-        <Suspense>
-          <Page />
-        </Suspense>
-      </div>
+      {given || gaveUp ? (
+        // Own is looked up in ownCache, so it is the same component on every render, not a new one. Keyed, so that real props arriving after placeholders that failed start it afresh.
+        <Boundary key={given ? "given" : "placeholders"}>
+          {/* eslint-disable-next-line react-hooks/static-components */}
+          <Own {...shown} {...over} />
+        </Boundary>
+      ) : null}
+      {given || stopped ? null : (
+        <div ref={hidden} data-stage-hidden aria-hidden style={{ position: "absolute", visibility: "hidden", pointerEvents: "none", height: 0, overflow: "hidden" }}>
+          <Boundary quiet>
+            <Suspense>
+              <Page />
+            </Suspense>
+          </Boundary>
+        </div>
+      )}
     </>
   );
 }
@@ -638,7 +698,8 @@ function revealHidden() {
     return false;
   };
   for (const element of Array.from(document.body.querySelectorAll<HTMLElement>("*"))) {
-    if (!fixedAbove(element)) continue;
+    // Not what is in the page held out of sight, which is only looked in.
+    if (element.closest("[data-stage-hidden]") || !fixedAbove(element)) continue;
     const style = getComputedStyle(element);
     const eased = style.transitionDuration.split(",").some((one) => parseFloat(one) > 0) && /transform|translate|all/.test(style.transitionProperty);
     const wide = element.offsetWidth;

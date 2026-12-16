@@ -64,7 +64,8 @@ export function ComponentsList({ components, stage, open, onToggle }: { componen
     let stale = false;
     // The stage is compiled on its first request, which is the slow part: it is asked for once, here, so the thumbnails don't all wait on it at once.
     fetch(`/api/components?slug=${encodeURIComponent(stage.slug)}`, { method: "POST" })
-      .then(() => fetch(`${stage.base!.replace(/\/$/, "")}/studio-stage?warm=1`, { mode: "no-cors" }).catch(() => undefined))
+      // The stage mounts the prototype's page to find what a component is given, so its page is compiled too, not only the stage.
+      .then(() => Promise.all([`${stage.base!.replace(/\/$/, "")}/studio-stage?warm=1`, `${stage.base!.replace(/\/$/, "")}/`].map((address) => fetch(address, { mode: "no-cors" }).catch(() => undefined))))
       .then(() => !stale && setListed(true))
       .catch(() => undefined);
     return () => {
@@ -118,7 +119,7 @@ export function ComponentsList({ components, stage, open, onToggle }: { componen
           ) : null}
         </ul>
       ) : null}
-      {shown ? createPortal(<ComponentSheet component={shown} slug={stage.slug} base={stage.base} built={stage.built} onClose={() => setShown(null)} />, document.body) : null}
+      {shown ? createPortal(<ComponentSheet component={shown} slug={stage.slug} base={stage.base} built={stage.built} listed={listed} onClose={() => setShown(null)} />, document.body) : null}
     </>
   );
 }

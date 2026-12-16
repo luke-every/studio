@@ -22,8 +22,8 @@ const sessionKey = (slug: string, update: boolean) => `${slug}|${update ? "updat
 /** The same components as before: only the time it was read differs. */
 const sameRead = (a: Done, b: Done) => JSON.stringify({ ...a, at: "" }) === JSON.stringify({ ...b, at: "" });
 
-/** How many previews ahead of the one that has just loaded are started: the first one compiles the stage, the rest are quick, so they load side by side. */
-const PRELOAD = 3;
+/** How many previews ahead of the one that has just drawn are started. Each mounts the prototype's whole page to find what its component is given, and the stage waits only a few seconds for that, so they are not started in a crowd. */
+const PRELOAD = 1;
 
 const rowClass = "flex h-10 cursor-default items-center gap-3 rounded-[var(--r-control)] px-3 text-14 text-foreground hover:bg-surface-inset";
 
@@ -74,7 +74,7 @@ export function PrepareModal({ slug, version, base, update = false, onClose, onC
   useEffect(() => {
     if (!base) return;
     fetch(`/api/components?slug=${encodeURIComponent(slug)}`, { method: "POST" })
-      .then(() => fetch(`${base.replace(/\/$/, "")}/studio-stage?warm=1`, { mode: "no-cors" }))
+      .then(() => Promise.all([`${base.replace(/\/$/, "")}/studio-stage?warm=1`, `${base.replace(/\/$/, "")}/`].map((address) => fetch(address, { mode: "no-cors" }))))
       .catch(() => undefined);
   }, [base, slug]);
   // Cleanup wrote into the files, so what was read of them is read again before the walk-through.
