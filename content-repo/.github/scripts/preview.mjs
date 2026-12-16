@@ -13,7 +13,10 @@
  * picture matches what a tile would have shown. A Next app is built pinned to
  * the address the studio serves it from (/p/<slug>/<version>/) and every file
  * it loads asks for that prefix, so those are opened there; at "/" they would
- * load nothing and the picture would be bare, unstyled HTML.
+ * load nothing and the picture would be bare, unstyled HTML. A page of an
+ * exported app is found the way the studio finds it (/en is en/index.html or
+ * en.html): an app that opens by moving on to /en (a website with locales)
+ * would otherwise land on a missing page, and the picture would be blank.
  */
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { createServer } from "node:http";
@@ -45,6 +48,8 @@ const TYPES = {
   ".woff": "font/woff",
 };
 
+const isFile = (file) => existsSync(file) && statSync(file).isFile();
+
 const dirs = (path) =>
   existsSync(path) ? readdirSync(path).filter((name) => statSync(join(path, name)).isDirectory()) : [];
 
@@ -70,8 +75,9 @@ for (const dir of pending.slice(0, MAX_PER_RUN)) {
   const server = createServer((request, response) => {
     let path = normalize(decodeURIComponent(new URL(request.url, "http://x").pathname));
     if (pinned && path.startsWith(base)) path = `/${path.slice(base.length)}`;
-    const file = join(root, path === "/" ? "index.html" : path);
-    if (!file.startsWith(root) || !existsSync(file) || !statSync(file).isFile()) {
+    const asked = join(root, path === "/" ? "index.html" : path);
+    const file = [asked, join(asked, "index.html"), `${asked}.html`].find((one) => isFile(one));
+    if (!file || !file.startsWith(root)) {
       response.writeHead(404).end();
       return;
     }
@@ -92,6 +98,8 @@ for (const dir of pending.slice(0, MAX_PER_RUN)) {
   try {
     const page = await context.newPage();
     await page.goto(`http://127.0.0.1:${server.address().port}${pinned ? base : "/"}`, { waitUntil: "load", timeout: 30_000 });
+    // An app that moves on to another page once it has started (a locale) is given the time to get there, then a moment to draw.
+    await page.waitForLoadState("networkidle", { timeout: 10_000 }).catch(() => {});
     await page.waitForTimeout(SETTLE_MS);
     await page.screenshot({ path: join(root, "studio-preview.jpg"), type: "jpeg", quality: 78 });
     taken += 1;
