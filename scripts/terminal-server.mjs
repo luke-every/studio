@@ -481,11 +481,29 @@ function useReportSize(box: React.RefObject<HTMLDivElement | null>) {
           bottom = Math.max(bottom, inside.bottom);
         }
       }
-      const width = Math.min(Math.ceil(right - rect.left), 4000);
-      const height = Math.min(Math.ceil(bottom - rect.top), 4000);
-      if (!width || !height || width + "x" + height === last) return;
-      last = width + "x" + height;
-      window.parent.postMessage({ type: "studio:stage-size", width, height }, "*");
+      // Where the component is drawn on the page, wherever it is: inside the box, fixed to the window (a bar, a sheet), or put on the body by a portal (a modal). Its own size above is
+      // measured from the box, which a fixed or portalled component is not in; this is the rectangle that holds all of it, for something that shows it (a thumbnail) to crop to.
+      const parts: Element[] = [node, ...Array.from(node.querySelectorAll("*"))];
+      for (const top of Array.from(document.body.children)) {
+        if (top.contains(node) || /^(SCRIPT|STYLE|NEXT-ROUTE-ANNOUNCER|NEXTJS-PORTAL)$/.test(top.tagName)) continue;
+        parts.push(top, ...Array.from(top.querySelectorAll("*")));
+      }
+      let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
+      for (const part of parts) {
+        const at = part.getBoundingClientRect();
+        if (!at.width || !at.height) continue;
+        x0 = Math.min(x0, at.left);
+        y0 = Math.min(y0, at.top);
+        x1 = Math.max(x1, at.right);
+        y1 = Math.max(y1, at.bottom);
+      }
+      const clip = x1 > x0 && y1 > y0 ? { left: Math.floor(x0), top: Math.floor(y0), width: Math.min(Math.ceil(x1 - x0), 4000), height: Math.min(Math.ceil(y1 - y0), 4000) } : undefined;
+      const width = Math.min(Math.ceil(right - rect.left), 4000) || clip?.width || 0;
+      const height = Math.min(Math.ceil(bottom - rect.top), 4000) || clip?.height || 0;
+      const key = width + "x" + height + (clip ? ":" + clip.left + "," + clip.top + "," + clip.width + "," + clip.height : "");
+      if (!width || !height || key === last) return;
+      last = key;
+      window.parent.postMessage({ type: "studio:stage-size", width, height, clip }, "*");
     };
     const ask = (event: MessageEvent) => {
       if ((event.data as { type?: string } | null)?.type !== "studio:stage-size:ask") return;
@@ -515,10 +533,29 @@ function useReportSize(box: React.RefObject<HTMLDivElement | null>) {
     window.addEventListener("message", fit);
     const watch = new ResizeObserver(report);
     watch.observe(node);
+    // Something put on the body (a modal's portal) or moved into place by the reveal does not change the box, so it is looked for again as the body changes, but only for a while after
+    // it first draws, and not for each change of a page that is always moving: a moment after the last.
+    let pending = 0;
+    const again = () => {
+      window.clearTimeout(pending);
+      pending = window.setTimeout(report, 200);
+    };
+    const body = new MutationObserver(again);
+    body.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "style"] });
+    const settle = window.setInterval(report, 500);
+    const stop = window.setTimeout(() => {
+      window.clearInterval(settle);
+      window.clearTimeout(pending);
+      body.disconnect();
+    }, 15000);
     return () => {
       window.removeEventListener("message", ask);
       window.removeEventListener("message", fit);
       watch.disconnect();
+      body.disconnect();
+      window.clearTimeout(pending);
+      window.clearInterval(settle);
+      window.clearTimeout(stop);
     };
   }, [box]);
 }

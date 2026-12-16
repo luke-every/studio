@@ -59,7 +59,9 @@ export function ComponentsList({ components, stage, open, onToggle }: { componen
   useEffect(() => {
     if (stage.built || !stage.base || !rows.length) return undefined;
     let stale = false;
+    // The stage is compiled on its first request, which is the slow part: it is asked for once, here, so the thumbnails don't all wait on it at once.
     fetch(`/api/components?slug=${encodeURIComponent(stage.slug)}`, { method: "POST" })
+      .then(() => fetch(`${stage.base!.replace(/\/$/, "")}/studio-stage?warm=1`, { mode: "no-cors" }).catch(() => undefined))
       .then(() => !stale && setListed(true))
       .catch(() => undefined);
     return () => {
