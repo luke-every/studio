@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type PointerEvent } from "react";
 
 import { MotionPopover } from "@/components/motion";
 import { CodeIcon, ExternalIcon, LinkIcon, ShareIcon, UploadIcon } from "@/components/shell/nav-icons";
@@ -14,13 +14,32 @@ import { menuItem } from "@/components/ui/menu-item";
 const item = `${menuItem} text-foreground`;
 
 /**
+ * The link for a prototype (or one version of it, or its dev view) is the same every time, so it is asked for once and kept: the menu asks as soon as it is on the page,
+ * and a copy then has it already. Asked for at the tap, it waits its turn behind whatever the page has already sent to the server.
+ */
+const links = new Map<string, Promise<string>>();
+function pathFor(slug: string, key?: string, dev?: boolean) {
+  const id = `${slug}|${key ?? ""}|${dev ? "dev" : ""}`;
+  let one = links.get(id);
+  if (!one) {
+    one = shareLink(slug, key, dev).then((result) => {
+      if (!result.ok) throw new Error(result.error);
+      return result.value;
+    });
+    // One that failed is asked for again next time.
+    one.catch(() => links.delete(id));
+    links.set(id, one);
+  }
+  return one;
+}
+
+/**
  * Copies a link that opens without the password: the latest version, or the one `key` names, on its canvas when asked.
  * The link is made on the server, so the copy is handed a promise of it: Safari only lets a page write the clipboard straight from a tap.
  */
 export function copyShareLink(slug: string, notify: (message: string, error?: boolean) => void, done: string, { key, canvas, dev, focus }: { key?: string; canvas?: boolean; dev?: boolean; /** A screen or flow of the canvas to open on (the canvas opens too). */ focus?: string } = {}) {
-  const link = shareLink(slug, key, dev).then((result) => {
-    if (!result.ok) throw new Error(result.error);
-    return `${publicOrigin()}${result.value}${focus ? `?focus=${encodeURIComponent(focus)}` : ""}${canvas || focus ? "#canvas" : ""}`;
+  const link = pathFor(slug, key, dev).then((path) => {
+    return `${publicOrigin()}${path}${focus ? `?focus=${encodeURIComponent(focus)}` : ""}${canvas || focus ? "#canvas" : ""}`;
   });
   const copied =
     typeof ClipboardItem === "undefined"
@@ -56,6 +75,11 @@ export function ShareMenu({
   const { notify } = useStudioActions();
   const [open, setOpen] = useState(false);
   const leaving = useRef<number>(undefined);
+  // The links the menu offers, asked for now so a copy is instant.
+  useEffect(() => {
+    pathFor(slug).catch(() => undefined);
+    pathFor(slug, undefined, true).catch(() => undefined);
+  }, [slug]);
 
   const enter = (event: PointerEvent) => {
     if (event.pointerType !== "mouse") return;

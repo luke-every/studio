@@ -7,7 +7,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "Studio",
-  description: "Explore what we're making.",
+  description: "Studio",
 };
 
 /** Tells the browser both schemes exist, so the blank page before the stylesheet arrives is dark for someone on dark, not white. */
