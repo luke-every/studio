@@ -30,15 +30,19 @@ const isClip = (value: unknown): value is Clip => {
  * to the window, or put on the body by a portal), and the thumbnail crops to that. Until it does there is a spinner; if it never does, the whole page it drew is shown,
  * so there is always a picture. Loaded a few at a time (see `useLoadSlot`), nearest the top of the list first.
  */
-export function ComponentThumb({ src, title, priority }: { src: string; title: string; priority: number }) {
+export function ComponentThumb({ src, title, priority, onSettled }: { src: string; title: string; priority: number; /** Told once it has a picture (or has given up), so the next can start. */ onSettled?: () => void }) {
   const { go, done } = useLoadSlot(priority);
   const frame = useRef<HTMLIFrameElement>(null);
   const [said, setSaid] = useState<Said | null>(null);
   const [anyway, setAnyway] = useState(false);
 
   useEffect(() => {
-    if (said || anyway) done();
-  }, [said, anyway, done]);
+    if (!said && !anyway) return;
+    done();
+    onSettled?.();
+    // Told once: a later size is only a better crop.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [!!said || anyway]);
 
   useEffect(() => {
     if (!go) return undefined;

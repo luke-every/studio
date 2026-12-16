@@ -53,6 +53,9 @@ function detail(row: ComponentRow) {
 export function ComponentsList({ components, stage, open, onToggle }: { components: Components; /** The prototype, and the address of its dev server, which draws a component alone. */ stage: { slug: string; base?: string; built?: boolean }; open: boolean; onToggle: () => void }) {
   const [shown, setShown] = useState<ComponentRow | null>(null);
   const [showUsed, setShowUsed] = useState(false);
+  // Each thumbnail mounts the whole page in a frame of its own to find what the component is given, and the stage waits only a few seconds for it. So they go one after another,
+  // and none is started while a component is open: its own frame must not be starved of the machine, or it gives up on the page and draws with placeholders, which many components can't.
+  const [settled, setSettled] = useState<Set<string>>(() => new Set());
   const { changed: rows, used } = components;
   // The stage draws only what the prototype's list names, so the list is written before the first thumbnail asks (a pushed version has its own).
   const [listed, setListed] = useState(!!stage.built);
@@ -82,7 +85,9 @@ export function ComponentsList({ components, stage, open, onToggle }: { componen
                 className="flex w-full cursor-default items-center gap-3 rounded-[var(--r-md)] p-1 text-left transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] hover:bg-surface-inset focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--focus-ring)]"
               >
                 <span className="relative size-16 shrink-0 overflow-hidden rounded-[var(--r-sm)] border border-border bg-surface-inset">
-                  {stage.base && listed ? <ComponentThumb src={stageAddress(stage.base, row.name, stageSeed(row.props))} title={row.label ?? row.name} priority={index} /> : null}
+                  {stage.base && listed && (settled.has(row.name) || (!shown && (index === 0 || settled.has(rows[index - 1].name)))) ? (
+                    <ComponentThumb src={stageAddress(stage.base, row.name, stageSeed(row.props))} title={row.label ?? row.name} priority={index} onSettled={() => setSettled((now) => new Set(now).add(row.name))} />
+                  ) : null}
                 </span>
                 <span className="flex min-w-0 flex-col items-start gap-1">
                   <span className="max-w-full truncate text-12 font-medium text-foreground">{row.label ?? row.name}</span>

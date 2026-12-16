@@ -41,13 +41,29 @@ export function copyShareLink(slug: string, notify: (message: string, error?: bo
   const link = pathFor(slug, key, dev).then((path) => {
     return `${publicOrigin()}${path}${focus ? `?focus=${encodeURIComponent(focus)}` : ""}${canvas || focus ? "#canvas" : ""}`;
   });
+  // TEMPORARY, to find where a copy spends its time: when the link is ready, when the clipboard has it, and how long the page's thread was blocked meanwhile.
+  const t0 = performance.now();
+  let blocked = 0;
+  let longest = 0;
+  let watcher: PerformanceObserver | undefined;
+  try {
+    watcher = new PerformanceObserver((list) => list.getEntries().forEach((entry) => ((blocked += entry.duration), (longest = Math.max(longest, entry.duration)))));
+    watcher.observe({ entryTypes: ["longtask"] });
+  } catch {}
+  let linkAt = 0;
+  link.then(() => (linkAt = performance.now() - t0));
+  const report = (result: string) => {
+    const total = performance.now() - t0;
+    watcher?.disconnect();
+    void fetch(`/api/diag?what=share-copy&result=${result}&total=${Math.round(total)}&link=${Math.round(linkAt)}&blocked=${Math.round(blocked)}&longest=${Math.round(longest)}&focus=${document.hasFocus()}`, { keepalive: true }).catch(() => undefined);
+  };
   const copied =
     typeof ClipboardItem === "undefined"
       ? link.then((text) => navigator.clipboard.writeText(text))
       : navigator.clipboard.write([new ClipboardItem({ "text/plain": link.then((text) => new Blob([text], { type: "text/plain" })) })]);
   copied.then(
-    () => notify(done),
-    () => notify("Couldn't copy the share link", true),
+    () => (report("ok"), notify(done)),
+    (error: unknown) => (report(`failed-${error instanceof Error ? error.name : "unknown"}`), notify("Couldn't copy the share link", true)),
   );
 }
 
