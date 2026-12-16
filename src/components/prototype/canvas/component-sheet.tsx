@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 
 import { MotionModal } from "@/components/motion";
+import { ComponentTag } from "@/components/prototype/component-tag";
 import { Check, Field, SelectField } from "@/components/prototype/edit-fields";
-import { CloseIcon } from "@/components/shell/nav-icons";
+import { ChevronDownIcon, CloseIcon } from "@/components/shell/nav-icons";
 import { IconButton } from "@/components/ui/button";
 import type { PropSpec } from "@/lib/design-system/props";
 import type { ComponentRecord } from "@/lib/registry/components";
@@ -30,11 +31,43 @@ function required(props: PropSpec[]): Record<string, unknown> {
   return values;
 }
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+/** What a component is drawn with when nothing else is given. */
+export function stageSeed(props: PropSpec[]) {
+  return { ...required(props), ...Object.fromEntries(props.filter((prop) => prop.kind === "boolean" && OPENERS.test(prop.name)).map((prop) => [prop.name, true])) };
+}
+
+/** Where the prototype's stage draws a component alone (on its dev server, or a pushed version's own site). */
+export function stageAddress(base: string, name: string, seed: Record<string, unknown>) {
+  return `${base.replace(/\/$/, "")}/studio-stage?own=${encodeURIComponent(name)}&page=1&reveal=1&seed=${encodeURIComponent(JSON.stringify(seed))}`;
+}
+
+/**
+ * One part of the panel on the right: a title row that folds it away and opens it again, a hairline under it, and, when it is shut, a count or a few words to say what is in it.
+ * Only the props are open to begin with; the rest is there when it is wanted. Shut, its contents are out of the tab order.
+ */
+function Section({ title, note, defaultOpen = false, children }: { title: string; /** What is inside, while it is shut: a count, or "+3 −1". */ note?: string | number; defaultOpen?: boolean; children: React.ReactNode }) {
+  const [open, setOpen] = useState(defaultOpen);
+  const id = useId();
   return (
-    <section className="flex flex-col gap-2">
-      <h3 className="text-12 font-medium text-foreground">{title}</h3>
-      {children}
+    <section className="border-b border-divider">
+      <h3 className="text-12 font-medium text-foreground">
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={id}
+          onClick={() => setOpen((now) => !now)}
+          className="flex h-10 w-full cursor-default items-center gap-1 px-3 text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--focus-ring)]"
+        >
+          <ChevronDownIcon className={`size-3.5 shrink-0 text-foreground-subtle transition-transform duration-[var(--dur-fast)] ease-[var(--curve-standard)] motion-reduce:transition-none ${open ? "" : "-rotate-90"}`} />
+          <span className="min-w-0 flex-1 truncate">{title}</span>
+          {note !== undefined ? <span className="shrink-0 text-11 font-normal text-foreground-subtle">{note}</span> : null}
+        </button>
+      </h3>
+      <div id={id} inert={!open} className={`grid transition-[grid-template-rows,opacity] duration-[var(--dur-standard)] ease-[var(--curve-standard)] motion-reduce:transition-none ${open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}>
+        <div className="min-h-0 overflow-hidden">
+          <div className="flex flex-col gap-2 px-4 pb-4">{children}</div>
+        </div>
+      </div>
     </section>
   );
 }
@@ -65,7 +98,7 @@ export function ComponentPlayground({ component, slug, base, built = false, list
   const { diff, props, states, uses } = component;
   // What was changed here; the rest is what its page gives it (the stage says what that is), or a placeholder where the page does not draw it.
   const [values, setValues] = useState<Record<string, unknown>>({});
-  const seed = useMemo(() => ({ ...required(props), ...Object.fromEntries(props.filter((prop) => prop.kind === "boolean" && OPENERS.test(prop.name)).map((prop) => [prop.name, true])) }), [props]);
+  const seed = useMemo(() => stageSeed(props), [props]);
   const [captured, setCaptured] = useState<Record<string, string | number | boolean>>({});
   const frame = useRef<HTMLIFrameElement>(null);
   // The preview is shown once the stage has what its page gives the component (it says so), or after a while if it never does; until then a spinner.
@@ -110,7 +143,7 @@ export function ComponentPlayground({ component, slug, base, built = false, list
       return next;
     });
   // The address stays as it is while props are changed (they are sent to the stage), so the page it draws from is not loaded again for each one.
-  const src = useMemo(() => (base && ready ? `${base.replace(/\/$/, "")}/studio-stage?own=${encodeURIComponent(component.name)}&page=1&reveal=1&seed=${encodeURIComponent(JSON.stringify(seed))}` : null), [base, ready, component.name, seed]);
+  const src = useMemo(() => (base && ready ? stageAddress(base, component.name, seed) : null), [base, ready, component.name, seed]);
   useEffect(() => {
     const take = (event: MessageEvent) => {
       const data = event.data as { type?: string; name?: string; props?: Record<string, string | number | boolean> } | null;
@@ -168,9 +201,9 @@ export function ComponentPlayground({ component, slug, base, built = false, list
             ))}
           </div>
         </div>
-        <div className="flex w-80 shrink-0 flex-col gap-6 overflow-y-auto border-l border-border p-4">
+        <div className="flex w-80 shrink-0 flex-col overflow-y-auto border-l border-border">
           {component.since?.status === "changed" ? (
-            <Section title={`Changed since the handoff · +${component.since.lines.filter((line) => line.kind === "add").length} −${component.since.lines.filter((line) => line.kind === "del").length}`}>
+            <Section title="Changed since the handoff" note={`+${component.since.lines.filter((line) => line.kind === "add").length} −${component.since.lines.filter((line) => line.kind === "del").length}`}>
               <div className="overflow-x-auto rounded-[var(--r-control)] border border-border bg-surface-inset py-1 text-11 leading-4">
                 {component.since.lines.map((line, index) =>
                   line.kind === "gap" ? (
@@ -189,7 +222,7 @@ export function ComponentPlayground({ component, slug, base, built = false, list
             </Section>
           ) : null}
           {props.length ? (
-            <Section title="Props">
+            <Section title="Props" note={props.length} defaultOpen>
               <div className="flex flex-col gap-3">
                 {props.map((prop) => {
                   const value = values[prop.name] ?? (prop.kind === "boolean" && OPENERS.test(prop.name) ? true : (captured[prop.name] ?? seed[prop.name]));
@@ -229,7 +262,7 @@ export function ComponentPlayground({ component, slug, base, built = false, list
             </Section>
           ) : null}
           {presets.length ? (
-            <Section title="States">
+            <Section title="States" note={presets.length}>
               <div className="flex flex-wrap gap-1">
                 {presets.map((state) => (
                   <button
@@ -245,7 +278,7 @@ export function ComponentPlayground({ component, slug, base, built = false, list
             </Section>
           ) : null}
           {diff && (diff.added.length || diff.removed.length || diff.changed.length) ? (
-            <Section title={`Changes from ${component.against ?? "production"}`}>
+            <Section title={`Changes from ${component.against ?? "production"}`} note={diff.added.length + diff.removed.length + diff.changed.length}>
               <ul className="flex flex-col gap-1 text-12 text-foreground-muted">
                 {diff.added.map((prop) => <li key={`a${prop.name}`}>Added <span className="text-foreground">{prop.name}</span>: {typeOf(prop)}</li>)}
                 {diff.removed.map((prop) => <li key={`r${prop.name}`}>Removed <span className="text-foreground">{prop.name}</span></li>)}
@@ -254,7 +287,7 @@ export function ComponentPlayground({ component, slug, base, built = false, list
             </Section>
           ) : null}
           {component.usedIn?.length ? (
-            <Section title="Used in">
+            <Section title="Used in" note={component.usedIn.length}>
               <ul className="flex flex-col gap-1 text-12 text-foreground-muted">
                 {component.usedIn.map((use) => (
                   <li key={`${use.file}:${use.line}`} className="break-words">
@@ -266,7 +299,7 @@ export function ComponentPlayground({ component, slug, base, built = false, list
             </Section>
           ) : null}
           {component.strings?.words.length || component.strings?.copy.length ? (
-            <Section title="Words">
+            <Section title="Words" note={component.strings.words.length + component.strings.copy.length}>
               <ul className="flex flex-col gap-2 text-12 text-foreground-muted">
                 {component.strings.words.map((words) => <li key={words} className="break-words text-foreground">{words}</li>)}
                 {component.strings.copy.map((line) => (
@@ -280,7 +313,7 @@ export function ComponentPlayground({ component, slug, base, built = false, list
             </Section>
           ) : null}
           {component.offSystem?.colours.length || component.offSystem?.sizes.length ? (
-            <Section title="Off the system">
+            <Section title="Off the system" note={component.offSystem.colours.length + component.offSystem.sizes.length}>
               <ul className="flex flex-col gap-1 text-12 text-foreground-muted">
                 {component.offSystem.colours.map((one) => <li key={one} className="break-words">{one}</li>)}
                 {component.offSystem.sizes.map((one) => <li key={one} className="break-words">{one}</li>)}
@@ -293,11 +326,11 @@ export function ComponentPlayground({ component, slug, base, built = false, list
             </Section>
           ) : null}
           {uses.length ? (
-            <Section title="Contains">
+            <Section title="Contains" note={uses.length}>
               <Line>{uses.join(", ")}</Line>
             </Section>
           ) : null}
-          <Line>{component.file}</Line>
+          <p className="break-words px-4 py-3 text-11 text-foreground-subtle">{component.file}</p>
         </div>
       </div>
   );
@@ -306,11 +339,11 @@ export function ComponentPlayground({ component, slug, base, built = false, list
 /** One component as a modal of its own: the playground under a title. */
 export function ComponentSheet({ component, slug, base, built = false, onClose }: { component: ComponentRecord; slug: string; /** The address of the prototype's dev server, or of a pushed version. */ base?: string; /** A pushed version has its list already written. */ built?: boolean; onClose: () => void }) {
   return (
-    <MotionModal open onClose={onClose} label={component.label ?? component.name} className="!flex !h-[44rem] !max-w-[64rem] !flex-col !overflow-hidden !p-0">
+    <MotionModal open onClose={onClose} label={component.label ?? component.name} fill>
       <header className="flex h-14 shrink-0 items-center justify-between border-b border-border pl-6 pr-3">
         <h2 className="flex items-center gap-2 text-14 font-medium text-foreground">
           {component.label ?? component.name}
-          <span className="rounded-[var(--r-sm)] border border-border px-1 text-11 font-normal text-foreground-subtle">{component.status === "new" ? "New" : "Extended"}</span>
+          <ComponentTag component={component} />
         </h2>
         <IconButton variant="ghost" label="Close" tooltipAlign="end" onClick={onClose}>
           <CloseIcon />

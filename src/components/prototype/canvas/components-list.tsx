@@ -5,7 +5,10 @@ import { createPortal } from "react-dom";
 
 import type { ComponentRecord, Components } from "@/lib/registry/components";
 
-import { ComponentSheet } from "./component-sheet";
+import { ComponentTag } from "@/components/prototype/component-tag";
+
+import { ComponentSheet, stageAddress, stageSeed } from "./component-sheet";
+import { ComponentThumb } from "./component-thumb";
 import { SectionTitle } from "./flows-list";
 
 /** A component the prototype changes, as the list in Dev view shows it. */
@@ -51,24 +54,39 @@ export function ComponentsList({ components, stage, open, onToggle }: { componen
   const [shown, setShown] = useState<ComponentRow | null>(null);
   const [showUsed, setShowUsed] = useState(false);
   const { changed: rows, used } = components;
+  // The stage draws only what the prototype's list names, so the list is written before the first thumbnail asks (a pushed version has its own).
+  const [listed, setListed] = useState(!!stage.built);
+  useEffect(() => {
+    if (stage.built || !stage.base || !rows.length) return undefined;
+    let stale = false;
+    fetch(`/api/components?slug=${encodeURIComponent(stage.slug)}`, { method: "POST" })
+      .then(() => !stale && setListed(true))
+      .catch(() => undefined);
+    return () => {
+      stale = true;
+    };
+  }, [stage.built, stage.base, stage.slug, rows.length]);
   if (!rows.length && !used.length) return null;
   return (
     <>
       <SectionTitle title="Components" open={open} onToggle={onToggle} rule />
       {open ? (
         <ul aria-label="Components" data-scroll="" className="flex max-h-64 min-h-0 shrink flex-col overflow-y-auto px-2 pb-2">
-          {rows.map((row) => (
+          {rows.map((row, index) => (
             <li key={row.name}>
               <button
                 type="button"
                 onClick={() => setShown(row)}
-                className="flex w-full cursor-default flex-col gap-0.5 rounded-[var(--r-md)] px-1 py-1.5 text-left transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] hover:bg-surface-inset focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--focus-ring)]"
+                className="flex w-full cursor-default items-center gap-3 rounded-[var(--r-md)] p-1 text-left transition-colors duration-[var(--dur-fast)] ease-[var(--curve-standard)] hover:bg-surface-inset focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--focus-ring)]"
               >
-              <span className="flex items-center gap-2">
-                <span className="truncate text-12 font-medium text-foreground">{row.label ?? row.name}</span>
-                <span className="shrink-0 rounded-[var(--r-sm)] border border-border px-1 text-11 text-foreground-subtle">{row.status === "new" ? "New" : "Extended"}</span>
-              </span>
-              <span className="truncate text-11 text-foreground-subtle">{detail(row)}</span>
+                <span className="relative size-16 shrink-0 overflow-hidden rounded-[var(--r-sm)] border border-border bg-surface-inset">
+                  {stage.base && listed ? <ComponentThumb src={stageAddress(stage.base, row.name, stageSeed(row.props))} title={row.label ?? row.name} priority={index} /> : null}
+                </span>
+                <span className="flex min-w-0 flex-col items-start gap-1">
+                  <span className="max-w-full truncate text-12 font-medium text-foreground">{row.label ?? row.name}</span>
+                  <ComponentTag component={row} />
+                  <span className="max-w-full truncate text-11 text-foreground-subtle">{detail(row)}</span>
+                </span>
               </button>
             </li>
           ))}
