@@ -25,10 +25,13 @@ const POOL = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789@#$%
 const scramble = (text: string, found: number) =>
   [...text].map((char, at) => (at < found || /[\s,]/.test(char) ? char : POOL[Math.floor(Math.random() * POOL.length)])).join("");
 
-/** Noise that settles into the words, letter by letter from the left. */
+/** The words that stay in the dev colour once the rest has settled. */
+const KEPT = "dev mode";
+
+/** Noise in the dev colour that settles into the words, letter by letter from the left, each letter turning to the text's own colour as it does; "dev mode" stays green. */
 function Decrypted({ text }: { text: string }) {
   // Before it starts, and for good with reduced motion.
-  const [shown, setShown] = useState(() => (reduced() ? text : text.replace(/[^\s,]/g, "#")));
+  const [state, setState] = useState(() => (reduced() ? { shown: text, found: text.length } : { shown: text.replace(/[^\s,]/g, "#"), found: 0 }));
 
   useEffect(() => {
     if (reduced()) return undefined;
@@ -36,19 +39,26 @@ function Decrypted({ text }: { text: string }) {
     const timer = window.setInterval(() => {
       const found = Math.floor((performance.now() - begin) / (decryptStep * 1000));
       if (found >= text.length) {
-        setShown(text);
+        setState({ shown: text, found: text.length });
         window.clearInterval(timer);
       } else {
-        setShown(scramble(text, Math.max(0, found)));
+        setState({ shown: scramble(text, Math.max(0, found)), found: Math.max(0, found) });
       }
     }, decryptTick * 1000);
     return () => window.clearInterval(timer);
   }, [text]);
 
+  const kept = text.toLowerCase().indexOf(KEPT);
   return (
     <>
       <span className="sr-only">{text}</span>
-      <span aria-hidden>{shown}</span>
+      <span aria-hidden>
+        {[...state.shown].map((char, at) => (
+          <span key={at} className={at < state.found && !(kept >= 0 && at >= kept && at < kept + KEPT.length) ? undefined : "text-[var(--dev)]"}>
+            {char}
+          </span>
+        ))}
+      </span>
     </>
   );
 }
